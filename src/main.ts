@@ -9988,7 +9988,7 @@ class UIScene extends Phaser.Scene {
   create() {
     // A scene object is reused when it restarts: start every list and panel fresh.
     this.hotbar = []; this.labels = {}; this.log = []; this.modal = false;
-    this.inv = undefined; this.market = undefined; this.loreBook = undefined; this.craft = undefined; this.talkPanel = undefined; this.talkOpts = []; this.vitText = undefined;
+    this.inv = undefined; this.market = undefined; this.loreBook = undefined; this.craft = undefined; this.talkPanel = undefined; this.talkOpts = []; this.vitText = undefined; this.hudScene = "";
     this.sheetPanel = undefined; this.sheet = ""; this.ritual = undefined; this.dialog = undefined; this.held = null;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     this.shade = this.add.rectangle(0, 0, W, H, 0x000000, 0).setOrigin(0, 0);
@@ -10283,19 +10283,38 @@ class UIScene extends Phaser.Scene {
    */
   placeHud() {
     const play = this.playScene() as PlayScene | undefined;
-    let flip = this.hudFlip;
+    const key = play?.scene.key ?? "";
+    let want = this.hudFlip;
     if (play?.player && play.cameras?.main) {
-      const cam = play.cameras.main, sx = (play.player.x - cam.worldView.x) * cam.zoom, sy = (play.player.y - cam.worldView.y) * cam.zoom;
+      // Where the camera will settle on you, not where it is: when a scene opens the camera is still gliding in from
+      // elsewhere, and its passing position would throw the panels down for a moment.
+      const cam = play.cameras.main, z = cam.zoom, vw = cam.width / z, vh = cam.height / z;
+      let vx = play.player.x - vw / 2, vy = play.player.y - vh / 2;
+      if (cam.useBounds) {
+        const b = cam.getBounds();
+        vx = b.width <= vw ? b.x + (b.width - vw) / 2 : Math.max(b.x, Math.min(b.right - vw, vx));
+        vy = b.height <= vh ? b.y + (b.height - vh) / 2 : Math.max(b.y, Math.min(b.bottom - vh, vy));
+      }
+      const sx = (play.player.x - vx) * z, sy = (play.player.y - vy) * z;
       const under = sy < 190 && (sx < 440 || sx > 620);
       const clear = sy > 250 || (sx > 470 && sx < 590);
-      if (!flip && under) flip = true; else if (flip && clear) flip = false;
-    } else flip = false;
-    if (flip === this.hudFlip) return;
-    this.hudFlip = flip;
+      if (!want && under) want = true; else if (want && clear) want = false;
+    } else want = false;
     const lH = 132, rH = 182; // the left group's height (with the place line), the right's (with purse and Life Thread)
-    this.tweens.add({ targets: this.hudL, y: flip ? HOTBAR_Y - 70 - lH : 0, duration: 160, ease: "Quad.easeOut" });
-    this.tweens.add({ targets: this.hudR, y: flip ? HOTBAR_Y - 70 - rH : 0, duration: 160, ease: "Quad.easeOut" });
+    const yL = (f: boolean) => f ? HOTBAR_Y - 70 - lH : 0, yR = (f: boolean) => f ? HOTBAR_Y - 70 - rH : 0;
+    if (key !== this.hudScene) { // a new place: the panels are simply where they belong, no sliding
+      this.hudScene = key; this.hudFlip = want;
+      this.tweens.killTweensOf([this.hudL, this.hudR]);
+      this.hudL.y = yL(want); this.hudR.y = yR(want);
+      return;
+    }
+    if (want === this.hudFlip) return;
+    this.hudFlip = want;
+    this.tweens.killTweensOf([this.hudL, this.hudR]);
+    this.tweens.add({ targets: this.hudL, y: yL(want), duration: 160, ease: "Quad.easeOut" });
+    this.tweens.add({ targets: this.hudR, y: yR(want), duration: 160, ease: "Quad.easeOut" });
   }
+  hudScene = "";
   drawBars() {
     const g = this.bars; g.clear();
     const x = W - 300, y0 = 22;
