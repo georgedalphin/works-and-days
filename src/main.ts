@@ -10014,6 +10014,9 @@ class UIScene extends Phaser.Scene {
       if (e.key === "v" || e.key === "V") { if (!e.repeat && !this.modal) this.singStart(); return; }
       if (SING.on && e.key >= "1" && e.key <= "8") { if (!e.repeat) this.singNote(Number(e.key)); return; }
       if (SING.on && (e.key === "9" || e.key === "0")) return;
+      if (this.scroller && this.modal && ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) {
+        this.scroller.scroll(({ ArrowDown: 40, ArrowUp: -40, PageDown: 300, PageUp: -300, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key]); return;
+      }
       if (this.talkPanel && e.key >= "1" && e.key <= "9") { const o = this.talkOpts[Number(e.key) - 1]; if (o) o.fn(); return; }
       if (e.key >= "0" && e.key <= "9" && !this.modal) G.data.selected = (Number(e.key) + 9) % 10;
       if ((e.key === "i" || e.key === "I" || e.key === "Tab") && !this.market && !this.loreBook) this.toggleInventory();
@@ -10030,6 +10033,7 @@ class UIScene extends Phaser.Scene {
     });
     kb.on("keyup", (e: KeyboardEvent) => { if (e.key === "v" || e.key === "V") this.singStop(); });
     this.input.on("wheel", (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      if (this.scroller && this.modal) { this.scroller.scroll(dy * 0.5); return; }
       if (SING.on) { SING.mode = (SING.mode + (dy > 0 ? 1 : HARMONIAI.length - 1)) % HARMONIAI.length; SING.buf = []; return; }
       if (this.modal) return;
       G.data.selected = (G.data.selected + (dy > 0 ? 1 : 9)) % 10;
@@ -10309,6 +10313,56 @@ class UIScene extends Phaser.Scene {
   /** A conversation card: who, how they feel about you, what they say, and what you can do. */
   /** What the talk panel last showed (for tests, and anything that needs to know). */
   talkLast = { title: "", sub: "", text: "" };
+  /** The one scrollable area open now: the wheel, PageUp/PageDown and the arrow keys move it, and you can drag its bar. */
+  scroller?: { root: Phaser.GameObjects.Container; offset: number; scroll: (dy: number) => void };
+  /**
+   * A window onto content taller than its panel: add rows to `content` (local coordinates from 0), then call done().
+   * The rows are masked to (x, y, w, h); a thin bar at the right shows where you are, with ▲ / ▼ when there's more.
+   * Rows scrolled out of view stop taking clicks. `start` is where to open (pixels down), kept across rebuilds.
+   */
+  makeScroll(root: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, start = 0) {
+    // (Not inside root: Phaser can't mask a container nested in another. It lives beside it and goes with it.)
+    const content = this.add.container(x, y).setDepth(root.depth + 0.5);
+    root.once("destroy", () => content.destroy());
+    const done = () => {
+      let ch = 0;
+      for (const c of content.list as (Phaser.GameObjects.GameObject & { y: number; height?: number; displayHeight?: number })[]) ch = Math.max(ch, c.y + (c.displayHeight ?? c.height ?? 0));
+      ch += 6;
+      if (ch <= h) { if (this.scroller?.root === root) this.scroller = undefined; return 0; }
+      const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(x, y, w, h);
+      content.setMask(mg.createGeometryMask());
+      const bar = this.add.graphics(); root.add(bar);
+      const font = { fontFamily: FONT, fontSize: "12px", color: "#f2c14e" };
+      const up = this.add.text(x + w + 4, y - 2, "▲", font).setOrigin(0.5, 1), down = this.add.text(x + w + 4, y + h + 2, "▼", font).setOrigin(0.5, 0);
+      root.add([up, down]);
+      const max = ch - h, bx = x + w + 2;
+      const sc = { root, offset: 0, scroll: (dy: number) => set(sc.offset + dy) };
+      const set = (v: number) => {
+        sc.offset = Math.round(Math.max(0, Math.min(max, v)));
+        content.y = y - sc.offset;
+        bar.clear().fillStyle(0x3a2c22).fillRect(bx, y, 4, h);
+        const th = Math.max(16, Math.round(h * h / ch)), ty = y + Math.round((h - th) * sc.offset / max);
+        bar.fillStyle(0xc4703f).fillRect(bx, ty, 4, th);
+        up.setVisible(sc.offset > 0); down.setVisible(sc.offset < max);
+        for (const c of content.list as (Phaser.GameObjects.GameObject & { input?: { enabled: boolean } | null; y: number; height?: number })[]) {
+          if (!c.input) continue;
+          const top = y - sc.offset + c.y, bot = top + (c.height ?? 16);
+          c.input.enabled = bot > y + 2 && top < y + h - 2; // hidden rows can't be clicked
+        }
+      };
+      // Drag the bar (or click the track) to jump.
+      const track = this.add.rectangle(bx - 4, y, 12, h, 0x000000, 0.001).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+      root.add(track);
+      const jump = (py: number) => set((py - y) / h * ch - h / 2);
+      track.on("pointerdown", (p: Phaser.Input.Pointer) => jump(p.y)).on("pointermove", (p: Phaser.Input.Pointer) => { if (p.isDown) jump(p.y); });
+      this.scroller = sc;
+      root.once("destroy", () => { mg.destroy(); if (this.scroller === sc) this.scroller = undefined; });
+      set(start);
+      return max;
+    };
+    return { content, done };
+  }
+
   showTalk(title: string, sub: string, text: string, opts: { label: string; fn: () => void }[], img?: string) {
     this.talkLast = { title, sub, text };
     SOUND.sfx("talk");
@@ -10322,7 +10376,9 @@ class UIScene extends Phaser.Scene {
     // Size the card to its words: measure the text first, then lay out the options beneath it.
     const long = text.length > 500;
     const body = this.add.text(0, 0, text, { ...font, fontSize: long ? "13px" : "15px", wordWrap: { width: (long ? 760 : 680) - 40 }, lineSpacing: 2 });
-    const w = long ? 760 : 680, h = Math.min(H - 20, 100 + body.height + 14 + opts.length * 24 + 10), x0 = (W - w) / 2, y0 = Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
+    const optsH = 14 + opts.length * 24 + 10, room = H - 20 - 86 - optsH - 14; // what's left for the words, at most
+    const fits = body.height <= room;
+    const w = long ? 760 : 680, h = Math.min(H - 20, 100 + (fits ? body.height : room) + optsH), x0 = (W - w) / 2, y0 = Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
     const root = this.add.container(0, 0).setDepth(24);
     this.talkPanel = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
@@ -10330,7 +10386,8 @@ class UIScene extends Phaser.Scene {
     if (img) { root.add(this.add.rectangle(x0 + 16, y0 + 16, 56, 56, 0x3a2c22).setOrigin(0, 0)); root.add(this.add.image(x0 + 44, y0 + 44, "people", img).setScale(3)); tx = x0 + 86; }
     root.add(this.add.text(tx, y0 + 14, title, { ...font, fontSize: "20px" }));
     root.add(this.add.text(tx, y0 + 42, sub, { ...font, fontSize: "13px", color: "#fbe39a" }));
-    body.setPosition(x0 + 20, y0 + 86); root.add(body);
+    if (fits) { body.setPosition(x0 + 20, y0 + 86); root.add(body); }
+    else { body.setWordWrapWidth(w - 64); const sc = this.makeScroll(root, x0 + 20, y0 + 86, w - 52, room); body.setPosition(0, 0); sc.content.add(body); sc.done(); }
     opts.forEach((o, i) => {
       const t = this.add.text(x0 + 24, y0 + h - 14 - (opts.length - i) * 24, `${i + 1}.  ${o.label}`, { ...font, fontSize: "15px" })
         .setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => o.fn());
@@ -11660,12 +11717,13 @@ class UIScene extends Phaser.Scene {
 
   /** Handwork you can do anywhere (C), or the work of a station you have built (E at the station). */
   buildCraft() {
-    this.craft?.destroy();
     const at = this.craftAt;
     // Tool work at the forge shows only while there's a better edge to give it.
     const list = RECIPES.filter((r) => (r.at ?? "hand") === at && (!r.upgrade || G.toolLevel(r.out) < r.upgrade));
     const font = { fontFamily: FONT, color: "#f2e6c9" };
-    const row = 50, w = 600, h = 84 + list.length * row + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
+    const row = 50, w = 600, rowsH = Math.min(list.length * row, H - 16 - 84 - 36), h = 84 + rowsH + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
+    const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0; // rebuilt after making something: stay where you were
+    this.craft?.destroy();
     const root = this.add.container(0, 0).setDepth(23);
     this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
@@ -11673,18 +11731,20 @@ class UIScene extends Phaser.Scene {
     const sub = at === "hand" ? "Click a recipe to make it from what you carry. Larger work needs a workbench."
       : `Click a recipe to make it. Fine work is a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
     root.add(this.add.text(W / 2, y0 + 40, sub, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    const sc = this.makeScroll(root, x0, y0 + 68, w - 14, rowsH + 4, keep), rows = sc.content;
     list.forEach((r, i) => {
-      const y = y0 + 68 + i * row;
+      const y = i * row;
       const ok = needsOf(r).every(([id, n]) => G.count(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
-      root.add(this.add.image(x0 + 34, y + 16, "items", r.out).setScale(2));
+      rows.add(this.add.image(34, y + 16, "items", r.out).setScale(2));
       const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
       const label = r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name;
-      const t = this.add.text(x0 + 64, y, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b" });
-      root.add(t);
-      root.add(this.add.text(x0 + 64, y + 21, r.desc + (r.quality ? " ★" : ""), { ...font, fontSize: "12px", color: "#c9b48f" }));
+      const t = this.add.text(64, y, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b" });
+      rows.add(t);
+      rows.add(this.add.text(64, y + 21, r.desc + (r.quality ? " ★" : ""), { ...font, fontSize: "12px", color: "#c9b48f" }));
       if (ok) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => this.makeRecipe(r));
     });
-    root.add(this.add.text(W / 2, y0 + h - 26, `${at === "hand" ? "C" : "E"} or Esc to close${list.some((r) => r.quality) ? "   ·   ★ quality depends on your hands" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    const more = sc.done();
+    root.add(this.add.text(W / 2, y0 + h - 26, `${at === "hand" ? "C" : "E"} or Esc to close${more ? "   ·   wheel or arrow keys to scroll" : ""}${list.some((r) => r.quality) ? "   ·   ★ quality depends on your hands" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   makeRecipe(r: (typeof RECIPES)[number]) {
