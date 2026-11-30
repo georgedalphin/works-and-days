@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { GameState, rng, CHEST_SIZE, type Placed, type Slot, type SaveData } from "./state";
-import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFigureTexture, T, TILE, POSES, POSE } from "./textures";
+import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFigureTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
@@ -3306,68 +3306,88 @@ class TitleScene extends Phaser.Scene {
   farewell?: Phaser.GameObjects.Container;
   constructor() { super("Title"); }
 
-  /** Paint the still layers once: the dawn sky, and the land (hills, temple, sea, fields, olives) over it. */
+  /**
+   * Paint the still layers once, in whole pixels like the rest of the game: each is painted at a third of the screen's
+   * size (P) and shown three times larger. The dawn sky in bands, the sun, clouds, and the land (hills, temple, sea,
+   * fields, olives) over it; the ploughman and his ox; a bird.
+   */
   paint() {
     if (this.textures.exists("titleSky")) return;
-    const sky = this.textures.createCanvas("titleSky", W, H)!, c = sky.getContext();
-    const g = c.createLinearGradient(0, 0, 0, HORIZON + 20);
-    g.addColorStop(0, "#141a33"); g.addColorStop(0.35, "#2e3560"); g.addColorStop(0.62, "#7a5a78"); g.addColorStop(0.82, "#d88a6a"); g.addColorStop(1, "#f6d08e");
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    for (let i = 0; i < 70; i++) { const y = Math.random() * 150, a = (1 - y / 150) * 0.8; c.fillStyle = `rgba(255,248,230,${a.toFixed(2)})`; c.fillRect(Math.random() * W, y, Math.random() < 0.15 ? 2 : 1, 1); } // the last stars
+    const P = 3, w = W / P, h = Math.ceil(H / P), hz = HORIZON / P;
+    const fill = (c: CanvasRenderingContext2D, col: string, x: number, y: number, ww: number, hh: number) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+    /** Bands of flat color from top to bottom, stepped like the old consoles' skies. */
+    const bands = (c: CanvasRenderingContext2D, x0: number, ww: number, stops: [number, string][]) => {
+      for (let i = 0; i < stops.length; i++) { const [y0, col] = stops[i], y1 = i + 1 < stops.length ? stops[i + 1][0] : h; fill(c, col, x0, y0, ww, y1 - y0); }
+    };
+    const sky = this.textures.createCanvas("titleSky", w, h)!, c = sky.getContext();
+    bands(c, 0, w, [[0, "#141a33"], [14, "#1c2244"], [28, "#262c55"], [40, "#3a3b66"], [52, "#56496e"], [62, "#7a5a78"], [72, "#a46a72"], [82, "#c87a6c"], [92, "#e09872"], [100, "#eeb680"], [106, "#f6d08e"]]);
+    let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 46; i++) { const y = Math.floor(rnd() * 50); fill(c, y < 22 ? "#fff8e6" : "#d8cfe0", Math.floor(rnd() * w), y, 1, 1); } // the last stars
     sky.refresh();
 
-    const sun = this.textures.createCanvas("titleSun", 220, 220)!, sc = sun.getContext(), sg = sc.createRadialGradient(110, 110, 0, 110, 110, 110);
-    sg.addColorStop(0, "rgba(255,250,225,1)"); sg.addColorStop(0.16, "rgba(255,236,170,1)"); sg.addColorStop(0.2, "rgba(255,210,140,0.55)"); sg.addColorStop(0.5, "rgba(255,180,110,0.18)"); sg.addColorStop(1, "rgba(255,160,100,0)");
-    sc.fillStyle = sg; sc.fillRect(0, 0, 220, 220); sun.refresh();
+    // The sun: a disc of white-gold with stepped rings of glow (added light over the sky).
+    const sun = this.textures.createCanvas("titleSun", 74, 74)!, sc = sun.getContext();
+    for (const [r, a] of [[36, 0.07], [28, 0.1], [20, 0.16], [13, 0.3]] as [number, number][]) { sc.globalAlpha = a; disc(sc, 37, 37, r, r, "#ffb070"); }
+    sc.globalAlpha = 1; disc(sc, 37, 37, 8, 8, "#ffe6a0"); disc(sc, 37, 37, 6, 6, "#fff8e0");
+    sun.refresh();
 
-    const cl = this.textures.createCanvas("titleCloud", 180, 50)!, cc = cl.getContext();
-    for (const [x, y, r] of [[40, 30, 18], [70, 22, 22], [105, 26, 20], [135, 32, 15], [85, 34, 18]]) { const rg = cc.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, "rgba(255,214,190,0.55)"); rg.addColorStop(1, "rgba(255,214,190,0)"); cc.fillStyle = rg; cc.fillRect(0, 0, 180, 50); }
+    // A cloud: flat lumps lit pink from below.
+    const cl = this.textures.createCanvas("titleCloud", 60, 18)!, cc = cl.getContext();
+    for (const [x, y, r] of [[13, 10, 6], [23, 7, 7], [35, 9, 7], [45, 11, 5], [28, 11, 6]] as [number, number, number][]) disc(cc, x, y, r, r * 0.7, "#e6b4b0");
+    fill(cc, "#f2c8b4", 8, 13, 42, 2); for (const [x, y, r] of [[22, 6, 4], [33, 7, 4]] as [number, number, number][]) disc(cc, x, y, r, r * 0.6, "#f6d6c4");
     cl.refresh();
 
-    const land = this.textures.createCanvas("titleLand", W, H)!, l = land.getContext();
-    const ridge = (pts: [number, number][], fill: string) => { l.fillStyle = fill; l.beginPath(); l.moveTo(0, H); for (const [x, y] of pts) l.lineTo(x, y); l.lineTo(W, H); l.closePath(); l.fill(); };
+    const land = this.textures.createCanvas("titleLand", w, h)!, l = land.getContext();
+    const ridge = (pts: [number, number][], col: string) => ppoly(l, [[0, h], ...pts.map(([x, y]) => [x / P, y / P] as [number, number]), [w, h]], col);
     // Far mountains, blue with distance, and a nearer range.
     ridge([[0, 270], [70, 238], [140, 262], [230, 214], [310, 250], [390, 232], [470, 262], [560, 226], [650, 256], [740, 218], [820, 246], [900, 228], [960, 252]], "#6a6290");
+    for (const [x, y] of [[230, 214], [740, 218], [560, 226]] as [number, number][]) ppoly(l, [[x / P, y / P], [x / P - 6, y / P + 4], [x / P + 5, y / P + 4]], "#8a7aa4"); // dawn on the peaks
     ridge([[0, 300], [90, 284], [180, 300], [260, 282], [350, 304], [440, 290], [520, 306], [600, 296], [700, 300], [960, 304]], "#4e5079");
-    // The sea, catching the dawn, along the left.
-    const sea = l.createLinearGradient(0, HORIZON - 14, 0, HORIZON + 30); sea.addColorStop(0, "#d8a07a"); sea.addColorStop(1, "#5a5a80");
-    l.fillStyle = sea; l.fillRect(0, HORIZON - 14, 620, 44); // runs on under the hill's shoulder
+    // The sea, catching the dawn, along the left: bands from gold to evening blue.
+    bands(l, 0, 620 / P, [[hz - 5, "#d8a07a"], [hz - 2, "#b88a7a"], [hz + 1, "#8f7480"], [hz + 4, "#6e6480"], [hz + 7, "#5a5a80"]]);
+    l.clearRect(0, hz + 10, 620 / P, h); // (the land covers the rest)
     // The hill on the right with its temple on top.
     ridge([[470, 336], [560, 300], [650, 262], [720, 246], [800, 250], [880, 274], [960, 290]], "#3b3f62");
-    const tx = 690, ty = 246; l.fillStyle = "#2c2f4c";
-    l.fillRect(tx, ty - 4, 76, 5); l.fillRect(tx - 3, ty - 7, 82, 4); // steps
-    for (let k = 0; k < 6; k++) l.fillRect(tx + 3 + k * 13, ty - 30, 5, 24); // columns
-    l.fillRect(tx - 2, ty - 35, 80, 5); // architrave
-    l.beginPath(); l.moveTo(tx - 4, ty - 35); l.lineTo(tx + 38, ty - 50); l.lineTo(tx + 80, ty - 35); l.closePath(); l.fill(); // pediment
-    l.fillStyle = "rgba(255,200,140,0.35)"; for (let k = 0; k < 6; k++) l.fillRect(tx + 3 + k * 13, ty - 30, 1, 24); // dawn light on the columns
+    const tx = 230, ty = 82, dk = "#2c2f4c";
+    fill(l, dk, tx, ty - 1, 26, 2); fill(l, dk, tx - 1, ty - 2, 28, 1); // steps
+    for (let k = 0; k < 6; k++) { fill(l, dk, tx + 1 + k * 4.4 | 0, ty - 10, 2, 8); fill(l, "#6a5a6a", (tx + 1 + k * 4.4) | 0, ty - 10, 1, 8); } // columns, dawn on their edges
+    fill(l, dk, tx - 1, ty - 12, 28, 2); ppoly(l, [[tx - 2, ty - 12], [tx + 13, ty - 17], [tx + 28, ty - 12]], dk); // architrave, pediment
     // The fields: the near land, ploughed in long furrows running away to the hills.
-    const field = l.createLinearGradient(0, HORIZON, 0, H); field.addColorStop(0, "#5a5a3a"); field.addColorStop(0.3, "#6a5a34"); field.addColorStop(1, "#2e2818");
-    l.fillStyle = field; l.beginPath(); l.moveTo(0, HORIZON + 30); l.lineTo(470, 336); l.lineTo(960, 300); l.lineTo(W, H); l.lineTo(0, H); l.closePath(); l.fill();
-    l.strokeStyle = "rgba(30,22,12,0.35)"; l.lineWidth = 1;
-    for (let k = -14; k <= 30; k++) { l.beginPath(); l.moveTo(560 + k * 6, 318); l.lineTo(560 + k * 70, H); l.stroke(); }
-    l.fillStyle = "rgba(255,210,150,0.06)"; l.fillRect(0, HORIZON + 30, W, 40); // the low sun across the field
+    const fieldTop = (x: number) => (x < 470 / P ? hz + 10 + ((336 / P - hz - 10) * x) / (470 / P) : 336 / P + ((300 / P - 336 / P) * (x - 470 / P)) / (w - 470 / P));
+    for (let x = 0; x < w; x++) {
+      const y0 = Math.round(fieldTop(x));
+      for (let y = y0; y < h; y++) { const t = (y - hz) / (h - hz); l.fillStyle = t < 0.22 ? "#5e5a3a" : t < 0.4 ? "#6a5a34" : t < 0.6 ? "#5a4a2c" : t < 0.8 ? "#463a24" : "#2e2818"; l.fillRect(x, y, 1, 1); }
+    }
+    for (let k = -14; k <= 30; k += 2) pline(l, (560 + k * 6) / P, 318 / P + 6, (560 + k * 70) / P, h, "rgba(30,22,12,0.35)"); // furrows
+    for (let x = 0; x < w; x++) fill(l, "#6e6440", x, Math.round(fieldTop(x)), 1, 1); // the low sun along the field's edge
     // Olive trees, dark against the dawn: grey-green crowns on twisted trunks.
     const olive = (x: number, y: number, s: number) => {
-      l.fillStyle = "#231c14"; l.beginPath(); l.moveTo(x - 4 * s, y); l.quadraticCurveTo(x - 7 * s, y - 20 * s, x - 2 * s, y - 34 * s); l.lineTo(x + 3 * s, y - 34 * s); l.quadraticCurveTo(x + 7 * s, y - 16 * s, x + 6 * s, y); l.closePath(); l.fill();
-      for (const [dx, dy, r, col] of [[-16, -42, 18, "#28301e"], [10, -48, 20, "#2c3622"], [0, -60, 18, "#323e26"], [-6, -46, 14, "#3e4a30"], [16, -40, 13, "#36422a"]] as [number, number, number, string][]) { l.fillStyle = col; l.beginPath(); l.ellipse(x + dx * s, y + dy * s, r * s, r * s * 0.7, 0, 0, Math.PI * 2); l.fill(); }
-      l.fillStyle = "rgba(255,200,140,0.16)"; l.beginPath(); l.ellipse(x + 6 * s, y - 62 * s, 10 * s, 5 * s, 0, 0, Math.PI * 2); l.fill();
+      x /= P; y /= P; s /= P;
+      ppoly(l, [[x - 4 * s, y], [x - 6 * s, y - 14 * s], [x - 3 * s, y - 24 * s], [x - 2 * s, y - 34 * s], [x + 3 * s, y - 34 * s], [x + 5 * s, y - 20 * s], [x + 6 * s, y - 8 * s], [x + 6 * s, y]], "#231c14");
+      leafy(l, [[-16, -42, 16], [16, -40, 12], [10, -48, 18], [-6, -46, 13], [0, -60, 16]].map(([dx, dy, r]) => [x + dx * s, y + dy * s, r * s] as [number, number, number]), "#28301e", "#323e26", "#4a5434", Math.round(x * 7 + y));
+      for (const [dx, dy] of [[4, -64], [12, -60], [-2, -62]]) fill(l, "#8a7450", Math.round(x + dx * s), Math.round(y + dy * s), 2, 1); // dawn on the crown's top
     };
     olive(70, H - 40, 2.1); olive(880, H - 60, 1.7); olive(300, 372, 0.8); olive(610, 346, 0.6);
     land.refresh();
 
-    // The ploughman and his ox, small and dark, two frames of walking.
-    const pl = this.textures.createCanvas("titlePlough", 64, 30)!, pc = pl.getContext();
+    // The ploughman and his ox, small and dark, two frames of walking (shown three times larger).
+    const pl = this.textures.createCanvas("titlePlough", 40, 18)!, pc = pl.getContext();
     for (const f of [0, 1]) {
-      const o = f * 32, d = (x: number, y: number, w: number, h: number) => pc.fillRect(o + x, y, w, h);
+      const o = f * 20, d = (x: number, y: number, ww: number, hh: number) => pc.fillRect(o + x, y, ww, hh);
       pc.fillStyle = "#1c1610";
-      d(1, 12, 12, 6); d(0, 10, 3, 4); d(0, 8, 1, 2); d(3, 8, 1, 2); // the ox: body, head, horns
-      d(2, 18, 1, f ? 5 : 6); d(5, 18, 1, f ? 6 : 5); d(9, 18, 1, f ? 5 : 6); d(12, 18, 1, f ? 6 : 5); d(13, 13, 1, 4); // legs, tail
-      d(13, 16, 8, 1); d(20, 16, 1, 6); d(17, 21, 5, 1); // the beam and the share
-      d(24, 6, 3, 3); d(23, 9, 5, 7); d(23, 16, 2, f ? 7 : 6); d(26, 16, 2, f ? 6 : 7); d(21, 11, 3, 1); // the man, hand on the plough
-      pc.fillStyle = "#e8c890"; d(25, 6, 1, 1); // a glint of dawn on his face
-      pl.add(String(f), 0, o, 0, 32, 30);
+      d(2, 7, 8, 4); d(0, 6, 3, 3); d(0, 4, 1, 2); d(2, 4, 1, 2); // the ox: body, head, horns
+      d(2, 11, 1, f ? 3 : 4); d(4, 11, 1, f ? 4 : 3); d(7, 11, 1, f ? 3 : 4); d(9, 11, 1, f ? 4 : 3); d(10, 8, 1, 3); // legs, tail
+      d(10, 10, 5, 1); d(14, 10, 1, 4); d(13, 13, 3, 1); // the beam and the share
+      d(16, 3, 2, 2); d(15, 5, 3, 5); d(15, 10, 1, f ? 4 : 3); d(17, 10, 1, f ? 3 : 4); d(14, 7, 1, 1); // the man, hand on the plough
+      pc.fillStyle = "#e8c890"; d(17, 3, 1, 1); // a glint of dawn on his face
+      pl.add(String(f), 0, o, 0, 20, 18);
     }
     pl.refresh();
+    // A bird, wings up and wings down.
+    const bd = this.textures.createCanvas("titleBird", 10, 3)!, bc = bd.getContext(); bc.fillStyle = "#1e1a28";
+    bc.fillRect(0, 0, 1, 1); bc.fillRect(1, 1, 1, 1); bc.fillRect(2, 2, 1, 1); bc.fillRect(3, 1, 1, 1); bc.fillRect(4, 0, 1, 1); // a "v"
+    bc.fillRect(5, 1, 2, 1); bc.fillRect(7, 2, 1, 1); bc.fillRect(8, 1, 2, 1); // flat
+    bd.add("0", 0, 0, 0, 5, 3); bd.add("1", 0, 5, 0, 5, 3); bd.refresh();
   }
 
   create() {
@@ -3375,28 +3395,34 @@ class TitleScene extends Phaser.Scene {
     const save = GameState.load();
     this.paint();
     this.cameras.main.setBackgroundColor("#141a33").fadeIn(900, 20, 26, 51);
-    this.add.image(0, 0, "titleSky").setOrigin(0, 0);
+    // Everything is drawn a third size and shown three times larger, and moves in steps of three, so it stays on the pixel grid.
+    const snap = (o: { x: number; y: number }) => { o.x = Math.round(o.x / 3) * 3; o.y = Math.round(o.y / 3) * 3; };
+    this.add.image(0, 0, "titleSky").setOrigin(0, 0).setScale(3);
     // The sun comes up slowly behind the hills; clouds drift; the sea glitters.
-    const sun = this.add.image(318, 300, "titleSun").setBlendMode(Phaser.BlendModes.ADD); // rising in the saddle between two peaks
-    this.tweens.add({ targets: sun, y: 214, duration: 40000, ease: "Sine.easeOut" });
+    const sun = this.add.image(318, 300, "titleSun").setScale(3).setBlendMode(Phaser.BlendModes.ADD); // rising in the saddle between two peaks
+    const rise = { y: 300 };
+    this.tweens.add({ targets: rise, y: 214, duration: 40000, ease: "Sine.easeOut", onUpdate: () => { sun.y = Math.round(rise.y / 3) * 3; } });
     for (let i = 0; i < 4; i++) {
-      const cl = this.add.image(Phaser.Math.Between(0, W), Phaser.Math.Between(150, 250), "titleCloud").setAlpha(0.5 + Math.random() * 0.4).setScale(0.8 + Math.random() * 1.2, 0.7 + Math.random() * 0.5);
-      this.tweens.add({ targets: cl, x: cl.x + W + 200, duration: Phaser.Math.Between(80000, 140000), repeat: -1, onRepeat: () => { cl.x = -200; } });
+      const cl = this.add.image(Phaser.Math.Between(0, W), Phaser.Math.Between(150, 250), "titleCloud").setAlpha(0.5 + Math.random() * 0.3).setScale(3); snap(cl);
+      const drift = { x: cl.x };
+      this.tweens.add({ targets: drift, x: cl.x + W + 200, duration: Phaser.Math.Between(80000, 140000), repeat: -1, onUpdate: () => { cl.x = Math.round(drift.x / 3) * 3; }, onRepeat: () => { drift.x = -200; } });
     }
-    this.add.image(0, 0, "titleLand").setOrigin(0, 0);
+    this.add.image(0, 0, "titleLand").setOrigin(0, 0).setScale(3);
     for (let i = 0; i < 26; i++) {
-      const gl = this.add.rectangle(Phaser.Math.Between(10, 460), Phaser.Math.Between(HORIZON - 12, HORIZON + 26), Phaser.Math.Between(3, 9), 1, 0xfff0c8).setAlpha(0);
+      const gl = this.add.rectangle(Phaser.Math.Between(4, 153) * 3, Phaser.Math.Between(HORIZON / 3 - 4, HORIZON / 3 + 8) * 3, Phaser.Math.Between(1, 3) * 3, 3, 0xfff0c8).setOrigin(0, 0).setAlpha(0);
       this.tweens.add({ targets: gl, alpha: { from: 0, to: 0.7 }, duration: Phaser.Math.Between(700, 1400), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 3000), repeatDelay: Phaser.Math.Between(400, 2600) });
     }
     // The ploughman crosses the field, as he has every spring since Hesiod.
-    const plough = this.add.sprite(W + 40, 368, "titlePlough", "0").setScale(1.6); // far up the field, above the menu
+    const plough = this.add.sprite(W + 40, 369, "titlePlough", "0").setScale(3); // far up the field, above the menu
     let step = 0; this.time.addEvent({ delay: 420, loop: true, callback: () => plough.setFrame(String(step++ % 2)) });
-    this.tweens.add({ targets: plough, x: -80, duration: 90000, repeat: -1 });
+    const walk = { x: W + 40 };
+    this.tweens.add({ targets: walk, x: -80, duration: 90000, repeat: -1, onUpdate: () => { plough.x = Math.round(walk.x / 3) * 3; } });
     // Birds going out to the fields, and motes drifting in the low light.
     this.time.addEvent({ delay: 4200, loop: true, startAt: 3800, callback: () => this.birds() });
     for (let i = 0; i < 30; i++) {
-      const m = this.add.circle(Math.random() * W, HORIZON + Math.random() * 280, 1, 0xffe6b0).setAlpha(0);
-      this.tweens.add({ targets: m, y: m.y - Phaser.Math.Between(30, 90), x: m.x + Phaser.Math.Between(-20, 20), alpha: { from: 0, to: 0.6 }, duration: Phaser.Math.Between(4000, 8000), yoyo: true, repeat: -1, delay: Math.random() * 6000 });
+      const m = this.add.rectangle(Phaser.Math.Between(0, 319) * 3, HORIZON + Phaser.Math.Between(0, 93) * 3, 3, 3, 0xffe6b0).setOrigin(0, 0).setAlpha(0);
+      const o = { x: m.x, y: m.y };
+      this.tweens.add({ targets: o, y: m.y - Phaser.Math.Between(10, 30) * 3, x: m.x + Phaser.Math.Between(-7, 7) * 3, duration: Phaser.Math.Between(4000, 8000), yoyo: true, repeat: -1, delay: Math.random() * 6000, onUpdate: () => { m.setPosition(Math.round(o.x / 3) * 3, Math.round(o.y / 3) * 3); }, onStart: () => this.tweens.add({ targets: m, alpha: { from: 0, to: 0.6 }, duration: 3000, yoyo: true, repeat: -1 }) });
     }
     // The meander borders, after Greek pottery: black and gold.
     const g = this.add.graphics();
@@ -3435,9 +3461,10 @@ class TitleScene extends Phaser.Scene {
   birds() {
     const n = Phaser.Math.Between(2, 5), y0 = Phaser.Math.Between(170, 290), fromLeft = Math.random() < 0.5;
     for (let i = 0; i < n; i++) {
-      const b = this.add.text(fromLeft ? -20 - i * 18 : W + 20 + i * 18, y0 + (i % 2) * 8 + i * 3, "v", { fontFamily: FONT, fontSize: "14px", color: "#1e1a28" }).setOrigin(0.5);
-      this.tweens.add({ targets: b, scaleY: { from: 1, to: 0.4 }, duration: 260, yoyo: true, repeat: -1 });
-      this.tweens.add({ targets: b, x: fromLeft ? W + 40 : -40, y: b.y - 40, duration: Phaser.Math.Between(14000, 20000), onComplete: () => b.destroy() });
+      const b = this.add.sprite(fromLeft ? -21 - i * 18 : W + 21 + i * 18, Math.round((y0 + (i % 2) * 8 + i * 3) / 3) * 3, "titleBird", "0").setScale(3);
+      let flap = i; const ev = this.time.addEvent({ delay: 260, loop: true, callback: () => { if (b.active) b.setFrame(String(flap++ % 2)); } });
+      const o = { x: b.x, y: b.y };
+      this.tweens.add({ targets: o, x: fromLeft ? W + 40 : -40, y: b.y - 39, duration: Phaser.Math.Between(14000, 20000), onUpdate: () => b.setPosition(Math.round(o.x / 3) * 3, Math.round(o.y / 3) * 3), onComplete: () => { ev.remove(); b.destroy(); } });
     }
   }
 
