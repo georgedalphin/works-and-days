@@ -117,7 +117,8 @@ export class Walker {
       if (d < 4 || this.wait <= 0) { s.setVelocity(0, 0); this.doing = this.doing === "home" ? "home" : "idle"; this.wait = 2 + Math.random() * 5; }
       else {
         // Mud, sand, brush and water slow folk as they slow you (the scene knows its ground).
-        const g = (this.scene as unknown as { groundFactorAt?: (x: number, y: number) => number }).groundFactorAt?.(s.x, s.y + 4) ?? 1;
+        const sc = this.scene as unknown as { groundFactorAt?: (x: number, y: number) => number; slopeFactor?: (x: number, y: number, vx: number, vy: number) => number };
+        const g = (sc.groundFactorAt?.(s.x, s.y + 4) ?? 1) * (sc.slopeFactor?.(s.x, s.y + 4, dx, dy) ?? 1);
         s.setVelocity((dx / d) * this.speed * g, (dy / d) * this.speed * g); moving = true; this.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
       }
     } else { s.setVelocity(0, 0); this.wait -= dt; }

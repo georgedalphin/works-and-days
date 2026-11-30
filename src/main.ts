@@ -38,6 +38,7 @@ import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
 import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
+import { makeRelief, layCliffs, cliffDir, heightAt, tileH, computeFaces, STEP, type Relief } from "./relief";
 import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
 import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
@@ -55,7 +56,7 @@ let inDark = false;
 const darkPen = () => (!inDark || G.warded("Hecate") || G.data.divine.day.hecateLight === G.dayNumber ? 0 : Math.max(0, Math.min(6, 3 - G.boon("Hecate"))));
 
 /** Things that fill a tile: arrows and dropped things are lost in them. */
-const BLOCKING = [T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.ORE, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL];
+const BLOCKING = [T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.ORE, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF];
 /** Water: 1 for shallows (wade), 2 for deep (swim), 0 for none. */
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
@@ -588,6 +589,7 @@ abstract class PlayScene extends Phaser.Scene {
     const w = this.underfoot();
     if (w) { speed = Math.min(speed, 70); this.dashLvl = 0; } // no running in water
     speed *= this.groundSpeed() * this.bushSpeed(dt, moving);
+    if (moving) speed *= this.slopeFactor(this.player.x, this.player.y + 5, vx, vy);
     const tf = this.treeFactor(this.player.x, this.player.y + 5);
     if (tf < 1) { speed *= tf; this.dashLvl = Math.min(this.dashLvl, 0.2); if (moving && tf <= TREE_SQUEEZE && !this.treeSaid) { this.treeSaid = true; G.say("You squeeze between the trees, slowly, branches catching at you."); } }
     const gear = G.gear; speed *= Math.max(0.7, 1 + 0.06 * gear.aiolos) * (gear.feet >= 2 && !w ? 1.04 : 1); // bronze weighs you down; good boots carry you
@@ -2245,7 +2247,7 @@ abstract class PlayScene extends Phaser.Scene {
     G.removeItem(rh.ammo, 1);
     const [tx, ty] = this.aimPoint();
     const sx = this.player.x, sy = this.player.y + 4;
-    const d = Math.hypot(tx - sx, ty - sy), r = this.spread(d) * (rh.sling ? 1.35 : 1);
+    const d = Math.hypot(tx - sx, ty - sy), r = this.spread(d) * (rh.sling ? 1.35 : 1) * this.heightAim(tx, ty);
     const a = Math.random() * Math.PI * 2, rr = this.trueShot() ? 0 : r * Math.sqrt(Math.random());
     const lx = tx + Math.cos(a) * rr, ly = ty + Math.sin(a) * rr;
     if (!rh.sling) {
@@ -2288,6 +2290,12 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** The bare ground at a point (mud, sand): 1 where it doesn't slow. The wild has soils; other places don't. */
   soilAt(_x: number, _y: number, _shod = 0): number { return 1; }
+  /** Slopes (the wild has them): how a way taken at a point speeds or slows whoever takes it. */
+  slopeFactor(_x: number, _y: number, _vx: number, _vy: number): number { return 1; }
+  /** How much nearer a creature must come to notice you (the wild: less, when you are above it on a cliff). */
+  vantage(_a: Animal): number { return 1; }
+  /** How the height between you and your mark changes the spread of a shot. */
+  heightAim(_tx: number, _ty: number): number { return 1; }
   /** How the footing at a point slows anyone crossing it, as it slows you unshod: water, brush, reeds, thorns, mud, sand. */
   groundFactorAt(x: number, y: number): number {
     const w = this.depthAt(x, y + 1);
@@ -2324,7 +2332,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (Math.abs(v.x - a.gApplied.x) > 0.01 || Math.abs(v.y - a.gApplied.y) > 0.01) { a.gBase.x = v.x; a.gBase.y = v.y; }
     const w = this.depthAt(s.x, s.y + 5);
     if (!BREATHLESS.has(a.kind)) this.steer(a, w, dt);
-    const f = this.groundFactorAt(s.x, s.y + 4);
+    const f = this.groundFactorAt(s.x, s.y + 4) * this.slopeFactor(s.x, s.y + 4, a.gBase.x, a.gBase.y);
     s.setVelocity(a.gBase.x * f, a.gBase.y * f); a.gApplied.x = v.x; a.gApplied.y = v.y;
     if (w !== a.wet) { a.wet = w; if (w) s.setCrop(0, 0, s.width, s.height - (w === 2 ? 7 : 3)); else s.setCrop(); }
     if (w !== 2 || BREATHLESS.has(a.kind)) { a.breath = Math.max(0, a.breath - dt * 2); return; }
@@ -3285,7 +3293,7 @@ abstract class PlayScene extends Phaser.Scene {
     const sx = a.sprite.x, sy = a.sprite.y - 4;
     const v = this.player.body!.velocity, d = Math.hypot(this.player.x - sx, this.player.y - sy);
     const T = 0.12 + d / ARROW_SPEED, lead = 0.7;
-    const ang = Math.random() * Math.PI * 2, rr = 14 * Math.sqrt(Math.random());
+    const ang = Math.random() * Math.PI * 2, rr = 14 * Math.sqrt(Math.random()) / this.heightAim(sx, sy + 8); // shooting up at you is harder, down easier
     const lx = this.player.x + v.x * T * lead + Math.cos(ang) * rr, ly = this.player.y + 4 + v.y * T * lead + Math.sin(ang) * rr;
     const img = this.add.image(sx, sy, "arrow").setDepth(100001);
     if (tint !== undefined) img.setTint(tint);
@@ -3437,7 +3445,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (d > 18 && d < 120 && a.state !== "walk") { a.state = "walk"; a.tx = this.player.x + (a.sprite.x < this.player.x ? -10 : 10); a.ty = this.player.y; a.timer = 2; }
         a.update(dt, this.player, 0); continue;
       }
-      a.update(dt, this.player, base * (G.lore(a.kind) >= 3 ? 0.67 : 1));
+      a.update(dt, this.player, base * (G.lore(a.kind) >= 3 ? 0.67 : 1) * this.vantage(a));
       // Noumenia: the gathered dead circle their crossroads or graveyard, until something draws them.
       if (a.orbit && (a.state === "idle" || a.state === "walk")) {
         const o = a.orbit, t = this.time.now / 1000 * 0.35 + o.phase, tx = o.cx + Math.cos(t) * o.r, ty = o.cy + Math.sin(t) * o.r * 0.6;
@@ -5352,7 +5360,8 @@ class WildScene extends PlayScene {
     // Gaps in the border on each open side (matching the neighbour's), each with a winding clear way to the middle.
     this.gates = { N: [], S: [], E: [], W: [] };
     // A way cleared through water leaves a ford rather than dry ground.
-    const carve = (x: number, y: number, road = false) => { for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1) objs[yy][xx] = waterKind(objs[yy][xx]) ? (road ? T.SHALLOW : objs[yy][xx]) : -1; };
+    const ways = new Set<number>(); // tiles of the cleared ways in: no cliff will cut them
+    const carve = (x: number, y: number, road = false) => { for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) ways.add(yy * WW + xx); for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1) objs[yy][xx] = waterKind(objs[yy][xx]) ? (road ? T.SHALLOW : objs[yy][xx]) : -1; };
     const ggen = rng(screenSeed(wx, wy) ^ 0x6a7e);
     const roadSides: Side[] = [];
     const within = this.siteSides(wx, wy);
@@ -5417,10 +5426,27 @@ class WildScene extends PlayScene {
       const n = sd === "N" || sd === "S" ? WW : WH;
       for (let i = 1; i < n - 1; i++) { const t = sd === "N" ? objs[1][i] : sd === "S" ? objs[WH - 2][i] : sd === "W" ? objs[i][1] : objs[i][WW - 2]; if (waterKind(t)) this.wetGates[sd].push(i); }
     }
+    // The lie of the land: heights from the world's own field, and cliffs where it drops too sharply.
+    this.relief = makeRelief(G.data.seed, wx, wy, WW, WH, this.isSea ? 6 : this.landTerrain);
+    if (plain) {
+      const keepClear: [number, number, number][] = [];
+      if (this.lm) keepClear.push([this.lm.x, this.lm.y, this.lm.def.r + 2]);
+      if (this.hasCave) keepClear.push([CAVE_AT.x, CAVE_AT.y + 1, 4]);
+      if (this.hasSpring) keepClear.push([SPRING.x, SPRING.y, 5]);
+      if (this.hasRevel) keepClear.push([REVEL.x, REVEL.y, 6]);
+      if (this.rec.crossroads) keepClear.push([cx, cy, 3]);
+      const keep = (x: number, y: number) => waterKind(objs[y][x]) > 0 || ground[y][x] === T.PATH || ways.has(y * WW + x) || objs[y][x] === T.EDGE || keepClear.some(([kx, ky, r]) => Math.hypot(x - kx, y - ky) <= r);
+      const open = (x: number, y: number) => !SOLID.includes(objs[y][x]) && objs[y][x] !== T.EDGE;
+      const starts: [number, number][] = [[cx, cy]];
+      for (const sd of ["N", "S", "E", "W"] as Side[]) for (const g of this.gates[sd]) starts.push(sd === "N" ? [g, 1] : sd === "S" ? [g, WH - 2] : sd === "W" ? [1, g] : [WW - 2, g]);
+      layCliffs(this.relief, G.data.seed, wx, wy, this.landTerrain, keep, open, starts);
+      for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) if (this.relief.face[y * WW + x]) objs[y][x] = T.CLIFF;
+    }
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: WW, height: WH });
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
     this.groundLayer = map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
     this.groundData = ground;
+    this.drawRelief();
     if (p.ground2 !== p.ground) softenPatches(map, this.groundLayer, ground, p.ground2, p.ground, seasonGroundTint(G));
     if (this.rec.roads?.length) softenPatches(map, this.groundLayer, ground, T.PATH, p.ground, seasonGroundTint(G), "softRoad");
     jitterLayer(map.createBlankLayer("details", ts)!.putTilesAt(scatterDetails(this.landTerrain, screenSeed(wx, wy) ^ 0xdec0, objs, () => false), 0, 0), true);
@@ -5461,7 +5487,7 @@ class WildScene extends PlayScene {
     this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : kinds * 2 + 1 + Math.floor(fgen() * 3), (x, y) =>
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS, kinds);
     this.time.delayedCall(1400, () => this.noteGrowing());
-    this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map();
+    this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map(); this.cliffPrev = new Map(); this.dropPush = 0; this.dropSaid = false;
     // Back within moments of leaving: the screen as you left it.
     const mem = SCREEN_MEMORY.get(this.key);
     this.memory = mem && Date.now() - mem.at < MEMORY_MS && plain ? mem : undefined;
@@ -6545,6 +6571,7 @@ class WildScene extends PlayScene {
     return null;
   }
   clearSite(tx: number, ty: number, w: number, h: number) {
+    this.unCliff(tx - 2, ty - 2, tx + w + 1, ty + h + 1);
     for (let y = ty - 1; y <= ty + h; y++) for (let x = tx - 1; x <= tx + w; x++) {
       const t = this.objects.getTileAt(x, y)?.index ?? -1;
       if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); }
@@ -6786,6 +6813,7 @@ class WildScene extends PlayScene {
     makeVillageProps(this);
     const r = rng(f.seed >>> 0), def = FARM_KINDS[f.kind], o = this.objects, gl = this.groundLayer!;
     // Clear the ground for it.
+    this.unCliff(f.tx - 2, f.ty - 2, f.tx + f.w + 1, f.ty + f.h + 1);
     for (let y = f.ty - 1; y <= f.ty + f.h; y++) for (let x = f.tx - 1; x <= f.tx + f.w; x++) {
       const t = o.getTileAt(x, y)?.index ?? -1;
       if (t !== -1 && t !== T.EDGE && t !== T.WATER) { o.putTileAt(-1, x, y); this.removeTrunk(x, y); }
@@ -7401,6 +7429,12 @@ class WildScene extends PlayScene {
     if (t === T.WATER || SOLID.includes(t)) return Infinity;
     return 3;
   }
+  /** A step between tiles: over a cliff, never; uphill, a little dearer, as walkers know. */
+  wayStep(ax: number, ay: number, bx: number, by: number): number {
+    const r = this.relief; if (!r) return 0;
+    if (cliffDir(r, ax, ay, bx, by) || (ax !== bx && ay !== by && (cliffDir(r, ax, ay, bx, ay) || cliffDir(r, ax, ay, ax, by)))) return Infinity;
+    return Math.max(0, tileH(r, bx, by) - tileH(r, ax, ay)) * 0.8;
+  }
   /** The hut, the shrine, the graves and the cave mouth stand in the way too. */
   wayBlocked(x: number, y: number) {
     const r = this.rec, inR = (tx: number, ty: number, w: number, h: number) => x >= tx && x < tx + w && y >= ty && y < ty + h;
@@ -7414,7 +7448,7 @@ class WildScene extends PlayScene {
   wayRoute(fx: number, fy: number, tx: number, ty: number): [number, number][] | null {
     const a = this.nearestOpen(Math.floor(fx / TILE), Math.floor(fy / TILE)), b = this.nearestOpen(tx, ty);
     if (!a || !b) return null;
-    const p = findPath(WW, WH, (x, y) => this.wayCost(x, y), a, b);
+    const p = findPath(WW, WH, (x, y) => this.wayCost(x, y), a, b, (ax, ay, bx, by) => this.wayStep(ax, ay, bx, by));
     return p ? p.map(([x, y]) => [x * TILE + 8, y * TILE + 8] as [number, number]) : null;
   }
   /** The ways in and out of this screen: the gaps in its border, roads marked. */
@@ -7440,7 +7474,7 @@ class WildScene extends PlayScene {
       const a = pool[Math.floor(Math.random() * pool.length)], others = pool.filter((q) => q !== a && Math.hypot(q.tile[0] - a.tile[0], q.tile[1] - a.tile[1]) > 10);
       if (!others.length) continue;
       const b = others[Math.floor(Math.random() * others.length)];
-      const pts = findPath(WW, WH, (x, y) => this.wayCost(x, y), a.tile, b.tile);
+      const pts = findPath(WW, WH, (x, y) => this.wayCost(x, y), a.tile, b.tile, (ax, ay, bx, by) => this.wayStep(ax, ay, bx, by));
       if (pts && pts.length > 6) return { pts: [[a.tile[0] * TILE + 8, a.tile[1] * TILE + 8], ...pts.map(([x, y]) => [x * TILE + 8, y * TILE + 8] as [number, number])], in: a.off, out: b.off };
     }
     return null;
@@ -7580,6 +7614,146 @@ class WildScene extends PlayScene {
     if (w.lying) return g.done.helped !== undefined ? "" : `Help ${g.met ? w.folk.name : "the hurt traveler"}`;
     if (d.id === "runner") return g.done.cheer !== undefined ? "" : "Hail the runner";
     return g.met ? `Talk to ${w.folk.name}` : `Greet ${theTitle(d.title)}`;
+  }
+
+  // ---------------------------------------------------------------- the lie of the land: slopes and cliffs
+  relief?: Relief;
+  reliefGfx?: Phaser.GameObjects.Graphics;
+  cliffGfx?: Phaser.GameObjects.Graphics;
+  cliffPrev = new Map<Phaser.GameObjects.GameObject, [number, number]>();
+  dropPush = 0; dropSaid = false;
+  /** The height under a point (world pixels), and the step it stands on. */
+  heightOf(x: number, y: number) { return this.relief ? heightAt(this.relief, x / TILE, y / TILE)[0] : 0; }
+  levelAt(x: number, y: number) {
+    const r = this.relief; if (!r) return 0;
+    const tx = Math.max(0, Math.min(WW - 1, Math.floor(x / TILE))), ty = Math.max(0, Math.min(WH - 1, Math.floor(y / TILE)));
+    return r.lvl[ty * WW + tx];
+  }
+  /**
+   * Going downhill is quicker, uphill slower, across a slope the same: by how much the ground rises along the way
+   * you go (height per tile). Everyone walks it: you, the beasts, the folk on the road.
+   */
+  slopeFactor(x: number, y: number, vx: number, vy: number): number {
+    const r = this.relief; if (!r) return 1;
+    const v = Math.hypot(vx, vy); if (v < 0.01) return 1;
+    const [, gx, gy] = heightAt(r, x / TILE, y / TILE), rise = (vx * gx + vy * gy) / v;
+    return rise > 0 ? Math.max(0.6, 1 - 0.28 * rise) : Math.min(1.25, 1 - 0.14 * rise);
+  }
+  /** From above a cliff you are hard to notice: a beast on a lower step marks you at half the distance. */
+  vantage(a: Animal): number {
+    if (!this.relief?.any) return 1;
+    return this.levelAt(this.player.x, this.player.y + 5) > this.levelAt(a.sprite.x, a.sprite.y + 4) ? 0.5 : 1;
+  }
+  /** A shot downhill flies truer, one uphill wilder: by the height between you and where you aim. */
+  heightAim(tx: number, ty: number): number {
+    if (!this.relief) return 1;
+    const d = (this.heightOf(this.player.x, this.player.y + 5) - this.heightOf(tx, ty)) / STEP;
+    return d > 0 ? Math.max(0.45, 1 - 0.2 * d) : Math.min(2, 1 - 0.3 * d);
+  }
+  /** The ground drawn in a few flat bands of light and shade by height, and the cliffs' lips and shadows. */
+  drawRelief() {
+    const r = this.relief; if (!r) return;
+    this.reliefGfx?.destroy(); this.cliffGfx?.destroy();
+    const g = this.reliefGfx = this.add.graphics().setDepth(0.5);
+    let sum = 0; for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) sum += tileH(r, x, y);
+    const mean = sum / (WW * WH);
+    for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
+      const b = Math.round((tileH(r, x, y) - mean) / 1.2);
+      if (!b) continue;
+      g.fillStyle(b > 0 ? 0xfff4d8 : 0x1e1408, Math.min(b > 0 ? 0.15 : 0.18, Math.abs(b) * (b > 0 ? 0.045 : 0.055))).fillRect(x * TILE, y * TILE, TILE, TILE);
+    }
+    this.drawCliffEdges();
+  }
+  drawCliffEdges() {
+    const r = this.relief; if (!r) return;
+    this.cliffGfx?.destroy();
+    const c = this.cliffGfx = this.add.graphics().setDepth(1.5);
+    if (!r.any) return;
+    const ROCK = 0x857a66, ROCKL = 0xa69a80, ROCKD = 0x6e6452, LIP = 0xd8c8a4, SHADE = 0x2a2016;
+    for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
+      // East and west: the side of the drop shows as a strip of rock on the low side, a lit lip on the high.
+      const e = cliffDir(r, x, y, x + 1, y);
+      if (e) {
+        const bx = (x + 1) * TILE, lowRight = e > 0, y0 = y * TILE;
+        const rx = lowRight ? bx : bx - 4;
+        c.fillStyle(ROCK).fillRect(rx, y0, 4, TILE);
+        c.fillStyle(ROCKD); for (const yy of [3, 8, 12]) c.fillRect(rx, y0 + yy, 4, 1);
+        c.fillStyle(ROCKL).fillRect(lowRight ? bx : bx - 1, y0, 1, TILE);
+        c.fillStyle(LIP).fillRect(lowRight ? bx - 1 : bx, y0, 1, TILE);
+        c.fillStyle(SHADE, 0.35).fillRect(lowRight ? bx + 4 : bx - 7, y0, 3, TILE);
+      }
+      // A drop to the north (the high ground south of it): the rim of rock along its top, its shadow on the ground below.
+      const s = cliffDir(r, x, y, x, y + 1);
+      if (s === -1) {
+        const by = (y + 1) * TILE, x0 = x * TILE;
+        c.fillStyle(LIP).fillRect(x0, by, TILE, 2);
+        c.fillStyle(ROCKD).fillRect(x0, by + 2, TILE, 1);
+        c.fillStyle(SHADE, 0.45).fillRect(x0, by - 2, TILE, 2); c.fillStyle(SHADE, 0.22).fillRect(x0, by - 5, TILE, 3);
+      }
+    }
+  }
+  /** A house, a shrine or a farm takes its ground: no cliff runs through it. */
+  unCliff(x0: number, y0: number, x1: number, y1: number) {
+    const r = this.relief; if (!r?.any) return;
+    const before = r.face.slice();
+    for (let y = Math.max(0, y0); y <= Math.min(WH - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(WW - 1, x1); x++) r.mask[y * WW + x] = 0;
+    computeFaces(r);
+    for (let i = 0; i < before.length; i++) if (before[i] && !r.face[i]) { const x = i % WW, y = (i / WW) | 0; if (this.objects.getTileAt(x, y)?.index === T.CLIFF) this.objects.putTileAt(-1, x, y); }
+    this.drawCliffEdges();
+  }
+  /** Is a step from one tile to the next across a cliff? (+1 down, -1 up, 0 no; folk and beasts take neither.) */
+  cliffStep(ax: number, ay: number, bx: number, by: number) { return this.relief ? cliffDir(this.relief, ax, ay, bx, by) : 0; }
+  /**
+   * Cliffs hold everyone to their own level: nothing climbs one, and beasts and folk don't go over. You can: push on at the
+   * edge and the drop gives way under you, and you land hard below. The faces that drop to the south are solid rock
+   * (the tile layer holds them); the other edges are kept here, each frame, after the bodies have moved.
+   */
+  cliffGuard(dt: number) {
+    const r = this.relief;
+    if (!r?.any || this.paused) { this.cliffPrev.clear(); return; }
+    const bodies: [Phaser.Physics.Arcade.Sprite, number, Animal | undefined][] = [[this.player, 5, undefined]];
+    for (const a of this.animals) if (a.sprite.active && !a.def.flies && a.state !== "dead") bodies.push([a.sprite, 4, a]);
+    for (const g of this.ways) for (const w of g.people) bodies.push([w.sprite, 4, undefined]);
+    for (const w of [...this.hutFolk, ...this.farmFolk]) bodies.push([w.sprite, 4, undefined]);
+    let pushing = false;
+    for (const [s, off, a] of bodies) {
+      const prev = this.cliffPrev.get(s) ?? [s.x, s.y];
+      const ox = Math.floor(prev[0] / TILE), oy = Math.floor((prev[1] + off) / TILE);
+      let nx = Math.floor(s.x / TILE);
+      const isPlayer = s === this.player;
+      // Across, then up or down: each way checked on its own, so you slide along a cliff rather than stick to it.
+      const dx = nx !== ox ? cliffDir(r, ox, oy, nx, oy) : 0;
+      if (dx) { if (isPlayer && dx > 0 && this.dropOver(dt, nx - ox, 0, r.lvl[oy * WW + ox] - r.lvl[oy * WW + nx])) { /* over it goes */ } else { s.x = prev[0]; (s.body as Phaser.Physics.Arcade.Body).velocity.x = 0; nx = ox; if (isPlayer && dx > 0) pushing = true; if (a && a.state === "walk") { a.state = "idle"; a.timer = 0.5; } } }
+      const ny = Math.floor((s.y + off) / TILE);
+      const dy = ny !== oy ? cliffDir(r, nx, oy, nx, ny) : 0;
+      if (dy) { if (isPlayer && dy > 0 && this.dropOver(dt, 0, ny - oy, r.lvl[oy * WW + nx] - r.lvl[ny * WW + nx])) { /* over */ } else { s.y = prev[1]; (s.body as Phaser.Physics.Arcade.Body).velocity.y = 0; if (isPlayer && dy > 0) pushing = true; if (a && a.state === "walk") { a.state = "idle"; a.timer = 0.5; } } }
+      this.cliffPrev.set(s, [s.x, s.y]);
+    }
+    // At the top of a south-facing face: the rock below is solid, so the push is read from the keys.
+    const px = Math.floor(this.player.x / TILE), py = Math.floor((this.player.y + 5) / TILE);
+    if (!pushing && this.facing === 0 && (this.keys?.S?.isDown || this.cursors?.down?.isDown) && py + 2 < WH && r.face[(py + 1) * WW + px] && cliffDir(r, px, py, px, py + 1) > 0) {
+      pushing = true;
+      if (this.dropOver(dt, 0, 2, r.lvl[py * WW + px] - r.lvl[(py + 2) * WW + px])) {
+        this.player.y = (py + 2) * TILE + 6; this.cliffPrev.set(this.player, [this.player.x, this.player.y]);
+      }
+    }
+    if (!pushing) this.dropPush = Math.max(0, this.dropPush - dt * 2);
+  }
+  /** Pushing against a drop: it holds you a moment, then you go over and land hard. True when you go. */
+  dropOver(dt: number, dx: number, dy: number, levels: number): boolean {
+    this.dropPush += dt * 1.8;
+    if (this.dropPush < 0.9) {
+      if (!this.dropSaid) { this.dropSaid = true; G.say("A sheer drop below you. Push on, and you'll jump down it (it will hurt)."); }
+      return false;
+    }
+    this.dropPush = 0;
+    const fall = Math.max(1, levels);
+    this.knock = 0.25; this.invuln = Math.max(this.invuln, 0.5);
+    const p = this.player; p.setVelocity(dx * 40, dy * 40);
+    this.tweens.add({ targets: p, scaleY: 0.85, yoyo: true, duration: 120 });
+    for (let i = 0; i < 6; i++) { const d = this.add.rectangle(p.x + (Math.random() - 0.5) * 10, p.y + 7, 2, 2, 0xcbb894).setDepth(p.y + 8); this.tweens.add({ targets: d, x: d.x + (Math.random() - 0.5) * 18, y: d.y - 3 - Math.random() * 5, alpha: 0, duration: 500, onComplete: () => d.destroy() }); }
+    this.harm(3 + fall * 3, `You jump down the drop and land hard${fall > 1 ? ", from a good height" : ""}.`, "fall", true);
+    return true;
   }
 
   // ---------------------------------------------------------------- the rams' rut
@@ -8838,6 +9012,7 @@ class WildScene extends PlayScene {
 
   update(_t: number, dms: number) {
     const dt = dms / 1000;
+    this.cliffGuard(dt);
     this.updateAnimals(dt);
     this.departures(dt);
     this.updateMythborn(dt);
@@ -10193,6 +10368,7 @@ class UIScene extends Phaser.Scene {
       "THE WILD",
       "The wild lies all around: the farm opens north, east and west (south is the village), and the village opens west and south too. The lands next door to home are always farmland, woodland or the mineral hills. Each place stays as you left it. Gaps in its borders can be anywhere along an edge. Forage shows its fruit once you know the plant (Q).",
       "Each land has a landmark: things to find (restocked each season), often a cache to search, and its own dangers.",
+      "The land rises and falls: downhill you go quicker, uphill slower, and shots fly truer downhill. Cliffs hold beasts and folk to their level; you can push on over a drop and jump down (it hurts), but never climb one. From above a cliff, beasts below are slow to notice you.",
       "Each stretch of country, a stadion from edge to edge, holds two to six of its land's plants (a few are very fruitful), the scarcer ones seldom. Find one and your journal notes where (WHERE THINGS GROW): go back when it has grown again.",
       "Far out lie citadels of the heroes' age, three stadia by three, walled with Cyclopean stone; and off the coasts, row on into the open sea to find its isles. Both go in your journal's Places.",
       "Somewhere out there are Delphi, where the Pythia speaks Apollo's oracles to the clean, once a month, and Knossos, Minos' palace, with the Labyrinth beneath it. Take a torch, and Ariadne's thread.",

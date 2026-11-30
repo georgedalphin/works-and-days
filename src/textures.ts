@@ -24,9 +24,11 @@ export const T = {
   SHALLOW: 42,
   // Citadels: Cyclopean masonry, paving, a palace column.
   CYCLO: 43, FLAGS: 44, COLUMN: 45,
+  // The rock face of a cliff that drops away to the south (seen face-on).
+  CLIFF: 46,
 };
 export const TILE = 16;
-const COUNT = 46;
+const COUNT = 47;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -145,6 +147,14 @@ function drawTile(c: Ctx, i: number) {
       for (const [x, y] of [[3, 3], [10, 5], [6, 10], [12, 12], [1, 13]]) px(c, o + x, y, 2, 1, "#a89870");
       for (const [x, y] of [[2, 6], [9, 9], [5, 14]]) px(c, o + x, y, 4, 1, "#b4dce0");
       break;
+    case T.CLIFF: { // the face of a drop: a lit lip at the top, layered rock, a shadow at its foot
+      px(c, o, 0, TILE, TILE, "#857a66");
+      px(c, o, 0, TILE, 2, "#c7b99c"); px(c, o, 2, TILE, 1, "#a69a80");
+      for (const [y, x0, w] of [[5, 0, 7], [5, 9, 7], [9, 2, 11], [12, 0, 5], [12, 7, 9]] as [number, number, number][]) { px(c, o + x0, y, w, 1, "#6e6452"); px(c, o + x0, y - 1, w, 1, "#958a74"); }
+      for (const [x, y] of [[3, 3], [11, 7], [6, 10], [13, 11], [1, 7]] as [number, number][]) px(c, o + x, y, 1, 1, "#a69a80");
+      px(c, o, 14, TILE, 2, "#5a5040");
+      break;
+    }
     case T.CYCLO: { // great rough blocks, fitted without mortar
       px(c, o, 0, TILE, TILE, "#9a907a");
       const blocks: [number, number, number, number][] = [[0, 0, 9, 6], [9, 0, 7, 7], [0, 6, 6, 5], [6, 7, 10, 5], [0, 11, 8, 5], [8, 12, 8, 4]];

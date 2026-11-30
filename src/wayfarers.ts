@@ -213,7 +213,7 @@ export function makeParty(def: WayDef, seed: number): Folk[] {
  * The cheapest way from one tile to another: roads are easiest, open ground next, brush and fords harder.
  * `cost` gives each tile's cost, or Infinity where no one can walk.
  */
-export function findPath(w: number, h: number, cost: (x: number, y: number) => number, from: [number, number], to: [number, number]): [number, number][] | null {
+export function findPath(w: number, h: number, cost: (x: number, y: number) => number, from: [number, number], to: [number, number], step?: (ax: number, ay: number, bx: number, by: number) => number): [number, number][] | null {
   const N = w * h, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
   const idx = (x: number, y: number) => y * w + x;
   const start = idx(from[0], from[1]), goal = idx(to[0], to[1]);
@@ -233,7 +233,8 @@ export function findPath(w: number, h: number, cost: (x: number, y: number) => n
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       const c = cost(nx, ny); if (!isFinite(c)) continue;
       if (dx && dy && (!isFinite(cost(x + dx, y)) || !isFinite(cost(x, y + dy)))) continue; // no cutting corners past trees
-      const nd = d + c * k, m = idx(nx, ny);
+      const sc = step ? step(x, y, nx, ny) : 0; if (!isFinite(sc)) continue; // a cliff between; the climb costs more
+      const nd = d + c * k + sc, m = idx(nx, ny);
       if (nd < dist[m]) { dist[m] = nd; prev[m] = n; push(nd, m); }
     }
   }
