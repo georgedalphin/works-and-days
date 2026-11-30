@@ -87,13 +87,13 @@ export const ELEMENT_OF: Record<string, "Earth" | "Water" | "Air" | "Fire"> = {
 export const ESSENCE = { refillSeconds: 12, tiredSlowdown: 0.4, runPerSecond: 2, runPerTap: 0.8 };
 export const EFFORT = {
   // Fire: Thymos (fighting) and Kratos (heavy labor).
-  strike: 3, shove: 2, throwSpear: 4, chop: 4, sapling: 3, stone: 4, boulder: 6, mine: 5,
+  strike: 2, shove: 1.5, throwSpear: 3, chop: 4, sapling: 3, stone: 4, boulder: 6, mine: 5,
   // Earth: Oikos (field work), Techne (making), Kardia (calming).
   till: 2, cut: 2, pull: 3, dig: 3, gather: 1, plant: 1, plantCutting: 2, repair: 5, hand: 1, station: 3, calm: 3,
   // Water: Gnosis (study), Logos (wit).
   study: 3, mock: 2,
   // Air: Ourania (aim), Pneuma (rites), Aiolos (running, per second: ESSENCE.runPerSecond).
-  shoot: 3, rite: 3,
+  shoot: 2.5, rite: 3,
 };
 export const skillCost = (effort: number, aretai: number) => (effort * 9) / (Math.max(0, aretai) + 6);
 

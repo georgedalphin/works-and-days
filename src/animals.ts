@@ -63,7 +63,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // Mortal trouble on the lonely roads: a man with a club, who wants your purse more than your life.
   // The bull-headed son of Pasiphae, in the dark of the Labyrinth. Its hunting is done by the Labyrinth itself.
   minotaur: { name: "minotaur", walk: 24, flee: 0, scare: 0, idle: [1, 3], body: [10, 6, 5, 14], frameRate: 6, aggression: 0, charge: 60, damage: 18, notice: 0, giveUp: 9999 },
-  brigand: { name: "brigand", walk: 20, flee: 100, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 10], frameRate: 7, aggression: 0, charge: 84, damage: 10, notice: 110, giveUp: 280 },
+  brigand: { name: "brigand", walk: 20, flee: 100, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 10], frameRate: 7, aggression: 0, charge: 84, damage: 7, notice: 110, giveUp: 280 }, // a club, swung to cow you: robbers want your purse, not your life
   strix: { name: "strix", walk: 20, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 4, 4, 10], frameRate: 10, aggression: 5, charge: 100, damage: 10, notice: 120, giveUp: 260, temper: "hunter" },
 };
 
@@ -211,7 +211,7 @@ export class Animal {
     s.setVelocity(Math.cos(ang) * d.charge, Math.sin(ang) * d.charge);
     if (dist < 10) {
       this.strikes?.(this);
-      this.state = "recoil"; this.timer = 0.7;
+      this.state = "recoil"; this.timer = 1.0; // a breath between blows
       s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60);
     }
   }

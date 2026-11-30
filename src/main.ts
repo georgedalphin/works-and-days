@@ -237,7 +237,7 @@ function landBlow(base: number): { dmg: number; where: string; turned: boolean }
   return { dmg, where, turned: a > 0 && dmg === 0 };
 }
 /** A creature's blow in Vitality: its old Fatigue figure scaled to Terata hits (a fox 2, a wolf 4, a boar 6, a lion 8). */
-const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 2.5));
+const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 3));
 /** Extra yield for things you understand fully. */
 const mastery = (id: string, n = 1) => (G.lore(id) >= 3 ? n : 0);
 const OBJ_SUBJECT: Record<number, string> = {
@@ -1463,7 +1463,7 @@ abstract class PlayScene extends Phaser.Scene {
       else if (!bow) this.useNow();
       else if (!this.canHunt) G.say("Not indoors.");
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.studyNow();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.Q) && ui(this).loreClosedAt < this.time.now - 250) this.studyNow(); // not the Q that just closed the lore book
     this.updateArrows(dt);
     this.updatePickups();
     return true;
@@ -1520,7 +1520,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.invuln > 0 || this.leaving) return;
     this.hurtAt = this.time.now;
     const d = SPECIES[a.kind];
-    const hit = landBlow(blowOf(d.damage) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
+    const cutthroat = a.kind === "brigand" && !!(this as unknown as { ways?: WayGroup[] }).ways?.some((g) => g.cutthroat && g.foes.includes(a as FigureFoe));
+    const hit = landBlow(blowOf(d.damage) + (cutthroat ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
     let dmg = armorWard(harmOf(a.kind), hit.dmg); // warding, divine protection
     const shifted = dmg > 0 && livingTurns(); if (shifted) dmg = 0; // living armor takes it
     if (G.warded("Ares") && dmg > 0) dmg = Math.max(1, Math.floor(dmg / 2)); // Ares turns the blow
@@ -1764,7 +1765,7 @@ abstract class PlayScene extends Phaser.Scene {
     const name = beast(a.kind);
     const thymos = G.data.aretai.Thymos ?? 3;
     if (!tool) { // bare fists: a light blow that knocks the creature back
-      const target = thymos + 2 + (cestus ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+      const target = thymos + 3 + (cestus ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
       const roll = d12(); this.gesture("act");
       if (roll > target) { G.say(`You swing your fist at the ${name} and miss (d12 ${roll}, needed 1–${target}).${b}`); return true; }
       const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q.hp;
@@ -1778,7 +1779,7 @@ abstract class PlayScene extends Phaser.Scene {
       G.say(`You ${cestus ? "drive your bound fist into" : "punch"} the ${name} and knock it back! (d12 ${roll}, needed 1–${target})${b}`);
       return true;
     }
-    const target = thymos + 3 + (weapon ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+    const target = thymos + 4 + (weapon ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
     const roll = 1 + Math.floor(Math.random() * 12);
     if (roll > target) { G.say(`You swing at the ${name} and miss (d12 ${roll}, needed 1–${target}).`); if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) a.bolt(this.player); return true; }
     const q = QUARRY[a.kind];
@@ -3096,7 +3097,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (from.kind === "centaur" && this.openGround(x, y) && Math.random() < 0.5) this.dropItem("Arrow", 1, x, y, "arrowStuck");
       return;
     }
-    const hit = landBlow(blowOf(8));
+    const hit = landBlow(blowOf(6));
     let dmg = armorWard(from.kind === "stymphalian" ? "uncanny" : "weapon", hit.dmg);
     if (dmg > 0 && livingTurns()) { dmg = 0; G.say("Your living armor shifts and the arrow glances off."); }
     G.heal(-dmg); G.addFatigue(1); this.invuln = 0.8;
@@ -7398,14 +7399,20 @@ class WildScene extends PlayScene {
           return;
         }
       } else if (nearest > 420) { g.phase = "gaveup"; G.say("You've lost them, for now. They'll be watching the road."); for (const a of live) { a.state = "idle"; a.timer = 99; a.sprite.setVelocity(0, 0); } return; }
+      // Only two press you at once; the rest circle at a few paces, waiting for an opening (and a bowman stands off to shoot).
+      const pressing = live.filter((a) => (a as FigureFoe).folk.extras.pole !== "bow").sort((p, q) => dist(p) - dist(q)).slice(0, 2);
       for (const a of live) {
+        if (!pressing.includes(a) && (a as FigureFoe).folk.extras.pole !== "bow" && a.state === "charge" && dist(a) < 60) {
+          const ang = Math.atan2(a.sprite.y - py, a.sprite.x - px) + 0.7;
+          a.state = "recoil"; a.timer = 0.5; a.sprite.setVelocity(Math.cos(ang) * 35, Math.sin(ang) * 35);
+        }
         // Hurt badly, a robber throws down his weapon and runs; a cutthroat may fight on.
         g.routTried ??= new Set();
         if (a.hp > 0 && a.hp <= 1 && !g.routTried.has(a)) { g.routTried.add(a); if (!g.cutthroat || Math.random() < 0.4) { this.rout(g, a); continue; } }
         if (a.state === "idle" || a.state === "walk") a.charge(30);
         if (g.cutthroat && a.state === "charge") a.chaseT = 30; // they don't tire of it
         if ((a as FigureFoe).folk.extras.pole === "bow" && a.state === "charge" && dist(a) > 70 && dist(a) < 230 && (g.shootT -= dt) <= 0) {
-          g.shootT = 2.2 + Math.random(); a.state = "recoil"; a.timer = 0.6; a.sprite.setVelocity(0, 0);
+          g.shootT = 3.2 + Math.random(); a.state = "recoil"; a.timer = 0.6; a.sprite.setVelocity(0, 0);
           this.time.delayedCall(250, () => { if (a.sprite.active && a.state !== "dead") this.shootAt(a); });
         }
       }
@@ -8867,6 +8874,7 @@ class UIScene extends Phaser.Scene {
       if (e.key === "`" || e.key === "~") { if (this.devPanel) this.closeDev(); else this.openDev(); }
       if ((e.key === "j" || e.key === "J") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook) { if (this.talkPanel) this.closeTalk(); else this.openJournal(); }
       if ((e.key === "k" || e.key === "K") && !this.market && !this.inv && !this.craft) { if (this.loreBook) this.closeLore(); else this.openLore(); }
+      if ((e.key === "q" || e.key === "Q") && this.loreBook) { this.closeLore(); this.loreClosedAt = this.time.now; return; } // Q led you to it; Q takes you back
       if (e.key === "m" || e.key === "M") G.say(SOUND.toggleMute() ? "Sound off (M to turn it back on)." : "Sound on.");
       if (e.key === "n" || e.key === "N") G.say(SOUND.toggleMusic() ? "Music on." : "Music off (N to bring it back). The world still sounds.");
       if ((e.key === "c" || e.key === "C") && !this.market && !this.inv && !this.loreBook && !this.chestPanel) { if (this.craft) this.closeCraft(); else this.openCraft(); }
@@ -11091,6 +11099,7 @@ class UIScene extends Phaser.Scene {
     if (focus) this.loreSel = focus;
     this.buildLore();
   }
+  loreClosedAt = -1e9;
   closeLore() { this.loreBook?.destroy(); this.loreBook = undefined; this.modal = this.help.visible || !!this.inv || !!this.market; }
 
   /** The book of what you know: every kind of thing you've met, and how well you understand it. */
