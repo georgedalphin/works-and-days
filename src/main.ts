@@ -59,8 +59,13 @@ const BLOCKING = [T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIV
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
 const BUSHES: Record<number, number> = { [T.BRUSH]: 0.55, [T.REEDS]: 0.6, [T.THORN]: 0.45 };
-/** Trees block only at the trunk: a round trunk lets you slip between two trees that stand corner to corner. */
-const TRUNKS: Record<number, number> = { [T.TREE]: 5.75, [T.OLIVE]: 5.75, [T.PINE]: 5.75, [T.SAPLING]: 4 };
+/**
+ * Trees block only at the trunk, and the trunk is narrow: you (and the beasts) can squeeze between two trees standing side by
+ * side, but slowly (treeFactor). Folk on the road walk through a stand of trees where it's quicker than going round.
+ */
+const TRUNKS: Record<number, number> = { [T.TREE]: 3, [T.OLIVE]: 3, [T.PINE]: 3, [T.SAPLING]: 2.5 };
+/** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
+const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
 const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && t !== T.WATER && t !== T.SHALLOW); // water is waded, swum or rowed
 const TREE_HITS = 3;
@@ -498,7 +503,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
     this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false;
-    this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false;
+    this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
     this.focusTag = this.add.text(0, 0, "", { fontFamily: FONT, fontSize: "6px", color: "#fbe39a", stroke: "#1f1712", strokeThickness: 2 }).setOrigin(0.5, 1).setResolution(5).setAlpha(0.9).setDepth(99982).setVisible(false);
@@ -581,6 +586,8 @@ abstract class PlayScene extends Phaser.Scene {
     const w = this.underfoot();
     if (w) { speed = Math.min(speed, 70); this.dashLvl = 0; } // no running in water
     speed *= this.groundSpeed() * this.bushSpeed(dt, moving);
+    const tf = this.treeFactor(this.player.x, this.player.y + 5);
+    if (tf < 1) { speed *= tf; this.dashLvl = Math.min(this.dashLvl, 0.2); if (moving && tf <= TREE_SQUEEZE && !this.treeSaid) { this.treeSaid = true; G.say("You squeeze between the trees, slowly, branches catching at you."); } }
     const gear = G.gear; speed *= Math.max(0.7, 1 + 0.06 * gear.aiolos) * (gear.feet >= 2 && !w ? 1.04 : 1); // bronze weighs you down; good boots carry you
     if (G.grace("Hermes") >= 4 && this.onRoad()) speed *= 1.25; // Road-Blessed
     if (this.pet?.riding || this.riding) speed *= this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75; // on horseback (a hungry horse flags)
@@ -2255,7 +2262,25 @@ abstract class PlayScene extends Phaser.Scene {
     const w = this.depthAt(x, y + 1);
     if (w === 1) return 0.5; if (w === 2) return 0.25;
     const b = BUSHES[this.objLayer()?.getTileAtWorldXY(x, y + 1)?.index ?? -1];
-    return (b ?? 1) * this.soilAt(x, y);
+    return (b ?? 1) * this.soilAt(x, y) * this.treeFactor(x, y + 1);
+  }
+  treeSaid = false;
+  /**
+   * Among the trees: right in a tree's tile (folk on the road push through), or between two trunks, it's a slow
+   * squeeze; brushing past a single trunk, a little slower. Trunks stand at the tile's middle, a little low.
+   */
+  treeFactor(x: number, y: number): number {
+    const L = this.objLayer(); if (!L) return 1;
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    let near = 0, f = 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const t = L.getTileAt(tx + dx, ty + dy)?.index ?? -1;
+      if (!(t in TRUNKS)) continue;
+      const d = Math.hypot((tx + dx) * TILE + 8 - x, (ty + dy) * TILE + 10 - y);
+      if (d < 7) return TREE_SQUEEZE;
+      if (d < 11) { near++; f = Math.min(f, TREE_BRUSH); }
+    }
+    return near >= 2 ? TREE_SQUEEZE : f;
   }
   /**
    * Other beings and the ground: after each creature has chosen where to go, mud, brush and water slow it as they slow you;
@@ -6497,7 +6522,7 @@ class WildScene extends PlayScene {
     const r = rng(seed >>> 0), female = ["Aphrodite", "Artemis", "Demeter", "Hera", "Athena", "Hecate"].includes(god) ? true : god === "Hades" ? r() < 0.5 : r() < 0.3;
     const folk = makeFolk(r, `site${seed}`, r() < 0.5 ? "elder" : "adult", female, new Set());
     const w = new Walker(this, folk, x, y, [x, y]);
-    this.physics.add.collider(w.sprite, this.objects); this.collideTrunks(w.sprite);
+    this.physics.add.collider(w.sprite, this.objects); // (folk walk through a stand of trees, slowly, where their way goes)
     this.siteFolk.push({ w, god, when, home: [x, y] });
     const sc = this;
     this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `Talk to ${folk.name}, ${role}` : ""; },
@@ -6684,7 +6709,7 @@ class WildScene extends PlayScene {
     }
     members.forEach((f, i) => {
       const w = new Walker(this, f, door[0] + (i - 1) * 12, door[1] + 6, door);
-      this.physics.add.collider(w.sprite, this.objects); this.physics.add.collider(w.sprite, solids); this.collideTrunks(w.sprite);
+      this.physics.add.collider(w.sprite, this.objects); this.physics.add.collider(w.sprite, solids); // (folk walk through a stand of trees, slowly, where their way goes)
       this.hutFolk.push(w);
     });
     const sc = this;
@@ -6755,7 +6780,7 @@ class WildScene extends PlayScene {
     const sc = this, head = members[0];
     members.forEach((m, i) => {
       const w = new Walker(this, m, door[0] + (i - 1) * 10, door[1] + 8, [door[0] + 20 + (i % 3) * 30, door[1] + 4]);
-      this.physics.add.collider(w.sprite, o); this.physics.add.collider(w.sprite, solids); this.collideTrunks(w.sprite);
+      this.physics.add.collider(w.sprite, o); this.physics.add.collider(w.sprite, solids); // (folk walk through a stand of trees, slowly, where their way goes)
       this.farmFolk.push(w);
     });
     const names = `${members[0].name} and ${members[1].name}${members.length > 2 ? ", and their household" : ""}`;
@@ -7336,7 +7361,8 @@ class WildScene extends PlayScene {
     if (t === T.FLOWERS) return 2.2;
     if (t === T.SHALLOW) return 6;
     if (t in BUSHES) return 6;
-    if (t in TRUNKS || t === T.WATER || SOLID.includes(t)) return Infinity;
+    if (t in TRUNKS) return 11; // through a stand of trees: slow, so taken only when going round is longer still
+    if (t === T.WATER || SOLID.includes(t)) return Infinity;
     return 3;
   }
   /** The hut, the shrine, the graves and the cave mouth stand in the way too. */
@@ -9487,7 +9513,7 @@ class VillageScene extends PlayScene {
       h.members.forEach((f, i) => {
         if ((G.data.friends ?? []).some((x) => x.id === f.id)) return; // gone to live with you
         const w = new Walker(this, f, door[0] + (i - 1) * 10, door[1] + 4, door);
-        this.physics.add.collider(w.sprite, this.objects); this.physics.add.collider(w.sprite, solids); this.collideTrunks(w.sprite);
+        this.physics.add.collider(w.sprite, this.objects); this.physics.add.collider(w.sprite, solids); // (folk walk through a stand of trees, slowly, where their way goes)
         w.sprite.setVisible(G.isDay);
         this.walkers.push({ w, h });
         const sc = this;
@@ -10081,7 +10107,7 @@ class UIScene extends Phaser.Scene {
       "CONTROLS",
       "Move: WASD or arrows. Run: tap Shift, fast, for bursts of speed (each tap spends a little Air).",
       "Aim: point the mouse at anything within two paces. Mouse outside the window: you act on what you face.",
-      "Left click or Space: work with what you hold. Right click or E: interact. Q: study.",
+      "Left click or Space: work with what you hold. Right click or E: interact (a right click also closes any open window). Q: study. You can squeeze between two trees, slowly.",
       "Items: 1–0 or the mouse wheel. I or Tab: inventory (click two slots to swap; what you wear is below). C: crafting. Clothes and armor: hold one and press Space to put it on.",
       "J: journal. K: lore book. F: the gods. P: who you are. V (hold): sing. M: mute. N: music. H or /: this help (wheel or ↑ ↓ to scroll it). Esc: pause, save and quit.",
       "",
@@ -10207,6 +10233,14 @@ class UIScene extends Phaser.Scene {
       if (this.ritual && k === "SPACE") return; else if (this.sheetPanel && k === "ESC") this.closeSheet(); else if (this.talkPanel && k === "ESC" && !this.ritual) this.closeTalk(); else if (this.craft && (k === "ESC" || (k === "E" && this.craftAt !== "hand"))) this.closeCraft(); else if (this.chestPanel && (k === "ESC" || k === "E")) this.closeChest(); else if (this.devPanel && k === "ESC") this.closeDev(); else if (this.loreBook && k !== "SPACE") this.closeLore(); else if (this.market && k === "ESC") this.closeMarket(); else if (this.inv && k === "ESC") this.toggleInventory(); else if (k === "ESC" && !this.help.visible && !this.dialog && !this.ritual && this.playScene()) this.openPause(); else closeHelp();
     });
     this.input.keyboard!.on("keydown-E", () => { if (this.market) this.closeMarket(); else if (this.talkPanel) this.closeTalk(); });
+    // A right click closes whatever window is open, as Esc does (but never opens the pause menu).
+    this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+      if (!p.rightButtonDown() || this.dialog || this.ritual) return;
+      const closed = this.sheetPanel ? (this.closeSheet(), true) : this.talkPanel ? (this.closeTalk(), true) : this.craft ? (this.closeCraft(), true)
+        : this.chestPanel ? (this.closeChest(), true) : this.devPanel ? (this.closeDev(), true) : this.loreBook ? (this.closeLore(), true)
+        : this.market ? (this.closeMarket(), true) : this.inv ? (this.toggleInventory(), true) : this.help.visible ? (closeHelp(), true) : false;
+      if (closed) this.closedByE = performance.now(); // the same click doesn't then act in the world
+    });
     hbg.setInteractive().on("pointerdown", () => { if (page < pages.length - 1) showPage(page + 1); else { closeHelp(); showPage(0); } });
   }
 

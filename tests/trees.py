@@ -1,49 +1,68 @@
-import asyncio
+"""Right click closes windows; squeezing between trees. Sections (args): close, squeeze, route, walker.
+close: the journal, crafting, the inventory and the help each closed by a right click (and the click not acting in the world).
+squeeze: a wall of trees across a cleared meadow; you walk (key d) through the gap between two of them: slowed, then free.
+route: wayRoute across the wall: through it when it's solid, round by a gap when the gap is near, through when it's far.
+walker: a traveler sent across the screen walks through the wall of trees (/home/claude/test/trees_walker.png)."""
+import asyncio, sys
 from playwright.async_api import async_playwright
-U="game.scene.getScene('UI')"; Wd="game.scene.getScene('Wild')"
-async def setup(b):
-    pg = await b.new_page(viewport={"width":960,"height":640})
-    errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-    await pg.goto("file:///home/claude/works-and-days/dist/index.html"); await pg.wait_for_timeout(1200)
-    await pg.mouse.click(480,320); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1500)
-    if await pg.evaluate("game.scene.isActive('Creation')"): await pg.evaluate("game.scene.getScene('Creation').finish()"); await pg.wait_for_timeout(1800)
-    await pg.evaluate(f"{U}.help.setVisible(false); {U}.modal=false; G.data.screens['3,0']={{terrain:3,special:false,feature:'Abandoned field',cleared:[]}}; G.data.wx=3;G.data.wy=0;G.data.entry='W';G.data.scene='Wild'; game.scene.getScene('House').goTo('Wild')")
-    await pg.wait_for_timeout(2600)
-    return pg, errs
-# clear a 10x10 area around (20,15), place trees, rebuild trunks, walk
-async def trial(pg, trees, start, keys, ms, label):
-    await pg.evaluate(f"""(()=>{{const s={Wd}; s.animals.forEach(a=>a.sprite.destroy()); s.animals=[];
-      for(let y=10;y<21;y++) for(let x=15;x<26;x++) s.objects.putTileAt(-1,x,y);
-      for(const [x,y,t] of {trees}) s.objects.putTileAt(t,x,y);
-      if(s.trunks) s.trunks.clear(true,true); s.trunks=undefined; s.trunkAt.clear(); s.buildTrunks();
-      s.player.setPosition({start[0]},{start[1]}); s.player.setVelocity(0,0); G.data.fatigue=0;}})()""")
-    await pg.wait_for_timeout(150)
-    for k in keys: await pg.keyboard.down(k)
-    await pg.wait_for_timeout(ms)
-    for k in keys: await pg.keyboard.up(k)
-    end = await pg.evaluate(f"[Math.round({Wd}.player.x), Math.round({Wd}.player.y)]")
-    print(label, "start", start, "end", end); return end
+sys.path.insert(0, '/home/claude/works-and-days/tests')
+from wayfarers import setup, Wd, U, spawn
+SHOT = "/home/claude/test/"
+
+WALL = f"""(gap)=>{{const s={Wd}; for(let y=1;y<29;y++) for(let x=2;x<38;x++) s.objects.putTileAt(-1,x,y);
+  for(let y=1;y<29;y++) if (!gap.includes(y)) s.objects.putTileAt(7, 20, y);
+  s.buildTrunks(); s.trunks.clear(true, true); s.trunkAt.clear();
+  s.objects.forEachTile((t)=>{{ const r={{7:3,5:2.5}}[t.index]; if(!r) return; const z=s.add.zone(t.x*16+8, t.y*16+10, r*2, r*2); s.physics.add.existing(z, true); z.body.setCircle(r); s.trunks.add(z); s.trunkAt.set(t.x+','+t.y, z); }});
+  for(const a of [...s.animals]) {{ a.sprite.destroy(); s.animals.splice(s.animals.indexOf(a),1); }} }}"""
+
 async def main():
+    which = sys.argv[1:] or ["close", "squeeze", "route", "walker"]
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader","--enable-unsafe-swiftshader"])
-        pg, errs = await setup(b)
-        # Two trees corner to corner at (20,15) and (21,16); walk from the upper right (tile 21,15) down-left to (20,16).
-        await trial(pg, "[[20,15,7],[21,16,7]]", (21*16+8, 15*16+2), ["a","s"], 900, "diagonal pair, walk diagonally through:")
-        # Two trees side by side at (20,15),(21,15): walk straight down between them from above.
-        await trial(pg, "[[20,15,7],[21,15,7]]", (21*16, 13*16), ["s"], 1000, "side-by-side pair, walk down between:")
-        # Stacked pair (20,15),(20,16): walk right between them.
-        await trial(pg, "[[20,15,7],[20,16,7]]", (18*16, 16*16), ["d"], 1000, "stacked pair, walk right between:")
-        # A single tree: walk past it closely
-        await trial(pg, "[[20,15,7]]", (17*16, 15*16+10), ["d"], 1000, "single tree, walk right along its row:")
-        # Bush: speed
-        await pg.evaluate(f"(()=>{{const s={Wd}; for(let x=15;x<26;x++) s.objects.putTileAt(4,x,15);}})()")
-        sp = []
-        await pg.evaluate(f"(()=>{{const s={Wd}; s.player.setPosition(16*16, 15*16+3);}})()"); await pg.wait_for_timeout(100)
-        await pg.keyboard.down("d"); await pg.wait_for_timeout(500)
-        sp.append(await pg.evaluate(f"Math.round({Wd}.player.body.velocity.x)")); sp.append(await pg.evaluate(f"{Wd}.player.isCropped"))
-        await pg.screenshot(path="/home/claude/test/bush_wade.png")
-        await pg.keyboard.up("d")
-        print("in bush: velocity, cropped =", sp)
-        print("trunks on a fresh farmland screen:", await pg.evaluate(f"{Wd}.trunkAt.size"))
-        print("ERRORS:", errs); await b.close()
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
+        pg, errs = await setup(b, 1, 3, 4, 0)
+        await pg.wait_for_function(f"{Wd}.scene.isActive() && {Wd}.player", timeout=90000)
+        if "close" in which:
+            for name, open_js, is_open in [("journal", f"{U}.openJournal()", f"!!{U}.talkPanel"), ("crafting", f"{U}.openCraft()", f"!!{U}.craft"),
+                                           ("inventory", f"{U}.toggleInventory()", f"!!{U}.inv"), ("help", f"{U}.help.setVisible(true); {U}.modal=true", f"{U}.help.visible")]:
+                await pg.evaluate(open_js); await pg.wait_for_timeout(300)
+                before = await pg.evaluate(is_open)
+                await pg.evaluate("window._acted = 0; const s=" + Wd + "; const f0=s.interactNow.bind(s); s.interactNow=()=>{ const t=performance.now()-game.scene.getScene('UI').closedByE; if (t>=150) window._acted++; f0(); }; 0")
+                await pg.mouse.click(480, 300, button="right"); await pg.wait_for_timeout(300)
+                print(f"{name}: open {before} -> after a right click {await pg.evaluate(is_open)} | modal {await pg.evaluate(f'{U}.modal')} | acted in the world {await pg.evaluate('window._acted')}", flush=True)
+        if "squeeze" in which:
+            await pg.evaluate(f"({WALL})([])")
+            # trunks of trees at y=14 and 15 sit at 234 and 250; between them your feet are at about 242
+            await pg.evaluate(f"(()=>{{const s={Wd}; s.player.setPosition(18*16, 237); s.invuln=99; G.data.fatigue=0; }})()"); await pg.wait_for_timeout(600)
+            xs = []
+            await pg.keyboard.down("d")
+            for i in range(14):
+                await pg.wait_for_timeout(500)
+                xs.append(round(await pg.evaluate(f"{Wd}.player.x")))
+            await pg.keyboard.up("d")
+            print("walking east through the gap between two trees (x every 0.5 s):", xs, "| wall at", 20 * 16 + 8, flush=True)
+            print(" passed:", xs[-1] > 21 * 16 + 8, "|", await pg.evaluate("window._log.filter(t=>/squeeze/.test(t)).join(' | ')"), flush=True)
+            print(" factors: open ground", await pg.evaluate(f"{Wd}.treeFactor(18*16, 242)"), "| beside one trunk", await pg.evaluate(f"{Wd}.treeFactor(20*16+8-9, 234)") ,
+                  "| between two", await pg.evaluate(f"{Wd}.treeFactor(20*16+8, 242)"), "| in a tree", await pg.evaluate(f"{Wd}.treeFactor(20*16+8, 234)"), flush=True)
+        if "route" in which:
+            for label, gap in [("a solid wall", []), ("a gap 2 rows off", [17]), ("a gap 12 rows off", [27])]:
+                await pg.evaluate(f"({WALL})({gap})")
+                r = await pg.evaluate(f"(()=>{{const p={Wd}.wayRoute(10*16+8, 15*16+8, 30, 15); return p ? p.map(([x,y])=>[x/16|0, y/16|0]) : null; }})()")
+                cross = [pt for pt in r if pt[0] == 20] if r else None
+                print(f"route across {label}: {len(r) if r else None} steps, crosses column 20 at {cross}", flush=True)
+        if "walker" in which:
+            await pg.evaluate(f"({WALL})([])")
+            await spawn(pg, "traveler", True); await pg.wait_for_timeout(500)
+            g = f"{Wd}.ways[0]"
+            path = await pg.evaluate(f"(()=>{{const w={g}.people[0]; return (w.path||[]).map(([x,y])=>[x/16|0,y/16|0]).filter(p=>p[0]>=19&&p[0]<=21).slice(0,4); }})()")
+            print("traveler's way across the wall:", path, flush=True)
+            xs = []
+            for i in range(24):
+                await pg.wait_for_timeout(800)
+                xs.append(await pg.evaluate(f"{g}.people[0].sprite.x|0"))
+            print(" traveler x every 0.8 s:", xs, flush=True)
+            await pg.evaluate(f"(()=>{{const s={Wd}, w={g}.people[0]; s.cameras.main.stopFollow(); s.cameras.main.centerOn(20*16, w.sprite.y);}})()"); await pg.wait_for_timeout(400)
+            await pg.screenshot(path=SHOT + "trees_walker.png")
+        print("errors:", errs[:5], flush=True)
+        await b.close()
+
 asyncio.run(main())
