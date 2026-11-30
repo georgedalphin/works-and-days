@@ -32,6 +32,7 @@ import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
 import { Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
+import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, type StallId, type Season } from "./market";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
@@ -8725,6 +8726,7 @@ class VillageScene extends PlayScene {
     this.add.image(16 * TILE + 8, 14 * TILE + 6, "well").setDepth(14 * TILE + 14); solid(16 * TILE + 8, 14 * TILE + 10, 18, 10);
     this.add.image(31 * TILE + 8, 25 * TILE + 8, "altar").setDepth(25 * TILE + 12); solid(31 * TILE + 8, 25 * TILE + 10, 12, 6);
     this.furnish(solid);
+    if (isMarketDay(G.dayNumber) && G.isDay) this.time.delayedCall(600, () => G.say("Market day: the agora is full of folk from the hill farms, and two more stalls have gone up, a fishmonger's and a merchant's from over the sea."));
     this.targets.push(
       { x: 16 * TILE + 8, y: 15 * TILE, label: "The village well", act: () => G.say("The village well. With your water jar in hand, press Space here to fill it.") },
       { x: 31 * TILE + 8, y: 25 * TILE + 12, label: "The village altar", act: () => ui(this).openAltar("shrine") },
@@ -8793,21 +8795,37 @@ class VillageScene extends PlayScene {
   }
 
   hens: { img: Phaser.GameObjects.Image; t: number; peck: number }[] = [];
+  crowd: { img: Phaser.GameObjects.Image; t: number; hx: number; hy: number }[] = [];
   stalls: { img: Phaser.GameObjects.Image; day: string; keeper: Phaser.GameObjects.Image; cries: string[]; t: number }[] = [];
   /** The village's furnishings (villageprops.ts): stalls, gardens, jars and woodpiles, the arbor, trees, hens and a dog. */
   furnish(solid: (x: number, y: number, w: number, h: number) => void) {
     makeVillageProps(this);
     const prop = (key: string, x: number, y: number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
-    // Market day on the square, every day: pots, fruit, cloth. At night the goods go in and a cloth is thrown over.
-    this.stalls = [];
-    const fr = rng(G.data.seed ^ 0x57a11), used = new Set<string>();
-    for (const [key, x, y, cries] of [["v_stallPots", 368, 222, ["Pots! Good Attic pots!", "Jars for oil, jars for wine!"]], ["v_stallFruit", 424, 222, ["Figs, sweet figs!", "Fresh from the orchard!"]], ["v_stallCloth", 264, 284, ["Fine wool, finely dyed!", "Cloth for a cloak!"]]] as [string, number, number, string[]][]) {
-      const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8);
-      // Behind the counter, the one who keeps it, calling out now and then.
-      const f = makeFolk(fr, `stall${this.stalls.length}`, fr() < 0.3 ? "elder" : "adult", fr() < 0.5, used), tk = `folk_${f.id}`;
+    // The market in the agora: pots, fruit, cloth every day; on market day a fishmonger and a merchant too, and a crowd.
+    // At night the goods go in and a cloth is thrown over. Each keeper stands behind the counter and calls out now and then.
+    this.stalls = []; this.crowd = [];
+    const fr = rng(G.data.seed ^ 0x57a11), used = new Set<string>(), mkt = isMarketDay(G.dayNumber);
+    const STALL_AT: [StallId, string, number, number][] = [["pots", "v_stallPots", 368, 222], ["fruit", "v_stallFruit", 424, 222], ["cloth", "v_stallCloth", 264, 284], ["fish", "v_stallFish", 410, 284], ["merchant", "v_stallMerch", 360, 284]];
+    for (const [id, key, x, y] of STALL_AT) {
+      const f = makeFolk(fr, `stall${this.stalls.length}`, fr() < 0.3 ? "elder" : "adult", fr() < 0.5, used); // drawn for every stall, so names stay the same
+      if (STALLS[id].marketDayOnly && !mkt) continue;
+      const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8), tk = `folk_${f.id}`;
       if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
       const keeper = this.add.image(x + 6, y - 13, tk, 0).setOrigin(0.5, 1).setDepth(y - 13);
-      this.stalls.push({ img: im, day: key, keeper, cries, t: 4 + fr() * 10 });
+      this.stalls.push({ img: im, day: key, keeper, cries: STALLS[id].cries, t: 4 + fr() * 10 });
+      const name = f.name, sc = this;
+      this.targets.push({ x, y: y + 4, get label() { return G.isDay ? `Trade with ${name}, ${STALLS[id].trade}` : ""; }, act: () => { sc.gesture("look"); ui(sc).openStall(id, name); } });
+    }
+    if (mkt) {
+      // Strangers in for market day: hill farmers, a shepherd or two, wives with baskets.
+      const cr = rng(G.data.seed ^ G.dayNumber ^ 0xa60a);
+      for (let i = 0; i < 6; i++) {
+        const f = makeFolk(cr, `crowd${i}`, cr() < 0.2 ? "elder" : cr() < 0.15 ? "child" : "adult", cr() < 0.5, used), tk = `folk_${f.id}`;
+        if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
+        const x = 236 + Math.floor(cr() * 190), y = 236 + Math.floor(cr() * 40);
+        const img = this.add.image(x, y, tk, 0).setOrigin(0.5, 1).setDepth(y).setFlipX(cr() < 0.5);
+        this.crowd.push({ img, t: 2 + cr() * 6, hx: x, hy: y });
+      }
     }
     prop("herm", 440, 286, 6, 4);
     // The plane tree, with benches in its shade.
@@ -8845,6 +8863,15 @@ class VillageScene extends PlayScene {
       h.img.setFlipX(nx < h.img.x);
       this.tweens.add({ targets: h.img, x: nx, y: ny, duration: 500 + Math.random() * 500, onUpdate: () => h.img.setDepth(h.img.y) });
       if (Math.hypot(h.img.x - this.player.x, h.img.y - this.player.y) < 24) this.tweens.add({ targets: h.img, x: h.img.x + Math.sign(h.img.x - this.player.x) * 20, duration: 300 }); // out from under your feet
+    }
+    for (const c of this.crowd) {
+      c.img.setVisible(G.isDay);
+      if (this.paused || !G.isDay || (c.t -= dt) > 0) continue;
+      c.t = 3 + Math.random() * 6;
+      const nx = Phaser.Math.Clamp(c.hx + (Math.random() - 0.5) * 50, 230, 430), ny = Phaser.Math.Clamp(c.hy + (Math.random() - 0.5) * 20, 232, 276);
+      if (Math.hypot(nx - this.player.x, ny - this.player.y) < 14) continue;
+      c.img.setFlipX(nx < c.img.x);
+      this.tweens.add({ targets: c.img, x: nx, y: ny, duration: 900 + Math.hypot(nx - c.img.x, ny - c.img.y) * 30, onUpdate: () => c.img.setDepth(c.img.y) });
     }
     for (const s of this.stalls) {
       const k = G.isDay ? s.day : "v_stallShut"; if (s.img.texture.key !== k) s.img.setTexture(k);
@@ -11582,7 +11609,8 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + h - 22, "K or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
-  marketMode: "cart" | "mill" = "cart";
+  marketMode: "cart" | "mill" | "stall" = "cart";
+  stall?: { id: StallId; keeper: string; said: string };
   /** The map: every screen you've walked, by its land, with the places you've found, your farm, and where you are. */
   mapPanel?: Phaser.GameObjects.Container;
   openMap() {
@@ -11634,6 +11662,72 @@ class UIScene extends Phaser.Scene {
   }
   openMarket(mode: "cart" | "mill" = "cart") { if (this.market || this.dialog) return; if (this.inv) this.toggleInventory(); this.closeTalk(); this.marketMode = mode; this.modal = true; this.buildMarket(); }
   closeMarket() { this.market?.destroy(); this.market = undefined; this.modal = this.help.visible || !!this.inv; }
+
+  /** A stall in the agora (market.ts): buy from today's stock, sell them the goods of their trade. */
+  openStall(id: StallId, keeper: string) {
+    if (this.market || this.dialog) return;
+    if (this.inv) this.toggleInventory(); this.closeTalk();
+    const d = STALLS[id];
+    this.stall = { id, keeper, said: d.greet[Math.floor(Math.random() * d.greet.length)] };
+    this.marketMode = "stall"; this.modal = true; this.buildStall();
+  }
+  buildStall() {
+    this.market?.destroy();
+    const st = this.stall!, d = STALLS[st.id], day = G.dayNumber, season = G.month.season as Season, mkt = isMarketDay(day);
+    const stock = stockOf(G.data.market, st.id, day, G.data.seed, season);
+    const font = { fontFamily: FONT, color: "#f2e6c9" };
+    const w = 760, h = 470, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
+    const root = this.add.container(0, 0).setDepth(23); this.market = root;
+    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    root.add(this.add.text(W / 2, y0 + 14, `${st.keeper}, ${d.trade}  ·  your purse: ${money(G.data.silver)}`, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 42, `${st.said}${mkt ? "  (Market day: everything's a little cheaper, and they pay a little more.)" : ""}`, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
+    const head = (x: number, y: number, t: string) => root.add(this.add.text(x, y, t, { ...font, fontSize: "15px", color: "#fbe39a" }));
+    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void) => {
+      const tx = this.add.text(x, y, t, { ...font, fontSize: "14px", color: ok ? "#f2e6c9" : "#8d877b" });
+      if (fn && ok) tx.setInteractive({ useHandCursor: true }).on("pointerover", () => tx.setColor("#f2c14e")).on("pointerout", () => tx.setColor("#f2e6c9")).on("pointerdown", () => { fn(); this.buildStall(); });
+      root.add(tx); return tx;
+    };
+    const say = (t: string) => { st.said = t; };
+    // Left: their wares.
+    const lx = x0 + 24; let y = y0 + 84;
+    head(lx, y, "Their wares (click to buy one)"); y += 24;
+    const wares = Object.entries(stock);
+    if (!wares.some(([, n]) => n > 0)) { row(lx, y, "Sold out for today. Fresh stock at dawn.", false); y += 20; }
+    for (const [id, n] of wares) {
+      const price = askPrice(id, season, day), ok = n > 0 && G.data.silver >= price;
+      row(lx, y, `${ITEMS[id].name}${n > 0 ? ` (${n} left)` : " (sold out)"}  ·  ${money(price)}`, ok, () => {
+        if (G.addItem(id, 1)) { say("\"Your pack's full, friend. Make room.\""); return; }
+        G.data.silver -= price; stock[id] = n - 1; SOUND.sfx("pickup");
+        say(`"${pick(["A good choice.", "It's yours.", "You won't regret it.", "Mind how you carry it."])}" (You buy the ${ITEMS[id].name.toLowerCase()} for ${money(price)}.${WEAR[id] ? " Hold it and press Space to wear it." : ""})`);
+      });
+      y += 20;
+    }
+    // Right: what they'll buy from you.
+    const rx = x0 + w / 2 + 20; y = y0 + 84;
+    const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes")), scale = G.count("Scale") > 0 ? 7 / 6 : 1;
+    head(rx, y, `What ${st.keeper} will buy (click: one; right side: all)`); y += 24;
+    const goods = G.data.slots.map((sl, i) => ({ sl, i })).filter(({ sl }) => sl && d.buys(sl.id) && (ITEMS[sl.id].value ?? 0) > 0);
+    if (!goods.length) { row(rx, y, `Nothing ${d.trade} wants.`, false); y += 20; }
+    const name = (sl: { id: string; q?: number }) => `${sl.q && sl.q > 1 ? QUALITY[sl.q] + " " : ""}${ITEMS[sl.id].name}`;
+    const sellN = (i: number, n: number) => {
+      let got = 0, k = 0; const sl = G.data.slots[i]; if (!sl) return;
+      const nm = name(sl).toLowerCase();
+      for (; k < n && G.data.slots[i]; k++) {
+        got += bidPrice(st.id, sl.id, sl.q ?? 1, G.data.market, day, hermes, scale, season);
+        G.data.market.sold[st.id] = (G.data.market.sold[st.id] ?? 0) + 1;
+        sl.qty -= 1; if (sl.qty <= 0) G.data.slots[i] = null;
+      }
+      G.data.silver += got; SOUND.sfx("pickup");
+      say(`${st.keeper} counts out ${money(got)} for ${k > 1 ? `${k} ${nm}` : `the ${nm}`}.${(G.data.market.sold[st.id] ?? 0) >= 6 ? " \"That's plenty of that for one day.\"" : ""}`);
+    };
+    for (const { sl, i } of goods.slice(0, 15)) {
+      const each = bidPrice(st.id, sl!.id, sl!.q ?? 1, G.data.market, day, hermes, scale, season);
+      row(rx, y, `${name(sl!)} × ${sl!.qty}  ·  ${money(each)}`, true, () => sellN(i, 1));
+      if (sl!.qty > 1) row(x0 + w - 60, y, "all", true, () => sellN(i, sl!.qty));
+      y += 20;
+    }
+    root.add(this.add.text(W / 2, y0 + h - 26, `They pay less as you sell them more in a day. ${mkt ? "" : `Next market day: ${daysToMarket(day) === 1 ? "tomorrow" : `in ${daysToMarket(day)} days`}.`}  ·  E or Esc to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+  }
 
   /** The miller's cart: leave goods in the pithos to sell, and buy seeds. */
   buildMarket() {

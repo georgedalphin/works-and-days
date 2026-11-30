@@ -48,6 +48,18 @@ export function makeVillageProps(scene: Phaser.Scene) {
   stall("v_stallPots", "#c4402a", "#efe6d2", pottery);
   stall("v_stallFruit", "#3a6a9a", "#efe6d2", produce);
   stall("v_stallCloth", "#6f8a3a", "#e6c74a", cloth);
+  // Market day's two: the fishmonger's (fish laid on wet reeds, an octopus) and a merchant's (copper, amber, fine jars).
+  stall("v_stallFish", "#3a6a9a", "#e9e1cf", (c) => {
+    px(c, 3, 18, 34, 2, "#6f9a3a");
+    for (const [x, col] of [[4, "#a8b4bc"], [11, "#c4ccd2"], [18, "#b86a5a"], [25, "#a8b4bc"]] as [number, string][]) { px(c, x, 16, 6, 2, col); px(c, x + 6, 16, 1, 2, col); px(c, x + 1, 16, 1, 1, "#2a1d14"); px(c, x, 15, 5, 1, "rgba(255,255,255,0.35)"); }
+    px(c, 31, 14, 5, 4, "#a8586a"); for (let i = 0; i < 4; i++) px(c, 31 + i, 18, 1, 2, "#8a4858");
+  });
+  stall("v_stallMerch", "#6a3a86", "#e6c74a", (c) => {
+    px(c, 4, 16, 6, 3, "#c4703f"); px(c, 5, 15, 4, 1, "#e08a50"); // a copper ingot
+    for (const [x, y] of [[13, 17], [15, 16], [17, 17]] as [number, number][]) px(c, x, y, 2, 2, "#e6a030"); // amber
+    amphora(c, 22, 20, "#2a2a2a", "#1a1a1a"); px(c, 23, 13, 4, 1, "#c4703f"); // a black-figure jar
+    px(c, 30, 15, 6, 4, "#d8d0bc"); px(c, 31, 16, 4, 2, "#6a3a86"); // a bolt of purple
+  });
   stall("v_stallShut", "#8a7a5a", "#bfae8a", () => {}, true);
 
   tex(scene, "v_amphorae", 16, 14, (c) => { px(c, 1, 12, 14, 2, SHADOW); amphora(c, 1, 13); amphora(c, 8, 13, "#c4703f", "#a05a30"); });
