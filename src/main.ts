@@ -72,6 +72,69 @@ const TEACH = "\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier 
 interface Target { x: number; y: number; label: string; act: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
 const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
+// ---- Hearsay: what people talk about teaches you about the world
+/** What each kind of person tends to talk about (lore ids; those missing in this build are skipped). */
+const HERBALS = ["sage", "yarrow", "willow", "dittany", "wormwood", "squill", "laurel", "asphodel", "cyclamen", "wildrose", "mandrake", "hellebore", "henbane", "hemlock", "mint", "fennel", "thyme", "poppy", "mushrooms"];
+const HUNTERS = ["deer", "boar", "hare", "wolf", "bear", "ibex", "horse", "bustard", "eagle", "fox", "jackal", "lion"];
+const SEAFOLK = ["crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil"];
+const TALK_TOPICS: Record<string, string[]> = {
+  // the village's four
+  theron: ["Millet", "Chickpeas", "Melon", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "swallow", "bees", "vine", "olive", "cicada", "vintage"],
+  eudora: ["centaur", "siren", "sphinx", "naiad", "satyr", "empousa", "lion", "cave", "oldcoin", "wolf", "bear", "strix", "stymphalian", "myrtle"],
+  myrrhine: ["augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
+  lykos: ["clay", "ochre", "stone", "obsidian", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
+  // village households, by trade
+  potter: ["clay", "ochre", "figurine", "stone"], weaver: ["goat", "thistle", "mountaintea", "caper", "poplar"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
+  carpenter: ["oak", "pine", "olive", "bramble", "reed", "poplar"], beekeeper: ["bees", "thyme", "poppy", "bear", "mountaintea", "wildrose"],
+  basketmaker: ["reed", "bramble", "oats", "heron", "duck", "ivy"], oldsoldier: ["centaur", "lion", "skeleton", "eidolon", "arrowhead", "fibula", "oldcoin", "scorpion", "jackal"],
+  midwife: HERBALS, baker: ["Millet", "oats", "Chickpeas", "cranes", "pleiadesSet", "olive"], charcoal: ["oak", "pine", "cave", "bat", "myrmex", "thornscrub"],
+  // people of the road
+  traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
+  pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
+  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
+  hunter: HUNTERS, herder: ["goat", "wolf", "jackal", "oats", "thistle", "satyr", "eagle"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
+  herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "heliadtear", "thunderstone", "sphinx", "scorpion"],
+  procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
+  // the huts in the wild
+  shepherd: ["goat", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather"],
+  horsebreeder: ["horse", "centaur", "oats", "thistle", "bustard"],
+};
+const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const lc1 = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+/**
+ * Now and then, what someone talks about teaches you about a thing in the world: what it is (Basics), or, from
+ * someone who knows it well, how it behaves (Deep). Never the Full understanding: that you must study yourself.
+ * Who they are decides what they talk of (their trade, their god, the land around). Returns the words to add, or "".
+ */
+function hearsay(o: { who: string; topics?: string; god?: string; terrain?: number; chance?: number }): string {
+  const logos = G.data.aretai.Logos ?? 3;
+  if (Math.random() > (o.chance ?? 0.3) + 0.02 * logos) return ""; // a good listener (Logos) catches more
+  const topics = (TALK_TOPICS[o.topics ?? ""] ?? []).filter((id) => LORE[id]);
+  const land = o.terrain ? terrain(o.terrain).name : "";
+  const pool: { id: string; w: number; deep: boolean }[] = [];
+  for (const id of Object.keys(LORE)) {
+    const t = G.lore(id), mine = topics.includes(id), d = LORE[id];
+    if (t >= (mine ? 2 : 1)) continue; // gossip tells you what a thing is; only someone who knows it tells you more
+    let w = mine ? 6 : 0.4;
+    if (o.god && d.patron.includes(o.god)) w += 1.5;
+    if (land && d.found.includes(land)) w += 1.5;
+    pool.push({ id, w, deep: t === 1 });
+  }
+  const total = pool.reduce((n, p) => n + p.w, 0); if (!total) return "";
+  let r = Math.random() * total, pickd = pool[0];
+  for (const p of pool) { if ((r -= p.w) <= 0) { pickd = p; break; } }
+  const d = LORE[pickd.id], tier = pickd.deep ? 2 : 1;
+  G.data.lore.tier[pickd.id] = tier; G.note("hearsay");
+  const has = (s: string) => s && s !== "—" && s !== "-";
+  let words: string;
+  const Who = cap1(o.who);
+  if (pickd.deep) words = `${Who} knows the ${d.name.toLowerCase()} well, and says so at length: "${d.habits}"`;
+  else if (d.category === "Sign") words = `${Who} says, apropos of nothing much: "When you see ${lc1(d.vague)}, that's ${d.name.replace(/^The /, "the ")}. ${has(d.mundane) ? d.mundane : ""}"`;
+  else if (d.category === "Mythic creature") words = `${Who} lowers their voice. "${cap1(d.vague)}? You mean the ${d.name.toLowerCase()}. Out in the ${d.found}, they say. ${has(d.magical) ? cap1(d.magical) : ""}${has(d.magical) ? "." : ""}"`;
+  else if (d.category === "Find") words = `${Who} once turned up ${d.vague}: "${d.name}, that was. ${has(d.mundane) ? cap1(d.mundane) : ""}."`;
+  else words = `Talk turns to ${d.vague}. "${d.name}," ${o.who} says. "You find it in the ${d.found.replace(/, /g, ", the ")}.${has(d.mundane) ? ` Good for ${lc1(d.mundane)}.` : ""}${has(d.magical) ? ` ${cap1(d.magical)}.` : ""}"`;
+  return `\n\n${words.replace(/\.\."/g, ".\"").replace(/ \."/g, ".\"")}\n\n(You know the ${d.name.toLowerCase()} better now: ${TIERS[tier]}. Press K for what you know.)`;
+}
 // ---- Thaumatapoiia: what your wonder-made things do (wonders.ts)
 /** A working bound into a thing, once it has settled. */
 const wonderOn = (item: string | undefined | null, id: WonderId): Ench | undefined => { if (!item) return undefined; const e = G.data.wonders.on[item]?.find((x) => x.id === id); return e && e.settleUntil === undefined ? e : undefined; };
@@ -2983,7 +3046,7 @@ abstract class PlayScene extends Phaser.Scene {
     const u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.talkToFriend(f, t), he = f.female ? "she" : "he", him = f.female ? "her" : "him";
     const opts: { label: string; fn: () => void }[] = [];
     const respawn = () => { for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = false; };
-    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const g = this.warmth(); u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. (+${g}: ${relLabel(G.rel(f.id))})`); } });
+    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const g = this.warmth(); u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, chance: 0.3 })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today && !(held.id === "Garland" && G.rel(f.id) >= MARRY_REL && !G.spouse)) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -6345,7 +6408,7 @@ class WildScene extends PlayScene {
     if (hut.hosted !== today) opts.push({ label: "Accept their hospitality", fn: () => {
       hut.hosted = today;
       G.data.fatigue = Math.max(0, G.data.fatigue - 30); G.essence = { ...G.essenceMax };
-      u.showTalk(kind.title, names, "They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while. (Energy +30, Essence full.)", [{ label: "Back", fn: again }]);
+      u.showTalk(kind.title, names, `They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while, and listen to them talk. (Energy +30, Essence full.)${hearsay({ who: "the eldest of them", topics: kind.id, god: kind.patron, terrain: this.rec.terrain, chance: 0.5 })}`, [{ label: "Back", fn: again }]);
     } });
     const held = G.selectedItem;
     const food = held && (ITEMS[held.id].kind === "crop" || ["Milk", "Honey", "Meat", "Grapes", "Wine", "WildGrapes", "Plum", "Cornel", "Mint", "Thyme"].includes(held.id));
@@ -7492,6 +7555,12 @@ class WildScene extends PlayScene {
     } }); };
     let text = said ?? (first ? pick(d.greet) : pick([`${w.folk.name} waits to hear what you want.`, `"Yes, friend?"`, `${w.folk.name} looks up.`]));
     const sub = `${this.wayNames(g)} · ${g.god}${g.god.endsWith("s") ? "'" : "'s"} folk`;
+    // Passing the time with people on the road: they talk of what they know.
+    if (!d.hostile && g.done.talk === undefined && !w.lying) opts.push({ label: `Pass the time with ${g.people.length > 1 ? "them" : w.folk.female ? "her" : "him"}`, fn: () => {
+      g.done.talk = today;
+      const heard = hearsay({ who: w.folk.name, topics: d.id, god: g.god, terrain: this.rec.terrain, chance: 0.55 });
+      again(`You stand a while and talk: where ${g.people.length > 1 ? "they've" : w.folk.female ? "she's" : "he's"} been, the weather, the price of things.${heard || ` Nothing you didn't know, but it passes the time pleasantly.`}`);
+    } });
     switch (d.id) {
       case "traveler":
         news("I came by"); share("Zeus", 5, "\"Bless you. A stranger's bread tastes of the gods.\" Zeus Xenios sees it.");
@@ -8432,7 +8501,7 @@ class VillageScene extends PlayScene {
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const g = this.warmth(); ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})`); } });
+    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const g = this.warmth(); ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: h.trade.id, god: h.trade.patron, terrain: 3, chance: 0.35 })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -8855,6 +8924,9 @@ class UIScene extends Phaser.Scene {
       "THE ARTS (R)",
       "Rites you know, and weaving. The Rural Arts (Hearth Blessing, Crop Blessing, Flock Thriving, Dawn Renewal, Wild Panic, Solar Witness) are taught by country folk; each is done in its place, and components, the hour and the season lower its CRs. Crowns and wreaths are woven of fresh plants (sprigs cut from trees with the sickle): a crown is worn, a wreath hangs at home.",
       "",
+      "HEARSAY",
+      "People talk of what they know: chatting with villagers and neighbors, passing the time with travelers on the road, sitting by a hut's fire, talking with your friends. Now and then it teaches you what some plant, beast, sign or wonder is (Basics), and someone who knows it well (a hunter about deer, the beekeeper about bees) tells you how it behaves (Deep). Logos makes you a better listener. Full understanding you must study yourself (Q).",
+      "",
       "THAUMATAPOIIA, WONDER-MAKING",
       "Lykos the smith teaches it once he knows you (4), and more when he knows you well (8); Hephaestus' favor (+4) gives his own: Flame Weapon and Living Armor. At a forge (yours; Lykos' for 5 silver, +1; the god's forge on its island, +5): choose a thing you carry or wear and a working. Components and cosmic costs are spent whether or not it takes; each check passed is a success (0 fails, 1 weak, 2 full, 3 a masterpiece). Long workings take a few days' sessions, and some must settle overnight or a week.",
       "",
@@ -9132,7 +9204,7 @@ class UIScene extends Phaser.Scene {
         const felt = 1 + Math.floor(Math.random() * 12) <= (G.data.aretai.Pneuma ?? 3) + 2;
         kledon = `\n\nAs you turn to go, ${v.name} says to no one in particular: ${KLEDON[G.data.nextWeather]}${felt ? " The words stay with you, as if meant for you: a kledon." : ""}`;
       }
-      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)`);
+      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${hearsay({ who: v.name, topics: v.id, god: v.patron, terrain: 3 })}`);
     } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${v.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
