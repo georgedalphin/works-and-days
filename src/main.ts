@@ -32,6 +32,7 @@ import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
 import { Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
+import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, type StallId, type Season } from "./market";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
@@ -100,6 +101,10 @@ const TALK_TOPICS: Record<string, string[]> = {
   // the huts in the wild
   shepherd: ["goat", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather"],
   horsebreeder: ["horse", "centaur", "oats", "thistle", "bustard"],
+  // the farmsteads of the farmlands
+  farm_flock: ["goat", "wolf", "jackal", "thistle", "oats", "eagle", "satyr"], farm_herbs: [...HERBALS.slice(0, 10), "poppy", "mint", "thyme"],
+  farm_grain: ["Millet", "Chickpeas", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "bustard", "hare"], farm_orchard: ["olive", "vine", "vintage", "cicada", "swallow", "fox"],
+  farm_bees: ["bees", "thyme", "poppy", "wildrose", "bear", "mountaintea", "swallow"],
 };
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const lc1 = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -5191,8 +5196,8 @@ class WildScene extends PlayScene {
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
-    if (plain) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupSites(); }
-    else { this.siteFolk = []; this.hutFolk = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
+    if (plain) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); }
+    else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
     if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it")) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
     this.setupSite(foundNow);
@@ -6107,7 +6112,7 @@ class WildScene extends PlayScene {
    */
   departures(dt: number) {
     const W = WW * TILE, H = WH * TILE, m = 6;
-    const owned = new Set<Animal>(); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) owned.add(a);
+    const owned = new Set<Animal>(this.farmGoats); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) owned.add(a);
     for (const a of [...this.animals]) {
       if (a.state === "dead" || a.state === "gone" || a.def.flies || a === this.monster || owned.has(a) || this.chase.has(a) || a.orbit) continue;
       const x = a.sprite.x, y = a.sprite.y;
@@ -6468,6 +6473,210 @@ class WildScene extends PlayScene {
     this.targets.push({ x: door[0], y: door[1] - 2, get label() { return G.isDay ? `Call at the hut` : "Knock at the hut door"; }, act: () => sc.visitHut(kind, names) });
     for (const w of this.hutFolk) this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `Talk to ${w.folk.name}` : ""; }, act: () => sc.visitHut(kind, names) });
     if (!hut.met) { hut.met = true; G.say(`A hut stands alone here, smoke rising from its roof. ${kind.title} lives here.`); }
+  }
+
+  // ---------------------------------------------------------------- farmsteads in the farmlands (farmsteads.ts)
+  farmFolk: Walker[] = [];
+  farmGoats: Animal[] = [];
+  /**
+   * Now and then a screen of Cultivated Farmlands holds a farm: a house, its business laid out beside it (a fold with a
+   * flock, herb beds, fields, an orchard, hives), a second smaller one on a middling farm, and the family and hands.
+   */
+  setupFarmstead() {
+    this.farmFolk = []; this.farmGoats = [];
+    if (this.rec.farm === undefined) {
+      this.rec.farm = null;
+      if (this.rec.terrain === FARMLANDS && !this.rec.hut && !this.site && (G.data.wx || G.data.wy) && Math.random() < FARM_CHANCE) {
+        const medium = Math.random() < MEDIUM_CHANCE, w = medium ? 19 : 13, h = medium ? 11 : 9;
+        const kind = FARM_KIND_IDS[Math.floor(Math.random() * FARM_KIND_IDS.length)];
+        const ok = (ox: number, oy: number) => {
+          if (Math.hypot((ox + w / 2) * TILE - this.player.x, (oy + h / 2) * TILE - this.player.y) < 110) return false;
+          for (let y = oy; y < oy + h; y++) for (let x = ox; x < ox + w; x++) {
+            const g = this.groundLayer?.getTileAt(x, y)?.index, o = this.objects.getTileAt(x, y)?.index ?? -1;
+            if (g === T.PATH || g === T.WATER || g === T.SHALLOW || o === T.WATER || o === T.SHALLOW || o === T.EDGE) return false;
+          }
+          return true;
+        };
+        let at: [number, number] | null = null;
+        for (let i = 0; i < 120 && !at; i++) { const ox = 3 + Math.floor(Math.random() * (WW - w - 6)), oy = 3 + Math.floor(Math.random() * (WH - h - 6)); if (ok(ox, oy)) at = [ox, oy]; }
+        if (at) this.rec.farm = { tx: at[0], ty: at[1], w, h, kind, size: medium ? "medium" : "small", second: medium ? pick(SECONDS[kind]) : undefined, seed: Math.floor(Math.random() * 1e9), rel: 0 };
+      }
+    }
+    const f = this.rec.farm; if (!f) return;
+    makeVillageProps(this);
+    const r = rng(f.seed >>> 0), def = FARM_KINDS[f.kind], o = this.objects, gl = this.groundLayer!;
+    // Clear the ground for it.
+    for (let y = f.ty - 1; y <= f.ty + f.h; y++) for (let x = f.tx - 1; x <= f.tx + f.w; x++) {
+      const t = o.getTileAt(x, y)?.index ?? -1;
+      if (t !== -1 && t !== T.EDGE && t !== T.WATER) { o.putTileAt(-1, x, y); this.removeTrunk(x, y); }
+    }
+    this.spots = this.spots.filter((sp) => { const inside = sp.tx >= f.tx - 1 && sp.tx <= f.tx + f.w && sp.ty >= f.ty - 1 && sp.ty <= f.ty + f.h; if (inside) { sp.base.destroy(); sp.fruit.destroy(); } return !inside; });
+    const solids = this.physics.add.staticGroup();
+    const solid = (x: number, y: number, ww: number, hh: number) => { const b = solids.create(x, y, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(ww, hh); };
+    this.physics.add.collider(this.player, solids);
+    const prop = (key: string, x: number, y: number, frame?: string | number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key, frame).setOrigin(0.5, 1).setDepth(y); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
+    // The house, its door, its smoke.
+    const hx = (f.tx + 1) * TILE, hy = (f.ty + 1) * TILE;
+    this.add.image(hx, hy, `cottage${f.seed % 3}`).setOrigin(0, 0).setDepth(hy + 42);
+    solid(hx + 24, hy + 30, 44, 20);
+    if (this.ambience) (this.ambience.o.chimneys ??= []).push([hx + 36, hy + 4]);
+    const door: [number, number] = [hx + 24, hy + 48];
+    for (let y = f.ty + 4; y <= (f.second ? f.ty + 4 : f.ty + f.h - 1); y += 1) if (r() < 0.8) gl.putTileAt(T.PATH, f.tx + 2, y); // a worn track from the door
+    prop("v_pithos", hx + 50, hy + 42, undefined, 8, 4); prop("v_woodpile", hx - 6, hy + 44, undefined, 18, 4);
+    // The businesses: the main one to the east of the house; a middling farm's second below it.
+    this.layFarm(f.kind, f.tx + 5, f.ty, f.tx + f.w - 1, f.ty + f.h - 1, f.size === "medium" ? 1.5 : 1, r, prop, solid);
+    if (f.second) this.layFarm(f.second, f.tx, f.ty + 5, f.tx + 4, f.ty + f.h - 1, 0.6, r, prop, solid);
+    this.refreshFences();
+    // The family, and on a middling farm two hired hands.
+    const used = new Set<string>(), members: Folk[] = [makeFolk(r, `f${f.seed}a`, "adult", r() < 0.5, used)];
+    members.push(makeFolk(r, `f${f.seed}b`, "adult", !members[0].female, used));
+    if (r() < 0.5) members.push(makeFolk(r, `f${f.seed}e`, "elder", r() < 0.5, used));
+    for (let i = 0, n = 1 + Math.floor(r() * 3); i < n; i++) members.push(makeFolk(r, `f${f.seed}k${i}`, "child", r() < 0.5, used));
+    if (f.size === "medium") for (let i = 0; i < 2; i++) members.push(makeFolk(r, `f${f.seed}h${i}`, "adult", r() < 0.3, used));
+    const sc = this, head = members[0];
+    members.forEach((m, i) => {
+      const w = new Walker(this, m, door[0] + (i - 1) * 10, door[1] + 8, [door[0] + 20 + (i % 3) * 30, door[1] + 4]);
+      this.physics.add.collider(w.sprite, o); this.physics.add.collider(w.sprite, solids); this.collideTrunks(w.sprite);
+      this.farmFolk.push(w);
+    });
+    const names = `${members[0].name} and ${members[1].name}${members.length > 2 ? ", and their household" : ""}`;
+    this.targets.push({ x: door[0], y: door[1] - 2, get label() { return G.isDay ? "Call at the farmhouse" : "Knock at the farmhouse door"; }, act: () => sc.visitFarm(names) });
+    for (const w of this.farmFolk) this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `Talk to ${w.folk.name}` : ""; }, act: () => sc.visitFarm(names) });
+    if (!f.met) { f.met = true; this.time.delayedCall(500, () => G.say(`A farm lies here among the fields: ${f.size === "medium" ? "a good-sized one, " : ""}${def.title}${f.second ? `, with ${SIDELINE[f.second]} besides` : ""}. ${poss(head.name)} household lives here.`)); }
+  }
+
+  /** Lay out one business of a farm in the box x0..x1, y0..y1 (tiles). */
+  layFarm(kind: FarmKind, x0: number, y0: number, x1: number, y1: number, scale: number, r: () => number, prop: (key: string, x: number, y: number, frame?: string | number, sw?: number, sh?: number) => Phaser.GameObjects.Image, solid: (x: number, y: number, w: number, h: number) => void) {
+    const o = this.objects, gl = this.groundLayer!, season = G.month.season, px = (t: number) => t * TILE;
+    const crop = (x: number, y: number, id: string, stage: number) => { gl.putTileAt(T.TILLED, x, y); if (CROPS[id]) this.add.image(px(x) + 8, px(y) + 8, "crops", `${id}_${stage}`).setDepth(px(y) + 10); };
+    const stageNow = season === "Summer" ? 3 : season === "Spring" ? 2 : season === "Autumn" ? 1 : 0;
+    switch (kind) {
+      case "flock": {
+        // A fold of fence with a gate on the south side, a trough, and the flock inside.
+        const gx = Math.floor((x0 + x1) / 2);
+        for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) if (!(y === y1 && (x === gx || x === gx + 1))) o.putTileAt(T.FENCE, x, y).setCollision(true);
+        for (let y = y0; y <= y1; y++) for (const x of [x0, x1]) o.putTileAt(T.FENCE, x, y).setCollision(true);
+        prop("v_trough", px(x0 + 2) + 4, px(y0 + 2) + 6, undefined, 18, 5);
+        const n = Math.max(2, Math.round((2 + r() * 3) * scale)), rect = new Phaser.Geom.Rectangle(px(x0 + 1) + 4, px(y0 + 1) + 4, px(x1 - x0 - 1) - 8, px(y1 - y0 - 1) - 8);
+        for (let i = 0; i < n; i++) {
+          const a = this.makeCreature("goat", rect.x + r() * rect.width, rect.y + r() * rect.height);
+          a.home.setTo(rect.x, rect.y, rect.width, rect.height); a.appeased = true; this.farmGoats.push(a);
+          if (r() < 0.5) a.sprite.setTint(0xf4ecd8); // the pale ones are sheep, near enough
+        }
+        break;
+      }
+      case "herbs": {
+        // Beds of herbs in rows, with paths between, pots along the end.
+        const plants = ["Mint", "Poppy", "Garlic", "Mint", "Garlic"].filter((id) => CROPS[id]);
+        for (let y = y0 + 1, row = 0; y <= y1 - 1; y += 2, row++) {
+          const id = plants[(row + Math.floor(r() * 2)) % plants.length];
+          for (let x = x0 + 1; x <= x1 - 1; x++) crop(x, y, id, season === "Winter" ? 1 : 2 + (r() < 0.4 ? 1 : 0));
+        }
+        for (let x = x0 + 1; x <= x1 - 1; x += 2) prop("v_pot", px(x) + 8, px(y1) + 12);
+        break;
+      }
+      case "grain": {
+        // A field of grain or pulses, by the season; a threshing floor on a middling farm.
+        const crops = ["Wheat", "Barley", "Millet", "Chickpeas"].filter((id) => CROPS[id]);
+        const floor = scale > 1 && x1 - x0 >= 8;
+        const fx1 = floor ? x1 - 4 : x1;
+        for (let y = y0 + 1; y <= y1 - 1; y++) { const id = crops[Math.floor((y - y0) / 3) % crops.length]; for (let x = x0 + 1; x <= fx1; x++) crop(x, y, id, stageNow); }
+        if (floor) { prop("v_threshing", px(x1 - 1), px(y0 + 5)); prop("v_sacks", px(x1 - 1), px(y0 + 7) + 4, undefined, 14, 5); }
+        break;
+      }
+      case "orchard": {
+        // Olive trees in rows, and a row of vines on their frames by the house.
+        for (let y = y0 + 1; y <= y1 - 1; y += 3) for (let x = x0 + 1; x <= x1 - 1; x += 3) o.putTileAt(T.OLIVE, x, y).setCollision(true);
+        const ripe = season === "Autumn" ? 1 : 0;
+        for (let x = x0 + 1; x <= Math.min(x1 - 1, x0 + 7); x += 2) prop("vine", px(x) + 8, px(y1) + 14, ripe, 12, 4);
+        break;
+      }
+      case "bees": {
+        // A row of hives facing the morning, and the flowers they feed on.
+        const n = Math.max(2, Math.round((3 + r() * 2) * scale));
+        for (let i = 0; i < n; i++) prop("hive", px(x0 + 1 + (i % Math.max(1, x1 - x0 - 1))) + 8, px(y0 + 2 + Math.floor(i / Math.max(1, x1 - x0 - 1)) * 2) + 12, undefined, 10, 4);
+        for (let i = 0; i < 6 * scale; i++) { const x = x0 + Math.floor(r() * (x1 - x0 + 1)), y = y0 + 3 + Math.floor(r() * Math.max(1, y1 - y0 - 2)); if ((o.getTileAt(x, y)?.index ?? -1) === -1) o.putTileAt(T.FLOWERS, x, y); }
+        break;
+      }
+    }
+  }
+
+  /** The farm folk work about the place by day, and are indoors at night. */
+  directFarmFolk(dt: number) {
+    const f = this.rec.farm; if (!f) return;
+    for (const w of this.farmFolk) {
+      w.update(dt, this.paused);
+      if (this.paused) continue;
+      w.sprite.setVisible(G.isDay);
+      if (!G.isDay || w.doing !== "idle" || w.wait > 0) continue;
+      w.goTo((f.tx + 1 + Math.random() * (f.w - 2)) * TILE, (f.ty + 4 + Math.random() * (f.h - 4)) * TILE);
+      w.wait = w.folk.age === "child" ? 1 + Math.random() * 3 : 4 + Math.random() * 8;
+    }
+  }
+
+  /** Calling at a farm: their table, the farm gate's goods, a day's work for pay, and in time what they know. */
+  visitFarm(names: string, said?: string) {
+    const f = this.rec.farm!, def = FARM_KINDS[f.kind], u = ui(this), today = G.dayNumber, again = (t?: string) => this.visitFarm(names, t);
+    const title = `${def.title[0].toUpperCase()}${def.title.slice(1)}${f.second ? `, with ${SIDELINE[f.second]}` : ""}`;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (f.hosted !== today) opts.push({ label: "Sit at their table", fn: () => {
+      f.hosted = today; G.addFatigue(-20);
+      again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${hearsay({ who: "the farmer", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, chance: 0.5 })}`);
+    } });
+    // The farm gate: today's stock, cheaper than the market.
+    if (f.stockDay !== today) {
+      f.stockDay = today; f.stock = {};
+      const more = f.size === "medium" ? 1.5 : 1, season = G.month.season as "Spring" | "Summer" | "Autumn" | "Winter";
+      for (const k of [f.kind, ...(f.second ? [f.second] : [])]) for (const [id, n] of FARM_KINDS[k].produce(season)) if (ITEMS[id] && (ITEMS[id].value ?? 0) > 0) f.stock[id] = (f.stock[id] ?? 0) + Math.max(1, Math.round(n * more * (k === f.kind ? 1 : 0.5)));
+    }
+    const gate = (id: string) => Math.max(1, Math.round((ITEMS[id].value ?? 1) * (f.rel >= 3 ? 0.95 : 1.1)));
+    for (const [id, n] of Object.entries(f.stock ?? {})) if (n > 0) opts.push({ label: `Buy ${ITEMS[id].name.toLowerCase()} (${money(gate(id))}; ${n} to spare)`, fn: () => {
+      const p = gate(id);
+      if (G.data.silver < p) { again(`"${money(p)}, friend. Come back when you have it."`); return; }
+      if (G.addItem(id, 1)) { again("\"Your pack's full.\""); return; }
+      G.data.silver -= p; f.stock![id] = n - 1; SOUND.sfx("pickup");
+      again(`"From our own ${f.kind === "flock" ? "flock" : f.kind === "bees" ? "hives" : f.kind === "orchard" ? "trees" : "fields"}." (You buy the ${ITEMS[id].name.toLowerCase()} for ${money(p)}.)`);
+    } });
+    // A day's work.
+    if (G.isDay && f.helped !== today) opts.push({ label: "Lend a hand (two hours' work, for pay)", fn: () => {
+      if (G.data.fatigue > 80) { again("\"You're dead on your feet. Rest first; the work will wait.\""); return; }
+      f.helped = today; f.rel += 1; G.addFatigue(20); G.data.clock = Math.min(G.data.clock + 2, G.daylight - 0.25);
+      const pay = (f.size === "medium" ? 7 : 5) + Math.floor(Math.random() * 4); G.data.silver += pay;
+      const got = def.share.map(([id, n]) => give(id, n)).join(", ");
+      G.addFavor(def.patron, f.rel % 3 === 0 ? 1 : 0, 6); G.note("farmwork");
+      again(`${pick(def.help)} At the end of it they press ${money(pay)} on you, and ${got}. (Energy −20; friendship with the household ${f.rel})`);
+    } });
+    // What they know, told to a friend.
+    if (f.rel >= 3 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
+    u.showTalk(title, `${names} · ${def.patron}'s folk`, said ?? (G.isDay ? pick(def.greeting) : `A dog barks; a shutter opens. "Who's there?" Then: ${pick(def.greeting)}`), opts);
+  }
+
+  /** What a farm household teaches a friend. */
+  farmTeach(kind: FarmKind, female: boolean): string {
+    const She = female ? "She" : "He", her = female ? "her" : "his";
+    switch (kind) {
+      case "flock":
+        if (!G.data.arts.includes("flock")) { G.data.arts.push("flock"); return "\"Your goats? Then you'll want Pan on your side. Play him the pipes, out in the wild where he can hear; pour him wine, share a meal with him, bring him flowers off the hill. Spring at noon is best.\"\n\n(You learn Flock Thriving. Press R for the Arts.)"; }
+        G.data.lore.tier.goat = Math.max(G.lore("goat"), 2);
+        return `"You know as much as I do about Pan. But here's a thing: a goat that won't eat is a goat that's going to die. Watch them at the trough." (Goats: Deep) ${give("Milk", 3)}.`;
+      case "herbs": {
+        if (!G.pharm.taught) { G.pharm.taught = true; G.addFavor("Hecate", 1, 4); return `"Every plant has its powers: some heal, some purify, some bring sleep or sight or love, and some kill. A thing's opposite spoils it. The moon and the hour matter." ${She} shows you ${her} mortar.${TEACH}`; }
+        const unknown = Object.keys(FORAGE).filter((id) => G.lore(id) < 2 && LORE[id]);
+        const id = unknown.length ? pick(unknown) : "";
+        if (id) G.data.lore.tier[id] = Math.max(G.lore(id), 2);
+        return id ? `${She} walks you along the beds and stops at one: ${LORE[id].name}. "${LORE[id].habits ?? LORE[id].mundane}" (${LORE[id].name}: Deep) ${give("Thyme", 2)}.` : `"You know the herbs better than I do now." ${give("Thyme", 2)}.`;
+      }
+      case "grain": {
+        const ids = Object.values(CROPS).filter((c) => !G.count(seedId(c.id))).map((c) => c.id);
+        const id = ids.length ? pick(ids) : "Barley";
+        return `"Plough when the cranes go over, crying; sow when the Pleiades set; reap when they rise. That's all of it, and the rest is sweat." They send you off with seed from their own store: ${give(seedId(id), CROPS[id]?.packet ?? 5)}.`;
+      }
+      case "orchard":
+        return `"Cut a cane in winter, a hand long, with three buds. Plant it deep in good soil and water it the first summer. In three years, wine." ${give("Cutting", 2)}, ${give("Wine", 1)}.`;
+      case "bees":
+        G.data.lore.tier.bees = Math.max(G.lore("bees"), 2);
+        return `"Smoke, not fire. Move slow. Never take the last of the honey: leave them enough for the winter, and they'll stay." (Bees: Deep) ${give("Honey", 2)}, ${give("Wax", 2)}.`;
+    }
   }
 
   /** The hut folk go about their small round by day, and are indoors at night. */
@@ -7095,7 +7304,7 @@ class WildScene extends PlayScene {
   // ---------------------------------------------------------------- beasts on the hunt, and folk afraid
   hunts = new Map<Animal, Hunt>();
   /** Everything a band, a flock or a wolf-pack owns (not free to hunt or be hunted). */
-  owned() { const o = new Set<Animal>(); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) o.add(a); return o; }
+  owned() { const o = new Set<Animal>(this.farmGoats); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) o.add(a); return o; }
   alive(a?: Animal) { return !!a && a.sprite.active && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && this.animals.includes(a); }
 
   /**
@@ -8082,6 +8291,7 @@ class WildScene extends PlayScene {
     this.departures(dt);
     this.updateMythborn(dt);
     this.directHutFolk(dt);
+    this.directFarmFolk(dt);
     this.directSiteFolk(dt);
     this.wayTick(dt);
     this.predation(dt);

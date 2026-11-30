@@ -1,3 +1,4 @@
+import type { FarmRec } from "./farmsteads";
 import { newMarket, isMarketDay, type MarketData } from "./market";
 import { BEASTS, type Beast } from "./herd";
 import { WONDERS, DISTORTIONS, type WonderData } from "./wonders";
@@ -29,6 +30,8 @@ const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickp
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[]; picked?: Record<string, number>; barrow?: [number, number]; laid?: boolean; glint?: number;
   /** A lonely hut on this screen: who lives there, and what you have done there today. */
   hut?: { tx: number; ty: number; kind: string; seed: number; god: string; hosted?: number; special?: number; sensed?: boolean; met?: boolean } | null;
+  /** A farmstead on this screen (farmsteads.ts), rolled on the first visit; null if none. */
+  farm?: FarmRec | null;
   /** Roads through this screen (the sides whose gaps carry a track), a crossroads where three or more meet, a graveyard, a shrine. */
   /** The landmark: what has been taken from it this season, and whether its cache has been searched. */
   lmTook?: Record<number, string>; lmCache?: string; lmSeen?: boolean; boatRolled?: boolean;

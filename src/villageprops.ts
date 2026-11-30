@@ -127,6 +127,14 @@ export function makeVillageProps(scene: Phaser.Scene) {
     blob(10, 6, 14, 8, "#6f9a3a"); blob(30, 10, 16, 8, "#6f9a3a"); blob(18, 18, 12, 6, "#6f9a3a");
     for (const [x, y] of [[6, 20], [14, 30], [40, 18], [46, 28], [26, 8], [20, 26]] as [number, number][]) px(c, x, y, 3, 2, "#3a6a22");
   });
+  // A threshing floor: a ring of flat stones, swept, with chaff about it.
+  if (!scene.textures.exists("v_threshing")) {
+    const t = scene.textures.createCanvas("v_threshing", 40, 24)!, c = t.getContext();
+    const disc = (cx: number, cy: number, rx: number, ry: number, col: string) => { for (let y = Math.ceil(cy - ry); y < cy + ry; y++) { const k = (y + 0.5 - cy) / ry; if (Math.abs(k) > 1) continue; const w = rx * Math.sqrt(1 - k * k); px(c, Math.round(cx - w), y, Math.round(cx + w) - Math.round(cx - w), 1, col); } };
+    disc(20, 12, 19, 11, "#a49e91"); disc(20, 12, 16, 9, "#d8c890"); disc(20, 12, 14, 8, "#cdbd84");
+    for (const [x, y] of [[10, 8], [26, 14], [18, 6], [30, 9], [14, 16]]) px(c, x, y, 3, 1, "#e8dca0");
+    t.refresh();
+  }
   tex(scene, "v_cypress", 12, 34, (c) => {
     px(c, 1, 31, 10, 3, SHADOW); px(c, 5, 28, 2, 4, "#5a3d22");
     px(c, 4, 2, 4, 6, "#2e5a2a"); px(c, 3, 6, 6, 12, "#2e5a2a"); px(c, 2, 14, 8, 14, "#2e5a2a"); px(c, 5, 0, 2, 3, "#2e5a2a");
