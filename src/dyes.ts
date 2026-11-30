@@ -63,7 +63,7 @@ for (const h of [...FLOWERS, ...DYESTUFFS]) {
   ITEMS[h.item] = { id: h.item, name: h.name, ...(h.greek ? { greek: h.greek } : {}), value: h.value, kind: "material", desc: h.desc };
   FORAGE[h.forage.id] = { ...h.forage, item: h.item };
   const f = h.forage;
-  LORE[f.id] = { id: f.id, name: h.name.replace(/ (root|leaves|shells)$/, "").replace(/^White lilies$/, "White lily"), ...h.lore,
+  LORE[f.id] = { id: f.id, name: h.name.replace(/ (root|leaves|shells)$/, "").replace(/^White lilies$/, "White lily").replace(/^Saffron$/, "Saffron crocus"), ...h.lore,
     full: `${f.qty} a picking; ready again after ${f.regrow} days.`, perk: `${h.name} gives 1 more.` };
 }
 

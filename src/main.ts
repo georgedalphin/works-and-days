@@ -1957,11 +1957,22 @@ abstract class PlayScene extends Phaser.Scene {
   picked(): Record<string, number> { return {}; }
 
   /** Scatter forage over open ground, chosen from what grows in this terrain. */
-  placeForage(gen: () => number, terrainN: number, count: number, ok: (x: number, y: number) => boolean) {
+  placeForage(gen: () => number, terrainN: number, count: number, ok: (x: number, y: number) => boolean, kinds = 0) {
     for (const s of this.spots) { s.base.destroy(); s.fruit.destroy(); }
     this.spots = [];
-    const defs = Object.values(FORAGE).filter((f) => f.terrains.includes(terrainN));
+    let defs = Object.values(FORAGE).filter((f) => f.terrains.includes(terrainN));
     if (!defs.length) return;
+    // Out in the wild a stretch of country holds only a few of the plants of its land, the scarce ones seldom:
+    // you may search a while for the stadion where the saffron crocus grows, and go back to it when it has come again.
+    if (kinds) {
+      const pool = defs.map((d) => ({ d, w: d.weight * (RARITY_PICK[LORE[d.id]?.rarity ?? "Common"] ?? 1) })), chosen: ForageDef[] = [];
+      while (chosen.length < kinds && pool.length) {
+        let r = gen() * pool.reduce((n, p) => n + p.w, 0), i = 0;
+        for (; i < pool.length - 1; i++) if ((r -= pool[i].w) <= 0) break;
+        chosen.push(pool[i].d); pool.splice(i, 1);
+      }
+      defs = chosen;
+    }
     const total = defs.reduce((n, d) => n + d.weight, 0);
     for (let tries = 0; tries < count * 30 && this.spots.length < count; tries++) {
       const x = 2 + Math.floor(gen() * 60), y = 2 + Math.floor(gen() * 40);
@@ -1980,6 +1991,24 @@ abstract class PlayScene extends Phaser.Scene {
   refreshForage() {
     const picked = this.picked();
     for (const s of this.spots) s.fruit.setVisible((G.lore(s.def.id) >= 1 || G.songOn("sight")) && bearing(s.def, G.data.month, G.dayNumber, picked[s.k]));
+  }
+
+  /**
+   * Out in the wild, the scarcer plants you know (uncommon and rare) are noted where you find them: in the journal's
+   * WHERE THINGS GROW, with the way there. The first find of one is a moment to remember.
+   */
+  noteGrowing() {
+    if (this.scene.key !== "Wild" || !this.player?.active) return;
+    const key = `${G.data.wx},${G.data.wy}`, found: string[] = [], again: string[] = [];
+    for (const id of new Set(this.spots.map((s) => s.def.id))) {
+      const L = LORE[id]; if (!L || L.rarity === "Common" || G.lore(id) < 1) continue;
+      const at = (G.data.grows[id] ??= []);
+      if (at.includes(key)) continue;
+      (at.length ? again : found).push(L.name.toLowerCase()); at.push(key);
+    }
+    const list = (a: string[]) => a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a[0];
+    if (found.length) { SOUND.sfx("find"); G.say(`You've found ${list(found)} growing here, at last! (Your journal, J, notes where.)`); }
+    else if (again.length) G.say(`${list(again)[0].toUpperCase() + list(again).slice(1)} grows here too. (Noted in your journal.)`);
   }
 
   forageAt(tx: number, ty: number) { return this.spots.find((s) => s.tx === tx && s.ty === ty); }
@@ -3393,7 +3422,7 @@ abstract class PlayScene extends Phaser.Scene {
     const sky = this.skySubject && this.time.now < this.skySubject.until ? this.skySubject.id : null;
     const id = a ? a.kind : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
     if (!id || !LORE[id]) { G.say("There's nothing here to investigate."); return; }
-    if (study(id)) { ui(this).openLore(id); this.refreshForage(); }
+    if (study(id)) { ui(this).openLore(id); this.refreshForage(); this.noteGrowing(); }
   }
 
   /** How close creatures let you come: running scares them, Artemis' hour and full understanding calm them. */
@@ -5007,6 +5036,8 @@ Object.assign(PROFILES, {
        creatures: [["pigeon", 2], ["eagle", 1], ["hare", 1], ["ibex", 1], ["ram", 1]], features: ["Ruined watchtower", "Eagle crag", "Acropolis ruins"] },
 } as Record<number, Profile>);
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
+/** How much less often the scarcer plants turn up on a stretch of country. */
+const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.45, Rare: 0.15 };
 const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 };
 
 /**
@@ -5425,8 +5456,10 @@ class WildScene extends PlayScene {
     this.wolvesOut = false;
     // Forage: placed from the screen's own seed, so the same plants are there every visit.
     const fgen = rng(screenSeed(wx, wy) ^ 0x2545f491);
-    this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : 4 + Math.floor(fgen() * 4), (x, y) =>
-      x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS);
+    const kinds = 2 + (fgen() < 0.5 ? 1 : 0) + (fgen() < 0.15 ? 1 : 0);
+    this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : 5 + Math.floor(fgen() * 4), (x, y) =>
+      x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS, kinds);
+    this.time.delayedCall(1400, () => this.noteGrowing());
     this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map();
     // Back within moments of leaving: the screen as you left it.
     const mem = SCREEN_MEMORY.get(this.key);
@@ -10159,7 +10192,8 @@ class UIScene extends Phaser.Scene {
       "THE WILD",
       "The wild lies all around: the farm opens north, east and west (south is the village), and the village opens west and south too. The lands next door to home are always farmland, woodland or the mineral hills. Each place stays as you left it. Gaps in its borders can be anywhere along an edge. Forage shows its fruit once you know the plant (Q).",
       "Each land has a landmark: things to find (restocked each season), often a cache to search, and its own dangers.",
-      "Far out lie citadels of the heroes' age, three screens by three, walled with Cyclopean stone; and off the coasts, row on into the open sea to find its isles. Both go in your journal's Places.",
+      "Each stretch of country, a stadion from edge to edge, holds only a few of its land's plants, the scarcer ones seldom. Find one and your journal notes where (WHERE THINGS GROW): go back when it has grown again.",
+      "Far out lie citadels of the heroes' age, three stadia by three, walled with Cyclopean stone; and off the coasts, row on into the open sea to find its isles. Both go in your journal's Places.",
       "Somewhere out there are Delphi, where the Pythia speaks Apollo's oracles to the clean, once a month, and Knossos, Minos' palace, with the Labyrinth beneath it. Take a torch, and Ariadne's thread.",
       "Shallows: wade at half pace. Deep water: swim at a quarter, and every stroke costs Air; when it's gone you drown. Beasts, brigands and folk are slowed and drowned by the same ground and water (birds, shades and sea creatures aside); companions wade with you but wait at the edge of deep water. Creatures swim only a stretch they can cross on one breath, and go around wider water. A boat (workbench) rows in strokes, and along rivers and coasts from map to map. Rivers usually have a ford.",
       "Some creatures only defend themselves (boar, bear, deer, fox): back away and they break off. Hunters (wolves, jackals, lions, and the monsters and the dead) keep after you until you are well away, or across water they can't swim.",
@@ -11241,8 +11275,10 @@ class UIScene extends Phaser.Scene {
       if (q.done) continue; const h = hh.find((x) => x.members.some((m) => m.id === id)), m = h?.members.find((x) => x.id === id), bq = h ? BIG_QUESTS[h.trade.id] : undefined; if (!m || !bq) continue;
       friendLines.push(`• A great favor for ${m.name} (${h!.trade.name}): ${bq.bring ? `bring ${bq.bring.map(([i, n]) => `${n} ${ITEMS[i].name.toLowerCase()} (${G.count(i)})`).join(", ")}` : `${bq.deed!.what}, ${Math.min(bq.deed!.n, (G.data.tir.ev[bq.deed!.note] ?? 0) - (q.base ?? 0))} of ${bq.deed!.n}`}.`);
     }
+    const grows = Object.entries(G.data.grows ?? {}).filter(([id, ks]) => ks.length && LORE[id]).map(([id, ks]) => `• ${LORE[id].name} (${LORE[id].rarity.toLowerCase()}): ${ks.slice(0, 4).map((k) => { const [x, y] = k.split(",").map(Number); return directions(x, y).replace(" of your farm", ""); }).join("; ")}${ks.length > 4 ? `; and ${ks.length - 4} more places` : ""}.`);
+    const growText = grows.length ? `\n\nWHERE THINGS GROW\n${grows.join("\n")}` : "";
     const companions = `\n\nCOMPANIONS (${fr.length} of ${cap}: your Phoenix less 2)\n${friendLines.length ? friendLines.join("\n") : "No one yet. Get close to someone in the village, or on the road, and help them with something great."}`;
-    const text = `FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${companions}`;
+    const text = `FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${growText}${companions}`;
     this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, G.count("Map") > 0 ? [{ label: "Look at your map", fn: () => { this.closeTalk(); this.openMap(); } }] : []);
   }
 

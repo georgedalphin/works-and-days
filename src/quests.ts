@@ -90,7 +90,8 @@ export const PARCELS: { from: string; to: string; what: string }[] = [
 const numWord = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 /** Plain directions from your farm: "two stretches of country east and one south". */
 export function directions(wx: number, wy: number): string {
-  const part = (n: number, a: string, b: string) => (n === 0 ? "" : `${numWord[Math.abs(n)] ?? Math.abs(n)} ${n > 0 ? a : b}`);
+  // Each stretch of country from one edge to the next is a stadion: so many stadia east, so many north.
+  const part = (n: number, a: string, b: string) => (n === 0 ? "" : `${numWord[Math.abs(n)] ?? Math.abs(n)} ${Math.abs(n) === 1 ? "stadion" : "stadia"} ${n > 0 ? a : b}`);
   const ew = part(wx, "east", "west"), ns = part(wy, "south", "north");
   const parts = [ew, ns].filter(Boolean);
   return `${parts.join(" and ")} of your farm`;
