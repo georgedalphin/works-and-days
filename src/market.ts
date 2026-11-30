@@ -39,6 +39,9 @@ const SEASON_FRUIT: Record<Season, string[]> = {
 };
 const FRUIT_BUYS = new Set(["WildGrapes", "Plum", "Cornel", "Purslane", "Mushrooms", "Honey", "Wax", "Milk", "OliveOil", "Must", "Wine", "Thyme", "Fennel", "Capers", "MountainTea", "SeaFennel", "Olives", "Meat"]);
 const CLOTHES = ["Chiton", "Exomis", "Peplos", "Himation", "Petasos", "Sandals"];
+/** Dyed cloth, and the dyer's stuff the clothier deals in; the flowers the fruit-seller will take for her garlands. */
+const DYED = ["RedCloth", "YellowCloth", "BlueCloth", "GreenCloth", "SaffronCloth", "PurpleCloth"], DYESTUFF = ["Madder", "Weld", "Woad", "Alum"];
+const BLOOMS = ["Anemone", "Hyacinth", "Narcissus", "Violets", "Iris", "Lily", "Flowers", "WildRose", "Garland"];
 const MERCHANT = ["Copper", "GoldDust", "Obsidian", "Amber", "Ochre", "Map", "Mirror", "Scale", "Tackle", "Waterskin", "HealerKit", "Knife", "Pack", "Pelte", "Kopis", "Pearl"];
 
 export const STALLS: Record<StallId, StallDef> = {
@@ -57,14 +60,14 @@ export const STALLS: Record<StallId, StallDef> = {
       const crops = Object.values(CROPS).filter((c) => (c.seasons as string[]).includes(s)).map((c) => c.id);
       return [...pick(r, crops, 3).map((id) => [id, some(r, 2, 5)] as [string, number]), ...pick(r, SEASON_FRUIT[s], 2).map((id) => [id, some(r, 1, 3)] as [string, number]), ["Wine", some(r, 0, 2)]];
     },
-    buys: (id) => ITEMS[id]?.kind === "crop" || FRUIT_BUYS.has(id), pays: 1.15,
+    buys: (id) => ITEMS[id]?.kind === "crop" || FRUIT_BUYS.has(id) || BLOOMS.includes(id), pays: 1.15,
   },
   cloth: {
     id: "cloth", trade: "the clothier", title: "The clothier's stall",
     greet: ["\"Wool from the hill flocks, linen from the coast. Feel the weight of it.\"", "\"A good cloak outlasts the man who wears it.\""],
     cries: ["Fine wool, finely dyed!", "Cloth for a cloak!", "Sandals, hats, good stout tunics!"],
-    wares: (s, r) => [["Cloth", some(r, 2, 5)], ["Wool", some(r, 0, 4)], ...pick(r, CLOTHES, 3).map((id) => [id, 1] as [string, number]), ...(s === "Winter" || s === "Autumn" ? [["Cloak", 1], ["Boots", some(r, 0, 1)]] as [string, number][] : [])],
-    buys: (id) => ["Cloth", "Wool", "Hide", "Feather", "LionPelt", "Fiber", ...CLOTHES].includes(id), pays: 1.2,
+    wares: (s, r) => [["Cloth", some(r, 2, 5)], ["Wool", some(r, 0, 4)], ...pick(r, DYED.slice(0, 4), 1).map((id) => [id, some(r, 0, 2)] as [string, number]), ...pick(r, DYESTUFF, 2).map((id) => [id, some(r, 1, 3)] as [string, number]), ...pick(r, CLOTHES, 3).map((id) => [id, 1] as [string, number]), ...(s === "Winter" || s === "Autumn" ? [["Cloak", 1], ["Boots", some(r, 0, 1)]] as [string, number][] : [])],
+    buys: (id) => ["Cloth", "Wool", "Hide", "Feather", "LionPelt", "Fiber", ...CLOTHES, ...DYED, ...DYESTUFF].includes(id), pays: 1.2,
   },
   fish: {
     id: "fish", trade: "the fishmonger", title: "The fishmonger's stall", marketDayOnly: true,
@@ -78,7 +81,7 @@ export const STALLS: Record<StallId, StallDef> = {
     greet: ["\"From Corinth, and before that Tyre. Things you won't see again this year.\"", "\"Copper from Cyprus, amber from the far north. For the right price.\""],
     cries: ["Goods from over the sea!", "Copper from Cyprus!", "Amber! Pearls! Rare things!"],
     wares: (_s, r) => pick(r, MERCHANT, 5).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number]),
-    buys: (id) => ITEMS[id]?.kind === "find" || id === "Horn", pays: 1.25,
+    buys: (id) => ITEMS[id]?.kind === "find" || ["Horn", "PurpleCloth", "SaffronCloth", "Saffron", "Murex"].includes(id), pays: 1.25,
   },
 };
 export const DAILY_STALLS: StallId[] = ["pots", "fruit", "cloth"];

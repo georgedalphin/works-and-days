@@ -37,6 +37,7 @@ import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
+import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
 import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
 import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
@@ -84,17 +85,18 @@ const TAME = new Set<string>(["goat", "sheep"]);
 const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
 // ---- Hearsay: what people talk about teaches you about the world
 /** What each kind of person tends to talk about (lore ids; those missing in this build are skipped). */
+const FLOWERLORE = ["anemone", "hyacinth", "narcissus", "violets", "iris", "lily", "krokos"];
 const HERBALS = ["sage", "yarrow", "willow", "dittany", "wormwood", "squill", "laurel", "asphodel", "cyclamen", "wildrose", "mandrake", "hellebore", "henbane", "hemlock", "mint", "fennel", "thyme", "poppy", "mushrooms"];
 const HUNTERS = ["deer", "boar", "hare", "wolf", "bear", "ibex", "ram", "horse", "bustard", "eagle", "fox", "jackal", "lion"];
-const SEAFOLK = ["crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil"];
+const SEAFOLK = ["murex", "crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil"];
 const TALK_TOPICS: Record<string, string[]> = {
   // the village's four
   theron: ["Millet", "Chickpeas", "Melon", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "swallow", "bees", "vine", "olive", "cicada", "vintage"],
   eudora: ["centaur", "siren", "sphinx", "naiad", "satyr", "empousa", "lion", "cave", "oldcoin", "wolf", "bear", "strix", "stymphalian", "myrtle"],
-  myrrhine: ["augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
-  lykos: ["clay", "ochre", "stone", "obsidian", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
+  myrrhine: [...FLOWERLORE, "augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
+  lykos: ["alum", "clay", "ochre", "stone", "obsidian", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
   // village households, by trade
-  potter: ["clay", "ochre", "figurine", "stone"], weaver: ["sheep", "goat", "thistle", "mountaintea", "caper", "poplar"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
+  potter: ["clay", "ochre", "figurine", "stone"], weaver: ["sheep", "goat", "thistle", "mountaintea", "caper", "poplar", "madder", "weld", "woad", "krokos", "murex", "alum"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
   carpenter: ["oak", "pine", "olive", "bramble", "reed", "poplar"], beekeeper: ["bees", "thyme", "poppy", "bear", "mountaintea", "wildrose"],
   basketmaker: ["reed", "bramble", "oats", "heron", "duck", "ivy"], oldsoldier: ["centaur", "lion", "skeleton", "eidolon", "arrowhead", "fibula", "oldcoin", "scorpion", "jackal"],
   midwife: HERBALS, baker: ["Millet", "oats", "Chickpeas", "cranes", "pleiadesSet", "olive"], charcoal: ["oak", "pine", "cave", "bat", "myrmex", "thornscrub"],
@@ -822,7 +824,7 @@ abstract class PlayScene extends Phaser.Scene {
       this.physics.add.collider(this.player, body); o.body = body;
     }
     const sc = this;
-    const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge" };
+    const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", DyeVat: "dyevat" };
     if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice() : ui(sc).openCraft(station[p.id])) };
     else if (p.id === "Chest") o.t = { ...o.t, label: "Open the chest", act: () => ui(sc).openChest(p) };
     else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
@@ -3686,7 +3688,7 @@ function crownColors(): string[] | undefined {
   const ms = c.mats.map(material); return [ms[0].leaf, ...ms.map((m) => m.flower ?? (m.leaf !== ms[0].leaf ? m.leaf : "")).filter(Boolean)].slice(0, 3);
 }
 function dressPlayer(scene: Phaser.Scene) {
-  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors());
+  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed);
   for (const s of scene.game.scene.getScenes(true)) { const p = (s as PlayScene).player; if (p?.active && p.texture) p.setTexture("player", Number(p.frame.name) || 0); }
 }
 /** Begin (or resume) a life: dress the player in their colors and open the world. */
@@ -3694,7 +3696,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors());
+  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed);
   scene.scene.start(G.data.scene);
   if (scene.scene.isActive("UI")) scene.scene.stop("UI");
   scene.scene.launch("UI");
@@ -10131,6 +10133,8 @@ class UIScene extends Phaser.Scene {
       "Crafting: handwork anywhere (C). Build a workbench, hold it and click to set it down, then E at it for chests, fences, a kiln, a loom, a press (oil, must) and a forge (bronze, tool work).",
       "Tiresias, an old blind seer, sits about the farm. His small requests lead you through the whole world, one a day.",
       "",
+      "FLOWERS AND DYES: anemones, hyacinths, narcissus, violets, irises and lilies for gifts and offerings; madder (red), weld (yellow), woad (blue), the saffron crocus, murex shells from the shore (purple) and alum from the hills to fix the color. Build a dye vat (workbench) and dye cloth, or the clothes you wear.",
+      "",
       "COOKING",
       "At a campfire or the hearth (E): up to three foods in the pot. A dish strengthens the Aretai of its rarest food for a while, and heals; some old combinations are a god's own dish, and bring that god near. Eat with Space.",
       "",
@@ -11854,6 +11858,7 @@ class UIScene extends Phaser.Scene {
     const at = this.craftAt;
     // Tool work at the forge shows only while there's a better edge to give it.
     const list = RECIPES.filter((r) => (r.at ?? "hand") === at && (!r.upgrade || G.toolLevel(r.out) < r.upgrade));
+    if (at === "dyevat") list.push(...UIScene.garmentDyes());
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const row = 50, w = 600, rowsH = Math.min(list.length * row, H - 16 - 84 - 36), h = 84 + rowsH + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
     const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0; // rebuilt after making something: stay where you were
@@ -11870,8 +11875,9 @@ class UIScene extends Phaser.Scene {
       const y = i * row;
       const ok = needsOf(r).every(([id, n]) => G.count(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
       rows.add(this.add.image(34, y + 16, "items", r.out).setScale(2));
+      if (r.dye) rows.add(this.add.rectangle(46, y + 26, 8, 8, Phaser.Display.Color.HexStringToColor(r.dye).color).setStrokeStyle(1, 0x1f1712));
       const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
-      const label = r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name;
+      const label = r.label ?? (r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name);
       const t = this.add.text(64, y, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b" });
       rows.add(t);
       rows.add(this.add.text(64, y + 21, r.desc + (r.quality ? " ★" : ""), { ...font, fontSize: "12px", color: "#c9b48f" }));
@@ -11881,10 +11887,31 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + h - 26, `${at === "hand" ? "C" : "E"} or Esc to close${more ? "   ·   wheel or arrow keys to scroll" : ""}${list.some((r) => r.quality) ? "   ·   ★ quality depends on your hands" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
+  /** At the dye vat: a row for each color, for each thing you wear that takes a dye. */
+  static garmentDyes(): (typeof RECIPES)[number][] {
+    const out: (typeof RECIPES)[number][] = [];
+    for (const slot of ["body", "cloak"] as WearSlot[]) {
+      const id = G.data.worn[slot]; if (!id || !DYEABLE.includes(id)) continue;
+      const nm = ITEMS[id].name.toLowerCase();
+      for (const d of DYE_IDS) {
+        const dye = DYES[d]; if (G.data.dyed[id] === dye.col) continue;
+        out.push({ out: id, qty: 0, needs: dye.needs, at: "dyevat", dye: dye.col, label: `Dye the ${nm} you wear ${dye.name}`, desc: `It comes out of the vat ${dye.name}, and stays so.` });
+      }
+    }
+    return out;
+  }
+
   makeRecipe(r: (typeof RECIPES)[number]) {
     const heavy = r.at && r.at !== "hand";
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
     for (const [id, n] of needsOf(r)) G.removeItem(id, n);
+    if (r.dye) { // a garment you wear goes into the vat, and comes out another color
+      G.data.dyed[r.out] = r.dye; G.note("dye"); SOUND.sfx("pickup");
+      const ps = this.playScene(); if (ps) dressPlayer(ps);
+      const d = DYE_IDS.find((k) => DYES[k].col === r.dye)!;
+      G.say(`The dye vat: you work the ${ITEMS[r.out].name.toLowerCase()} through the bath, wring it, and hang it in the sun. It dries ${DYES[d].name}.`);
+      this.buildCraft(); return;
+    }
     G.note("craft"); G.note(`craft:${r.out}`);
     if (r.upgrade) {
       G.data.tools[r.out] = r.upgrade; SOUND.sfx("chop");

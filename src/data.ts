@@ -408,10 +408,11 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
 /** Practice makes the archer: experience per shot and per hit, and how much a level is. */
 export const ARCHERY = { perShot: 1, perHit: 5, perLevel: 20, maxLevel: 10 };
 /** Where a recipe is made: by hand anywhere, or at a station you have built and placed on the homestead. */
-export type Station = "hand" | "workbench" | "kiln" | "loom" | "press" | "forge";
-export const STATION_NAME: Record<Station, string> = { hand: "Handwork", workbench: "The workbench", kiln: "The kiln", loom: "The loom", press: "The press", forge: "The forge" };
+export type Station = "hand" | "workbench" | "kiln" | "loom" | "press" | "forge" | "dyevat";
+export const STATION_NAME: Record<Station, string> = { hand: "Handwork", workbench: "The workbench", kiln: "The kiln", loom: "The loom", press: "The press", forge: "The forge", dyevat: "The dye vat" };
 /** A recipe. `upgrade` raises a tool you carry to that level instead of making a new thing. */
-export const RECIPES: { out: string; qty: number; needs: [string, number][]; desc: string; at?: Station; quality?: boolean; upgrade?: number }[] = [
+export const RECIPES: { out: string; qty: number; needs: [string, number][]; desc: string; at?: Station; quality?: boolean; upgrade?: number;
+  /** A dye vat row that colors something you wear (out is the garment), with its own label. */ dye?: string; label?: string }[] = [
   { out: "Arrow", qty: 4, needs: [["Wood", 1], ["Stone", 1]], desc: "Shafts from wood, points knapped from stone." },
   { out: "bow", qty: 1, needs: [["Wood", 4], ["Fiber", 3]], desc: "A spare bow, strung with twisted fiber." },
   { out: "Arrow", qty: 6, needs: [["Wood", 1], ["Obsidian", 1]], desc: "Obsidian points: keener, and more of them." },

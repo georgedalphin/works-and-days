@@ -3,6 +3,7 @@ import { CROPS, seedId, WHEEL } from "./data";
 import { DISH_IDS, NAMED } from "./cooking";
 import { FORAGE } from "./forage";
 import { ASPECTS, PHARM_ICON_IDS, type Aspect } from "./pharmakeia";
+import { DYE_ICON_IDS, DYE_FORAGE_ICON, DYES, DYE_IDS } from "./dyes";
 import { CIRCLET_ICON_IDS } from "./circlets";
 import { HERD_ICON_IDS } from "./herd";
 import { VILLAGERS } from "./village";
@@ -337,6 +338,14 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 3, 13, 22, 7, "#a49e91"); px(c, 3, 13, 22, 1, "#c4bdae"); px(c, 6, 15, 16, 3, "#7f7a70"); px(c, 24, 17, 3, 2, "#7f7a70");
     px(c, 4, 2, 3, 12, "#6b4a2b"); px(c, 1, 5, 26, 3, "#8a5f35"); px(c, 1, 5, 26, 1, "#a87a48"); px(c, 22, 7, 2, 8, "#5e4026");
     px(c, 10, 9, 8, 5, "#5e4026"); px(c, 11, 10, 6, 3, "#2a1d14"); px(c, 25, 8, 2, 6, "#a49e91");
+  });
+  canvasTex(scene, "pl_DyeVat", 22, 22, (c) => {
+    px(c, 1, 20, 20, 2, "rgba(0,0,0,0.25)");
+    px(c, 2, 16, 18, 4, "#8a8780"); px(c, 3, 16, 3, 2, "#a49e91"); px(c, 15, 17, 3, 2, "#a49e91"); px(c, 8, 18, 6, 2, "#2a1d14"); px(c, 9, 18, 4, 1, "#d9732e");
+    px(c, 3, 6, 16, 10, "#b0703f"); px(c, 3, 6, 16, 1, "#c98a55"); px(c, 4, 13, 14, 1, "#9a5f35"); px(c, 2, 4, 18, 3, "#c4804f"); px(c, 3, 4, 16, 1, "#d8a070");
+    px(c, 4, 5, 14, 2, "#6a2a5e"); px(c, 6, 5, 3, 1, "#8a4a7e"); // a purple bath in it
+    px(c, 16, 0, 1, 7, "#8a5f35"); px(c, 14, 0, 4, 1, "#6b4a2b"); // the stirring stick
+    px(c, 17, 7, 3, 4, "#3a5a98"); px(c, 17, 7, 3, 1, "#5a7ab8"); // a dyed hank drying over the rim
   });
   canvasTex(scene, "pl_Forge", 22, 22, (c) => {
     px(c, 1, 20, 20, 2, "rgba(0,0,0,0.25)");
@@ -1020,7 +1029,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
   "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
-  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS];
+  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
   Millet: ["#d9b25e", "#b38f48"], Chickpeas: ["#d8c48e", "#9aa04a"], Melon: ["#7aa04a", "#e8c86a"], Mint: ["#5e9f5a", "#3f7a3f"],
@@ -1105,7 +1114,30 @@ function drawForage(c: Ctx, o: number, id: string, fruit: boolean) {
     case "poplar": px(c, o + 7, 8, 2, 7, "#a8a090"); px(c, o + 5, 1, 6, 9, "#7a9a6a"); px(c, o + 6, 0, 4, 2, "#8aaa7a"); for (const [x, y] of [[6, 3], [9, 5], [7, 7]]) px(c, o + x, y, 1, 1, "#e0e8e0"); break;
     case "parsley": for (const [x, y] of [[4, 9], [7, 8], [10, 9], [5, 11], [9, 11]]) { px(c, o + x, y, 2, 2, "#5a9a3a"); px(c, o + x + 1, y, 1, 1, "#7aba4a"); } px(c, o + 4, 13, 8, 1, "#4a7a2a"); break;
     case "celery": for (const x of [4, 7, 10]) { px(c, o + x, 6, 1, 8, "#8aa060"); px(c, o + x - 1, 4, 3, 2, "#6a9a3a"); } break;
+    // Flowers, and the dye plants.
+    case "anemone": case "violets": for (const [x, y] of id === "anemone" ? [[4, 11], [8, 12], [11, 11]] : [[3, 12], [6, 11], [10, 12], [12, 11]]) { px(c, o + x, y, 2, 2, id === "anemone" ? "#5e8a3a" : "#3f6a3a"); px(c, o + x, y - 2, 1, 2, "#5e8a3a"); } break;
+    case "hyacinth": for (const x of [5, 10]) { px(c, o + x, 7, 1, 7, "#5e8a3a"); px(c, o + x - 1, 12, 1, 2, "#71953f"); px(c, o + x + 1, 11, 1, 3, "#71953f"); } break;
+    case "narcissus": case "iris": for (const x of [4, 8, 11]) { px(c, o + x, 6, 1, 8, "#5e8a3a"); px(c, o + x + 1, id === "iris" ? 4 : 8, 1, id === "iris" ? 10 : 6, "#4a6629"); } break;
+    case "lily": px(c, o + 7, 3, 1, 11, "#5e8a3a"); for (const y of [6, 9, 12]) { px(c, o + 5, y, 2, 1, "#71953f"); px(c, o + 8, y - 1, 2, 1, "#71953f"); } break;
+    case "madder": for (let i = 0; i < 11; i++) px(c, o + 2 + i, 11 - Math.round(Math.sin(i * 0.7) * 2), 1, 1, "#5e7f34"); for (const [x, y] of [[3, 9], [7, 8], [11, 10]]) { px(c, o + x - 1, y, 3, 1, "#71953f"); px(c, o + x, y - 1, 1, 3, "#71953f"); } break;
+    case "weld": for (const x of [6, 10]) { px(c, o + x, 3, 1, 11, "#7a9a4a"); px(c, o + x - 1, 12, 3, 2, "#5e7f34"); } break;
+    case "woad": px(c, o + 4, 10, 8, 4, "#6a8a8a"); px(c, o + 5, 9, 6, 1, "#7a9a9a"); px(c, o + 7, 4, 1, 6, "#6a8a7a"); px(c, o + 5, 5, 1, 3, "#6a8a7a"); px(c, o + 10, 5, 1, 3, "#6a8a7a"); break;
+    case "krokos": for (const x of [4, 7, 10, 12]) px(c, o + x, 8, 1, 6, "#5e8a3a"); px(c, o + 3, 13, 10, 1, "#4a6629"); break;
+    case "murex": px(c, o + 2, 10, 12, 4, "#7a7468"); px(c, o + 3, 9, 4, 2, "#8a8478"); px(c, o + 9, 9, 3, 1, "#8a8478"); px(c, o + 4, 12, 3, 1, "#3a6a8a"); px(c, o + 10, 12, 2, 1, "#3a6a8a"); break;
+    case "alum": px(c, o + 3, 8, 10, 6, "#8a8478"); px(c, o + 4, 7, 6, 1, "#9a948a"); px(c, o + 3, 13, 10, 1, "#6a6458"); break;
   } else switch (id) {
+    case "anemone": for (const [x, y] of [[4, 8], [8, 9], [11, 8]]) { px(c, o + x - 1, y, 3, 1, "#d8302a"); px(c, o + x, y - 1, 1, 3, "#d8302a"); px(c, o + x, y, 1, 1, "#2a1d24"); } break;
+    case "violets": for (const [x, y] of [[3, 9], [6, 8], [10, 9], [12, 8]]) { px(c, o + x, y, 2, 1, "#7a4aa8"); px(c, o + x, y + 1, 1, 1, "#9a6ac8"); } break;
+    case "hyacinth": for (const x of [5, 10]) for (const y of [3, 5, 7]) { px(c, o + x - 1, y, 3, 1, "#3a4aa8"); px(c, o + x, y + 1, 1, 1, "#5a6ac8"); } break;
+    case "narcissus": for (const x of [4, 8, 11]) { px(c, o + x - 1, 5, 3, 2, "#f4f0e4"); px(c, o + x, 5, 1, 1, "#e8b830"); } break;
+    case "iris": for (const x of [4, 8, 11]) { px(c, o + x - 1, 3, 3, 1, x === 8 ? "#e8c040" : "#6a5ac0"); px(c, o + x, 2, 1, 3, x === 8 ? "#e8c040" : "#6a5ac0"); px(c, o + x - 1, 5, 1, 1, "#4a3a98"); px(c, o + x + 1, 5, 1, 1, "#4a3a98"); } break;
+    case "lily": px(c, o + 6, 1, 3, 3, "#f8f6ee"); px(c, o + 5, 3, 1, 1, "#f8f6ee"); px(c, o + 9, 3, 1, 1, "#f8f6ee"); px(c, o + 7, 2, 1, 1, "#e8c040"); break;
+    case "madder": for (const [x, y] of [[3, 7], [8, 6], [11, 8]]) px(c, o + x, y, 1, 1, "#d8d870"); px(c, o + 6, 13, 4, 1, "#b8402e"); px(c, o + 5, 14, 2, 1, "#a8382c"); px(c, o + 9, 14, 2, 1, "#a8382c"); break;
+    case "weld": for (const x of [6, 10]) for (let y = 3; y < 9; y++) px(c, o + x + (y % 2 ? 1 : -1), y, 1, 1, "#d8d050"); break;
+    case "woad": for (const [x, y] of [[7, 3], [5, 4], [10, 4], [6, 2], [9, 3]]) px(c, o + x, y, 1, 1, "#f0d838"); break;
+    case "krokos": for (const x of [5, 10]) { px(c, o + x - 1, 6, 3, 2, "#b090d0"); px(c, o + x, 5, 1, 1, "#c8a8e0"); px(c, o + x, 7, 1, 2, "#d83a1a"); } break;
+    case "murex": px(c, o + 6, 7, 4, 3, "#c8a888"); px(c, o + 5, 8, 1, 1, "#a88868"); px(c, o + 10, 8, 2, 1, "#a88868"); px(c, o + 7, 6, 1, 1, "#e8d0b8"); px(c, o + 8, 10, 1, 1, "#7a3a6a"); break;
+    case "alum": for (const [x, y] of [[4, 8], [7, 7], [10, 9], [6, 10]]) { px(c, o + x, y, 2, 1, "#f4f4ee"); px(c, o + x, y + 1, 1, 1, "#dcdcd4"); } break;
     case "plum": for (const [x, y] of [[4, 6], [8, 5], [10, 8], [6, 9], [9, 11]]) { px(c, o + x, y, 2, 2, "#6a3a7a"); px(c, o + x, y, 1, 1, "#9a6aaa"); } break;
     case "cornel": for (const [x, y] of [[5, 4], [8, 6], [6, 8], [9, 10], [6, 11]]) { px(c, o + x, y, 2, 2, "#c0302a"); px(c, o + x, y, 1, 1, "#e06050"); } break;
     case "wildgrape": for (const x of [4, 9]) { px(c, o + x, 10, 3, 2, "#5a2d5e"); px(c, o + x + 1, 12, 1, 1, "#5a2d5e"); px(c, o + x, 10, 1, 1, "#8a5a8e"); } break;
@@ -1145,7 +1177,7 @@ function drawForage(c: Ctx, o: number, id: string, fruit: boolean) {
 }
 const FORAGE_ICON: Record<string, string> = { WildGrapes: "wildgrape", Plum: "plum", Cornel: "cornel", Purslane: "purslane", Oats: "oats", Thyme: "thyme", Capers: "caper", Clay: "clay", Ochre: "ochre", Mushrooms: "mushrooms", SeaFennel: "seafennel", Saltbush: "saltbush", MountainTea: "mountaintea", Thistle: "thistle", Fennel: "fennel",
   Sage: "sage", Yarrow: "yarrow", WillowBark: "willow", Dittany: "dittany", Wormwood: "wormwood", Squill: "squill", Laurel: "laurel", Asphodel: "asphodel", Cyclamen: "cyclamen", WildRose: "wildrose", SeaHolly: "seaholly", Mandrake: "mandrake", Hellebore: "hellebore", Henbane: "henbane", Hemlock: "hemlock",
-  Myrtle: "myrtle", Poplar: "poplar", Parsley: "parsley", Celery: "celery" };
+  Myrtle: "myrtle", Poplar: "poplar", Parsley: "parsley", Celery: "celery", ...DYE_FORAGE_ICON };
 
 function drawIcon(c: Ctx, o: number, id: string) {
   if (drawFurnIcon(c, o, id)) return;
@@ -1267,6 +1299,12 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Amphora": px(c, o + 6, 1, 4, 3, "#a8653a"); px(c, o + 4, 3, 2, 4, "#a8653a"); px(c, o + 10, 3, 2, 4, "#a8653a"); px(c, o + 5, 4, 6, 8, "#c4703f"); px(c, o + 6, 12, 4, 2, "#a8653a"); px(c, o + 7, 14, 2, 1, "#8a4a2a"); px(c, o + 5, 7, 6, 1, "#2a1d14"); break;
     case "WineAmphora": px(c, o + 6, 0, 4, 2, "#2a1d14"); px(c, o + 6, 2, 4, 2, "#a8653a"); px(c, o + 4, 3, 2, 4, "#a8653a"); px(c, o + 10, 3, 2, 4, "#a8653a"); px(c, o + 5, 4, 6, 8, "#c4703f"); px(c, o + 6, 12, 4, 2, "#a8653a"); px(c, o + 5, 7, 6, 2, "#6b2a3a"); px(c, o + 7, 8, 2, 1, "#e8c86a"); break;
     case "Lamp": px(c, o + 2, 9, 12, 4, "#c4703f"); px(c, o + 3, 8, 8, 1, "#a8653a"); px(c, o + 12, 8, 3, 2, "#a8653a"); px(c, o + 6, 9, 3, 1, "#2a1d14"); px(c, o + 13, 5, 2, 3, "#f2c14e"); px(c, o + 13, 4, 1, 1, "#fff3c0"); break;
+    case "RedCloth": case "YellowCloth": case "SaffronCloth": case "BlueCloth": case "GreenCloth": case "PurpleCloth": {
+      const d = DYES[DYE_IDS.find((k) => DYES[k].cloth === id)!], col = d.col;
+      px(c, o + 2, 4, 12, 9, col); px(c, o + 2, 4, 12, 2, "rgba(255,255,255,0.22)"); px(c, o + 2, 9, 12, 1, "rgba(0,0,0,0.18)"); px(c, o + 12, 6, 2, 7, "rgba(0,0,0,0.22)");
+      break;
+    }
+    case "DyeVat": px(c, o + 2, 13, 12, 2, "#8a8780"); px(c, o + 3, 6, 10, 7, "#b0703f"); px(c, o + 2, 5, 12, 2, "#c4804f"); px(c, o + 4, 6, 8, 1, "#6a2a5e"); px(c, o + 6, 13, 4, 1, "#d9732e"); break;
     case "Cloth": px(c, o + 2, 4, 12, 9, "#e9e1cf"); px(c, o + 2, 4, 12, 2, "#f7f0e0"); px(c, o + 2, 9, 12, 1, "#d8c8a4"); px(c, o + 12, 6, 2, 7, "#cfc2a2"); break;
     case "Cloak": px(c, o + 4, 2, 8, 3, "#7a3b2e"); px(c, o + 3, 5, 10, 9, "#8f4a36"); px(c, o + 2, 9, 2, 5, "#7a3b2e"); px(c, o + 12, 9, 2, 5, "#7a3b2e"); px(c, o + 7, 3, 2, 2, "#d9b25e"); break;
     case "Garland": for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; px(c, o + 7 + Math.round(Math.cos(a) * 5), 7 + Math.round(Math.sin(a) * 5), 2, 2, ["#e8c86a", "#c94c4c", "#e9e1cf", "#9a7ad0"][i % 4]); } px(c, o + 7, 2, 2, 1, "#5e9f5a"); break;
@@ -1339,14 +1377,15 @@ export const POSE = { stand: 0, walk1: 1, walk2: 2, raise: 3, strike: 4, lookA: 
  * The player in 4 facings (down, left, right, up) x 7 poses: standing, two walking steps,
  * raising and striking with a tool, and a hand over the brow looking one way, then the other.
  */
-export function makePlayerTexture(scene: Phaser.Scene, look: { tunic: string; hair: string; skin: string }, worn?: Worn, crown?: string[]) { makeFigureTexture(scene, "player", look, { ...(worn ? { gear: worn } : {}), ...(crown?.length ? { crown } : {}) }); }
+export function makePlayerTexture(scene: Phaser.Scene, look: { tunic: string; hair: string; skin: string }, worn?: Worn, crown?: string[], dyed?: Record<string, string>) { makeFigureTexture(scene, "player", look, { ...(worn ? { gear: worn } : {}), ...(crown?.length ? { crown } : {}), ...(dyed ? { dyed } : {}) }); }
 
 export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
   /** A traveler's broad-brimmed hat (petasos), in this color. */ hat?: string;
   /** Something carried upright: a walking staff, a spear, a club, or a bow. */ pole?: "staff" | "spear" | "club" | "bow";
   /** A bundle on the back, in this color. */ pack?: string;
   /** What they wear (gear.ts): drawn over the figure. */ gear?: Worn;
-  /** A crown of leaves (Wreaths and Crowns): its colors, leaf first, then any flowers. */ crown?: string[] }
+  /** A crown of leaves (Wreaths and Crowns): its colors, leaf first, then any flowers. */ crown?: string[];
+  /** Clothes dyed at the dye vat: item id → color. */ dyed?: Record<string, string> }
 /** Any walking person: the player, villagers, the folk of the wild huts. Same 28 frames as the player. */
 export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -1354,6 +1393,8 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
   const eye = "#2a1d14", tool = "#7a5a33", toolHead = "#9c968a";
   const gw = (slot: keyof Worn) => { const id = ex.gear?.[slot]; return id ? WEAR[id] : undefined; };
   const gBody = gw("body"), gArmor = gw("armor"), gCloak = gw("cloak"), gShield = gw("shield"), gHead = gw("head"), gLegs = gw("legs"), gFeet = gw("feet");
+  const dyeOf = (slot: keyof Worn) => { const id = ex.gear?.[slot]; return id ? ex.dyed?.[id] : undefined; };
+  const bodyDye = dyeOf("body"), cloakDye = dyeOf("cloak");
   // Legs: bare, or in greaves, boots, sandals.
   const leg = gLegs ? gLegs.look.col! : gFeet?.look.kind === "boots" ? gFeet.look.col! : "#6b4a2b";
   const foot = gFeet?.look.kind === "boots" ? gFeet.look.col! : gFeet?.look.kind === "sandals" ? "#4a3220" : leg;
@@ -1373,10 +1414,10 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
       else if (walk === -1) { L2(7, 2); L2(8, 1); }
       else { L2(7, 2); L2(8, 2); }
       // A cloak hangs behind (seen from the back, it covers you).
-      if (gCloak && f === 3) { const ck = gCloak.look; p(4, 5, 8, 9, ck.col!); p(5, 12, 6, 1, "rgba(0,0,0,0.18)"); if (ck.kind === "lion") { p(4, 13, 2, 1, ck.col!); p(10, 13, 2, 1, ck.col!); } }
-      else if (gCloak && side) p(3, 6, 2, 7, gCloak.look.col!);
+      if (gCloak && f === 3) { const ck = gCloak.look; p(4, 5, 8, 9, cloakDye ?? ck.col!); p(5, 12, 6, 1, "rgba(0,0,0,0.18)"); if (ck.kind === "lion") { p(4, 13, 2, 1, ck.col!); p(10, 13, 2, 1, ck.col!); } }
+      else if (gCloak && side) p(3, 6, 2, 7, cloakDye ?? gCloak.look.col!);
       // Body: the garment, then armor over it.
-      const bk = gBody?.look.kind ?? "chiton", bcol = bk === "chiton" ? look.tunic : gBody!.look.col!;
+      const bk = gBody?.look.kind ?? "chiton", bcol = bodyDye ?? (bk === "chiton" ? look.tunic : gBody!.look.col!);
       if (bk === "peplos" || bk === "robes") { p(5, 6, 6, 8, bcol); p(5, 8, 6, 1, "rgba(255,255,255,0.18)"); if (bk === "robes") p(5, 13, 6, 1, gBody!.look.col2!); }
       else if (bk === "exomis") { p(5, 6, 6, 6, bcol); if (!side && f !== 3) p(9, 6, 2, 1, look.skin); else if (side) p(7, 6, 2, 1, look.skin); }
       else p(5, 6, 6, 7, bcol);
