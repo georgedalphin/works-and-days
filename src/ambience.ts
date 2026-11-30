@@ -110,8 +110,9 @@ export class Ambience {
         const near = this.inView(this.water);
         if (near.length) {
           const [tx, ty] = pick(near), x = tx * TILE + r(3, 13), y = ty * TILE + r(4, 12);
-          const ring = this.scene.add.ellipse(x, y, 2, 1).setStrokeStyle(1, 0xe8f4ff, 0.7).setDepth(3);
-          this.scene.tweens.add({ targets: ring, scaleX: 6, scaleY: 6, alpha: 0, duration: rain ? 700 : 1300, onComplete: () => ring.destroy() });
+          // A ring of pixels spreading (the "ripple" frames), fading.
+          const ring = this.scene.add.image(Math.round(x), Math.round(y), "ripple", 0).setAlpha(0.7).setDepth(3), o = { t: 0 };
+          this.scene.tweens.add({ targets: o, t: 1, duration: rain ? 700 : 1300, onUpdate: () => { ring.setFrame(Math.min(2, Math.floor(o.t * 3))); ring.setAlpha(0.7 * (1 - o.t)); }, onComplete: () => ring.destroy() });
         }
       }
       // Smoke from the chimneys, leaning with the wind.

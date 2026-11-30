@@ -31,6 +31,61 @@ type Ctx = CanvasRenderingContext2D;
 
 function px(c: Ctx, x: number, y: number, w: number, h: number, col: string) { c.fillStyle = col; c.fillRect(x, y, w, h); }
 
+// ---- round things in whole pixels (no soft, smoothed edges, so they match the tiles)
+/** A filled ellipse in whole pixels, row by row; "top" keeps only the upper half (a mound, an arch). */
+export function disc(c: Ctx, cx: number, cy: number, rx: number, ry: number, col: string, half?: "top") {
+  c.fillStyle = col;
+  const y0 = Math.ceil(cy - ry - 0.5), y1 = half === "top" ? Math.round(cy) - 1 : Math.floor(cy + ry - 0.5);
+  for (let y = y0; y <= y1; y++) {
+    const t = (y + 0.5 - cy) / ry; if (Math.abs(t) > 1) continue;
+    const w = rx * Math.sqrt(1 - t * t), xa = Math.round(cx - w), xb = Math.round(cx + w);
+    if (xb > xa) c.fillRect(xa, y, xb - xa, 1);
+  }
+}
+/** A ring of single pixels round an ellipse. */
+export function ring(c: Ctx, cx: number, cy: number, rx: number, ry: number, col: string) {
+  c.fillStyle = col; const n = Math.max(8, Math.ceil((rx + ry) * 3)), seen = new Set<string>();
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * rx - 0.5), y = Math.round(cy + Math.sin(a) * ry - 0.5), k = x + "," + y; if (!seen.has(k)) { seen.add(k); c.fillRect(x, y, 1, 1); } }
+}
+/** A line of whole pixels, w wide. */
+export function pline(c: Ctx, x0: number, y0: number, x1: number, y1: number, col: string, w = 1) {
+  c.fillStyle = col; const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+  for (let i = 0; i <= n; i++) { const t = i / n; c.fillRect(Math.round(x0 + (x1 - x0) * t - w / 2), Math.round(y0 + (y1 - y0) * t - w / 2), w, w); }
+}
+/** A quadratic curve of whole pixels, w wide. */
+export function pcurve(c: Ctx, x0: number, y0: number, qx: number, qy: number, x1: number, y1: number, col: string, w = 1) {
+  c.fillStyle = col; const n = Math.ceil((Math.hypot(qx - x0, qy - y0) + Math.hypot(x1 - qx, y1 - qy)) * 1.5) + 1;
+  for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; c.fillRect(Math.round(u * u * x0 + 2 * u * t * qx + t * t * x1 - w / 2), Math.round(u * u * y0 + 2 * u * t * qy + t * t * y1 - w / 2), w, w); }
+}
+/** A filled polygon in whole pixels (scanlines), for hills, mountains, roofs and pines. */
+export function ppoly(c: Ctx, pts: [number, number][], col: string) {
+  c.fillStyle = col;
+  const ys = pts.map((p) => p[1]), top = Math.floor(Math.min(...ys)), bot = Math.ceil(Math.max(...ys));
+  for (let y = top; y < bot; y++) {
+    const yc = y + 0.5, xs: number[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length];
+      if ((ay <= yc && by > yc) || (by <= yc && ay > yc)) xs.push(ax + ((yc - ay) / (by - ay)) * (bx - ax));
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) { const xa = Math.round(xs[i]), xb = Math.round(xs[i + 1]); if (xb > xa) c.fillRect(xa, y, xb - xa, 1); }
+  }
+}
+/**
+ * A leafy crown of whole pixels, in the flat style of the tiles: each clump a dark body with a ragged rim, a mid-tone
+ * face set up and left, a light top, and a few dark hollows. Clumps are [x, y, r].
+ */
+export function leafy(c: Ctx, clumps: [number, number, number][], dark: string, mid: string, light: string, seed = 1) {
+  let s = seed >>> 0 || 1; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (const [x, y, rad] of clumps) {
+    disc(c, x, y, rad, rad * 0.86, dark);
+    for (let i = 0; i < rad * 1.6; i++) { const a = r() * Math.PI * 2; px(c, Math.round(x + Math.cos(a) * rad * 0.95) - 1, Math.round(y + Math.sin(a) * rad * 0.82) - 1, 2, 2, dark); } // the ragged edge of the leaves
+  }
+  for (const [x, y, rad] of clumps) disc(c, x - rad * 0.12, y - rad * 0.16, rad * 0.74, rad * 0.62, mid);
+  for (const [x, y, rad] of clumps) if (rad >= 6) disc(c, x - rad * 0.3, y - rad * 0.42, rad * 0.36, rad * 0.26, light);
+  for (const [x, y, rad] of clumps) for (let i = 0; i < Math.max(1, rad / 4); i++) px(c, Math.round(x + (r() - 0.5) * rad), Math.round(y + (r() - 0.2) * rad * 0.7), 2, 1, dark);
+}
+
 function speckle(c: Ctx, ox: number, base: string, dots: string[], n: number, seed: number) {
   px(c, ox, 0, TILE, TILE, base);
   let s = seed;
@@ -312,23 +367,29 @@ export function makeTextures(scene: Phaser.Scene) {
     for (const [x, h] of [[3, 14], [11, 11], [19, 15]] as [number, number][]) { px(c, x, 26 - h, 5, h, "#c4bcaa"); px(c, x, 26 - h, 5, 1, "#e0d8c6"); px(c, x + 1, 26 - h - 2, 3, 2, "#c4bcaa"); px(c, x + 1, 26 - h + 4, 3, 1, "#8a8270"); }
     px(c, 0, 26, 48, 2, "#8a8780"); for (let x = 0; x < 48; x += 6) px(c, x, 25, 4, 1, "#a49e91");
   });
+  // A ripple on water: three frames, a ring of pixels spreading.
+  if (!scene.textures.exists("ripple")) {
+    const t = scene.textures.createCanvas("ripple", 42, 8)!, c = t.getContext();
+    for (let f = 0; f < 3; f++) ring(c, f * 14 + 7, 4, 2 + f * 2.2, 1 + f * 1.2, "#e8f4ff");
+    for (let f = 0; f < 3; f++) t.add(f, 0, f * 14, 0, 14, 8);
+    t.refresh();
+  }
   // ---- landmarks
   const sh = (c: Ctx, x: number, y: number, w: number) => px(c, x, y, w, 3, "rgba(0,0,0,0.22)");
   canvasTex(scene, "bigoak", 48, 56, (c) => {
     sh(c, 8, 52, 32); px(c, 20, 30, 9, 24, "#5e4026"); px(c, 20, 30, 2, 24, "#7a5a33"); px(c, 16, 50, 6, 4, "#5e4026"); px(c, 27, 50, 7, 4, "#5e4026");
-    for (const [x, y, r, col] of [[24, 18, 17, "#3f6b34"], [12, 24, 11, "#3f6b34"], [36, 24, 11, "#3f6b34"], [22, 12, 11, "#4f7f40"], [32, 16, 8, "#4f7f40"], [16, 20, 7, "#5a8a48"]] as [number, number, number, string][]) {
-      c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    }
+    px(c, 14, 30, 6, 2, "#5e4026"); px(c, 29, 28, 6, 2, "#5e4026"); // the first boughs
+    leafy(c, [[12, 24, 10], [36, 24, 10], [24, 20, 15], [20, 11, 10], [31, 13, 9]], "#35602e", "#46763a", "#5a8a48", 0x0a4);
     px(c, 18, 34, 2, 6, "#e9e1cf"); px(c, 29, 32, 2, 5, "#c94c4c"); // ribbons
   });
   canvasTex(scene, "beetree", 28, 40, (c) => {
     sh(c, 4, 37, 20); px(c, 9, 14, 10, 24, "#6b4a2b"); px(c, 9, 14, 2, 24, "#8a6038"); px(c, 12, 22, 4, 6, "#1f1408");
-    c.fillStyle = "#4f7f40"; c.beginPath(); c.arc(14, 10, 12, 0, Math.PI * 2); c.fill(); c.fillStyle = "#5a8a48"; c.beginPath(); c.arc(10, 8, 6, 0, Math.PI * 2); c.fill();
+    leafy(c, [[14, 11, 11], [9, 9, 6], [19, 8, 6]], "#3f6b34", "#4f7f40", "#5f9050", 0xbee);
     for (const [x, y] of [[17, 24], [19, 21], [16, 29], [21, 27]]) px(c, x, y, 1, 1, "#f2c14e");
   });
   canvasTex(scene, "den", 28, 18, (c) => {
     sh(c, 2, 15, 24); px(c, 2, 4, 24, 12, "#8a8780"); px(c, 4, 2, 18, 4, "#a49e91"); px(c, 2, 4, 3, 3, "#a49e91");
-    c.fillStyle = "#140c06"; c.beginPath(); c.ellipse(14, 13, 7, 5, 0, Math.PI, 0); c.fill(); px(c, 7, 13, 14, 3, "#140c06");
+    disc(c, 14, 13, 7, 6, "#140c06", "top"); px(c, 7, 13, 14, 3, "#140c06");
   });
   canvasTex(scene, "lmbones", 22, 12, (c) => {
     for (let i = 0; i < 5; i++) { px(c, 4 + i * 3, 3, 1, 7, "#e9e1cf"); } px(c, 3, 6, 15, 1, "#d8d0bc");
@@ -336,14 +397,14 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   canvasTex(scene, "log", 64, 22, (c) => {
     sh(c, 4, 19, 56); px(c, 6, 6, 50, 12, "#6b4a2b"); px(c, 6, 6, 50, 2, "#8a6038"); px(c, 6, 16, 50, 2, "#4a3220");
-    c.fillStyle = "#8a6038"; c.beginPath(); c.ellipse(57, 12, 5, 7, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = "#c9a26a"; c.beginPath(); c.ellipse(57, 12, 3, 5, 0, 0, Math.PI * 2); c.fill();
+    disc(c, 57, 12, 5, 7, "#8a6038"); disc(c, 57, 12, 3.5, 5.5, "#c9a26a"); ring(c, 57, 12, 2, 3, "#a8804a"); px(c, 56, 11, 2, 2, "#8a6038"); // the cut end, its rings
     for (const x of [2, 0, 4]) px(c, x, 3 + x * 2, 6, 2, "#5e4026"); px(c, 20, 4, 6, 3, "#5e7a3a"); px(c, 38, 15, 5, 3, "#c4a070"); px(c, 30, 5, 3, 2, "#d8c890");
   });
   canvasTex(scene, "stele", 8, 18, (c) => { sh(c, 0, 15, 8); px(c, 1, 2, 6, 14, "#c4bcaa"); px(c, 2, 0, 4, 2, "#c4bcaa"); px(c, 1, 2, 1, 14, "#e0d8c6"); for (let y = 5; y < 13; y += 2) px(c, 2, y, 4, 1, "#8a8270"); });
   canvasTex(scene, "pressruin", 40, 28, (c) => {
     sh(c, 2, 25, 36); px(c, 2, 12, 36, 14, "#a49e91"); px(c, 2, 12, 36, 2, "#c4bcaa"); px(c, 12, 14, 14, 12, "#5e5a54");
     px(c, 4, 4, 3, 9, "#a49e91"); px(c, 30, 6, 3, 7, "#a49e91"); px(c, 6, 18, 6, 6, "#c4bcaa"); px(c, 28, 20, 8, 4, "#8a8780");
-    c.fillStyle = "#bdb5a2"; c.beginPath(); c.arc(19, 21, 5, 0, Math.PI * 2); c.fill(); px(c, 18, 20, 2, 2, "#5e5a54");
+    disc(c, 19, 21, 5, 5, "#bdb5a2"); px(c, 16, 17, 4, 1, "#d4ccba"); px(c, 18, 20, 2, 2, "#5e5a54");
   });
   canvasTex(scene, "boat", 36, 14, (c) => { sh(c, 2, 11, 32); px(c, 4, 4, 28, 7, "#6b4a2b"); px(c, 2, 3, 32, 2, "#8a6038"); px(c, 6, 5, 24, 3, "#3a2a1a"); px(c, 14, 0, 1, 5, "#8a6038"); px(c, 20, 9, 12, 2, "rgba(60,90,110,0.6)"); });
   canvasTex(scene, "wreck", 56, 30, (c) => {
@@ -353,7 +414,7 @@ export function makeTextures(scene: Phaser.Scene) {
   canvasTex(scene, "nest", 18, 10, (c) => { px(c, 1, 4, 16, 5, "#7a5a33"); for (let x = 0; x < 18; x += 3) px(c, x, 3 + (x % 2), 4, 1, "#9c7445"); px(c, 6, 3, 3, 2, "#e9e1cf"); px(c, 10, 3, 3, 2, "#d8d0bc"); });
   canvasTex(scene, "palm", 24, 40, (c) => {
     sh(c, 6, 37, 12); for (let y = 12; y < 38; y++) px(c, 11 + Math.round(Math.sin(y / 8) * 2), y, 3, 1, y % 3 ? "#8a6038" : "#6b4a2b");
-    for (const [dx, dy] of [[-10, 4], [10, 4], [-8, -3], [8, -3], [0, -6]] as [number, number][]) { c.strokeStyle = "#4f7f40"; c.lineWidth = 3; c.beginPath(); c.moveTo(12, 12); c.quadraticCurveTo(12 + dx / 2, 6 + dy, 12 + dx, 12 + dy); c.stroke(); }
+    for (const [dx, dy] of [[-10, 4], [10, 4], [-8, -3], [8, -3], [0, -6]] as [number, number][]) { pcurve(c, 12, 12, 12 + dx / 2, 6 + dy, 12 + dx, 12 + dy, "#3f6b34", 2); pcurve(c, 12, 11, 12 + dx / 2, 5 + dy, 12 + dx, 11 + dy, "#5a8a48", 1); }
     px(c, 10, 12, 5, 3, "#8a5a2c");
   });
   canvasTex(scene, "cairn", 22, 24, (c) => {
@@ -361,8 +422,8 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 9, 0, 4, 3, "#8a8780"); px(c, 14, 18, 3, 2, "#c94c4c"); px(c, 4, 19, 3, 2, "#f2c14e");
   });
   canvasTex(scene, "mound", 64, 30, (c) => {
-    sh(c, 4, 26, 56); c.fillStyle = "#5e7a3a"; c.beginPath(); c.ellipse(32, 26, 30, 20, 0, Math.PI, 0); c.fill();
-    c.fillStyle = "#6f8a4a"; c.beginPath(); c.ellipse(28, 24, 20, 13, 0, Math.PI, 0); c.fill();
+    sh(c, 4, 26, 56); disc(c, 32, 26, 30, 20, "#5e7a3a", "top");
+    disc(c, 28, 24, 20, 13, "#6f8a4a", "top"); for (const [x, y] of [[14, 20], [40, 14], [24, 12], [48, 22]]) px(c, x, y, 2, 1, "#56703a");
     px(c, 28, 16, 8, 10, "#8a8780"); px(c, 29, 18, 6, 8, "#2a1d14");
   });
   canvasTex(scene, "spears", 18, 22, (c) => {
@@ -1512,7 +1573,7 @@ export function makePortrait(scene: Phaser.Scene, key: string, look: { tunic: st
     px(c, 0, 0, 64, 64, "#2a2018");
     if (god) {
       const col = GOD_HUE[god] ?? "#c9a35a", rings = Math.min(5, 1 + Math.floor(tier));
-      for (let r = 30; r > 0; r -= 2) { c.globalAlpha = Math.min(0.75, (0.05 + (rings * 0.04)) * (1 - r / 34) * 2.2); c.fillStyle = col; c.beginPath(); c.arc(32, 22, r, 0, Math.PI * 2); c.fill(); }
+      for (let r = 30; r > 0; r -= 3) { c.globalAlpha = Math.min(0.75, (0.05 + (rings * 0.04)) * (1 - r / 34) * 2.2); disc(c, 32, 22, r, r, col); }
       c.globalAlpha = 1;
       if (tier >= 2) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(c, 32 + Math.round(Math.cos(a) * (24 + tier)), 22 + Math.round(Math.sin(a) * (24 + tier)), 1, 1, col); }
       emblem(c, 3, 3, god, col);
@@ -1548,22 +1609,22 @@ export function paintCreationBg(scene: Phaser.Scene, key: string, theme: number,
     sky.addColorStop(0, mix("#0d1220", GOD_HUE[ag], 0.5)); sky.addColorStop(0.55, mix("#1f2a3a", GOD_HUE[tg], 0.45)); sky.addColorStop(1, "#0d0a08");
     c.fillStyle = sky; c.fillRect(0, 0, W, H);
     let seed = (theme * 131 + accent * 17 + 7) >>> 0; const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const hill = (y0: number, amp: number, col: string, f = 0.03) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 4) c.lineTo(x, y0 + Math.sin(x * f + theme) * amp + Math.sin(x * f * 2.3 + accent) * amp * 0.4); c.lineTo(W, H); c.fill(); };
+    const hill = (y0: number, amp: number, col: string, f = 0.03) => { c.fillStyle = col; for (let x = 0; x < W; x += 2) { const y = Math.round(y0 + Math.sin(x * f + theme) * amp + Math.sin(x * f * 2.3 + accent) * amp * 0.4); c.fillRect(x, y, 2, H - y); } };
     const dark = (t: number) => mix("#0d0a08", GOD_HUE[tg], t);
     // The scene.
     switch (tg) {
-      case "Aphrodite": hill(150, 6, dark(0.25), 0.05); c.fillStyle = "rgba(255,230,240,0.5)"; for (let x = 0; x < W; x += 9) c.fillRect(x, 148 + Math.sin(x) * 2, 5, 1); for (let i = 0; i < 18; i++) px(c, r() * W, r() * 140, 2, 1, "#f2a6c4"); c.fillStyle = "#e8d8c8"; c.beginPath(); c.arc(250, 165, 14, Math.PI, 0); c.fill(); break; // the foam, petals, a shell
-      case "Artemis": hill(130, 10, dark(0.2)); for (let i = 0; i < 26; i++) { const x = r() * W, h = 30 + r() * 40, y = 150 - h; c.fillStyle = dark(0.12); c.beginPath(); c.moveTo(x, y); c.lineTo(x - 9, y + h); c.lineTo(x + 9, y + h); c.fill(); } hill(175, 5, dark(0.08)); break; // pines
+      case "Aphrodite": hill(150, 6, dark(0.25), 0.05); c.fillStyle = "rgba(255,230,240,0.5)"; for (let x = 0; x < W; x += 9) c.fillRect(x, 148 + Math.sin(x) * 2, 5, 1); for (let i = 0; i < 18; i++) px(c, r() * W, r() * 140, 2, 1, "#f2a6c4"); disc(c, 250, 165, 14, 14, "#e8d8c8", "top"); for (let k = -2; k <= 2; k++) pline(c, 250, 164, 250 + k * 6, 153, "#c8b4a4"); break; // the foam, petals, a shell
+      case "Artemis": hill(130, 10, dark(0.2)); for (let i = 0; i < 26; i++) { const x = r() * W, h = 30 + r() * 40, y = 150 - h; ppoly(c, [[x, y], [x - 9, y + h], [x + 9, y + h]], dark(0.12)); } hill(175, 5, dark(0.08)); break; // pines
       case "Demeter": hill(120, 8, dark(0.3)); hill(150, 6, dark(0.45)); c.fillStyle = mix("#c8a040", GOD_HUE[tg], 0.2); for (let x = 2; x < W; x += 4) c.fillRect(x, 168 + (x % 3), 1, 14); hill(185, 3, dark(0.2)); break; // fields of grain
-      case "Hephaestus": c.fillStyle = dark(0.15); c.beginPath(); c.moveTo(60, H); c.lineTo(160, 70); c.lineTo(185, 70); c.lineTo(290, H); c.fill(); c.fillStyle = "#e6874a"; c.fillRect(162, 68, 22, 4); for (let i = 0; i < 20; i++) px(c, 165 + r() * 18, 30 + r() * 38, 1, 1, "#f2c14e"); hill(180, 4, dark(0.05)); break; // the smoking mountain
+      case "Hephaestus": ppoly(c, [[60, H], [160, 70], [185, 70], [290, H]], dark(0.15)); c.fillStyle = "#e6874a"; c.fillRect(162, 68, 22, 4); for (let i = 0; i < 20; i++) px(c, 165 + r() * 18, 30 + r() * 38, 1, 1, "#f2c14e"); hill(180, 4, dark(0.05)); break; // the smoking mountain
       case "Poseidon": for (let row = 0; row < 6; row++) hill(130 + row * 14, 4 + row, mix(dark(0.3), "#3fa9a0", row * 0.08), 0.06 + row * 0.01); break; // waves
       case "Hera": for (let i = 0; i < 60; i++) px(c, r() * W, r() * 120, 1, 1, "#e8e8f8"); hill(160, 4, dark(0.2)); for (let x = 90; x <= 230; x += 20) { c.fillStyle = "#cfc6b4"; c.fillRect(x, 120, 6, 42); } c.fillRect(84, 114, 154, 7); break; // stars over a colonnade
-      case "Athena": hill(150, 6, dark(0.25)); c.fillStyle = "#cfc6b4"; for (let x = 200; x <= 280; x += 12) c.fillRect(x, 96, 5, 40); c.beginPath(); c.moveTo(194, 96); c.lineTo(240, 78); c.lineTo(290, 96); c.fill(); for (const x of [40, 90, 140]) { c.fillStyle = dark(0.15); c.fillRect(x, 130, 4, 24); c.beginPath(); c.arc(x + 2, 126, 16, 0, Math.PI * 2); c.fillStyle = "#5a6a3a"; c.fill(); } break; // olives and a temple
-      case "Apollo": { const g = c.createRadialGradient(160, 60, 4, 160, 60, 70); g.addColorStop(0, "rgba(255,230,150,0.9)"); g.addColorStop(1, "rgba(255,200,100,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H); c.strokeStyle = "rgba(255,220,140,0.35)"; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; c.beginPath(); c.moveTo(160, 60); c.lineTo(160 + Math.cos(a) * 200, 60 + Math.sin(a) * 200); c.stroke(); } hill(160, 8, dark(0.25)); break; } // the sun
-      case "Dionysus": hill(160, 6, dark(0.2)); for (let x = 0; x < W; x += 22) { c.strokeStyle = "#4a6a2a"; c.beginPath(); c.moveTo(x, 0); c.quadraticCurveTo(x + 11, 30 + (x % 3) * 8, x + 22, 0); c.stroke(); for (let k = 0; k < 4; k++) px(c, x + 6 + k * 3, 18 + (x % 3) * 6 + (k % 2) * 3, 3, 3, "#6a3a86"); } break; // vines
-      case "Hermes": hill(140, 10, dark(0.25)); c.strokeStyle = "#a8987a"; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 200); c.bezierCurveTo(100, 150, 200, 190, 320, 140); c.stroke(); c.lineWidth = 1; c.fillStyle = "rgba(240,240,250,0.25)"; for (let i = 0; i < 8; i++) c.fillRect(r() * W, 20 + r() * 80, 30 + r() * 40, 2); c.fillStyle = "#cfc6b4"; c.fillRect(240, 150, 6, 18); c.fillRect(239, 146, 8, 6); break; // a road, wind, a herm
+      case "Athena": hill(150, 6, dark(0.25)); c.fillStyle = "#cfc6b4"; for (let x = 200; x <= 280; x += 12) c.fillRect(x, 96, 5, 40); ppoly(c, [[194, 96], [240, 78], [290, 96]], "#cfc6b4"); for (const x of [40, 90, 140]) { c.fillStyle = dark(0.15); c.fillRect(x, 130, 4, 24); leafy(c, [[x + 2, 126, 14], [x - 8, 130, 8], [x + 12, 130, 8]], "#46542e", "#5a6a3a", "#6e7e48", x); } break; // olives and a temple
+      case "Apollo": { c.globalAlpha = 0.35; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; pline(c, 160, 60, 160 + Math.cos(a) * 200, 60 + Math.sin(a) * 200, "#ffdc8c"); } for (let k = 7; k >= 1; k--) { c.globalAlpha = 0.16; disc(c, 160, 60, k * 10, k * 10, "#ffd890"); } c.globalAlpha = 1; disc(c, 160, 60, 9, 9, "#fff0b8"); hill(160, 8, dark(0.25)); break; } // the sun
+      case "Dionysus": hill(160, 6, dark(0.2)); for (let x = 0; x < W; x += 22) { pcurve(c, x, 0, x + 11, 30 + (x % 3) * 8, x + 22, 0, "#4a6a2a"); for (let k = 0; k < 4; k++) px(c, x + 6 + k * 3, 18 + (x % 3) * 6 + (k % 2) * 3, 3, 3, "#6a3a86"); } break; // vines
+      case "Hermes": hill(140, 10, dark(0.25)); pcurve(c, 0, 200, 150, 160, 320, 140, "#a8987a", 3); c.fillStyle = "rgba(240,240,250,0.25)"; for (let i = 0; i < 8; i++) c.fillRect(r() * W, 20 + r() * 80, 30 + r() * 40, 2); c.fillStyle = "#cfc6b4"; c.fillRect(240, 150, 6, 18); c.fillRect(239, 146, 8, 6); break; // a road, wind, a herm
       case "Ares": hill(140, 12, dark(0.25)); for (let x = 20; x < W; x += 9) { c.fillStyle = "#3a2a1a"; c.fillRect(x, 120 + (x % 5), 1, 50); px(c, x - 1, 117 + (x % 5), 3, 4, "#a89060"); } hill(175, 4, dark(0.1)); break; // a line of spears
-      case "Zeus": c.fillStyle = "rgba(30,34,48,0.8)"; for (let i = 0; i < 14; i++) { c.beginPath(); c.arc(r() * W, 20 + r() * 40, 20 + r() * 20, 0, Math.PI * 2); c.fill(); } c.fillStyle = dark(0.2); c.beginPath(); c.moveTo(40, H); c.lineTo(170, 80); c.lineTo(300, H); c.fill(); c.strokeStyle = "#fff6c8"; c.lineWidth = 2; c.beginPath(); c.moveTo(120, 30); c.lineTo(110, 60); c.lineTo(125, 60); c.lineTo(108, 100); c.stroke(); c.lineWidth = 1; break; // storm over Olympus
+      case "Zeus": for (let i = 0; i < 14; i++) { const rr = 20 + r() * 20; disc(c, r() * W, 20 + r() * 40, rr, rr * 0.8, "#1e2230"); } ppoly(c, [[40, H], [170, 80], [300, H]], dark(0.2)); pline(c, 120, 30, 110, 60, "#fff6c8", 2); pline(c, 110, 60, 125, 60, "#fff6c8", 2); pline(c, 125, 60, 108, 100, "#fff6c8", 2); break; // storm over Olympus
     }
     // The choice's god: an emblem in the sky, large.
     c.globalAlpha = 0.6;

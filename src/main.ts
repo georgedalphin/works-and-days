@@ -1944,7 +1944,7 @@ abstract class PlayScene extends Phaser.Scene {
   aiming = false;
   aimGfx!: Phaser.GameObjects.Graphics;
   cooldown = 0;
-  arrows: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Ellipse; sx: number; sy: number; lx: number; ly: number; t: number; T: number; h: number; from?: Animal; spear?: boolean; ammo?: string }[] = [];
+  arrows: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Rectangle; sx: number; sy: number; lx: number; ly: number; t: number; T: number; h: number; from?: Animal; spear?: boolean; ammo?: string }[] = [];
   pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; from?: string; lm?: number }[] = [];
   get canHunt() { return true; }
 
@@ -1996,7 +1996,7 @@ abstract class PlayScene extends Phaser.Scene {
     G.removeItem(jav ? "Javelin" : "spear", 1);
     this.gesture("act"); SOUND.sfx("loose");
     const img = this.add.image(sx, sy - 8, "spearFly").setDepth(100001).setScale(jav ? 0.75 : 1, 1);
-    const shadow = this.add.ellipse(sx, sy, 12, 2, 0x000000, 0.25).setDepth(1);
+    const shadow = this.add.rectangle(sx, sy, 10, 2, 0x000000, 0.25).setDepth(1);
     this.arrows.push({ img, shadow, sx, sy: sy - 8, lx, ly, t: 0, T: 0.15 + Math.hypot(lx - sx, ly - sy) / (SPEAR_THROW.speed * (jav ? 1.15 : 1)), h: d * 0.16 + 5, spear: true, ammo: jav ? "Javelin" : "spear" });
   }
   /** Where the spear comes down: a heavy blow if it finds a creature, and then it lies there until you fetch it. */
@@ -2071,7 +2071,10 @@ abstract class PlayScene extends Phaser.Scene {
     g.fillStyle(0x2a1d14, 0.55);
     for (let i = 1; i < 12; i++) { const u = i / 12; g.fillRect(sx + (tx - sx) * u, sy + (ty - sy) * u - 4 * h * u * (1 - u), 1, 1); }
     const r = this.holdingSpear ? this.spearSpread(d) : this.spread(d);
-    g.lineStyle(1, this.cooldown > 0 ? 0x8d877b : 0xf2c14e, 0.9).strokeCircle(tx, ty, r);
+    // The ring of where it may land, in single pixels.
+    g.fillStyle(this.cooldown > 0 ? 0x8d877b : 0xf2c14e, 0.9);
+    const n = Math.max(12, Math.round(r * 4)), cx = Math.round(tx), cy = Math.round(ty);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1); }
     g.fillStyle(0xf2c14e, 1).fillRect(tx - 1, ty, 3, 1).fillRect(tx, ty - 1, 1, 3);
   }
 
@@ -2102,7 +2105,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     const img = this.add.image(sx, sy - 6, rh.sling ? "slingStone" : "arrow").setDepth(100001);
     if (rh.ammo === "FireArrow") img.setTint(0xffb050);
-    const shadow = this.add.ellipse(sx, sy, 6, 2, 0x000000, 0.25).setDepth(1);
+    const shadow = this.add.rectangle(sx, sy, 4, 2, 0x000000, 0.25).setDepth(1);
     this.arrows.push({ img, shadow, sx, sy: sy - 6, lx, ly, t: 0, T: 0.12 + Math.hypot(lx - sx, ly - sy) / ARROW_SPEED, h: d * (rh.sling ? 0.12 : 0.22) + 6, ammo: rh.ammo });
     this.cooldown = rh.sling ? 0.9 : 0.7;
     void tx0; void ty0;
@@ -2297,7 +2300,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   splashFx() {
     for (let i = 0; i < 6; i++) {
-      const d = this.add.circle(this.player.x + (Math.random() - 0.5) * 10, this.player.y + 2, 1.2, 0xbfe6f5).setDepth(this.player.y + 2);
+      const d = this.add.rectangle(Math.round(this.player.x + (Math.random() - 0.5) * 10), this.player.y + 2, 2, 2, 0xbfe6f5).setDepth(this.player.y + 2);
       this.tweens.add({ targets: d, y: d.y - 8 - Math.random() * 6, alpha: 0, duration: 420 + Math.random() * 200, ease: "Quad.easeOut", onComplete: () => d.destroy() });
     }
   }
@@ -3118,7 +3121,7 @@ abstract class PlayScene extends Phaser.Scene {
     const lx = this.player.x + v.x * T * lead + Math.cos(ang) * rr, ly = this.player.y + 4 + v.y * T * lead + Math.sin(ang) * rr;
     const img = this.add.image(sx, sy, "arrow").setDepth(100001);
     if (tint !== undefined) img.setTint(tint);
-    const shadow = this.add.ellipse(sx, sy + 4, 6, 2, 0x000000, 0.25).setDepth(1);
+    const shadow = this.add.rectangle(sx, sy + 4, 4, 2, 0x000000, 0.25).setDepth(1);
     this.arrows.push({ img, shadow, sx, sy, lx, ly, t: 0, T, h: d * 0.22 + 6, from: a });
   }
 
@@ -3623,6 +3626,34 @@ class CreationScene extends Phaser.Scene {
 
   bg?: Phaser.GameObjects.Image; bgKey = "";
   /** The backdrop: the selected step's place on the wheel sets the scene; the choice within it, the sky's god. */
+  /** The wheel's twelve segments as a pixel texture: each its color (dim until chosen), dark seams, the selected one rimmed in gold. */
+  paintWheel() {
+    const key = "creationWheel", S = 3, R = Math.ceil(WC.r1 / S) + 2, N = R * 2;
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const t = this.textures.createCanvas(key, N, N)!, c = t.getContext(), img = c.createImageData(N, N), d = img.data;
+    const cols = WHEEL.map((w, i) => {
+      const fixed = i === 2 || i === 6 || i === 7, chosen = this.chosen.has(i) || (this.mode === "free" && TABLES[i] !== undefined) || [5, 8, 9].includes(i);
+      const k = Phaser.Display.Color.HexStringToColor(fixed ? "#3a3a46" : w.color);
+      return [k.red, k.green, k.blue, Math.round(255 * (fixed ? 1 : chosen ? 0.85 : 0.4))];
+    });
+    const r0 = WC.r0 / S, r1 = WC.r1 / S;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x + 0.5 - R, dy = y + 0.5 - R, r = Math.hypot(dx, dy);
+      if (r < r0 - 0.5 || r > r1 + 0.5) continue;
+      const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 15 + 720) % 360, i = Math.floor(deg / 30);
+      const off = deg - i * 30, seam = (Math.min(off, 30 - off) * Math.PI / 180) * r; // pixels from the nearest seam
+      const near = (a: number) => Math.abs(r - a);
+      const sel = i === this.sel, rimW = sel ? 1.4 : 0.6;
+      let rgba = cols[i];
+      if (seam < rimW || near(r0) < rimW || near(r1) < rimW) rgba = sel ? [242, 193, 78, 255] : [31, 42, 58, 255];
+      if (!sel && (r < r0 || r > r1)) continue;
+      const o = (y * N + x) * 4; d[o] = rgba[0]; d[o + 1] = rgba[1]; d[o + 2] = rgba[2]; d[o + 3] = rgba[3];
+    }
+    // The selected segment's gold rim lies over its neighbours' seams.
+    c.putImageData(img, 0, 0); t.refresh();
+    return key;
+  }
+
   drawBackdrop() {
     const s = this.sel;
     let accent = s;
@@ -3654,15 +3685,10 @@ class CreationScene extends Phaser.Scene {
       return o;
     };
     txt(W / 2, 14, "The Moirai spin a new Life Thread", 22).setOrigin(0.5, 0);
-    // The wheel.
-    const g = this.add.graphics(); root.add(g);
+    // The wheel, drawn in whole pixels (three screen pixels to one, like the world) rather than smooth arcs.
+    root.add(this.add.image(WC.x, WC.y, this.paintWheel()).setScale(3));
     for (let i = 0; i < 12; i++) {
       const a0 = Phaser.Math.DegToRad(-90 - 15 + i * 30), a1 = a0 + Phaser.Math.DegToRad(30);
-      const fixed = i === 2 || i === 6 || i === 7, chosen = this.chosen.has(i) || (this.mode === "free" && TABLES[i] !== undefined) || [5, 8, 9].includes(i);
-      const col = Phaser.Display.Color.HexStringToColor(WHEEL[i].color).color;
-      g.fillStyle(fixed ? 0x3a3a46 : col, fixed ? 1 : chosen ? 0.85 : 0.4);
-      g.beginPath(); g.arc(WC.x, WC.y, WC.r1, a0, a1, false); g.arc(WC.x, WC.y, WC.r0, a1, a0, true); g.closePath(); g.fillPath();
-      g.lineStyle(i === this.sel ? 3 : 1, i === this.sel ? 0xf2c14e : 0x1f2a3a, 1).strokePath();
       const am = (a0 + a1) / 2, lr = (WC.r0 + WC.r1) / 2;
       txt(WC.x + Math.cos(am) * lr, WC.y + Math.sin(am) * lr - 8, STEPS[i], 11, "#fffaf0", { stroke: "#1f2a3a", strokeThickness: 3 }).setOrigin(0.5);
       txt(WC.x + Math.cos(am) * lr, WC.y + Math.sin(am) * lr + 7, this.stepValue(i), 9, "#fbe39a", { stroke: "#1f2a3a", strokeThickness: 3, wordWrap: { width: 80 }, align: "center" }).setOrigin(0.5);
@@ -7394,7 +7420,7 @@ class WildScene extends PlayScene {
     const dir = [[0, 1], [-1, 0], [1, 0], [0, -1]][w.facing], hx = w.sprite.x + dir[0] * 7 + (dir[1] ? 4 : 0), hy = w.sprite.y - 6 + dir[1] * 3;
     const bob = Math.sin(this.time.now / 500) * 0.8 + (g.bite ? 2 : 0);
     gf.lineStyle(1, 0xe0d8c0, 0.7).beginPath().moveTo(hx, hy).lineTo(g.water[0], g.water[1] + bob).strokePath();
-    gf.fillStyle(0xd84030, 1).fillCircle(g.water[0], g.water[1] + bob, 1.2);
+    gf.fillStyle(0xd84030, 1).fillRect(Math.round(g.water[0]) - 1, Math.round(g.water[1] + bob) - 1, 2, 2);
     gf.setDepth(w.sprite.y + 1);
   }
 
