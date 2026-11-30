@@ -201,6 +201,25 @@ let lastSpentSay = 0;
 /** Tools and weapons drawn swinging (or thrusting) in your hand when you work or strike with them. */
 const SWING_ITEMS = new Set(["axe", "mattock", "hoe", "sickle", "Crook", "spear", "sword", "Kopis", "Club", "Labrys", "SilverDagger", "Javelin", "torch", "Torch"]);
 const THRUST_ITEMS = new Set(["spear", "Javelin", "SilverDagger"]);
+/**
+ * How each one looks in the hand, for the swing: shaft length (pixels from the hand), how many of its last pixels
+ * are blade, the colors, and the head's pixels as [along the shaft, across it, color: 0 shaft, 1 head, 2 highlight].
+ */
+const SWING_LOOK: Record<string, { len: number; blade: number; shaft: number; head: number; light: number; shape: [number, number, number][] }> = {
+  axe: { len: 8, blade: 0, shaft: 0x8a6a40, head: 0xa8a8b0, light: 0xd8dce4, shape: [[0, 1, 1], [-1, 1, 1], [0, 2, 2], [-1, 2, 1], [1, 2, 1], [0, -1, 1]] },
+  mattock: { len: 8, blade: 0, shaft: 0x8a6a40, head: 0x9a9aa2, light: 0xc8ccd4, shape: [[0, 1, 1], [0, 2, 1], [-1, 3, 2], [0, -1, 1], [0, -2, 1]] },
+  hoe: { len: 9, blade: 0, shaft: 0x8a6a40, head: 0xb08a50, light: 0xd0b070, shape: [[0, 1, 1], [-1, 2, 1], [-2, 2, 2]] },
+  sickle: { len: 4, blade: 0, shaft: 0x6b4a2b, head: 0xc8a060, light: 0xe8d098, shape: [[1, 0, 1], [2, 1, 1], [2, 2, 2], [1, 3, 1], [0, 3, 1]] },
+  Crook: { len: 10, blade: 0, shaft: 0x8a6a40, head: 0x8a6a40, light: 0xb08a58, shape: [[1, 0, 0], [2, 1, 2], [2, 2, 0], [1, 3, 0], [0, 3, 0]] },
+  sword: { len: 9, blade: 7, shaft: 0x6b4a2b, head: 0xc8ccd4, light: 0xf0f0f4, shape: [[-7, 1, 2], [-7, -1, 2], [1, 0, 2]] },
+  Kopis: { len: 8, blade: 6, shaft: 0x6b4a2b, head: 0xc0a070, light: 0xe0c890, shape: [[-6, 1, 2], [-6, -1, 2], [0, 1, 1], [-1, 1, 1]] },
+  Club: { len: 8, blade: 0, shaft: 0x7a5a35, head: 0x5a4028, light: 0x8a6a40, shape: [[0, 1, 1], [0, -1, 1], [1, 0, 1], [-1, 1, 2]] },
+  Labrys: { len: 9, blade: 0, shaft: 0x8a6a40, head: 0xe0b840, light: 0xf4dc80, shape: [[0, 1, 1], [-1, 2, 1], [1, 2, 2], [0, -1, 1], [-1, -2, 1], [1, -2, 2]] },
+  torch: { len: 6, blade: 0, shaft: 0x6b4a2b, head: 0xf0a030, light: 0xffe080, shape: [[1, 0, 1], [2, 0, 2], [1, 1, 1], [1, -1, 1]] },
+  spear: { len: 12, blade: 2, shaft: 0x8a6a40, head: 0xc8a060, light: 0xe8d098, shape: [[1, 0, 1]] },
+  Javelin: { len: 10, blade: 2, shaft: 0x8a6a40, head: 0xc8a060, light: 0xe8d098, shape: [[1, 0, 1]] },
+  SilverDagger: { len: 5, blade: 3, shaft: 0x6b4a2b, head: 0xd8dce4, light: 0xf4f4f8, shape: [[-3, 1, 2], [-3, -1, 2]] },
+};
 /** When labor last asked for a swing (performance.now()). */
 let swingReq = 0;
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
@@ -584,47 +603,58 @@ abstract class PlayScene extends Phaser.Scene {
   walkT = 0;
 
   swungAt = 0;
+  /** The item laid out along a direction from the hand, a clean pixel line, with its head drawn square to it at the end. */
+  swingDraw(g: Phaser.GameObjects.Graphics, look: (typeof SWING_LOOK)[string], f: number, deg: number, reach = 0): [number, number] {
+    const dot = (x: number, y: number, col: number) => g.fillStyle(col).fillRect(Math.round(x), Math.round(y), 1, 1);
+    g.clear();
+    const a = deg * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    const L = look.len, sx = Math.round(ux * L), sy = Math.round(uy * L), n = Math.max(Math.abs(sx), Math.abs(sy)) || 1;
+    const ox = Math.round(ux * reach), oy = Math.round(uy * reach);
+    for (let i = 0; i <= n; i++) dot(ox + Math.round(sx * i / n), oy + Math.round(sy * i / n), i > n - look.blade ? look.head : look.shaft);
+    // "Along" is the nearest whole-pixel step down the shaft; "across" the nearest whole-pixel step square to it.
+    const tx = ox + sx, ty = oy + sy, stx = Math.round(sx / n), sty = Math.round(sy / n), side = f === 1 || f === 3 ? -1 : 1;
+    const px = -sty * side, py = stx * side;
+    for (const [along, across, col] of look.shape) dot(tx + stx * along + px * across, ty + sty * along + py * across, col === 1 ? look.head : col === 2 ? look.light : look.shaft);
+    return [tx, ty];
+  }
+
   /**
-   * The tool or weapon in your hand, drawn swinging through a short arc (a spear or dagger thrusts) with a trail of
-   * single pixels where its head passed. Drawn from the item's own icon, small, pivoting at your hand.
+   * The tool or weapon in your hand, drawn in whole pixels and swung in four hand-drawn steps (a spear or dagger
+   * thrusts), with a trail of single pixels where its head passed. No rotated sprites: every frame is pixels laid
+   * along a line from your hand, with the item's head drawn square to it.
    */
   swingFx(id: string) {
-    if (!this.textures.getFrame("items", id === "torch" ? "Torch" : id)) return;
+    const look = SWING_LOOK[id === "Torch" ? "torch" : id]; if (!look) return;
     const p = this.player, f = this.facing; // 0 down, 1 left, 2 right, 3 up
     const hx = [3, -3, 3, -3][f], hy = [1, 0, 0, -2][f];
-    const img = this.add.image(Math.round(p.x + hx), Math.round(p.y + hy), "items", id === "torch" ? "Torch" : id).setScale(0.6).setOrigin(0.18, 0.82);
-    img.setDepth(f === 3 ? p.depth - 1 : p.depth + 1).setFlipX(f === 1);
-    const trail = this.add.graphics().setDepth(img.depth);
-    const base = f === 1 ? -135 : -45; // where the icon's head points before turning (up-right; up-left when mirrored)
-    const R = 10 * 0.6 * 1.25;
-    const tip = (r: number) => { const a = (base + r) * Math.PI / 180; return [Math.round(img.x + Math.cos(a) * R), Math.round(img.y + Math.sin(a) * R)]; };
+    const g = this.add.graphics().setDepth(f === 3 ? p.depth - 1 : p.depth + 1).setPosition(Math.round(p.x + hx), Math.round(p.y + hy));
+    const trail = this.add.graphics().setDepth(g.depth).setPosition(g.x, g.y);
+    const draw = (deg: number, reach = 0) => this.swingDraw(g, look, f, deg, reach);
+    const done = (t: number) => this.time.delayedCall(t, () => { g.destroy(); this.tweens.add({ targets: trail, alpha: 0, duration: 160, onComplete: () => trail.destroy() }); });
     if (THRUST_ITEMS.has(id)) {
-      // A thrust is drawn straight, in whole pixels: shaft and point along the way you face.
-      img.destroy();
-      const len = id === "SilverDagger" ? 5 : 12, ux = [0, -1, 1, 0][f], uy = [1, 0, 0, -1][f];
-      const g = this.add.graphics().setDepth(f === 3 ? p.depth - 1 : p.depth + 1).setPosition(Math.round(p.x + hx), Math.round(p.y + hy));
-      const shaft = id === "SilverDagger" ? 0x6b4a2b : 0x8a6a40, point = id === "SilverDagger" ? 0xd8dce4 : 0xc8a060;
-      for (let i = 0; i < len; i++) g.fillStyle(i >= len - (id === "SilverDagger" ? 3 : 2) ? point : shaft).fillRect(ux * i, uy * i, 1, 1);
-      const x0 = g.x, y0 = g.y;
-      this.tweens.add({ targets: g, x: x0 + ux * 6, y: y0 + uy * 6, duration: 80, yoyo: true, hold: 50, ease: "Quad.easeOut",
-        onUpdate: () => { trail.fillStyle(0xf4ecd8, 0.5).fillRect(Math.round(g.x + ux * (len + 1)), Math.round(g.y + uy * (len + 1)), 1, 1); },
-        onComplete: () => { g.destroy(); this.tweens.add({ targets: trail, alpha: 0, duration: 140, onComplete: () => trail.destroy() }); } });
+      const dir = [90, 180, 0, -90][f], ux = Math.round(Math.cos(dir * Math.PI / 180)), uy = Math.round(Math.sin(dir * Math.PI / 180));
+      const steps = [0, 3, 6, 6, 3, 0];
+      steps.forEach((r, i) => this.time.delayedCall(i * 40, () => { if (!g.active) return; const [tx, ty] = draw(dir, r); if (r >= 3) trail.fillStyle(0xf4ecd8, 0.5).fillRect(tx + ux, ty + uy, 1, 1); }));
+      done(steps.length * 40);
       return;
     }
-    const [r0, r1] = ({ 0: [-15, 145], 1: [90, -75], 2: [-90, 75], 3: [75, -75] } as Record<number, [number, number]>)[f];
-    const o = { r: r0 };
-    img.setAngle(r0);
-    let last = tip(r0);
-    this.tweens.add({ targets: o, r: r1, duration: 150, ease: "Quad.easeIn",
-      onUpdate: () => {
-        img.setAngle(Math.round(o.r / 15) * 15); // turned in steps, like a few frames drawn by hand
-        const [tx, ty] = tip(o.r);
-        if (tx !== last[0] || ty !== last[1]) { trail.fillStyle(0xf4ecd8, 0.6).fillRect(tx, ty, 1, 1); last = [tx, ty]; }
-      },
-      onComplete: () => {
-        this.tweens.add({ targets: img, alpha: 0, duration: 70, delay: 40, onComplete: () => img.destroy() });
-        this.tweens.add({ targets: trail, alpha: 0, duration: 160, onComplete: () => trail.destroy() });
-      } });
+    // Four frames: wound up behind, overhead, coming through, struck home.
+    const arcs: Record<number, number[]> = { 2: [-115, -65, -15, 35], 1: [-65, -115, -165, -215], 0: [-25, 25, 70, 110], 3: [30, -20, -75, -130] };
+    const fr = arcs[f], hold = [60, 45, 45, 80];
+    let t = 0, prev = fr[0];
+    fr.forEach((deg, i) => {
+      this.time.delayedCall(t, () => {
+        if (!g.active) return;
+        draw(deg);
+        if (i > 0) for (let k = 1; k <= 3; k++) { // the head's path between the frames
+          const a = (prev + (deg - prev) * k / 4) * Math.PI / 180, R = look.len + 1;
+          trail.fillStyle(0xf4ecd8, 0.55).fillRect(Math.round(Math.cos(a) * R), Math.round(Math.sin(a) * R), 1, 1);
+        }
+        prev = deg;
+      });
+      t += hold[i];
+    });
+    done(t);
   }
 
   /** Play a gesture: a tool swing ("act") or shading the eyes to look around ("look"). */
