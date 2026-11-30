@@ -5456,8 +5456,9 @@ class WildScene extends PlayScene {
     this.wolvesOut = false;
     // Forage: placed from the screen's own seed, so the same plants are there every visit.
     const fgen = rng(screenSeed(wx, wy) ^ 0x2545f491);
-    const kinds = 2 + (fgen() < 0.5 ? 1 : 0) + (fgen() < 0.15 ? 1 : 0);
-    this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : 5 + Math.floor(fgen() * 4), (x, y) =>
+    // Two to six of its land's plants: most stretches hold two or three, a few are very fruitful.
+    const kr = fgen(), kinds = kr < 0.3 ? 2 : kr < 0.6 ? 3 : kr < 0.8 ? 4 : kr < 0.92 ? 5 : 6;
+    this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : kinds * 2 + 1 + Math.floor(fgen() * 3), (x, y) =>
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS, kinds);
     this.time.delayedCall(1400, () => this.noteGrowing());
     this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map();
@@ -10192,7 +10193,7 @@ class UIScene extends Phaser.Scene {
       "THE WILD",
       "The wild lies all around: the farm opens north, east and west (south is the village), and the village opens west and south too. The lands next door to home are always farmland, woodland or the mineral hills. Each place stays as you left it. Gaps in its borders can be anywhere along an edge. Forage shows its fruit once you know the plant (Q).",
       "Each land has a landmark: things to find (restocked each season), often a cache to search, and its own dangers.",
-      "Each stretch of country, a stadion from edge to edge, holds only a few of its land's plants, the scarcer ones seldom. Find one and your journal notes where (WHERE THINGS GROW): go back when it has grown again.",
+      "Each stretch of country, a stadion from edge to edge, holds two to six of its land's plants (a few are very fruitful), the scarcer ones seldom. Find one and your journal notes where (WHERE THINGS GROW): go back when it has grown again.",
       "Far out lie citadels of the heroes' age, three stadia by three, walled with Cyclopean stone; and off the coasts, row on into the open sea to find its isles. Both go in your journal's Places.",
       "Somewhere out there are Delphi, where the Pythia speaks Apollo's oracles to the clean, once a month, and Knossos, Minos' palace, with the Labyrinth beneath it. Take a torch, and Ariadne's thread.",
       "Shallows: wade at half pace. Deep water: swim at a quarter, and every stroke costs Air; when it's gone you drown. Beasts, brigands and folk are slowed and drowned by the same ground and water (birds, shades and sea creatures aside); companions wade with you but wait at the edge of deep water. Creatures swim only a stretch they can cross on one breath, and go around wider water. A boat (workbench) rows in strokes, and along rivers and coasts from map to map. Rivers usually have a ford.",
