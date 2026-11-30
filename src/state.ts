@@ -131,7 +131,7 @@ export interface SaveData {
   worn: Worn;
   lifeThread: number;
   farmPicked: Record<string, number>;
-  npc: Record<string, { rel: number; talked: number; gifted: number }>;
+  npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number }>;
   stranger: { kind: number; god: string; arrived: number; hosted: boolean; sensed: boolean } | null;
   tools: Record<string, number>; // tool levels from the smith (1 = as you started)
   smithJob: { tool: string; level: number; ready: number } | null;
@@ -176,6 +176,8 @@ export interface SaveData {
   askedRumor: Record<string, number>;
   /** Year each olive tree on the homestead was last picked. */
   olives: Record<string, number>;
+  /** Places whose people caught you creeping about, and the day they did ("wx,wy:hut"): their doors stay shut that day. */
+  wary?: Record<string, number>;
   /** Tiresias: which of his tasks you are on, what has happened since it began, where he sits. */
   /** A meal's effects while they last: one Aretai, one god's favor. `until` is in absolute clock hours (day × 24 + clock). */
   meal: { aretai?: { ar: string; n: number; until: number; dish: string }; favor?: { god: string; n: number; until: number; dish: string } };

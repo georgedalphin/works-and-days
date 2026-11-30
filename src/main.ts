@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { GameState, rng, CHEST_SIZE, type Placed, type Slot, type SaveData } from "./state";
-import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFigureTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
+import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
@@ -230,6 +230,16 @@ const SWING_LOOK: Record<string, { len: number; blade: number; shaft: number; he
 };
 /** When labor last asked for a swing (performance.now()). */
 let swingReq = 0;
+/**
+ * Creeping (X): crouched low, slow and soft-footed, a Metis art paid in Water as you go. Creatures notice you
+ * much later, and a blow struck at one that hasn't seen you comes from nowhere. But anyone peaceable who catches
+ * you at it takes you for a thief or worse. Held across screens; not saved.
+ */
+const SNEAK = { on: false, told: false, saidAt: -1e9 };
+/** Water a second while creeping (before skill): moving, and keeping still. Water refills about 0.75 a second. */
+const SNEAK_COST = { move: 1.5, still: 0.5 };
+/** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
+const sneakMult = () => Math.max(0.35, 0.55 - 0.035 * ((G.data.aretai.Metis ?? 3) - 3));
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
   return [ELEMENT_OF[aretai] ?? "Earth", skillCost(effort, G.data.aretai[aretai] ?? 3) * G.hourDiscount(aretai)];
 }
@@ -498,7 +508,7 @@ abstract class PlayScene extends Phaser.Scene {
     });
     this.input.on("pointerup", () => { if (this.spearBy === "mouse") this.releaseSpear(); });
     this.cursors = this.input.keyboard!.createCursorKeys();
-    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,Q,SPACE,SHIFT") as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,Q,SPACE,SHIFT,X") as Record<string, Phaser.Input.Keyboard.Key>;
   }
 
   makePlayer(x: number, y: number) {
@@ -566,8 +576,10 @@ abstract class PlayScene extends Phaser.Scene {
     }
     let speed = 70;
     const moving = vx !== 0 || vy !== 0;
+    if (k.X && Phaser.Input.Keyboard.JustDown(k.X) && !this.paused) this.toggleSneak();
+    if (SNEAK.on && !this.sneakOk()) this.toggleSneak(true);
     // Running: each tap of Shift is a quick burst of speed, paid in Air; tap fast and they build into a sprint.
-    if (Phaser.Input.Keyboard.JustDown(k.SHIFT) && moving && !this.paused) {
+    if (Phaser.Input.Keyboard.JustDown(k.SHIFT) && moving && !this.paused && !SNEAK.on) {
       const cost = G.warded("Hermes") ? 0 : skillCost(ESSENCE.runPerTap, G.data.aretai.Aiolos ?? 3) * G.hourDiscount("Aiolos") * Math.max(0.4, 1 - 0.12 * G.boon("Hermes")) * (G.songOn("lark") ? 0.5 : G.crownHas("celery") ? 0.75 : 1) * (1 - 0.3 * G.gear.aiolos);
       if (G.essence.Air >= cost) {
         G.essence.Air -= cost; this.dashLvl = Math.min(1, this.dashLvl + 0.34); this.dashT = 0.42;
@@ -578,6 +590,7 @@ abstract class PlayScene extends Phaser.Scene {
     if ((this.dashT -= dt) <= 0) this.dashLvl = Math.max(0, this.dashLvl - dt * 2.6);
     if (!moving) this.dashLvl = Math.max(0, this.dashLvl - dt * 5);
     speed *= 1 + 0.85 * this.dashLvl;
+    if (SNEAK.on) { this.dashLvl = 0; speed *= 0.55; if (!this.paused) this.sneakTick(dt, moving); }
     if (G.exhausted) speed *= 0.6;
     const len = Math.hypot(vx, vy) || 1;
     this.freeSeat();
@@ -668,6 +681,52 @@ abstract class PlayScene extends Phaser.Scene {
     done(t);
   }
 
+  // ---------------------------------------------------------------- creeping
+  /** Whether you can creep here and now: not afloat, mounted, seated, swimming or behind the plough. */
+  sneakOk() { return !this.boat && !this.seat && !this.riding && !this.pet?.riding && !this.yoked && this.underfoot() < 2; }
+  /** Crouch, or stand up again. */
+  toggleSneak(forced = false) {
+    if (!SNEAK.on) {
+      if (!this.sneakOk()) { G.say(this.boat ? "You can't creep in a boat." : this.underfoot() >= 2 ? "Not while you're swimming." : "Not now: get down first."); return; }
+      if (G.essence.Water < 0.5) { G.spentFlash = { el: "Water", at: performance.now() }; G.say(SPENT.Water); return; }
+      SNEAK.on = true;
+      if (!SNEAK.told) { SNEAK.told = true; G.say("You crouch low and creep (X to stand). Creatures notice you far later, and a blow at one that hasn't seen you strikes harder. It costs Water as you go, and anyone peaceable who sees you at it will wonder what you're up to."); }
+    } else {
+      SNEAK.on = false;
+      if (forced && performance.now() - SNEAK.saidAt > 1500) { SNEAK.saidAt = performance.now(); if (G.essence.Water <= 0.01) { G.spentFlash = { el: "Water", at: performance.now() }; G.say("You can't keep it up: your Water is spent, and you straighten."); } }
+    }
+    this.animatePlayer(0, false, 0);
+  }
+  /** Creeping costs Water (cheaper with Metis and in Poseidon's or Hecate's hour), and people may see you at it. */
+  sneakTick(dt: number, moving: boolean) {
+    const cost = skillCost(moving ? SNEAK_COST.move : SNEAK_COST.still, G.data.aretai.Metis ?? 3) * G.hourDiscount("Metis") * dt;
+    G.essence.Water = Math.max(0, G.essence.Water - cost);
+    if (G.essence.Water <= 0) { this.toggleSneak(true); return; }
+    // Peaceable folk who catch sight of you creeping about take it badly. The dark and your Stealth hide you.
+    const lit = G.data.torchLit && G.selectedItem?.id === "Torch";
+    const reach = 112 * Math.max(0.6, Math.min(1.3, 1 - 0.05 * (G.stealthNow(this.scene.key === "Wild") - 4))) * (G.isDay || !this.outdoors || lit ? 1 : 0.6);
+    for (const o of this.onlookers()) {
+      const d = Math.hypot(o.x - this.player.x, o.y - this.player.y);
+      if (d > reach) continue;
+      const p = d < 28 ? 1 : dt * 2.2 * (1 - d / reach) * (moving ? 1 : 0.4);
+      if (Math.random() < p) o.react();
+    }
+  }
+  /** Peaceable people about who might see you creeping, each with what they do when they do. */
+  onlookers(): { x: number; y: number; react: () => void }[] { return []; }
+  /** Someone you know saw you creeping: a frown, a word, and a little less trust (once a day each). */
+  caughtCreeping(id: string, name: string, w?: Walker, child = false) {
+    const rec = G.npcRec(id), today = G.dayNumber;
+    if (rec.wary === today) return;
+    rec.wary = today;
+    if (w) { w.sprite.setVelocity(0, 0); w.doing = "idle"; w.wait = 3; w.talkWith = undefined; w.facing = Math.abs(this.player.x - w.sprite.x) > Math.abs(this.player.y - w.sprite.y) ? (this.player.x < w.sprite.x ? 1 : 2) : this.player.y < w.sprite.y ? 3 : 0; }
+    if (child) { w?.say(pick(["Ha! I see you!", "What are you doing?", "Are you hiding?"])); G.say(`${name} spots you creeping about and laughs, and points you out to anyone who'll look.`); return; }
+    const line = pick(["What are you creeping about for?", "Who are you sneaking up on?", "I see you there. What's this?", "Thief's walk, that."]);
+    w?.say(line);
+    const v = ui(this).changeRel(id, -1);
+    G.say(`${name} catches you creeping about and frowns. "${line}" (−1: ${relLabel(v)})`);
+  }
+
   /** Play a gesture: a tool swing ("act") or shading the eyes to look around ("look"). */
   gesture(kind: "act" | "look") { this.poseKind = kind; this.poseT = kind === "act" ? 0.3 : 1.2; }
 
@@ -685,7 +744,9 @@ abstract class PlayScene extends Phaser.Scene {
       this.walkT += dt * (speed / 70);
       pose = [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(this.walkT / 0.11) % 4];
     } else if (!moving) this.walkT = 0;
-    this.player.setFrame(this.facing * POSES + pose);
+    const key = SNEAK.on ? "player_c" : "player";
+    if (this.player.texture.key !== key && this.textures.exists(key)) this.player.setTexture(key, this.facing * POSES + pose);
+    else this.player.setFrame(this.facing * POSES + pose);
   }
 
   // ---------------------------------------------------------------- what you are looking at
@@ -1903,7 +1964,9 @@ abstract class PlayScene extends Phaser.Scene {
       G.say(`You ${cestus ? "drive your bound fist into" : "punch"} the ${name} and knock it back! (d12 ${roll}, needed 1–${target})${b}`);
       return true;
     }
-    const target = thymos + 4 + (weapon ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+    // From hiding: creeping up on a creature that hasn't noticed you, the blow is surer and goes deeper.
+    const unseen = SNEAK.on && !a.rolled && (a.state === "idle" || a.state === "walk");
+    const target = thymos + 4 + (weapon ? 1 : 0) + (unseen ? 3 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
     const roll = 1 + Math.floor(Math.random() * 12);
     if (roll > target) { G.say(`You swing at the ${name} and miss (d12 ${roll}, needed 1–${target}).`); if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) a.bolt(this.player); return true; }
     const q = QUARRY[a.kind];
@@ -1914,6 +1977,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.grace("Zeus") >= 4 && isMonster(a.kind)) dmg += 1; // Zeus against the monsters
     if (tool !== "torch") dmg = weaponWonder(tool, a.kind, dmg); // wonder-made: keen, fire, ghost blade, bane
     if (dmg === 0) { G.say(`Your ${tool} skitters off bare bone. It needs a crushing blow.`); return true; }
+    if (unseen) dmg += 1;
     a.hp -= dmg;
     if (a.kind === "empousa" && a.state !== "charge" && a.state !== "recoil") { a.charge(6); a.sprite.setTexture("empousaTrue", 0); }
     this.chips(Math.floor(a.sprite.x / TILE), Math.floor(a.sprite.y / TILE), -1, 4);
@@ -1921,7 +1985,7 @@ abstract class PlayScene extends Phaser.Scene {
     a.sprite.setTint(0xff8080); this.time.delayedCall(250, () => a.sprite.clearTint());
     if (G.grace("Ares") >= 7) this.bleed(a);
     if (tool === "Club" || tool === "Labrys") { const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x); a.sprite.setVelocity(Math.cos(ang) * 170, Math.sin(ang) * 170); if (a.state === "charge") { a.state = "recoil"; a.timer = 0.6; } }
-    G.say(`You strike the ${name}${tool === "Club" ? " and knock it reeling" : ""}! (d12 ${roll}, needed 1–${target})`);
+    G.say(`You strike the ${name}${tool === "Club" ? " and knock it reeling" : ""}${unseen ? " before it ever knew you were there" : ""}! (d12 ${roll}, needed 1–${target})`);
     if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) { if (fightsBack(a.kind)) a.charge(6); else a.bolt(this.player); }
     return true;
   }
@@ -3436,7 +3500,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** How close creatures let you come: running scares them, Artemis' hour and full understanding calm them. */
   updateAnimals(dt: number) {
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
-    const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4));
+    const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); }
     const lights = this.animals.some((a) => a.kind === "eidolon") ? this.fireLights() : [];
     if (!this.paused) for (const a of this.animals) {
@@ -3725,15 +3789,16 @@ function crownColors(): string[] | undefined {
   const ms = c.mats.map(material); return [ms[0].leaf, ...ms.map((m) => m.flower ?? (m.leaf !== ms[0].leaf ? m.leaf : "")).filter(Boolean)].slice(0, 3);
 }
 function dressPlayer(scene: Phaser.Scene) {
-  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed);
-  for (const s of scene.game.scene.getScenes(true)) { const p = (s as PlayScene).player; if (p?.active && p.texture) p.setTexture("player", Number(p.frame.name) || 0); }
+  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
+  for (const s of scene.game.scene.getScenes(true)) { const p = (s as PlayScene).player; if (p?.active && p.texture) p.setTexture(SNEAK.on ? "player_c" : "player", Number(p.frame.name) || 0); }
 }
 /** Begin (or resume) a life: dress the player in their colors and open the world. */
 function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed);
+  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
+  SNEAK.on = false;
   scene.scene.start(G.data.scene);
   if (scene.scene.isActive("UI")) scene.scene.stop("UI");
   scene.scene.launch("UI");
@@ -6589,7 +6654,7 @@ class WildScene extends PlayScene {
     this.siteFolk.push({ w, god, when, home: [x, y] });
     const sc = this;
     this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `Talk to ${folk.name}, ${role}` : ""; },
-      act: () => ui(sc).priestTalk(god, folk.name, role) });
+      act: () => { if (!sc.waryHere("site", folk.name)) ui(sc).priestTalk(god, folk.name, role); } });
   }
   directSiteFolk(dt: number) {
     for (const s of this.siteFolk) {
@@ -6923,6 +6988,7 @@ class WildScene extends PlayScene {
 
   /** Calling at a farm: their table, the farm gate's goods, a day's work for pay, and in time what they know. */
   visitFarm(names: string, said?: string) {
+    if (!said && this.waryHere("farm", "The farmhouse")) return;
     const f = this.rec.farm!, def = FARM_KINDS[f.kind], u = ui(this), today = G.dayNumber, again = (t?: string) => this.visitFarm(names, t);
     const title = `${def.title[0].toUpperCase()}${def.title.slice(1)}${f.second ? `, with ${SIDELINE[f.second]}` : ""}`;
     const opts: { label: string; fn: () => void }[] = [];
@@ -7005,6 +7071,7 @@ class WildScene extends PlayScene {
    * Each kind of household has something of its own to share, and a few goods to trade. One in twelve houses a god.
    */
   visitHut(kind: typeof HUT_KINDS[number], names: string) {
+    if (this.waryHere("hut", "The hut")) return;
     const hut = this.rec.hut!, u = ui(this), today = G.dayNumber;
     const opts: { label: string; fn: () => void }[] = [];
     const again = () => this.visitHut(kind, names);
@@ -7852,6 +7919,41 @@ class WildScene extends PlayScene {
   // ---------------------------------------------------------------- beasts on the hunt, and folk afraid
   hunts = new Map<Animal, Hunt>();
   /** Everything a band, a flock or a wolf-pack owns (not free to hunt or be hunted). */
+  /** Who might see you creeping in the wild: travelers (not brigands), and the folk of huts, farms and holy places. */
+  onlookers() {
+    const out: { x: number; y: number; react: () => void }[] = [];
+    for (const g of this.ways) if (!g.def.hostile && !g.gone) for (const w of g.people) if (w.sprite.visible && !w.lying) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.waySawCreeping(g, w) });
+    const home = (kind: string, ws: Walker[]) => { for (const w of ws) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.homeSawCreeping(kind, w) }); };
+    home("hut", this.hutFolk); home("farm", this.farmFolk); home("site", this.siteFolk.map((x) => x.w));
+    return out;
+  }
+  /** Travelers who saw you creeping up on them: they stop, stare, and won't deal with you until you explain yourself. */
+  waySawCreeping(g: WayGroup, w: Wayfarer) {
+    if (g.done.suspect !== undefined) return;
+    g.done.suspect = G.dayNumber;
+    for (const p of g.people) { p.hold = Math.max(p.hold, 3); if (!p.lying) p.face(this.player.x, this.player.y); }
+    const id = g.def.id;
+    const line = id === "soldiers" ? "Halt! You there, in the grass. Stand up where we can see you." : id === "hunter" ? "I see you. I've stalked deer that hid better. What do you want?"
+      : id === "caravan" || id === "peddler" ? "Thief! Mind the packs, there's someone creeping up on us!" : pick(["Who's that skulking there? Show yourself!", "Someone's creeping up on us. Hold on to your things.", "You there! What are you sneaking about for?"]);
+    w.say(line.split(/[.!?]/)[0] + (line.match(/[.!?]/)?.[0] ?? ""));
+    G.say(`${w.folk.name} catches you creeping toward them. "${line}" (They'll want an explanation before they'll deal with you.)`);
+  }
+  /** The folk of a hut, a farm or a holy place saw you creeping about their door: it stays shut to you today. */
+  homeSawCreeping(kind: string, w: Walker) {
+    const wary = (G.data.wary ??= {}), key = `${G.data.wx},${G.data.wy}:${kind}`;
+    if (wary[key] === G.dayNumber) return;
+    wary[key] = G.dayNumber;
+    w.sprite.setVelocity(0, 0); w.doing = "idle"; w.wait = 3;
+    w.facing = Math.abs(this.player.x - w.sprite.x) > Math.abs(this.player.y - w.sprite.y) ? (this.player.x < w.sprite.x ? 1 : 2) : this.player.y < w.sprite.y ? 3 : 0;
+    w.say(pick(["Who's there?", "I see you!", "Get away from here!"]));
+    G.say(`${w.folk.name} sees you creeping about ${kind === "site" ? "the holy place" : kind === "farm" ? "the farm" : "the hut"} and calls out in alarm. They'll want nothing to do with you today.`);
+  }
+  /** Whether this place's people saw you creeping today; if so, they say so and send you off. */
+  waryHere(kind: string, title: string): boolean {
+    if ((G.data.wary ?? {})[`${G.data.wx},${G.data.wy}:${kind}`] !== G.dayNumber) return false;
+    ui(this).showTalk(title, "", kind === "site" ? `"I saw you creeping about this holy ground like a temple-robber. The god sees you too. Go, and come back another day, upright."` : `The door stays shut. Someone inside calls out: "We saw you creeping about out there. Go on your way, and don't come sneaking back."`, []);
+    return true;
+  }
   owned() { const o = new Set<Animal>(this.farmGoats); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) o.add(a); return o; }
   alive(a?: Animal) { return !!a && a.sprite.active && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && this.animals.includes(a); }
 
@@ -8785,6 +8887,18 @@ class WildScene extends PlayScene {
     } }); };
     let text = said ?? (first ? pick(d.greet) : pick([`${w.folk.name} waits to hear what you want.`, `"Yes, friend?"`, `${w.folk.name} looks up.`]));
     const sub = `${this.wayNames(g)} · ${g.god}${g.god.endsWith("s") ? "'" : "'s"} folk`;
+    // They saw you creeping up on them: no dealings until you've explained yourself (Logos, paid in Water).
+    if (g.done.suspect !== undefined && !d.hostile && !w.lying) {
+      if (g.done.spurned !== undefined) { u.showTalk(d.title, sub, said ?? pick([`"We've nothing to say to you. Keep walking."`, `${w.folk.name} keeps a hand on ${w.folk.female ? "her" : "his"} pack and won't meet your eye.`]), []); return; }
+      opts.push({ label: "Explain yourself", fn: () => {
+        const b = labor(EFFORT.mock, 0.5, "Logos"); if (b === null) return;
+        const target = (G.data.aretai.Logos ?? 3) + 2, roll = d12();
+        if (roll <= target) { delete g.done.suspect; again(`"I took you for a robber, or a beast in the grass," you say, "and I wanted a look before you saw me." ${w.folk.name} laughs, a little uneasily. "Fair enough. These roads." (Logos: d12 ${roll}, needed 1–${target})${b}`); }
+        else { g.done.spurned = G.dayNumber; again(`You try to explain, but it sounds worse out loud. "Hm. Well. We'll be on our way." (Logos: d12 ${roll}, needed 1–${target})${b}`); }
+      } });
+      u.showTalk(d.title, sub, said ?? `${w.folk.name} eyes you hard. "${pick(["Well? What were you creeping up on us for?", "Explain yourself, skulker.", "Speak up. Why the sneaking?"])}"`, opts);
+      return;
+    }
     // Mauled by a beast and left lying: help them up.
     if (w.lying && g.mauled === w) {
       this.helpHurt(g, w, opts, again, g.god);
@@ -9840,6 +9954,13 @@ class VillageScene extends PlayScene {
 
   households: Household[] = [];
   walkers: { w: Walker; h: Household }[] = [];
+  /** Who might see you creeping in the village: everyone out of doors by day. */
+  onlookers() {
+    const out: { x: number; y: number; react: () => void }[] = [];
+    if (G.isDay) for (const p of this.people) { const v = VILLAGERS[p.id]; if (v) out.push({ x: p.img.x, y: p.img.y, react: () => this.caughtCreeping(p.id, v.name) }); }
+    for (const { w } of this.walkers) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.caughtCreeping(w.folk.id, w.folk.name, w, w.folk.age === "child") });
+    return out;
+  }
 
   /**
    * What the households do with their day: walk to the square or the well, stop to gossip with a neighbor,
@@ -10317,6 +10438,7 @@ class UIScene extends Phaser.Scene {
     const pages: [string[], string[]][] = [[[
       "CONTROLS",
       "Move: WASD or arrows. Run: tap Shift, fast, for bursts of speed (each tap spends a little Air).",
+      "Creep: X crouches you low (X again to stand). You move slowly, creatures notice you much later (more so with Metis), and a blow at one that hasn't seen you is surer and harder. It draws on Water as you go, less standing still. But peaceable people who see you creeping take it badly: villagers think less of you, travelers want an explanation before they'll deal with you (Logos), and huts and farms bar their doors for the day. The dark hides you better.",
       "Aim: point the mouse at anything within two paces. Mouse outside the window: you act on what you face.",
       "Left click or Space: work with what you hold. Right click or E: interact (a right click also closes any open window). Q: study. You can squeeze between two trees, slowly.",
       "Items: 1–0 or the mouse wheel. I or Tab: inventory (click two slots to swap; what you wear is below). C: crafting. Clothes and armor: hold one and press Space to put it on.",
@@ -10564,6 +10686,7 @@ class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hudR, y: yR(want), duration: 160, ease: "Quad.easeOut" });
   }
   hudScene = "";
+  sneakText?: Phaser.GameObjects.Text;
   drawBars() {
     const g = this.bars; g.clear();
     const x = W - 300, y0 = 22;
@@ -10584,6 +10707,8 @@ class UIScene extends Phaser.Scene {
     bar("Energy", y0 + 16, energy, energy <= 0.25 ? 0xd0503a : 0xe0b048); // gold, turning red when it runs low
     bar("Earth", y0 + 32, G.essence.Earth / G.essenceMax.Earth, 0x6fae52);
     bar("Water", y0 + 48, G.essence.Water / G.essenceMax.Water, 0x3fa9a0);
+    if (!this.sneakText) { this.sneakText = this.add.text(x + 175, y0 + 47, "creeping", { fontFamily: FONT, fontSize: "10px", color: "#e8fff8", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(0.5, 0); this.hudR.add(this.sneakText); }
+    if (this.sneakText.visible !== SNEAK.on) this.sneakText.setVisible(SNEAK.on);
     bar("Air", y0 + 64, G.essence.Air / G.essenceMax.Air, 0xc9c4e8);
     bar("Fire", y0 + 80, G.essence.Fire / G.essenceMax.Fire, 0xd63a2a);
   }

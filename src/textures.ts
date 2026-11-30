@@ -1755,3 +1755,38 @@ export function makeFenceTextures(scene: Phaser.Scene) {
   });
   for (let m = 0; m < 16; m++) tx.add(m, 0, m * 16, 0, 16, 16);
 }
+
+/**
+ * A figure crouched low, made from its standing frames in whole pixels: the lower tunic is taken out and the body
+ * drops onto bent knees (splayed seen from the front or back, one forward from the side), the head ducked down
+ * and, from the side, hunched forward. No scaling: every pixel is one of the standing figure's own.
+ */
+export function makeCrouchTexture(scene: Phaser.Scene, src = "player", dst = "player_c") {
+  if (!scene.textures.exists(src)) return;
+  if (scene.textures.exists(dst)) scene.textures.remove(dst);
+  const img = scene.textures.get(src).getSourceImage() as HTMLCanvasElement;
+  const sc = img.getContext("2d")!;
+  const n = 4 * POSES;
+  const tex = canvasTex(scene, dst, 16 * n, 16, (c) => {
+    for (let f = 0; f < 4; f++) for (let pose = 0; pose < POSES; pose++) {
+      const o = (f * POSES + pose) * 16, side = f === 1 || f === 2, fw = f === 2 ? 1 : -1;
+      if (side) {
+        c.drawImage(img, o, 14, 16, 2, o, 14, 16, 2); // feet and shadow
+        c.drawImage(img, o, 13, 16, 1, o, 13, 16, 1); // the shadow under the shins
+        // The shins slant forward from the feet: a knee bent, drawn one pixel ahead (the leg's own pixels only).
+        const shin = sc.getImageData(o, 13, 16, 1).data;
+        for (let x = 0; x < 16; x++) if (shin[x * 4 + 3] > 200) { c.fillStyle = `rgb(${shin[x * 4]},${shin[x * 4 + 1]},${shin[x * 4 + 2]})`; c.fillRect(o + x + fw, 13, 1, 1); }
+        c.drawImage(img, o, 9, 16, 4, o, 9, 16, 4); // belt and hem, sitting on the knees
+        c.drawImage(img, o, 6, 16, 3, o + fw, 6, 16, 3); // the shoulders hunched forward
+        c.drawImage(img, o, 0, 16, 6, o + 2 * fw, 2, 16, 6); // the head low and well forward
+      } else {
+        c.drawImage(img, o, 13, 8, 3, o - 1, 13, 8, 3); // knees bent out to either side
+        c.drawImage(img, o + 8, 13, 8, 3, o + 9, 13, 8, 3);
+        c.drawImage(img, o, 12, 16, 1, o, 12, 16, 1); // the hem
+        c.drawImage(img, o, 6, 16, 4, o, 8, 16, 4); // shoulders to belt, two rows lower
+        c.drawImage(img, o, 0, 16, 6, o, 3, 16, 6); // the head ducked into the shoulders
+      }
+    }
+  });
+  for (let i = 0; i < n; i++) tex.add(i, 0, i * 16, 0, 16, 16);
+}
