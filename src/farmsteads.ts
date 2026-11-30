@@ -26,9 +26,9 @@ export const FARM_KINDS: Record<FarmKind, FarmKindDef> = {
   flock: {
     id: "flock", title: "a shepherd's farm", patron: "Hermes",
     greeting: ["\"Mind the dogs, they're all bark. Come in, come in.\"", "\"You've the look of someone who's walked a long way. There's milk.\""],
-    produce: (s) => [["Milk", s === "Winter" ? 1 : 3], ["Hide", 1], ["Fiber", 3], ...(s === "Spring" ? [["Meat", 1]] as [string, number][] : [])],
-    help: ["You help drive the flock down to water and back, and spend an hour holding struggling goats while they're milked.", "You mend a gap in the fold where a wolf got in last month, weaving thorn between the stakes.", "You walk the hill with the shepherd boy, counting heads, and carry a lame kid home across your shoulders."],
-    share: [["Milk", 2]], teaches: "flock",
+    produce: (s) => [["Milk", s === "Winter" ? 1 : 3], ["Wool", s === "Spring" ? 6 : 2], ["Hide", 1], ...(s === "Spring" ? [["Meat", 1]] as [string, number][] : [])],
+    help: ["You help drive the flock down to water and back, and spend an hour holding struggling goats while they're milked.", "You mend a gap in the fold where a wolf got in last month, weaving thorn between the stakes.", "You walk the hill with the shepherd boy, counting heads, and carry a lame lamb home across your shoulders.", "You hold the ewes while the shepherd shears them, one warm fleece after another, until your arms are greasy with lanolin."],
+    share: [["Milk", 1], ["Wool", 1]], teaches: "flock",
   },
   herbs: {
     id: "herbs", title: "an herb-grower's farm", patron: "Hecate",

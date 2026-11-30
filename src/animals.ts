@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 
 export type Species = "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "centaur" | "skeleton" | "empousa"
-  | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
+  | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur";
 
 interface SpeciesDef {
@@ -51,6 +51,9 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   crab: { name: "crab", walk: 10, flee: 34, scare: 26, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 1, charge: 30, damage: 3, temper: "defender" },
   jackal: { name: "jackal", walk: 28, flee: 95, scare: 60, idle: [0.6, 2.5], body: [10, 4, 3, 10], frameRate: 7, aggression: 4, charge: 92, damage: 6, temper: "hunter" },
   scorpion: { name: "scorpion", walk: 9, flee: 22, scare: 22, idle: [1.5, 4], body: [8, 4, 4, 11], frameRate: 8, aggression: 4, charge: 40, damage: 8, notice: 34, temper: "defender" },
+  sheep: { name: "sheep", walk: 12, flee: 0, scare: 0, idle: [2, 6], body: [10, 5, 3, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0 },
+  // The wild ram of the hills (the mouflon): shy, but in the autumn rut it stands its ground and butts what comes near.
+  ram: { name: "wild ram", walk: 18, flee: 105, scare: 62, notice: 70, idle: [1.2, 4], body: [10, 5, 3, 10], frameRate: 7, aggression: 2, charge: 100, damage: 9, temper: "defender" },
   ibex: { name: "wild goat", walk: 20, flee: 112, scare: 70, idle: [1.2, 3.5], body: [10, 4, 3, 11], frameRate: 7, aggression: 1, charge: 90, damage: 7, temper: "defender" },
   bear: { name: "bear", walk: 16, flee: 60, scare: 56, idle: [1.5, 4], body: [12, 5, 2, 10], frameRate: 5, aggression: 6, charge: 102, damage: 18, notice: 90, temper: "defender" },
   horse: { name: "wild horse", walk: 26, flee: 140, scare: 84, idle: [1.2, 3.5], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
@@ -72,11 +75,11 @@ export const SPECIES: Record<Species, SpeciesDef> = {
  * Hunting folk (hunters, soldiers) fend a beast off; anyone else runs, or is dragged down.
  */
 export const PREY: Partial<Record<Species, { beasts: Species[]; people?: "day" | "night" | "any" }>> = {
-  wolf: { beasts: ["deer", "hare", "ibex", "bustard"], people: "night" },
+  wolf: { beasts: ["deer", "hare", "ibex", "ram", "bustard"], people: "night" },
   jackal: { beasts: ["hare", "bustard"] },
   fox: { beasts: ["hare", "bustard"] },
-  lion: { beasts: ["deer", "boar", "ibex", "horse"], people: "any" },
-  bear: { beasts: ["deer", "boar"] },
+  lion: { beasts: ["deer", "boar", "ibex", "ram", "horse"], people: "any" },
+  bear: { beasts: ["deer", "boar", "ram"] },
   centaur: { beasts: ["deer"], people: "any" },
   sphinx: { beasts: ["ibex", "deer"], people: "any" },
   empousa: { beasts: [], people: "any" },

@@ -39,7 +39,7 @@ import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
 import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
-import { essencePools } from "./data";
+import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES } from "./data";
 import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_OFFERINGS, RIDDLES, type MonsterKind } from "./monsters";
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "./mythborn";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
@@ -74,11 +74,13 @@ const TEACH = "\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier 
 /** Something the player can use with E: a door, the bed, a sign. */
 interface Target { x: number; y: number; label: string; act: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
+/** Livestock: never a target for your weapons. */
+const TAME = new Set<string>(["goat", "sheep"]);
 const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
 // ---- Hearsay: what people talk about teaches you about the world
 /** What each kind of person tends to talk about (lore ids; those missing in this build are skipped). */
 const HERBALS = ["sage", "yarrow", "willow", "dittany", "wormwood", "squill", "laurel", "asphodel", "cyclamen", "wildrose", "mandrake", "hellebore", "henbane", "hemlock", "mint", "fennel", "thyme", "poppy", "mushrooms"];
-const HUNTERS = ["deer", "boar", "hare", "wolf", "bear", "ibex", "horse", "bustard", "eagle", "fox", "jackal", "lion"];
+const HUNTERS = ["deer", "boar", "hare", "wolf", "bear", "ibex", "ram", "horse", "bustard", "eagle", "fox", "jackal", "lion"];
 const SEAFOLK = ["crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil"];
 const TALK_TOPICS: Record<string, string[]> = {
   // the village's four
@@ -87,7 +89,7 @@ const TALK_TOPICS: Record<string, string[]> = {
   myrrhine: ["augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
   lykos: ["clay", "ochre", "stone", "obsidian", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
   // village households, by trade
-  potter: ["clay", "ochre", "figurine", "stone"], weaver: ["goat", "thistle", "mountaintea", "caper", "poplar"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
+  potter: ["clay", "ochre", "figurine", "stone"], weaver: ["sheep", "goat", "thistle", "mountaintea", "caper", "poplar"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
   carpenter: ["oak", "pine", "olive", "bramble", "reed", "poplar"], beekeeper: ["bees", "thyme", "poppy", "bear", "mountaintea", "wildrose"],
   basketmaker: ["reed", "bramble", "oats", "heron", "duck", "ivy"], oldsoldier: ["centaur", "lion", "skeleton", "eidolon", "arrowhead", "fibula", "oldcoin", "scorpion", "jackal"],
   midwife: HERBALS, baker: ["Millet", "oats", "Chickpeas", "cranes", "pleiadesSet", "olive"], charcoal: ["oak", "pine", "cave", "bat", "myrmex", "thornscrub"],
@@ -95,14 +97,14 @@ const TALK_TOPICS: Record<string, string[]> = {
   traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
   rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
-  hunter: HUNTERS, herder: ["goat", "wolf", "jackal", "oats", "thistle", "satyr", "eagle"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
+  hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
   herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "heliadtear", "thunderstone", "sphinx", "scorpion"],
   procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
   // the huts in the wild
-  shepherd: ["goat", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather"],
+  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather"],
   horsebreeder: ["horse", "centaur", "oats", "thistle", "bustard"],
   // the farmsteads of the farmlands
-  farm_flock: ["goat", "wolf", "jackal", "thistle", "oats", "eagle", "satyr"], farm_herbs: [...HERBALS.slice(0, 10), "poppy", "mint", "thyme"],
+  farm_flock: ["sheep", "goat", "wolf", "jackal", "thistle", "oats", "eagle", "satyr"], farm_herbs: [...HERBALS.slice(0, 10), "poppy", "mint", "thyme"],
   farm_grain: ["Millet", "Chickpeas", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "bustard", "hare"], farm_orchard: ["olive", "vine", "vintage", "cicada", "swallow", "fox"],
   farm_bees: ["bees", "thyme", "poppy", "wildrose", "bear", "mountaintea", "swallow"],
 };
@@ -298,7 +300,7 @@ const mythRec = (id: string) => (G.data.myth[id] ??= { days: 0, last: -1, gone: 
  * The dead know Pneuma; Artemis' beasts know Kardia; the farm's raiders know Oikos; Ares' wolf and the lion know Thymos.
  */
 export const CALMED_BY: Record<string, string[]> = {
-  eidolon: ["Pneuma"], lampad: ["Pneuma"], deer: ["Kardia"], ibex: ["Kardia"], bear: ["Kardia"], fox: ["Oikos"], boar: ["Oikos", "Kratos"],
+  eidolon: ["Pneuma"], lampad: ["Pneuma"], deer: ["Kardia"], ibex: ["Kardia"], ram: ["Kardia"], bear: ["Kardia"], fox: ["Oikos"], boar: ["Oikos", "Kratos"],
   jackal: ["Aiolos"], crab: ["Metis"], wolf: ["Thymos"], lion: ["Thymos"], sphinx: ["Logos"], myrmex: ["Gnosis"], scorpion: ["Ourania"], strix: ["Ourania"],
   stymphalian: ["Techne"], centaur: ["Phoenix"], empousa: ["Phoenix"],
 };
@@ -1037,7 +1039,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.cameras.main.shake(260, 0.012); SOUND.sfx("chop");
   }
   nearestBeast() {
-    return this.animals.filter((a) => a.kind !== "goat" && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !isMonster(a.kind))
+    return this.animals.filter((a) => !TAME.has(a.kind) && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !isMonster(a.kind))
       .sort((p, q) => Math.hypot(p.sprite.x - this.player.x, p.sprite.y - this.player.y) - Math.hypot(q.sprite.x - this.player.x, q.sprite.y - this.player.y))[0];
   }
   growingCrops() { return Object.entries(G.data.crops).filter(([, c]) => !c.withered); }
@@ -1123,7 +1125,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Dionysus": if (G.data.vat.must > 0) { if (G.data.vat.sealed < 0) G.data.vat.sealed = today; G.data.vat.sealed = Math.min(G.data.vat.sealed, today - FERMENT_DAYS); } G.data.fatigue = 0; said = G.data.vat.must > 0 ? "Your must is wine, now, and your heart is light." : "Your heart is light, and your weariness falls away."; break;
       case "Hermes": G.data.px = DOOR_X; G.data.py = (DOOR.ty + 1) * TILE + 8; said = "Wings at your heels: in a breath you stand at your own door."; G.say(`You call on ${god}. ${said}`); G.data.entry = ""; this.goTo("Farm"); return;
       case "Ares": dv.day.fury = today; said = "Battle-fury fills you: today your blows cost half the Fire and land more surely."; break;
-      case "Zeus": { let n = 0; for (const a of this.animals) if (a.state !== "dead" && a.state !== "gone" && a.kind !== "goat" && (a.state === "charge" || isMonster(a.kind) || a.kind === "eidolon")) { this.lightning(a.sprite.x, a.sprite.y); this.kill(a); n++; } if (!n) this.lightning(this.player.x + 60, this.player.y - 30); said = n ? `Lightning strikes ${n > 1 ? `${n} times` : "once"}, and what threatened you is ash.` : "Thunder answers you, rolling across the sky."; break; }
+      case "Zeus": { let n = 0; for (const a of this.animals) if (a.state !== "dead" && a.state !== "gone" && !TAME.has(a.kind) && (a.state === "charge" || isMonster(a.kind) || a.kind === "eidolon")) { this.lightning(a.sprite.x, a.sprite.y); this.kill(a); n++; } if (!n) this.lightning(this.player.x + 60, this.player.y - 30); said = n ? `Lightning strikes ${n > 1 ? `${n} times` : "once"}, and what threatened you is ash.` : "Thunder answers you, rolling across the sky."; break; }
       case "Hades": dv.charges.Hades = 1; said = "The earth will hold you up: the next time you would fall, you will not."; break;
       case "Hecate": dv.day.hecateLight = today; for (const a of this.animals) if (a.kind === "eidolon" || a.kind === "lampad") { a.appeased = true; a.state = "idle"; a.sprite.setVelocity(0, 0); } said = "A torch kindles by itself at your shoulder. The dark is no dark to you today, and the dead step aside."; break;
     }
@@ -1255,7 +1257,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "sleep": {
         const big = (k: string) => ["boar", "bear", "lion", "bull", "horse", "centaur"].includes(k);
         // Blown in the face of a creature coming at you; otherwise, drunk.
-        const near = this.animals.filter((a) => (a.state === "charge" || a.state === "recoil") && a.kind !== "goat" && a.sprite.visible && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 60
+        const near = this.animals.filter((a) => (a.state === "charge" || a.state === "recoil") && !TAME.has(a.kind) && a.sprite.visible && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 60
           && a.kind !== "eidolon" && a.kind !== "lampad" && a.kind !== "skeleton" && a.kind !== "brigand")
           .sort((p, q) => Math.hypot(p.sprite.x - this.player.x, p.sprite.y - this.player.y) - Math.hypot(q.sprite.x - this.player.x, q.sprite.y - this.player.y));
         const a = near[0];
@@ -1346,7 +1348,7 @@ abstract class PlayScene extends Phaser.Scene {
       }
       case "panic": {
         let n = 0;
-        for (const a of this.animals) if (a.state !== "dead" && a.state !== "gone" && a.kind !== "goat" && a.sprite.visible && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 320) { a.appeased = true; a.bolt(this.player); n++; }
+        for (const a of this.animals) if (a.state !== "dead" && a.state !== "gone" && !TAME.has(a.kind) && a.sprite.visible && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 320) { a.appeased = true; a.bolt(this.player); n++; }
         const w = this as unknown as { ways?: { people: Folk[] }[]; dropWay?: (g: unknown) => void };
         const people = (w.ways ?? []).length; if (people && w.dropWay) for (const g of [...(w.ways ?? [])]) w.dropWay(g);
         this.cameras.main.shake(300, 0.004);
@@ -1484,6 +1486,7 @@ abstract class PlayScene extends Phaser.Scene {
   aggressionRoll(a: Animal, bonus = 0): boolean {
     const d = SPECIES[a.kind];
     if (d.aggression <= 0 || a.appeased) return false;
+    if (a.kind === "ram" && G.month.season === "Autumn") bonus += 5; // the rut: the rams stand their ground
     const beastly = !isMonster(a.kind) && a.kind !== "eidolon" && a.kind !== "lampad";
     if (beastly && (G.warded("Artemis") || G.data.divine.day.calm === G.dayNumber)) return false; // the Mistress of beasts holds them
     if ((a.kind === "eidolon" || a.kind === "lampad" || a.kind === "skeleton") && G.songOn("ward")) return false; // an amulet's herbs: the dead keep off
@@ -1761,8 +1764,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (tool && !(tool in MELEE)) return false;
     const a = this.creatureAhead();
     const reach = (tool ? MELEE_REACH[tool] : undefined) ?? 26, weapon = !!tool && WEAPONS.includes(tool);
-    if (!a || a.kind === "goat" || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach) {
-      if (weapon && !(a && a.kind === "goat")) { if (labor(EFFORT.strike, 0.5, "Thymos") === null) return true; SOUND.sfx("loose"); if (a && a.kind !== "goat") G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`); return true; } // a swing at the air
+    if (!a || TAME.has(a.kind) || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach) {
+      if (weapon && !(a && TAME.has(a.kind))) { if (labor(EFFORT.strike, 0.5, "Thymos") === null) return true; SOUND.sfx("loose"); if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`); return true; } // a swing at the air
       return false;
     }
     if (torch) tool = "torch";
@@ -2008,7 +2011,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Where the spear comes down: a heavy blow if it finds a creature, and then it lies there until you fetch it. */
   landSpear(x: number, y: number, ammo = "spear") {
     const jav = ammo === "Javelin", what = jav ? "javelin" : "spear";
-    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && a.kind !== "goat"
+    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind)
       && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= QUARRY[a.kind].size + 3);
     const ret = wonderOn(ammo, "returning");
     if (hit && hit.kind === "eidolon" && !touchesDead(ammo)) { G.say(`Your ${what} passes through the shade and clatters on the stone.`); hit.charge(5); }
@@ -2026,7 +2029,7 @@ abstract class PlayScene extends Phaser.Scene {
         else { hit.bolt({ x, y: y - 20 }); G.say(`The ${what} strikes home! The ${beast(hit.kind)} is badly hurt and runs.`); }
       }
     } else {
-      for (const a of this.animals) if (a.kind !== "goat" && a.state !== "dead" && a.state !== "gone" && Math.hypot(a.sprite.x - x, a.sprite.y - y) < 48) a.bolt({ x, y });
+      for (const a of this.animals) if (!TAME.has(a.kind) && a.state !== "dead" && a.state !== "gone" && Math.hypot(a.sprite.x - x, a.sprite.y - y) < 48) a.bolt({ x, y });
     }
     // It comes to rest on open ground: if it fell in brush or water, where it last skipped.
     // A returning weapon comes back: to your hand, or (weakly bound) to your feet.
@@ -2193,7 +2196,7 @@ abstract class PlayScene extends Phaser.Scene {
   brokeOff(a: Animal) {
     if (Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > 200) return;
     const how: Record<string, string> = { boar: "snorts, tosses its tusks, and trots off", bear: "huffs, drops to all fours, and lumbers away", deer: "stamps once and turns away",
-      fox: "gives a last yap and slinks off", ibex: "shakes its horns and bounds away", crab: "sidles off", scorpion: "lowers its tail and scuttles off", myrmex: "clicks its jaws and goes back to its work", lampad: "dims, and drifts away" };
+      fox: "gives a last yap and slinks off", ibex: "shakes its horns and bounds away", ram: "lowers its horns once more, and trots off up the slope", crab: "sidles off", scorpion: "lowers its tail and scuttles off", myrmex: "clicks its jaws and goes back to its work", lampad: "dims, and drifts away" };
     G.say(`The ${beast(a.kind)} ${how[a.kind] ?? "breaks off and goes its way"}: you're leaving, and that is all it wanted.`);
   }
   /**
@@ -2650,7 +2653,7 @@ abstract class PlayScene extends Phaser.Scene {
     // A guard goes for whatever is coming at you; a hunter runs down small game now and then.
     if (tm?.role === "guard" && !c.stay) {
       if (!p.target || p.target.state === "dead" || !p.target.sprite.active || (p.target.state !== "charge" && p.target.state !== "recoil")) {
-        p.target = this.animals.find((a) => (a.state === "charge" || a.state === "recoil") && a.kind !== "goat" && a.kind !== "eidolon" && a.kind !== "lampad" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 160);
+        p.target = this.animals.find((a) => (a.state === "charge" || a.state === "recoil") && !TAME.has(a.kind) && a.kind !== "eidolon" && a.kind !== "lampad" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 160);
         if (p.target && !p.said) { p.said = true; G.say(`${c.name} bares its teeth and goes for the ${beast(p.target.kind)}!`); }
         if (!p.target) p.said = false;
       }
@@ -2880,7 +2883,7 @@ abstract class PlayScene extends Phaser.Scene {
     const live = (a?: Animal) => !!a && a.sprite.active && a.state !== "dead" && a.state !== "gone";
     if (!h.scented && this.scene.key === "Wild") {
       h.scented = true;
-      const kinds = [...new Set(this.animals.filter((a) => live(a) && !a.def.flies && !isMonster(a.kind) && !["goat", "brigand", "eidolon"].includes(a.kind)).map((a) => beast(a.kind)))];
+      const kinds = [...new Set(this.animals.filter((a) => live(a) && !a.def.flies && !isMonster(a.kind) && !["goat", "sheep", "brigand", "eidolon"].includes(a.kind)).map((a) => beast(a.kind)))];
       this.time.delayedCall(1200, () => G.say(kinds.length ? `${b.name} puts his nose to the ground and quarters about: ${kinds.slice(0, 3).join(", ")}${kinds.length > 3 ? " and more" : ""} ${kinds.length > 1 ? "have" : "has"} been this way.` : `${b.name} casts about, and finds no fresh scent here.`));
     }
     // Guard: whatever is coming at you.
@@ -2893,7 +2896,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (!h.goal && this.scene.key === "Wild" && (h.huntT -= dt) <= 0) {
       h.huntT = 18 + Math.random() * 12;
       const small = this.animals.find((a) => live(a) && (a.kind === "hare" || a.kind === "bustard") && a.sprite.visible && near(a, 190));
-      const big = this.animals.find((a) => live(a) && ["deer", "boar", "ibex", "horse"].includes(a.kind) && a.sprite.visible && !a.appeased && near(a, 170) && (a.heldCool ?? 0) <= 0);
+      const big = this.animals.find((a) => live(a) && ["deer", "boar", "ibex", "ram", "horse"].includes(a.kind) && a.sprite.visible && !a.appeased && near(a, 170) && (a.heldCool ?? 0) <= 0);
       if (small) { h.goal = small; h.mode = "catch"; }
       else if (big) { h.goal = big; h.mode = "bay"; G.say(`${b.name} gives tongue and goes after the ${beast(big.kind)}!`); }
     }
@@ -3009,7 +3012,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (m.mode === "follow") {
         // Stand by you: go for whatever is coming at you.
         if (!m.target || m.target.state === "dead" || !m.target.sprite.active || (m.target.state !== "charge" && m.target.state !== "recoil")) {
-          m.target = this.animals.find((a) => (a.state === "charge" || a.state === "recoil") && a.kind !== "goat" && a.kind !== "eidolon" && a.kind !== "lampad" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 150);
+          m.target = this.animals.find((a) => (a.state === "charge" || a.state === "recoil") && !TAME.has(a.kind) && a.kind !== "eidolon" && a.kind !== "lampad" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 150);
           if (m.target && !m.said) { m.said = true; G.say(`${m.f.name} steps up beside you, spear leveled at the ${beast(m.target.kind)}.`); }
           if (!m.target) m.said = false;
         }
@@ -3152,9 +3155,9 @@ abstract class PlayScene extends Phaser.Scene {
   land(x: number, y: number, ammo = "Arrow") {
     if (this.mythHit(x, y)) return;
     const fire = ammo === "FireArrow", stone = ammo === "Stone", what = stone ? "stone" : fire ? "fire arrow" : "arrow";
-    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && a.kind !== "goat"
+    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind)
       && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= QUARRY[a.kind].size + 2);
-    const goat = this.animals.find((a) => a.kind === "goat" && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= 10);
+    const goat = this.animals.find((a) => TAME.has(a.kind) && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= 10);
     let broke = Math.random() < 0.1;
     if (hit && hit.kind === "eidolon" && !fire) { G.say(`Your ${what} passes through the shade and clatters on the stone.`); hit.charge(5); }
     else if (hit && hit.kind === "skeleton" && !stone) { G.say(`Your ${what} rattles through its ribs and does nothing. Bone wants a crushing blow.`); if (hit.state !== "charge") hit.charge(40); }
@@ -3175,9 +3178,9 @@ abstract class PlayScene extends Phaser.Scene {
         else { hit.bolt({ x, y: y - 20 }); G.say(`A hit! The ${beast(hit.kind)} is wounded and runs.`); }
       }
     } else {
-      if (goat) G.say(this.scene.key === "Farm" ? "Your arrow thuds into the goat pen. The goats bleat at you reproachfully." : "Your arrow thuds into the turf among the goats. Their herder shouts at you.");
+      if (goat) G.say(this.scene.key === "Farm" ? "Your arrow thuds into the pen. The flock bleats at you reproachfully." : "Your arrow thuds into the turf among the flock. Their herder shouts at you.");
       // The thud of a near miss sends creatures running.
-      for (const a of this.animals) if (a.kind !== "goat" && a.state !== "dead" && a.state !== "gone" && Math.hypot(a.sprite.x - x, a.sprite.y - y) < 40) a.bolt({ x, y });
+      for (const a of this.animals) if (!TAME.has(a.kind) && a.state !== "dead" && a.state !== "gone" && Math.hypot(a.sprite.x - x, a.sprite.y - y) < 40) a.bolt({ x, y });
     }
     if (fire) return; // burned away
     if (stone) { if (this.openGround(x, y) && Math.random() < 0.6) this.dropItem("Stone", 1, x, y); return; }
@@ -4162,7 +4165,7 @@ class FarmScene extends PlayScene {
     // The goats live in the pen.
     const penHome = new Phaser.Geom.Rectangle((PEN.x0 + 1) * TILE + 6, (PEN.y0 + 2) * TILE + 2, (PEN.x1 - PEN.x0 - 1) * TILE - 12, (PEN.y1 - PEN.y0 - 2) * TILE - 10);
     G.data.goats.forEach((g, i) => {
-      const a = new Animal(this, "goat", penHome.x + 10 + i * 34, penHome.y + 12 + i * 10, penHome);
+      const a = new Animal(this, g.sheep ? "sheep" : "goat", penHome.x + 10 + (i % 3) * 34, penHome.y + 12 + (i % 3) * 10 + Math.floor(i / 3) * 18, penHome);
       a.sprite.setTint(g.tint);
       this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
       this.animals.push(a);
@@ -4216,6 +4219,7 @@ class FarmScene extends PlayScene {
 
   goatLabel(g: Goat) {
     if (g.pettedDay !== G.dayNumber) return `Pet ${g.name}`;
+    if (g.sheep && G.dayNumber - (g.shornDay ?? -999) >= FLEECE_DAYS) return `Shear ${g.name}`;
     if (g.fed && g.milkedDay !== G.dayNumber) return `Milk ${g.name}`;
     return g.name;
   }
@@ -4226,14 +4230,21 @@ class FarmScene extends PlayScene {
       g.pettedDay = today; g.affection = Math.min(10, g.affection + (G.grace("Hera") >= 4 ? 2 : 1) + (G.blessed("flock") ? 1 : 0) + (G.wreathHas("pine") ? 1 : 0));
       this.heart(a.sprite.x, a.sprite.y);
       G.say(`${g.name} leans into your hand. (Affection ${g.affection}/10)`);
+    } else if (g.sheep && today - (g.shornDay ?? -999) >= FLEECE_DAYS) {
+      // Shearing: a knife or a sickle, and a fleece grown back.
+      if (!G.count("Knife") && !G.count("sickle")) { G.say(`${g.name}'s fleece is thick and ready, but you need a knife or a sickle to shear her.`); return; }
+      g.shornDay = today; G.addFatigue(3);
+      const n = 2 + (g.affection >= (G.lore("sheep") >= 3 ? 5 : 6) ? 1 : 0) + (G.blessed("flock") ? 1 : 0);
+      G.say(`You sit ${g.name} on her rump between your knees and shear her, the fleece coming away in one warm piece: ${give("Wool", n)}${n > 2 ? " (a contented ewe stands still for it)" : ""}. It will grow back in about four weeks.`);
     } else if (g.fed && g.milkedDay !== today && (G.data.divine.day[`sick_${g.name}`] ?? 0) > today) {
       G.say(`${g.name} is sick and off her milk. Hera's displeasure is on your household.`);
     } else if (g.fed && g.milkedDay !== today) {
       g.milkedDay = today; G.addFatigue(1);
-      const n = (g.affection >= (G.lore("goat") >= 3 ? 5 : 6) ? 2 : 1) + (G.blessed("flock") ? 1 : 0); // Pan's blessing on the flock
+      const n = g.sheep ? 1 + (G.blessed("flock") ? 1 : 0) : (g.affection >= (G.lore("goat") >= 3 ? 5 : 6) ? 2 : 1) + (G.blessed("flock") ? 1 : 0); // Pan's blessing on the flock; a ewe gives less than a goat
       G.say(`You milk ${g.name}: ${give("Milk", n)}${n > 1 ? " (a contented goat gives more)" : ""}`);
     } else {
-      G.say(`${g.name} · affection ${g.affection}/10 · ${g.fed ? "ate and drank well last night; milked today" : "went hungry last night, so no milk today"}.`);
+      const fleece = g.sheep ? ` · fleece back in ${Math.max(0, FLEECE_DAYS - (today - (g.shornDay ?? -999)))} days` : "";
+      G.say(`${g.name} · affection ${g.affection}/10 · ${g.fed ? "ate and drank well last night; milked today" : "went hungry last night, so no milk today"}${fleece}.`);
     }
   }
 
@@ -4760,7 +4771,7 @@ const PROFILES: Record<number, Profile> = {
   3: { ground: T.GRASS, ground2: T.GRASS2, objects: [[T.BRUSH, 3], [T.OLIVE, 2], [T.STONE, 1.5], [T.FLOWERS, 1], [T.TREE, 1]], density: 0.16,
        creatures: [["hare", 2], ["bird", 2]], features: ["Abandoned field", "Boundary stones", "Olive grove"] },
   4: { ground: T.ROCKY, ground2: T.DIRT, objects: [[T.STONE, 5], [T.BOULDER, 3], [T.BRUSH, 2], [T.SAPLING, 1]], density: 0.32,
-       creatures: [["hare", 1], ["bird", 1], ["boar", 1]], features: ["Stone outcrop", "Ore seam", "Scree slope"] },
+       creatures: [["hare", 1], ["bird", 1], ["boar", 1], ["ram", 1]], features: ["Stone outcrop", "Ore seam", "Scree slope"] },
 };
 // The rest of the wheel, from the Flora & Fauna sheet's "Found in" column.
 Object.assign(PROFILES, {
@@ -4771,13 +4782,13 @@ Object.assign(PROFILES, {
   8: { ground: T.SAND, ground2: T.REDROCK, objects: [[T.THORN, 4], [T.STONE, 2], [T.BOULDER, 2]], density: 0.12,
        creatures: [["jackal", 1], ["scorpion", 2], ["hare", 1]], features: ["Dry wadi", "Oasis", "Sun-bleached bones"] },
   9: { ground: T.ALPINE, ground2: T.ROCKY, objects: [[T.PINE, 6], [T.STONE, 3], [T.BOULDER, 3], [T.FLOWERS, 1]], density: 0.36,
-       creatures: [["ibex", 2], ["eagle", 1], ["deer", 1], ["bear", 0.6]], features: ["Mountain spring", "Shrine stones", "Eagle crag"] },
+       creatures: [["ibex", 2], ["ram", 1], ["eagle", 1], ["deer", 1], ["bear", 0.6]], features: ["Mountain spring", "Shrine stones", "Eagle crag"] },
   10: { ground: T.DRYGRASS, ground2: T.GRASS, objects: [[T.BRUSH, 2], [T.FLOWERS, 2], [T.STONE, 1], [T.THORN, 1], [T.TREE, 0.3]], density: 0.1,
        creatures: [["horse", 3], ["hare", 2], ["bustard", 2], ["bird", 1]], features: ["Wild herd grounds", "Lone oak", "Burial mound"] },
   11: { ground: T.REDROCK, ground2: T.DIRT, objects: [[T.BOULDER, 4], [T.STONE, 3], [T.THORN, 3]], density: 0.34,
        creatures: [["jackal", 1], ["scorpion", 1], ["ibex", 1], ["boar", 1]], features: ["Gully", "Old battlefield", "Thorn thicket"] },
   12: { ground: T.LIMESTONE, ground2: T.GRASS2, objects: [[T.BOULDER, 3], [T.STONE, 3], [T.OLIVE, 1], [T.FLOWERS, 1], [T.PINE, 1]], density: 0.24,
-       creatures: [["pigeon", 2], ["eagle", 1], ["hare", 1], ["ibex", 1]], features: ["Ruined watchtower", "Eagle crag", "Acropolis ruins"] },
+       creatures: [["pigeon", 2], ["eagle", 1], ["hare", 1], ["ibex", 1], ["ram", 1]], features: ["Ruined watchtower", "Eagle crag", "Acropolis ruins"] },
 } as Record<number, Profile>);
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 };
@@ -4889,7 +4900,7 @@ interface WayGroup {
    */
   cutthroat?: boolean; quarter?: boolean; routTried?: Set<Animal>;
   /** Running from danger (brigands, a beast, a monster), to the far way out. */
-  afraid?: boolean; fearT?: number;
+  afraid?: boolean; fearT?: number; sheepFlock?: boolean;
   /** One of them dragged down by a beast and left lying hurt. */
   mauled?: Wayfarer;
   /** The seed their names and looks came from (so a screen you dash back to has the same people on it). */
@@ -6559,9 +6570,8 @@ class WildScene extends PlayScene {
         prop("v_trough", px(x0 + 2) + 4, px(y0 + 2) + 6, undefined, 18, 5);
         const n = Math.max(2, Math.round((2 + r() * 3) * scale)), rect = new Phaser.Geom.Rectangle(px(x0 + 1) + 4, px(y0 + 1) + 4, px(x1 - x0 - 1) - 8, px(y1 - y0 - 1) - 8);
         for (let i = 0; i < n; i++) {
-          const a = this.makeCreature("goat", rect.x + r() * rect.width, rect.y + r() * rect.height);
+          const a = this.makeCreature(r() < 0.65 ? "sheep" : "goat", rect.x + r() * rect.width, rect.y + r() * rect.height);
           a.home.setTo(rect.x, rect.y, rect.width, rect.height); a.appeased = true; this.farmGoats.push(a);
-          if (r() < 0.5) a.sprite.setTint(0xf4ecd8); // the pale ones are sheep, near enough
         }
         break;
       }
@@ -7263,10 +7273,11 @@ class WildScene extends PlayScene {
     if (def.activity === "hunt") { g.phase = "seek"; g.t2 = 2; }
     // A shepherd's flock: goats that keep near him. Sometimes one has strayed; sometimes wolves are watching.
     if (def.activity === "herd" && lead) {
+      g.sheepFlock = Math.random() < 0.5; // a shepherd with his sheep, or a goatherd with goats
       const n = 3 + Math.floor(Math.random() * 3), free = (x: number, y: number) => this.free(x, y);
       for (let i = 0; i < n; i++) {
         const gx = g.anchor[0] + (Math.random() - 0.5) * 50, gy = g.anchor[1] + (Math.random() - 0.5) * 36;
-        const a = new Animal(this, "goat", gx, gy, new Phaser.Geom.Rectangle(gx - 30, gy - 24, 60, 48), free);
+        const a = new Animal(this, g.sheepFlock ? "sheep" : "goat", gx, gy, new Phaser.Geom.Rectangle(gx - 30, gy - 24, 60, 48), free);
         this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
         this.animals.push(a); g.goats.push(a);
       }
@@ -7722,7 +7733,7 @@ class WildScene extends PlayScene {
         lead.say("Pan bless you!");
         G.say(`The ${lost ? "rest of the " : ""}flock is safe. ${lead.folk.name} wipes his face. "You've a strong arm, friend. Take this." ${give("Milk", 2)}, +8 silver.${lost ? "" : " Not one lost."} (Hermes +1)`);
         G.earn("Kleos", 1, "you saved a shepherd's flock");
-      } else if (lost) G.say(`${lead.folk.name} counts his goats, and counts again, and curses the wolves.`);
+      } else if (lost) G.say(`${lead.folk.name} counts his ${g.sheepFlock ? "sheep" : "goats"}, and counts again, and curses the wolves.`);
     }
     if (!g.raiders.length && !g.leading) this.wander(g, dt, 90, "");
   }
@@ -7739,7 +7750,7 @@ class WildScene extends PlayScene {
       this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
       this.animals.push(a); (g.pack ??= []).push(a);
     }
-    G.say(kind === "jackal" ? "Yipping in the scrub: jackals, slinking toward the goats." : "Grey shapes slip out of the brush, low to the ground, toward the flock: wolves.");
+    G.say(kind === "jackal" ? `Yipping in the scrub: jackals, slinking toward the ${g.sheepFlock ? "sheep" : "goats"}.` : "Grey shapes slip out of the brush, low to the ground, toward the flock: wolves.");
   }
 
   goatTaken(g: WayGroup, goat: Animal, wf: Animal) {
@@ -7748,7 +7759,7 @@ class WildScene extends PlayScene {
     g.lost = (g.lost ?? 0) + 1;
     g.goats.splice(g.goats.indexOf(goat), 1);
     this.time.delayedCall(1800, () => { this.tweens.add({ targets: goat.sprite, alpha: 0, duration: 600, onComplete: () => { goat.sprite.destroy(); const i = this.animals.indexOf(goat); if (i >= 0) this.animals.splice(i, 1); } }); });
-    G.say(`The ${beast(wf.kind)} pulls down one of the goats!`);
+    G.say(`The ${beast(wf.kind)} pulls down one of the ${g.sheepFlock ? "sheep" : "goats"}!`);
     this.runOff(wf, 90);
   }
 
@@ -7770,7 +7781,7 @@ class WildScene extends PlayScene {
   tickHunter(g: WayGroup, dt: number) {
     const w = g.people[0];
     if (w.lying) return;
-    const PREY: Species[] = ["deer", "hare", "boar", "ibex", "bustard"];
+    const PREY: Species[] = ["deer", "hare", "boar", "ibex", "ram", "bustard"];
     const alive = (a?: Animal) => !!a && a.sprite.active && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && this.animals.includes(a);
     const d = (a: Animal) => Math.hypot(a.sprite.x - w.sprite.x, a.sprite.y - w.sprite.y);
     if (g.phase === "dress") {
@@ -8116,7 +8127,7 @@ class WildScene extends PlayScene {
         if (g.kills) buy("Meat", 4); buy("Hide", 6);
         if (g.done.game === undefined) opts.push({ label: "Ask about the hunting here", fn: () => {
           g.done.game = today; G.data.archeryXp += 8;
-          const kinds = [...new Set(this.animals.filter((a) => a.state !== "dead" && !["goat", "eidolon", "brigand"].includes(a.kind) && !isMonster(a.kind)).map((a) => beast(a.kind)))];
+          const kinds = [...new Set(this.animals.filter((a) => a.state !== "dead" && !["goat", "sheep", "eidolon", "brigand"].includes(a.kind) && !isMonster(a.kind)).map((a) => beast(a.kind)))];
           again(`"${kinds.length ? `There's ${kinds.slice(0, 3).join(", ")} about, if you've eyes.` : "Thin today. Everything's gone to ground."} Walk slow, keep the wind in your face, and loose before you're sure, not after." He shows you how he nocks without looking. (Archery practice +8)`);
         } });
         break;
@@ -9992,9 +10003,17 @@ class UIScene extends Phaser.Scene {
       if (G.addItem("Ard", 1)) { this.livestock(v, "\"Your pack's full.\""); return; }
       G.data.silver -= p; this.livestock(v, `"Ash for the beam, oak for the stilt, and a good bronze share. Yoke him, walk where you want your field, and let him do the work." (You have an ard. −${money(p)})`);
     } });
+    if (G.data.goats.length < FLOCK_MAX) opts.push({ label: `Buy a ewe for your flock (${money(EWE_PRICE)})`, fn: () => {
+      if (G.data.silver < EWE_PRICE) { this.livestock(v, `"${money(EWE_PRICE)} a ewe. Come back when you have it."`); return; }
+      G.data.silver -= EWE_PRICE; SOUND.sfx("pickup");
+      const name = SHEEP_NAMES.find((n) => !G.data.goats.some((g) => g.name === n)) ?? `Ewe ${G.data.goats.length + 1}`;
+      G.data.goats.push({ name, tint: 0xffffff, affection: 1, fed: true, pettedDay: -1, milkedDay: -1, sheep: true, shornDay: G.dayNumber - FLEECE_DAYS });
+      G.data.lore.tier.sheep = Math.max(G.lore("sheep"), 1);
+      this.livestock(v, `He drives a cream-coloured ewe out of the flock behind the mill. "${name}. She's in full fleece now: shear her with a knife or a sickle, and again when it grows back. Fodder and water like a goat." (${name} goes to your pen at home. −${money(EWE_PRICE)})`);
+    } });
     opts.push({ label: "Ask about horses", fn: () => this.livestock(v, `"Horses? Not from a miller. Horses are for the rich, or the mad. There's a horse-breeder out on the windswept plains, beyond the farmlands: ${money(BEASTS.steed.price)} for a riding horse, if he'll sell to you at all. Or tame a wild one, if the gods favor you."`) });
     opts.push({ label: "Back", fn: () => this.talkTo(v) });
-    this.showTalk(v.name, "the miller's livestock", said ?? `"A hound for the hunt, a donkey for the carrying, an ox for the plough. Every farm wants all three, sooner or later." He nods at the pen behind the mill.${G.data.beasts.length ? `\n\nYou have ${G.data.beasts.map((b) => `${b.name} the ${BEASTS[b.kind].name}`).join(", ")}.` : ""}`, opts, v.id);
+    this.showTalk(v.name, "the miller's livestock", said ?? `"A hound for the hunt, a donkey for the carrying, an ox for the plough, and ewes for your fold. Every farm wants them all, sooner or later." He nods at the pen behind the mill.${G.data.beasts.length ? `\n\nYou have ${G.data.beasts.map((b) => `${b.name} the ${BEASTS[b.kind].name}`).join(", ")}.` : ""}`, opts, v.id);
   }
 
   // ---------------------------------------------------------------- festivals

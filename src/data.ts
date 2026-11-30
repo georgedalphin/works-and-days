@@ -154,6 +154,8 @@ export const ITEMS: Record<string, ItemDef> = {
   Amphora: { id: "Amphora", value: 8, name: "Amphora", greek: "amphoreus", kind: "material", desc: "A two-handled jar for wine and oil." },
   WineAmphora: { id: "WineAmphora", value: 70, name: "Amphora of wine", greek: "amphoreus oinou", kind: "material", desc: "Three measures of wine, sealed with pitch. Worth far more to the miller than loose wine." },
   Lamp: { id: "Lamp", value: 10, name: "Clay lamp", greek: "lychnos", kind: "material", desc: "A little lamp burning beeswax. Carried, it lights caves wider than a torch, and never burns out." },
+  Wool: { id: "Wool", value: 4, name: "Wool", greek: "erion", kind: "material", desc: "A fleece's worth of raw wool. Spin and weave it at the loom into woolen cloth." },
+  Horn: { id: "Horn", value: 8, name: "Ram's horn", greek: "keras", kind: "material", desc: "A wild ram's curled horn: for a drinking horn, a bow's tips, or the god's altar." },
   Cloth: { id: "Cloth", value: 6, name: "Linen cloth", greek: "othone", kind: "material", desc: "A bolt of plain linen from your loom." },
   Cloak: { id: "Cloak", value: 30, name: "Woolen cloak", greek: "chlaina", kind: "wear", desc: "A thick traveler's cloak pinned at the shoulder." },
   // Weapons and tools from the Core Rules' Belongings tables.
@@ -243,7 +245,7 @@ export const ITEMS: Record<string, ItemDef> = {
   Must: { id: "Must", value: 3, name: "Must", greek: "gleukos", kind: "material", desc: "Sweet trodden grape juice. Left to work in the vat, it becomes wine." },
   Wine: { id: "Wine", value: 12, name: "Wine", greek: "oinos", kind: "material", desc: "Dionysus' gift: for libations to any god, for guests, and for satyrs who have waited all year." },
   Cutting: { id: "Cutting", value: 0, name: "Vine cutting", kind: "material", desc: "A cutting from a wild vine. Plant it in tilled soil at home: in a year it will bear." },
-  Milk: { id: "Milk", value: 5, name: "Goat's milk", greek: "gala", kind: "material", desc: "Fresh from your goats. Cheese comes with the dairy." },
+  Milk: { id: "Milk", value: 5, name: "Milk", greek: "gala", kind: "material", desc: "Fresh from your goats and ewes. Cheese comes with the dairy." },
   Honey: { id: "Honey", value: 10, name: "Honey", greek: "meli", kind: "material", desc: "Sweet and sacred: food, medicine and a fine offering." },
   Wax: { id: "Wax", value: 4, name: "Beeswax", greek: "keros", kind: "material", desc: "For candles, writing tablets and sealing jars." },
 };
@@ -252,7 +254,11 @@ export const ITEMS: Record<string, ItemDef> = {
 export const MANGER_MAX = 10; // fodder, one per goat and working beast per night
 export const TROUGH_MAX = 6; // water, one per goat per night
 export const HIVE_DAYS = 4; // days for the bees to fill new comb
-export interface Goat { name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number }
+export interface Goat { name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number }
+/** Days a sheep's fleece takes to grow back after shearing. */
+export const FLEECE_DAYS = 28;
+export const EWE_PRICE = 30, FLOCK_MAX = 6;
+export const SHEEP_NAMES = ["Leuke", "Mallia", "Oia", "Arne", "Pokas", "Nephele", "Chione", "Eria", "Melo", "Thalia"];
 export const START_GOATS: Goat[] = [
   { name: "Kissa", tint: 0xffffff, affection: 2, fed: true, pettedDay: -1, milkedDay: -1 },
   { name: "Melaina", tint: 0x9a7a5c, affection: 1, fed: true, pettedDay: -1, milkedDay: -1 },
@@ -374,6 +380,8 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   jackal: { hp: 1, size: 7, drops: [["Hide", 1]] },
   scorpion: { hp: 1, size: 5, drops: [] },
   ibex: { hp: 2, size: 8, drops: [["Meat", 2], ["Hide", 1], ["Antler", 1]] },
+  ram: { hp: 3, size: 8, drops: [["Meat", 2], ["Hide", 1], ["Horn", 1], ["Wool", 1]] },
+  sheep: { hp: 2, size: 8, drops: [["Meat", 2], ["Wool", 2]] },
   bear: { hp: 5, size: 10, drops: [["Meat", 4], ["Hide", 2]] },
   horse: { hp: 3, size: 10, drops: [["Meat", 3], ["Hide", 2]] },
   bustard: { hp: 1, size: 6, drops: [["Meat", 2], ["Feather", 2]] },
@@ -466,6 +474,7 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "Figurine", qty: 1, needs: [["Clay", 2], ["Ochre", 1]], desc: "A votive, painted with ochre: an excellent offering.", at: "kiln", quality: true },
   // At the loom.
   { out: "Cloth", qty: 1, needs: [["Fiber", 3]], desc: "A bolt of linen.", at: "loom", quality: true },
+  { out: "Cloth", qty: 1, needs: [["Wool", 2]], desc: "A bolt of woolen cloth: wool spins quicker than flax.", at: "loom", quality: true },
   { out: "Cloak", qty: 1, needs: [["Cloth", 2], ["Hide", 1]], desc: "A traveler's cloak: keeps off the weather, and a blanket at night.", at: "loom" },
   { out: "Chiton", qty: 1, needs: [["Cloth", 2]], desc: "A plain tunic.", at: "loom" },
   { out: "Exomis", qty: 1, needs: [["Cloth", 1]], desc: "A working tunic: labor tires you less.", at: "loom" },

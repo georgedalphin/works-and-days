@@ -63,8 +63,8 @@ export const STALLS: Record<StallId, StallDef> = {
     id: "cloth", trade: "the clothier", title: "The clothier's stall",
     greet: ["\"Wool from the hill flocks, linen from the coast. Feel the weight of it.\"", "\"A good cloak outlasts the man who wears it.\""],
     cries: ["Fine wool, finely dyed!", "Cloth for a cloak!", "Sandals, hats, good stout tunics!"],
-    wares: (s, r) => [["Cloth", some(r, 2, 5)], ...pick(r, CLOTHES, 3).map((id) => [id, 1] as [string, number]), ...(s === "Winter" || s === "Autumn" ? [["Cloak", 1], ["Boots", some(r, 0, 1)]] as [string, number][] : [])],
-    buys: (id) => ["Cloth", "Hide", "Feather", "LionPelt", "Fiber", ...CLOTHES].includes(id), pays: 1.2,
+    wares: (s, r) => [["Cloth", some(r, 2, 5)], ["Wool", some(r, 0, 4)], ...pick(r, CLOTHES, 3).map((id) => [id, 1] as [string, number]), ...(s === "Winter" || s === "Autumn" ? [["Cloak", 1], ["Boots", some(r, 0, 1)]] as [string, number][] : [])],
+    buys: (id) => ["Cloth", "Wool", "Hide", "Feather", "LionPelt", "Fiber", ...CLOTHES].includes(id), pays: 1.2,
   },
   fish: {
     id: "fish", trade: "the fishmonger", title: "The fishmonger's stall", marketDayOnly: true,
@@ -78,7 +78,7 @@ export const STALLS: Record<StallId, StallDef> = {
     greet: ["\"From Corinth, and before that Tyre. Things you won't see again this year.\"", "\"Copper from Cyprus, amber from the far north. For the right price.\""],
     cries: ["Goods from over the sea!", "Copper from Cyprus!", "Amber! Pearls! Rare things!"],
     wares: (_s, r) => pick(r, MERCHANT, 5).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number]),
-    buys: (id) => ITEMS[id]?.kind === "find", pays: 1.25,
+    buys: (id) => ITEMS[id]?.kind === "find" || id === "Horn", pays: 1.25,
   },
 };
 export const DAILY_STALLS: StallId[] = ["pots", "fruit", "cloth"];
