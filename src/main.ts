@@ -30,7 +30,8 @@ import type { CropRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
-import { Animal, SPECIES, SURE_FOOTED, BREATHLESS, type Species } from "./animals";
+import { Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, type Species } from "./animals";
+import { makeVillageProps } from "./villageprops";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
@@ -4828,7 +4829,33 @@ interface WayGroup {
    * leave no one to tell of it: they chase far, take everything, and may come on even after you've paid.
    */
   cutthroat?: boolean; quarter?: boolean; routTried?: Set<Animal>;
+  /** Running from danger (brigands, a beast, a monster), to the far way out. */
+  afraid?: boolean; fearT?: number;
+  /** One of them dragged down by a beast and left lying hurt. */
+  mauled?: Wayfarer;
+  /** The seed their names and looks came from (so a screen you dash back to has the same people on it). */
+  seed?: number;
 }
+/** A beast's hunt: stalking its quarry, running it down, at its kill, or mauling someone it has dragged down. */
+interface Hunt { prey?: Animal; w?: Wayfarer; g?: WayGroup; phase: "stalk" | "run" | "feed" | "maul"; t: number; dur: number; bit?: number; sure?: boolean }
+/**
+ * What a screen was like when you left it, kept for a little while: if you dash back, the same creatures (and the same
+ * people) are there, and whatever was after you is still about, near where you left.
+ */
+interface ScreenMemory {
+  at: number;
+  creatures: { kind: Species; x: number; y: number; hp: number; chasing: boolean; monster: boolean; appeased: boolean }[];
+  ways: { id: string; seed: number; cutthroat?: boolean; phase: string; foes: { x: number; y: number; hp: number }[] }[];
+}
+const isDead = (k: string) => k === "skeleton" || k === "eidolon";
+const SCREEN_MEMORY = new Map<string, ScreenMemory>();
+/** How long a screen is remembered (ms), and how long whatever was chasing you is still after you. */
+const MEMORY_MS = 45000, CHASE_MEMORY_MS = 20000;
+const FEAR_CRY: Record<string, string[]> = {
+  brigands: ["Brigands! Back, back!", "Robbers on the road!", "Run!"],
+  beast: ["Run!", "Get back!", "Gods help us!"],
+  dead: ["The dead! The dead walk!", "Run!"],
+};
 /** Something a stranger would be glad to eat. */
 const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || ITEMS[id].kind === "meal" || ITEMS[id].kind === "crop" || ["Milk", "Honey", "Plum", "Cornel", "WildGrapes", "Grapes", "Wine"].includes(id));
 
@@ -5099,13 +5126,18 @@ class WildScene extends PlayScene {
     const fgen = rng(screenSeed(wx, wy) ^ 0x2545f491);
     this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : 4 + Math.floor(fgen() * 4), (x, y) =>
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS);
-    this.arrivals = []; this.fauna = [];
+    this.arrivals = []; this.fauna = []; this.hunts = new Map();
+    // Back within moments of leaving: the screen as you left it.
+    const mem = SCREEN_MEMORY.get(this.key);
+    this.memory = mem && Date.now() - mem.at < MEMORY_MS && plain ? mem : undefined;
+    SCREEN_MEMORY.delete(this.key);
     if (!this.isSea) this.spawnCreatures(p, gen); else { this.animals = []; this.chase = new Map(); }
+    if (this.memory) this.recallCreatures(this.memory);
     if (plain) this.spawnMythborn();
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
-    if (plain) { this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupSites(); }
+    if (plain) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupSites(); }
     else { this.siteFolk = []; this.hutFolk = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
     if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it")) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
@@ -6548,7 +6580,7 @@ class WildScene extends PlayScene {
 
   monsterHour(when: "any" | "night" | "dusk" | "day") { return when === "any" || (when === "day" ? G.isDay : when === "night" ? !G.isDay : G.data.clock >= G.daylight - 1); }
 
-  spawnMonster(kind: MonsterKind) {
+  spawnMonster(kind: MonsterKind, back = false) {
     const m = MONSTERS[kind], free = (x: number, y: number) => this.free(x, y);
     let x = WW * 8, y = WH * 8;
     if (kind === "skeleton") {
@@ -6582,6 +6614,7 @@ class WildScene extends PlayScene {
     if (kind === "centaur" || kind === "empousa" || kind === "sphinx") this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 2; },
       get label() { return a.state === "dead" || a.state === "charge" || a.state === "recoil" || !a.sprite.active ? "" : kind === "centaur" ? (a.appeased ? "" : "Speak with the centaur") : kind === "sphinx" ? "Hear the riddle" : "Speak with the stranger"; },
       act: () => (kind === "centaur" ? sc.talkCentaur(a) : kind === "sphinx" ? sc.meetSphinx(a) : sc.meetEmpousa(a)) });
+    if (back) { this.time.delayedCall(700, () => G.say(`The ${beast(kind)} is still here.`)); return; }
     const met = G.data.met[kind] ?? 0; G.data.met[kind] = met + 1;
     G.say(met ? m.again : m.first);
   }
@@ -6808,6 +6841,7 @@ class WildScene extends PlayScene {
   /** On arrival: perhaps someone is here, on the road or at their work. */
   setupWayfarers() {
     this.ways = []; this.chase = new Map(); this.wayT = 50 + Math.random() * 60;
+    if (this.memory) { this.recallWays(this.memory); return; }
     const def = rollWayfarers(Math.random, { terrain: this.rec.terrain, road: !!this.rec.roads?.length, depth: this.depth, day: G.isDay, water: this.water.length > 6, monster: !!this.monster, hutHere: !!this.rec.hut, only: this.site ? (w) => w.mode === "cross" : undefined, chance: this.peopleChance, ambush: this.site ? undefined : this.ambushChance });
     if (def) { const g = this.spawnWay(def, false); if (g) this.time.delayedCall(900, () => G.say(WAY_SEEN[def.id] ?? `Here: ${def.title.toLowerCase()}.`)); }
   }
@@ -6887,10 +6921,10 @@ class WildScene extends PlayScene {
   /** Room for a fire and people round it. */
   roomAt(x: number, y: number, r = 1) { for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) if (!this.dryAt(xx, yy)) return false; return true; }
 
-  spawnWay(def: WayDef, arriving: boolean): WayGroup | null {
-    const seed = Math.floor(Math.random() * 1e9), folk = makeParty(def, seed), sc = this;
+  spawnWay(def: WayDef, arriving: boolean, seed0?: number): WayGroup | null {
+    const seed = seed0 ?? Math.floor(Math.random() * 1e9), folk = makeParty(def, seed), sc = this;
     const g: WayGroup = { def, people: [], foes: [], goats: [], raiders: [], phase: "", t: 0, t2: 0, life: 120 + Math.random() * 120, met: false, talking: false, done: {}, trail: [], trailT: 0, chatT: 2 + Math.random() * 4, chatI: 0,
-      nearSaid: false, gone: false, kills: 0, god: def.god || TWELVE[Math.floor(Math.random() * TWELVE.length)], anchor: [0, 0], restT: 0, truth: Math.random() < 0.5 ? 0 : 1, shootT: 1.5 };
+      nearSaid: false, gone: false, kills: 0, god: def.god || TWELVE[Math.floor(Math.random() * TWELVE.length)], anchor: [0, 0], restT: 0, truth: Math.random() < 0.5 ? 0 : 1, shootT: 1.5, seed };
     if (def.id === "brigands") g.cutthroat = Math.random() < this.cutthroatChance;
     // Where they stand, and where they are going.
     let spots: [number, number][] = [];
@@ -7004,6 +7038,205 @@ class WildScene extends PlayScene {
     return g.met ? `Talk to ${w.folk.name}` : `Greet ${theTitle(d.title)}`;
   }
 
+  // ---------------------------------------------------------------- beasts on the hunt, and folk afraid
+  hunts = new Map<Animal, Hunt>();
+  /** Everything a band, a flock or a wolf-pack owns (not free to hunt or be hunted). */
+  owned() { const o = new Set<Animal>(); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) o.add(a); return o; }
+  alive(a?: Animal) { return !!a && a.sprite.active && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && this.animals.includes(a); }
+
+  /**
+   * Hungry beasts look about for something to hunt: what they prey on (PREY in animals.ts), and, for some, people.
+   * They creep close, then run it down; the quarry bolts when it sees them. A kill is eaten where it fell, and what's
+   * left is left; drive the beast off its kill and the whole carcass is yours. A person dragged down is mauled
+   * until someone drives the beast off, or left lying hurt.
+   */
+  predation(dt: number) {
+    if (this.paused) return;
+    for (const [a, h] of [...this.hunts]) this.huntStep(a, h, dt);
+    const owned = this.owned(), taken = new Set<unknown>();
+    for (const h of this.hunts.values()) taken.add(h.prey ?? h.w);
+    for (const a of this.animals) {
+      const p = PREY[a.kind];
+      if (!p || this.hunts.has(a) || (a.state !== "idle" && a.state !== "walk") || a.appeased || a.orbit || this.chase.has(a) || owned.has(a) || this.lmGuards.includes(a)) continue;
+      if (a === this.monster && (this.meeting === "coming" || this.meeting === "talking")) continue;
+      if ((a.hungerT -= dt) > 0) continue;
+      a.hungerT = 4 + Math.random() * 4; // nothing near: it looks again in a while
+      const range = Math.max(140, (a.def.notice ?? a.def.scare) * 1.8), ax = a.sprite.x, ay = a.sprite.y;
+      let best: { prey?: Animal; w?: Wayfarer; g?: WayGroup; d: number } | null = null;
+      for (const b of this.animals) {
+        if (!p.beasts.includes(b.kind) || !this.alive(b) || b.appeased || owned.has(b) || taken.has(b)) continue;
+        const d = Math.hypot(b.sprite.x - ax, b.sprite.y - ay);
+        if (d < range && (!best || d < best.d)) best = { prey: b, d };
+      }
+      if (p.people && (p.people === "any" || (p.people === "night") === !G.isDay)) for (const g of this.ways) {
+        if (g.def.hostile || g.gone) continue;
+        for (const w of g.people) {
+          if (w.lying || !w.sprite.visible || taken.has(w)) continue;
+          const d = Math.hypot(w.sprite.x - ax, w.sprite.y - ay) * 1.2; // beasts would rather not
+          if (d < range && (!best || d < best.d)) best = { w, g, d };
+        }
+      }
+      if (!best) continue;
+      this.hunts.set(a, { prey: best.prey, w: best.w, g: best.g, phase: "stalk", t: 0, dur: 0 });
+      taken.add(best.prey ?? best.w);
+      a.state = "stalk"; a.rolled = a.rolled || false;
+    }
+  }
+
+  huntStep(a: Animal, h: Hunt, dt: number) {
+    const tgt = h.prey?.sprite ?? h.w?.sprite;
+    const near = (o: { x: number; y: number }, r: number) => Math.hypot(o.x - this.player.x, o.y - this.player.y) < r;
+    // Killed, or turned from it by you (it charged you, or ran from you): the hunt is over.
+    if (!a.sprite.active || a.state === "dead" || !this.animals.includes(a) || a.state !== "stalk") {
+      this.hunts.delete(a);
+      if (h.phase === "feed" && h.prey) this.leaveKill(a, h.prey, true);
+      if (h.phase === "maul" && h.w && h.g) this.rescued(a, h.w, h.g);
+      a.hungerT = 30 + Math.random() * 30;
+      return;
+    }
+    const end = (cool: number) => {
+      this.hunts.delete(a); a.hungerT = cool;
+      a.state = "idle"; a.timer = 1 + Math.random() * 2; a.sprite.setVelocity(0, 0);
+    };
+    if (!tgt || !tgt.active) { end(10); return; }
+    h.t += dt;
+    const dx = tgt.x - a.sprite.x, dy = tgt.y - a.sprite.y, d = Math.hypot(dx, dy) || 1;
+    const go = (sp: number) => a.sprite.setVelocity((dx / d) * sp, (dy / d) * sp);
+    if (h.phase === "feed") {
+      a.sprite.setVelocity(0, 0); a.sprite.setFlipX(dx < 0);
+      if (h.t > h.dur) { this.leaveKill(a, h.prey!, false); end(180 + Math.random() * 120); }
+      return;
+    }
+    if (h.phase === "maul") {
+      const w = h.w!, g = h.g!;
+      a.sprite.setVelocity(0, 0); a.sprite.setFlipX(dx < 0);
+      if ((h.bit = (h.bit ?? 0) - dt) <= 0) { h.bit = 1.4 + Math.random(); a.sprite.x += dx > 0 ? 2 : -2; if (near(a.sprite, 260)) SOUND.sfx("hit"); if (Math.random() < 0.4) w.say(pick(["Help!", "Help me!", "Aah!"])); }
+      // You come at it: it leaves him and turns on you.
+      if (near(a.sprite, 64)) { this.hunts.delete(a); a.rolled = true; a.charge(6); this.rescued(a, w, g); return; }
+      if (h.t > h.dur) {
+        // No one came. It leaves him lying there, hurt, and slinks off.
+        g.mauled = w; w.say("...help...");
+        if (near(w.sprite, 320)) G.say(`The ${beast(a.kind)} leaves ${w.folk.name} lying hurt in the grass, and slinks away. (Go to ${w.folk.female ? "her" : "him"}: food, or cloth to bind the wound.)`);
+        end(240); a.state = "walk"; a.tx = a.sprite.x - dx * 4; a.ty = a.sprite.y - dy * 4; a.timer = 4;
+      }
+      return;
+    }
+    const prey = h.prey, w = h.w, g = h.g;
+    if (prey && (!this.alive(prey) || prey.appeased)) { end(10); return; }
+    if (w && (w.lying || !g || g.gone || !w.sprite.visible)) { end(10); return; }
+    if (h.phase === "stalk") {
+      // Creeping in, low and slow.
+      if (h.t > 18 || d > 320) { end(20 + Math.random() * 20); return; }
+      go(Math.max(18, a.def.walk * 1.5));
+      const strike = prey ? Math.max(30, prey.def.scare * 0.7) : 46;
+      let seen = false;
+      if (prey) seen = d < prey.def.scare * 0.6 || (d < prey.def.scare * 1.3 && Math.random() < dt * 0.45);
+      if (w && g) { seen = d < 40 || (d < 80 && Math.random() < dt * 0.6); if (seen) this.wayFear(g, a.sprite, isDead(a.kind) ? "dead" : "beast", beast(a.kind)); }
+      if (prey && seen && prey.state !== "flee") prey.bolt(a.sprite);
+      if (g?.afraid || prey?.state === "flee") seen = true; // already running: no use creeping now
+      if (seen || d < strike) {
+        // Whether it has the legs of it this time: most hunts fail, and the quarry outruns it.
+        h.phase = "run"; h.t = 0;
+        h.sure = Math.random() < (w ? 0.85 : ({ wolf: 0.45, lion: 0.5, jackal: 0.35, fox: 0.3, bear: 0.25 } as Record<string, number>)[a.kind] ?? 0.45);
+      }
+      return;
+    }
+    // Running it down, if it has the legs of it; if not, the quarry draws away.
+    go(prey ? (h.sure ? Math.max(a.def.charge * 1.12, prey.def.flee * 1.2) : Math.min(a.def.charge, prey.def.flee * 0.8)) : a.def.charge * 1.12);
+    if (prey && prey.state !== "flee" && d < prey.def.scare * 1.3) prey.bolt(a.sprite);
+    if (w && g && !g.afraid) this.wayFear(g, a.sprite, isDead(a.kind) ? "dead" : "beast", beast(a.kind));
+    if (h.t > (prey ? 4.5 : 7)) { end(25 + Math.random() * 20); return; }
+    if (d > 10) return;
+    // Caught.
+    if (prey) {
+      prey.state = "dead"; prey.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.chase.delete(prey);
+      h.phase = "feed"; h.t = 0; h.dur = 18 + Math.random() * 14; a.sprite.setVelocity(0, 0);
+      if (near(a.sprite, 260)) G.say(`The ${beast(a.kind)} runs down a ${beast(prey.kind)}, and falls to eating where it dropped.`);
+      return;
+    }
+    if (w && g) {
+      if (g.def.id === "hunter" || g.def.id === "soldiers") {
+        // People with spears and bows don't run; they drive it off.
+        w.say(pick(["Hyah! Get back!", "Away with you!"])); w.work = "draw"; this.time.delayedCall(700, () => { w.work = ""; });
+        end(90); a.bolt(w.sprite); a.state = "flee";
+        if (near(w.sprite, 260)) G.say(`${w.folk.name} turns on the ${beast(a.kind)} with ${g.def.id === "hunter" ? "his bow" : "a spear"}, and it bolts.`);
+        return;
+      }
+      w.lying = true; w.walk([]); w.hold = 0; w.say(pick(["Help!", "Gods!", "Aaah!"]));
+      h.phase = "maul"; h.t = 0; h.dur = 11 + Math.random() * 5; a.sprite.setVelocity(0, 0).setPosition(w.sprite.x + (dx > 0 ? -9 : 9), w.sprite.y + 1);
+      if (near(w.sprite, 320)) G.say(`The ${beast(a.kind)} drags ${g.met ? w.folk.name : `one of ${theTitle(g.def.title)}`} down! (Drive it off!)`);
+    }
+  }
+
+  /** The beast has done with its kill, or been driven from it: what's left lies on the ground for anyone. */
+  leaveKill(a: Animal, prey: Animal, whole: boolean) {
+    if (!prey.sprite.active) return;
+    const q = QUARRY[prey.kind]?.drops ?? [];
+    q.forEach(([id, n], i) => { const k = whole ? n : id === "Meat" ? 0 : n; if (k > 0) this.dropItem(id, k, prey.sprite.x - 6 + i * 6, prey.sprite.y + 2 + (i % 2) * 4); });
+    if (whole && Math.hypot(prey.sprite.x - this.player.x, prey.sprite.y - this.player.y) < 300) G.say(`The ${beast(a.kind)} leaves its kill: the ${beast(prey.kind)} lies there whole.`);
+    this.tweens.add({ targets: prey.sprite, alpha: 0, duration: 900, delay: 300, onComplete: () => { prey.sprite.destroy(); const i = this.animals.indexOf(prey); if (i >= 0) this.animals.splice(i, 1); } });
+  }
+
+  /** You drove the beast off someone it had dragged down: up they get, bloodied, and they don't forget it. */
+  rescued(a: Animal, w: Wayfarer, g: WayGroup) {
+    if (g.done.saved !== undefined) { this.time.delayedCall(1200, () => { if (!g.gone && w.sprite.active) { w.lying = false; g.mauled = undefined; } }); return; }
+    g.done.saved = G.dayNumber;
+    this.time.delayedCall(1200, () => {
+      if (g.gone || !w.sprite.active) return;
+      w.lying = false; g.mauled = undefined; w.say(pick(["Bless you!", "The gods sent you!", "Thank you, thank you!"]));
+      const v = G.addFavor(g.god, 1, 6), coin = 4 + Math.floor(Math.random() * 6); G.data.silver += coin;
+      G.say(`${w.folk.name} scrambles up, bloodied but alive. "You came between me and that ${beast(a.kind)}. I won't forget it." +${coin} silver. (${g.god} ${v >= 0 ? "+" : ""}${v})`);
+      G.earn("Kleos", 1, `you drove a ${beast(a.kind)} off a traveler`);
+      if (!g.afraid) this.wayLeave(g);
+    });
+  }
+
+  /** They see danger and run for the way out farthest from it, crying out. Soldiers stand; hunters stand against beasts. */
+  wayFear(g: WayGroup, from: { x: number; y: number }, what: "brigands" | "beast" | "dead", name = what as string) {
+    if (g.afraid || g.gone || g.def.hostile || g.def.id === "soldiers" || (g.def.id === "hunter" && what === "beast")) return;
+    const lead = g.people.find((w) => !w.lying); if (!lead) return;
+    const gs = this.wayGates(); if (!gs.length) return;
+    const score = (q: (typeof gs)[number]) => Math.hypot(q.tile[0] * TILE - from.x, q.tile[1] * TILE - from.y) - 0.6 * Math.hypot(q.tile[0] * TILE - lead.sprite.x, q.tile[1] * TILE - lead.sprite.y);
+    const to = gs.reduce((b, q) => (score(q) > score(b) ? q : b), gs[0]);
+    g.afraid = true; g.leaving = true; g.talking = false; g.exit = to.off; g.after = undefined; g.outT = undefined; g.trail = [];
+    for (const w of g.people) { if (w.lying) continue; w.work = ""; w.hold = 0; w.pace = 2; const r = this.wayRoute(w.sprite.x, w.sprite.y, to.tile[0], to.tile[1]); w.walk([...(r ?? []), to.off]); }
+    lead.say(pick(FEAR_CRY[what]));
+    if (g.fire) this.tweens.add({ targets: [g.fire, g.glow], alpha: 0, duration: 1500 });
+    if (g.gfx) { g.gfx.destroy(); g.gfx = undefined; }
+    if (ui(this).talkPanel && g.talking) ui(this).closeTalk();
+    if (Math.hypot(lead.sprite.x - this.player.x, lead.sprite.y - this.player.y) < 320) {
+      const who = theTitle(g.def.title); const sg = g.people.length > 1 ? "" : "s"; G.say(`${who[0].toUpperCase() + who.slice(1)} see${sg} ${what === "brigands" ? "the brigands" : what === "dead" ? "the dead" : `the ${name}`}, and run${sg}.`);
+    }
+  }
+
+  /** What frightens folk near them: brigands, a monster, a charging beast, the dead. */
+  fearScan(g: WayGroup) {
+    if (g.afraid || g.def.hostile || g.def.id === "soldiers") return;
+    const ppl = g.people.filter((w) => !w.lying); if (!ppl.length) return;
+    const close = (o: { x: number; y: number }, r: number) => ppl.some((w) => Math.hypot(w.sprite.x - o.x, w.sprite.y - o.y) < r);
+    for (const b of this.ways) if (b.def.hostile && !b.gone) for (const f of b.foes) if (f.sprite.active && f.state !== "dead" && !(f as FigureFoe).routed && close(f.sprite, 140)) { this.wayFear(g, f.sprite, "brigands"); return; }
+    for (const a of this.animals) {
+      if (!a.sprite.active || a.appeased || a.state === "dead" || a.state === "gone" || a.kind === "brigand") continue;
+      const m = a === this.monster || isMonster(a.kind);
+      const dead = isDead(a.kind);
+      const r = m ? 120 : dead ? 100 : a.state === "charge" || a.state === "recoil" ? 90 : (this.hunts.get(a)?.phase === "run" || this.hunts.get(a)?.phase === "maul") ? 110 : 0;
+      if (r && close(a.sprite, r)) { this.wayFear(g, a.sprite, dead ? "dead" : "beast", beast(a.kind)); return; }
+    }
+  }
+
+  /** Running: each makes for the way out; those off the map are gone. Anyone left lying stays where they fell. */
+  fleeTick(g: WayGroup) {
+    for (const w of [...g.people]) {
+      if (w.lying) continue;
+      w.hold = 0;
+      if (this.offScreen(w.sprite)) { w.sprite.setVisible(false); w.sprite.destroy(); g.people.splice(g.people.indexOf(w), 1); continue; }
+      if (!w.walking && g.exit) w.walk([g.exit]);
+    }
+    for (const a of g.goats) if (a.sprite.active && a.state !== "dead" && (a.state === "idle" || a.state === "walk") && g.exit) { a.state = "walk"; a.tx = g.exit[0]; a.ty = g.exit[1]; a.timer = 2; }
+    if (!g.people.length) { this.dropWay(g); return; }
+    if (g.people.every((w) => w.lying)) { g.afraid = false; g.leaving = false; g.outT = undefined; } // left behind, hurt
+  }
+
   /** Every frame: chases, groups at their business, and newcomers. */
   wayTick(dt: number) {
     for (const [a, c] of [...this.chase]) {
@@ -7020,7 +7253,8 @@ class WildScene extends PlayScene {
     // Now and then someone comes along while you're here.
     if ((this.wayT -= dt) <= 0) {
       this.wayT = 70 + Math.random() * 90;
-      if (this.ways.length < 2 && !this.ways.some((g) => g.def.hostile) && !this.monster) {
+      const danger = this.ways.some((g) => g.def.hostile) || !!this.monster;
+      if (this.ways.length < 2 && (!danger || Math.random() < 0.5)) { // with danger about, some come along anyway, and turn back when they see it
         const def = rollWayfarers(Math.random, { terrain: this.rec.terrain, road: !!this.rec.roads?.length, depth: this.depth, day: G.isDay, water: false, monster: false, hutHere: true, only: (w) => w.mode === "cross", chance: this.peopleChance * 0.8 }); // passers-by, as often as people are about here
         if (def && this.spawnWay(def, true)) G.say(WAY_COMING[def.id] ?? `Someone is coming along the way: ${def.title.toLowerCase()}.`);
       }
@@ -7036,13 +7270,17 @@ class WildScene extends PlayScene {
     const px = this.player.x, py = this.player.y, far = (o: { x: number; y: number }) => Math.hypot(o.x - px, o.y - py);
     if (d.hostile) { this.tickBrigands(g, dt); return; }
     if (!lead) { this.dropWay(g); return; }
+    if (g.afraid) { this.fleeTick(g); return; }
+    if (d.activity !== "hunt" && (g.fearT = (g.fearT ?? 0) - dt) <= 0) { g.fearT = 0.3; this.fearScan(g); if (g.afraid) return; }
     // Talking: they stand and face you while you talk.
     if (g.talking) { if (ui(this).talkPanel) { if (d.id !== "runner") for (const w of g.people) { w.hold = Math.max(w.hold, 0.5); if (!w.lying) w.face(px, py); } } else g.talking = false; }
+    // Someone of theirs lies hurt, mauled by a beast: they stay, until you help.
+    if (g.mauled) { if (!g.mauled.lying || !g.people.includes(g.mauled)) g.mauled = undefined; else { for (const w of g.people) if (!w.lying && w.hold <= 0 && !w.walking && Math.hypot(w.sprite.x - g.mauled.sprite.x, w.sprite.y - g.mauled.sprite.y) > 18) w.walk([[g.mauled.sprite.x + 12, g.mauled.sprite.y + 2]]); else if (!w.lying && !w.walking) { w.face(g.mauled.sprite.x, g.mauled.sprite.y); w.work = "kneel"; } return; } }
     // Coming up to them, they look round and greet you.
     if (!g.nearSaid && far(lead.sprite) < 44) {
       g.nearSaid = true;
       const w = g.people.find((p) => !p.lying && p.folk.age !== "child") ?? lead;
-      if (!w.lying) { w.say(d.id === "runner" ? "Make way!" : pick(NEAR_WORDS)); if (d.mode === "cross" && d.id !== "runner") for (const p of g.people) { p.hold = 2; p.face(px, py); } }
+      if (!w.lying && !g.mauled) { w.say(d.id === "runner" ? "Make way!" : pick(NEAR_WORDS)); if (d.mode === "cross" && d.id !== "runner") for (const p of g.people) { p.hold = 2; p.face(px, py); } }
     }
     // Their talk among themselves (and the arguing farmers' arms flung up).
     if (d.chatter && far(lead.sprite) < 300 && !g.talking && (g.chatT -= dt) <= 0) {
@@ -7196,7 +7434,7 @@ class WildScene extends PlayScene {
     const goats = g.goats.filter((a) => a.sprite.active && a.state !== "dead");
     const wolves = this.animals.filter((a) => (a.kind === "wolf" || a.kind === "jackal") && a.sprite.active && a.state !== "dead" && a.state !== "gone" && !a.appeased);
     for (const wf of wolves) {
-      if (this.chase.has(wf) || wf.state === "charge" || wf.state === "recoil" || wf.state === "flee" || (g.cool?.get(wf) ?? 0) > this.time.now) continue;
+      if (this.chase.has(wf) || this.hunts.has(wf) || wf.state === "charge" || wf.state === "recoil" || wf.state === "flee" || (g.cool?.get(wf) ?? 0) > this.time.now) continue;
       const goat = goats.sort((a, b) => Math.hypot(a.sprite.x - wf.sprite.x, a.sprite.y - wf.sprite.y) - Math.hypot(b.sprite.x - wf.sprite.x, b.sprite.y - wf.sprite.y))[0];
       if (!goat || (Math.hypot(goat.sprite.x - wf.sprite.x, goat.sprite.y - wf.sprite.y) > 190 && !g.pack?.includes(wf))) continue;
       if (!g.raiders.includes(wf)) {
@@ -7562,6 +7800,12 @@ class WildScene extends PlayScene {
     } }); };
     let text = said ?? (first ? pick(d.greet) : pick([`${w.folk.name} waits to hear what you want.`, `"Yes, friend?"`, `${w.folk.name} looks up.`]));
     const sub = `${this.wayNames(g)} · ${g.god}${g.god.endsWith("s") ? "'" : "'s"} folk`;
+    // Mauled by a beast and left lying: help them up.
+    if (w.lying && g.mauled === w) {
+      this.helpHurt(g, w, opts, again, g.god);
+      u.showTalk(d.title, sub, said ?? `${w.folk.name} lies torn and shaking where the beast left ${w.folk.female ? "her" : "him"}. "Is it gone? Gods... help me, friend."`, opts);
+      return;
+    }
     // Passing the time with people on the road: they talk of what they know.
     if (!d.hostile && g.done.talk === undefined && !w.lying) opts.push({ label: `Pass the time with ${g.people.length > 1 ? "them" : w.folk.female ? "her" : "him"}`, fn: () => {
       g.done.talk = today;
@@ -7747,18 +7991,18 @@ class WildScene extends PlayScene {
     if (g.done.helped !== undefined || !w.lying) return;
     const held = G.selectedItem?.id ?? "", food = isFoodGift(held), cloth = G.count("Cloth") > 0 ? "Cloth" : G.count("Fiber") >= 2 ? "Fiber" : "";
     const helped = (how: string) => {
-      g.done.helped = G.dayNumber; w.lying = false; w.hold = 2;
+      g.done.helped = G.dayNumber; w.lying = false; w.hold = 2; g.mauled = undefined;
       const v = G.addFavor(god, god === "Zeus" ? 2 : 1, god === "Zeus" ? 8 : 6);
       let gift = "";
       if (g.def.id === "hunter") { gift = ` ${give("Meat", 2)}, ${give("Hide", 1)}.`; G.data.archeryXp += 15; gift += " And he shows you the trick of a second arrow nocked before the first lands. (Archery practice +15)"; }
-      else { G.data.silver += 8; gift = " He presses 8 silver on you: \"All I have, and gladly.\""; }
+      else { G.data.silver += 8; gift = ` ${w.folk.female ? "She" : "He"} presses 8 silver on you: "All I have, and gladly."`; }
       ui(this).closeTalk();
-      G.say(`${how} He gets up, slowly, and tests his weight.${gift} (${god} ${v >= 0 ? "+" : ""}${v})`);
+      G.say(`${how} ${w.folk.female ? "She" : "He"} gets up, slowly, and tests ${w.folk.female ? "her" : "his"} weight.${gift} (${god} ${v >= 0 ? "+" : ""}${v})`);
       G.earn("Kleos", g.killedBeast ? 2 : 1, g.killedBeast ? "you killed the beast and saved its hunter" : "you helped a stranger hurt on the road");
       this.time.delayedCall(3000, () => { if (!g.gone) { for (const p of g.people) p.pace = 0.6; this.wayLeave(g); } });
     };
     if (food) opts.push({ label: `Give ${w.folk.female ? "her" : "him"} your ${ITEMS[held].name.toLowerCase()}`, fn: () => { G.removeItem(held, 1); helped(`${w.folk.name} eats as if it were the first food in days. Color comes back into ${w.folk.female ? "her" : "his"} face.`); } });
-    if (cloth) opts.push({ label: `Bind the wound with ${cloth === "Cloth" ? "cloth" : "twisted fiber"}`, fn: () => { G.removeItem(cloth, cloth === "Cloth" ? 1 : 2); helped(`You bind the wound tight. ${w.folk.name} hisses through his teeth, then nods.`); } });
+    if (cloth) opts.push({ label: `Bind the wound with ${cloth === "Cloth" ? "cloth" : "twisted fiber"}`, fn: () => { G.removeItem(cloth, cloth === "Cloth" ? 1 : 2); helped(`You bind the wound tight. ${w.folk.name} hisses through ${w.folk.female ? "her" : "his"} teeth, then nods.`); } });
     if (!food && !cloth) opts.push({ label: "You have nothing to help with", fn: () => again("(Hold some food to give, or carry cloth or fiber to bind the wound.)") });
   }
 
@@ -7786,6 +8030,7 @@ class WildScene extends PlayScene {
     this.directHutFolk(dt);
     this.directSiteFolk(dt);
     this.wayTick(dt);
+    this.predation(dt);
     this.siteTick();
     this.landmarkTick();
     if (!this.common(dt)) return;
@@ -7826,12 +8071,80 @@ class WildScene extends PlayScene {
       if (nx0 === 0 && (ny0 === 0 || ny0 === 1)) { G.data.boatCarry = false; G.addItem("Boat", 1); G.say("You haul the boat out and carry it home on your back."); }
     }
     const nx = G.data.wx + dx, ny = G.data.wy + dy;
+    this.remember();
     G.data.lastTerrain = this.rec.terrain; G.data.entry = entry;
     G.data.entryAt = dx !== 0 ? Math.floor(this.player.y / TILE) : Math.floor(this.player.x / TILE);
     if (nx === 0 && ny === 0) { G.data.scene = "Farm"; this.goTo("Farm"); return; }
     if (nx === 0 && ny === 1) { G.data.scene = "Village"; this.goTo("Village"); return; }
     G.data.wx = nx; G.data.wy = ny; G.data.scene = "Wild";
     this.goTo("Wild");
+  }
+
+  // ---------------------------------------------------------------- a screen remembered for a little while
+  memory?: ScreenMemory;
+  /** Keep what's here (creatures, people, whatever was after you) for a few moments after you go. */
+  remember() {
+    if (this.isSea || this.site) return;
+    const owned = this.owned(), mem: ScreenMemory = { at: Date.now(), creatures: [], ways: [] };
+    for (const a of this.animals) {
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
+      mem.creatures.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, hp: a.hp, chasing: a.state === "charge" || a.state === "recoil" || (a === this.monster && this.meeting === "coming"), monster: a === this.monster, appeased: a.appeased });
+    }
+    for (const g of this.ways) {
+      if (g.gone || g.afraid || g.seed === undefined || (g.leaving && !g.def.hostile)) continue;
+      const foes = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed && !this.offScreen(a.sprite)).map((a) => ({ x: a.sprite.x, y: a.sprite.y, hp: a.hp }));
+      if (g.def.hostile && !foes.length) continue;
+      mem.ways.push({ id: g.def.id, seed: g.seed, cutthroat: g.cutthroat, phase: g.phase, foes });
+    }
+    SCREEN_MEMORY.set(this.key, mem);
+    for (const [k, m] of SCREEN_MEMORY) if (Date.now() - m.at > MEMORY_MS) SCREEN_MEMORY.delete(k);
+  }
+  /** Was it after you when you left, and is it still? Then it comes at you again, after a moment. */
+  stillAfter(mem: ScreenMemory) { return Date.now() - mem.at < CHASE_MEMORY_MS; }
+  inside(x: number, y: number): [number, number] { return [Math.max(20, Math.min(WW * TILE - 20, x)), Math.max(20, Math.min(WH * TILE - 20, y))]; }
+  resume(a: Animal, c: ScreenMemory["creatures"][number], mem: ScreenMemory) {
+    if (c.hp >= 0) a.hp = c.hp;
+    a.appeased = c.appeased;
+    if (c.chasing && this.stillAfter(mem)) {
+      a.rolled = true; a.rerollT = 25; a.state = "idle"; a.timer = 9;
+      this.time.delayedCall(900, () => { if (a.sprite.active && a.state === "idle" && this.animals.includes(a)) a.charge(6); });
+    } else if (c.chasing) { a.rolled = true; a.rerollT = 8; }
+  }
+  recallCreatures(mem: ScreenMemory) {
+    this.wolvesOut = true; // (any wolves out tonight are among them already)
+    for (const a of [...this.animals]) if (!a.def.flies) { a.sprite.destroy(); this.animals.splice(this.animals.indexOf(a), 1); }
+    const mk = mem.creatures.find((q) => q.monster)?.kind;
+    for (const c of mem.creatures) {
+      if (c.monster || c.kind === mk) continue; // (made with its own nature, below, its flock with it)
+      const [x, y] = this.inside(c.x, c.y), a = this.makeCreature(c.kind, x, y);
+      this.resume(a, c, mem);
+    }
+  }
+  recallMonster(mem: ScreenMemory) {
+    this.monster = undefined; this.meeting = ""; this.shootT = 1.5;
+    const c = mem.creatures.find((q) => q.monster); if (!c || !isMonster(c.kind)) return;
+    this.spawnMonster(c.kind, true);
+    const a = this.monster as Animal | undefined; if (!a) return;
+    const [x, y] = this.inside(c.x, c.y); a.sprite.setPosition(x, y);
+    this.resume(a, c, mem);
+  }
+  recallWays(mem: ScreenMemory) {
+    const hot = this.stillAfter(mem);
+    for (const r of mem.ways) {
+      const def = WAYFARERS.find((w) => w.id === r.id); if (!def) continue;
+      const g = this.spawnWay(def, false, r.seed); if (!g) continue;
+      if (!def.hostile) continue;
+      g.cutthroat = r.cutthroat;
+      g.foes.forEach((a, i) => {
+        const f = r.foes[i];
+        if (!f) { a.sprite.destroy(); this.animals.splice(this.animals.indexOf(a), 1); return; }
+        const [x, y] = this.inside(f.x, f.y); a.sprite.setPosition(x, y); if (f.hp >= 0) a.hp = f.hp;
+      });
+      g.foes = g.foes.filter((a) => a.sprite.active);
+      const ph = r.phase;
+      g.phase = ph === "paid" || ph === "gaveup" ? ph : (ph === "fight" || ph === "coming") && !hot ? "gaveup" : ph === "coming" ? "coming" : ph === "fight" ? "gaveup" : "";
+      if (ph === "fight" && hot) this.time.delayedCall(900, () => { if (!g.gone) this.brigandsAttack(g, "They were waiting for you to come back."); });
+    }
   }
 
   clearObject(x: number, y: number) {
@@ -8301,7 +8614,8 @@ class VillageScene extends PlayScene {
     for (const b of BUILDINGS) for (let y = b.ty + 3; y <= 12; y++) ground[y][b.tx + Math.floor(b.w / 32)] = T.PATH;
     for (const b of BUILDINGS) for (let y = 18; y <= b.ty + 3; y++) ground[y][b.tx + Math.floor(b.w / 32)] = T.PATH;
     // A few olives, flowers and stones about the place.
-    for (const [x, y, t] of [[3, 15, T.OLIVE], [37, 19, T.OLIVE], [3, 17, T.FLOWERS], [36, 18, T.FLOWERS], [17, 2, T.FLOWERS], [27, 2, T.STONE], [17, 27, T.FLOWERS], [21, 27, T.OLIVE], [11, 15, T.FLOWERS], [29, 15, T.FLOWERS]] as [number, number, number][]) objs[y][x] = t;
+    for (const [x, y, t] of [[3, 15, T.OLIVE], [37, 19, T.OLIVE], [3, 17, T.FLOWERS], [36, 18, T.FLOWERS], [17, 2, T.FLOWERS], [27, 2, T.STONE], [17, 27, T.FLOWERS], [21, 27, T.OLIVE], [29, 15, T.FLOWERS],
+      [2, 26, T.OLIVE], [3, 28, T.OLIVE], [35, 26, T.OLIVE], [38, 6, T.OLIVE], [2, 4, T.OLIVE], [37, 23, T.FLOWERS], [26, 25, T.FLOWERS], [9, 26, T.FLOWERS], [33, 3, T.FLOWERS], [18, 8, T.FLOWERS]] as [number, number, number][]) objs[y][x] = t;
     // The ordinary households: a cottage each, with a path from the door to the square.
     this.households = villageHouseholds(G.data.seed);
     for (const h of this.households) {
@@ -8314,11 +8628,13 @@ class VillageScene extends PlayScene {
       if (dy >= 12 && dy <= 18) for (let x = Math.min(dx, 13); x <= Math.max(dx, 27) && (x <= 13 || x >= 27 || x === dx); x++) ground[dy][x] = T.PATH;
     }
 
+    // The agora: flagstones laid in the middle of the square, worn earth round the edge.
+    for (let y = 13; y <= 17; y++) for (let x = 14; x <= 26; x++) ground[y][x] = T.FLAGS;
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: VW, height: VH });
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
     const vGround = map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
     softenPatches(map, vGround, ground, T.GRASS2, T.GRASS, seasonGroundTint(G));
-    jitterLayer(map.createBlankLayer("details", ts)!.putTilesAt(scatterDetails(3, 0x7111, objs, (x, y) => ground[y][x] === T.PATH, 0.05), 0, 0), true);
+    jitterLayer(map.createBlankLayer("details", ts)!.putTilesAt(scatterDetails(3, 0x7111, objs, (x, y) => ground[y][x] === T.PATH || ground[y][x] === T.FLAGS, 0.05), 0, 0), true);
     this.objects = map.createBlankLayer("objects", ts)!;
     this.objects.putTilesAt(objs, 0, 0);
     this.objects.setCollision(SOLID).setDepth(1);
@@ -8355,6 +8671,7 @@ class VillageScene extends PlayScene {
     // The village well, and the altar before the shrine.
     this.add.image(16 * TILE + 8, 14 * TILE + 6, "well").setDepth(14 * TILE + 14); solid(16 * TILE + 8, 14 * TILE + 10, 18, 10);
     this.add.image(31 * TILE + 8, 25 * TILE + 8, "altar").setDepth(25 * TILE + 12); solid(31 * TILE + 8, 25 * TILE + 10, 12, 6);
+    this.furnish(solid);
     this.targets.push(
       { x: 16 * TILE + 8, y: 15 * TILE, label: "The village well", act: () => G.say("The village well. With your water jar in hand, press Space here to fill it.") },
       { x: 31 * TILE + 8, y: 25 * TILE + 12, label: "The village altar", act: () => ui(this).openAltar("shrine") },
@@ -8420,6 +8737,73 @@ class VillageScene extends PlayScene {
     }
     this.cameras.main.fadeIn(250);
     G.say(G.isDay ? "The village. Smoke from the smithy, the creak of the mill." : "The village sleeps. A dog barks somewhere.");
+  }
+
+  hens: { img: Phaser.GameObjects.Image; t: number; peck: number }[] = [];
+  stalls: { img: Phaser.GameObjects.Image; day: string; keeper: Phaser.GameObjects.Image; cries: string[]; t: number }[] = [];
+  /** The village's furnishings (villageprops.ts): stalls, gardens, jars and woodpiles, the arbor, trees, hens and a dog. */
+  furnish(solid: (x: number, y: number, w: number, h: number) => void) {
+    makeVillageProps(this);
+    const prop = (key: string, x: number, y: number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
+    // Market day on the square, every day: pots, fruit, cloth. At night the goods go in and a cloth is thrown over.
+    this.stalls = [];
+    const fr = rng(G.data.seed ^ 0x57a11), used = new Set<string>();
+    for (const [key, x, y, cries] of [["v_stallPots", 368, 222, ["Pots! Good Attic pots!", "Jars for oil, jars for wine!"]], ["v_stallFruit", 424, 222, ["Figs, sweet figs!", "Fresh from the orchard!"]], ["v_stallCloth", 264, 284, ["Fine wool, finely dyed!", "Cloth for a cloak!"]]] as [string, number, number, string[]][]) {
+      const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8);
+      // Behind the counter, the one who keeps it, calling out now and then.
+      const f = makeFolk(fr, `stall${this.stalls.length}`, fr() < 0.3 ? "elder" : "adult", fr() < 0.5, used), tk = `folk_${f.id}`;
+      if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
+      const keeper = this.add.image(x + 6, y - 13, tk, 0).setOrigin(0.5, 1).setDepth(y - 13);
+      this.stalls.push({ img: im, day: key, keeper, cries, t: 4 + fr() * 10 });
+    }
+    prop("herm", 440, 286, 6, 4);
+    // The plane tree, with benches in its shade.
+    prop("v_plane", 176, 288, 8, 6); prop("v_bench", 150, 292, 18, 4); prop("v_bench", 204, 294, 18, 4);
+    // The mill: a cart of sacks, more sacks, an old millstone. The smithy: its woodpile and the quenching trough.
+    prop("v_cart", 186, 118, 26, 8); prop("v_sacks", 84, 120, 14, 5); prop("v_millstone", 108, 134, 12, 4);
+    prop("v_woodpile", 432, 118, 20, 5); prop("v_trough", 528, 122, 18, 5);
+    // The households: kitchen gardens, jars, pots of herbs by the doors, a washing line, a woodpile.
+    prop("v_garden", 184, 88, 46, 4); prop("v_garden", 56, 156, 46, 4); prop("v_garden", 584, 156, 46, 4); prop("v_garden", 408, 438, 46, 4);
+    for (const [x, y] of [[218, 106], [246, 106], [378, 92], [200, 382], [398, 398], [42, 206], [574, 206]] as [number, number][]) prop("v_pot", x, y);
+    prop("v_amphorae", 360, 106, 12, 4); prop("v_pithos", 424, 104, 8, 4); prop("v_laundry", 260, 70); prop("v_woodpile", 544, 202, 20, 5);
+    prop("v_pithos", 252, 380, 8, 4); prop("v_amphorae", 172, 374, 12, 4);
+    // The inn's arbor, and its dog asleep in the sun. The shrine's cypresses, and a dovecote.
+    prop("v_arbor", 50, 378, 16, 4); prop("v_dog", 140, 396);
+    prop("v_cypress", 440, 378, 6, 4); prop("v_cypress", 522, 378, 6, 4);
+    prop("v_dovecote", 552, 300, 4, 4);
+    // Hens scratching about between the inn and the road, shut in at night.
+    this.hens = [];
+    for (let i = 0; i < 4; i++) {
+      const img = this.add.image(170 + i * 30 + Math.random() * 20, 410 + Math.random() * 40, "v_hen", 0).setOrigin(0.5, 1).setVisible(G.isDay);
+      img.setDepth(img.y); this.hens.push({ img, t: Math.random() * 2, peck: 0 });
+    }
+  }
+  /** Hens wander a step or two, and peck; stalls open and shut with the day. */
+  tickVillage(dt: number) {
+    for (const h of this.hens) {
+      h.img.setVisible(G.isDay);
+      if (this.paused || !G.isDay) continue;
+      if (h.peck > 0) { h.peck -= dt; h.img.setFrame(Math.floor(h.peck * 6) % 2); continue; }
+      h.img.setFrame(0);
+      if ((h.t -= dt) > 0) continue;
+      h.t = 1 + Math.random() * 3;
+      if (Math.random() < 0.5) { h.peck = 0.6 + Math.random(); continue; }
+      const nx = Phaser.Math.Clamp(h.img.x + (Math.random() - 0.5) * 30, 150, 300), ny = Phaser.Math.Clamp(h.img.y + (Math.random() - 0.5) * 20, 402, 462);
+      h.img.setFlipX(nx < h.img.x);
+      this.tweens.add({ targets: h.img, x: nx, y: ny, duration: 500 + Math.random() * 500, onUpdate: () => h.img.setDepth(h.img.y) });
+      if (Math.hypot(h.img.x - this.player.x, h.img.y - this.player.y) < 24) this.tweens.add({ targets: h.img, x: h.img.x + Math.sign(h.img.x - this.player.x) * 20, duration: 300 }); // out from under your feet
+    }
+    for (const s of this.stalls) {
+      const k = G.isDay ? s.day : "v_stallShut"; if (s.img.texture.key !== k) s.img.setTexture(k);
+      s.keeper.setVisible(G.isDay);
+      if (G.isDay && !this.paused && (s.t -= dt) <= 0) {
+        s.t = 12 + Math.random() * 16;
+        if (Math.hypot(s.keeper.x - this.player.x, s.keeper.y - this.player.y) < 160) {
+          const t = this.add.text(s.keeper.x, s.keeper.y - 16, pick(s.cries), { fontFamily: FONT, fontSize: "6px", color: "#2a1d14", backgroundColor: "#f2e6c9", padding: { x: 2, y: 1 } }).setOrigin(0.5, 1).setResolution(5).setDepth(99990);
+          this.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 400, onComplete: () => t.destroy() });
+        }
+      }
+    }
   }
 
   /** A new stranger comes to the inn every few days; one in twelve is a god in disguise. */
@@ -8560,6 +8944,7 @@ class VillageScene extends PlayScene {
     const dt = dms / 1000;
     for (const p of this.people) p.img.setVisible(G.isDay);
     this.directFolk(dt);
+    this.tickVillage(dt);
     this.updateAnimals(dt);
     if (!this.common(dt)) return;
     this.noumeniaVisit(HOUSE_SPOTS.map(([x, y]) => [x + 2, y + 4] as [number, number]), 0.7, 2, "It is the night of Noumenia. The dead have come into the village: pale shapes stand at the doors, where the living have set out suppers for Hecate.");

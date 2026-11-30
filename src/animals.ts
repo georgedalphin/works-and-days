@@ -67,6 +67,25 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   strix: { name: "strix", walk: 20, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 4, 4, 10], frameRate: 10, aggression: 5, charge: 100, damage: 10, notice: 120, giveUp: 260, temper: "hunter" },
 };
 
+/**
+ * Who hunts whom, when it is hungry: the beasts it runs down, and whether (and when) it will go after people.
+ * Hunting folk (hunters, soldiers) fend a beast off; anyone else runs, or is dragged down.
+ */
+export const PREY: Partial<Record<Species, { beasts: Species[]; people?: "day" | "night" | "any" }>> = {
+  wolf: { beasts: ["deer", "hare", "ibex", "bustard"], people: "night" },
+  jackal: { beasts: ["hare", "bustard"] },
+  fox: { beasts: ["hare", "bustard"] },
+  lion: { beasts: ["deer", "boar", "ibex", "horse"], people: "any" },
+  bear: { beasts: ["deer", "boar"] },
+  centaur: { beasts: ["deer"], people: "any" },
+  sphinx: { beasts: ["ibex", "deer"], people: "any" },
+  empousa: { beasts: [], people: "any" },
+  strix: { beasts: ["hare"], people: "night" },
+  stymphalian: { beasts: [], people: "any" },
+  skeleton: { beasts: [], people: "any" },
+  eidolon: { beasts: [], people: "night" },
+};
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /**
@@ -81,7 +100,10 @@ export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 
 export class Animal {
   sprite: Phaser.Physics.Arcade.Sprite;
-  state: "idle" | "walk" | "flee" | "gone" | "dead" | "charge" | "recoil" = "idle";
+  /** "stalk": the scene is moving it, on the hunt for something other than you (or at its kill). */
+  state: "idle" | "walk" | "flee" | "gone" | "dead" | "charge" | "recoil" | "stalk" = "idle";
+  /** Seconds until it is hungry enough to look about for something to hunt. */
+  hungerT = 8 + Math.random() * 50;
   /** Has it rolled its Aggression this encounter? It may roll again after a while apart. */
   rolled = false;
   rerollT = 0;
@@ -145,6 +167,7 @@ export class Animal {
         for (const a of this.flock.length ? this.flock : [this]) if (a.state !== "flee" && a.state !== "gone") a.bolt(player);
       }
     }
+    if (this.state === "stalk") { this.animate(dt); return; }
     this.timer -= dt;
     const body = s.body as Phaser.Physics.Arcade.Body;
     switch (this.state) {
