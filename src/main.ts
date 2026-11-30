@@ -3982,6 +3982,8 @@ const HUT = { tx: 22, ty: 7, w: 4 }; // in tiles
 const DOOR = { tx: 24, ty: 10 };
 const DOOR_X = HUT.tx * TILE + 32; // the door's centre in pixels
 const WELL = { tx: 30, ty: 9 };
+/** The farm's west gate (row) and north gate (column). */
+const FARM_WEST_Y = 23, FARM_NORTH_X = 27;
 const PEN = { x0: 14, y0: 15, x1: 20, y1: 20, gateY: 17 }; // fence on the border, gate gap on the east side
 const HIVE = { tx: 36, ty: 10 };
 /** A lamb or kid not yet grown. */
@@ -4057,6 +4059,12 @@ class FarmScene extends PlayScene {
     for (let x = MW - 2; x < MW; x++) for (let y = 15; y <= 17; y++) objs[y][x] = -1;
     for (let y = DOOR.ty + 1; y < MH; y++) { ground[y][24] = T.PATH; objs[y][24] = -1; }
     for (let x = 25; x < MW; x++) { ground[16][x] = T.PATH; objs[16][x] = -1; }
+    // And west and north, into the country on those sides: a track to the west gate, and one past the well to the north.
+    for (let x = 0; x < 2; x++) for (let y = FARM_WEST_Y - 1; y <= FARM_WEST_Y + 1; y++) objs[y][x] = -1;
+    for (let x = 0; x < 24; x++) { ground[FARM_WEST_Y][x] = T.PATH; objs[FARM_WEST_Y][x] = -1; }
+    for (let y = 0; y < 2; y++) for (let x = FARM_NORTH_X - 1; x <= FARM_NORTH_X + 1; x++) objs[y][x] = -1;
+    for (let y = 0; y <= DOOR.ty + 1; y++) { ground[y][FARM_NORTH_X] = T.PATH; objs[y][FARM_NORTH_X] = -1; }
+    for (let x = 24; x <= FARM_NORTH_X; x++) { ground[DOOR.ty + 1][x] = T.PATH; objs[DOOR.ty + 1][x] = -1; }
     // The starting plot beside the hut, and a pair of old olive trees.
     for (let y = 12; y <= 15; y++) for (let x = 27; x <= 32; x++) { ground[y][x] = T.DIRT; objs[y][x] = -1; }
     objs[9][18] = T.OLIVE; objs[12][19] = T.OLIVE;
@@ -4160,6 +4168,8 @@ class FarmScene extends PlayScene {
     let sx = fromHouse ? DOOR_X : G.data.px, sy = fromHouse ? (DOOR.ty + 1) * TILE + 8 : G.data.py;
     if (G.data.entry === "E") { sx = (MW - 1.5) * TILE; sy = 16 * TILE + 8; }
     if (G.data.entry === "S") { sx = 24 * TILE + 8; sy = (MH - 1.5) * TILE; }
+    if (G.data.entry === "W") { sx = 1.5 * TILE; sy = FARM_WEST_Y * TILE + 8; }
+    if (G.data.entry === "N") { sx = FARM_NORTH_X * TILE + 8; sy = 1.5 * TILE; }
     G.data.entry = "";
     G.data.scene = "Farm";
     this.makePlayer(sx, sy);
@@ -4475,6 +4485,8 @@ class FarmScene extends PlayScene {
     // Walking off the east or south edge leads into the wild.
     if (this.knock > 0) return;
     if (this.player.x > MW * TILE - 7) this.leaveFor(1, 0, "W");
+    else if (this.player.x < 7) this.leaveFor(-1, 0, "E");
+    else if (this.player.y < 6) this.leaveFor(0, -1, "S");
     else if (this.player.y > MH * TILE - 12) this.toVillage();
     // Walking up into the doorway enters the hut.
     const pty = Math.floor((this.player.y + 4) / TILE);
@@ -4663,7 +4675,7 @@ class FarmScene extends PlayScene {
     this.goTo("Village");
   }
 
-  leaveFor(wx: number, wy: number, entry: "N" | "W") {
+  leaveFor(wx: number, wy: number, entry: Side) {
     if (this.leaving) return;
     G.data.wx = wx; G.data.wy = wy; G.data.entry = entry; G.data.entryAt = null; G.data.lastTerrain = HOME_TERRAIN; G.data.scene = "Wild";
     this.goTo("Wild");
@@ -5052,6 +5064,13 @@ function sideGates(wx: number, wy: number, side: Side): number[] {
   return side === "N" ? edgeGates("H", wx, wy - 1) : side === "S" ? edgeGates("H", wx, wy) : side === "W" ? edgeGates("V", wx - 1, wy) : edgeGates("V", wx, wy);
 }
 
+/** The screens one step from your homestead or the village, in each direction: always home country. */
+const HOME_RING = new Set(["1,0", "-1,0", "0,-1", "1,1", "-1,1", "0,2"]);
+/** Next door to home, only farmland, woodland or the mineral hills: a land rolled as anything else becomes one of them. */
+function homeRing(x: number, y: number, t: number) {
+  if (!HOME_RING.has(`${x},${y}`) || t === 2 || t === 3 || t === 4) return t;
+  return [3, 3, 2, 4][screenSeed(x, y) % 4];
+}
 function screenSeed(wx: number, wy: number) {
   let h = (G.data.seed ^ Math.imul(wx, 73856093) ^ Math.imul(wy, 19349663)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
@@ -5135,8 +5154,8 @@ class WildScene extends PlayScene {
   /** Which sides lead somewhere. Next to home, only the farm's own gateways connect. */
   sideOpen(wx: number, wy: number, side: Side) {
     const [dx, dy] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[side];
-    if (wx + dx === 0 && wy + dy === 0) return wx === 1 && wy === 0 && side === "W";
-    if (wx + dx === 0 && wy + dy === 1) return wx === 0 && wy === 2 && side === "N"; // the village's south road
+    if (wx + dx === 0 && wy + dy === 0) return true; // the homestead opens on every side (south is the village)
+    if (wx + dx === 0 && wy + dy === 1) return !(wx === 1 && wy === 1); // the village opens north, south and west; east is the gymnasion
     return true;
   }
 
@@ -5153,8 +5172,10 @@ class WildScene extends PlayScene {
     G.data.fromSea = false;
     if (!G.data.screens[this.key]) {
       firstVisit = true;
-      const uniq = uniqueAt(G.data.anchors, wx, wy), crete = creteAt(G.data.anchors, wx, wy), fort = fortressAt(G.data.seed, wx, wy);
-      if (crete && (foundNow = this.foundSite(crete))) { /* Crete: all eighteen screens of it */ }
+      const ring = HOME_RING.has(this.key);
+      const uniq = ring ? null : uniqueAt(G.data.anchors, wx, wy), crete = ring ? null : creteAt(G.data.anchors, wx, wy), fort = ring ? null : fortressAt(G.data.seed, wx, wy);
+      if (ring) { /* next door to home: plain home country, rolled below */ }
+      else if (crete && (foundNow = this.foundSite(crete))) { /* Crete: all eighteen screens of it */ }
       else if (uniq && (foundNow = this.foundSite(uniq))) { /* Delphi */ }
       else if (fort && (foundNow = this.foundSite(fort))) { /* the whole citadel is laid out */ }
       else {
@@ -5178,6 +5199,7 @@ class WildScene extends PlayScene {
       const rumor = G.data.rumors.find((x) => x.key === this.key && !x.found);
       let roll = rumor ? { terrain: rumor.terrain, special: false } : rollTerrain(G.data.lastTerrain || HOME_TERRAIN, r);
       if (roll.terrain === 6) roll = { terrain: 7, special: false };
+      roll = { terrain: homeRing(wx, wy, roll.terrain), special: roll.special };
       // A coast rolled on dry land: only where nothing says this must be plain land, and its sea faces the unknown.
       if (roll.terrain === 7 && (this.landOnly || !this.freeSide)) {
         let t = 7; for (let i = 0; i < 8 && (t === 7 || t === 6); i++) t = rollTerrain(G.data.lastTerrain || HOME_TERRAIN, r).terrain;
@@ -6201,7 +6223,7 @@ class WildScene extends PlayScene {
       if (x === 0 && (y === 0 || y === 1)) continue;
       let t = G.data.screens[key]?.terrain ?? G.data.rumors.find((q) => q.key === key)?.terrain;
       if (t === undefined) {
-        t = rollTerrain(this.rec.terrain, rng((screenSeed(x, y) ^ 0x5ee) >>> 0)).terrain;
+        t = homeRing(x, y, rollTerrain(this.rec.terrain, rng((screenSeed(x, y) ^ 0x5ee) >>> 0)).terrain);
         G.data.rumors.push({ key, terrain: t, from: "lookout", day: G.dayNumber, told: true });
       }
       seen.push(`${k > 1 ? "far " : ""}${name}: ${terrain(t).name.toLowerCase()}`);
@@ -9339,17 +9361,18 @@ class VillageScene extends PlayScene {
       for (let x = 0; x < VW; x++) {
         ground[y].push(r() < 0.3 ? T.GRASS2 : T.GRASS);
         const edge = x < 1 || y < 1 || x >= VW - 1 || y >= VH - 1;
-        objs[y].push(edge && !(x >= 19 && x <= 21) && !(x === VW - 1 && y >= 14 && y <= 16) ? T.EDGE : -1); // gaps: the road north and south, and east to the gymnasion
+        objs[y].push(edge && !(x >= 19 && x <= 21) && !((x === VW - 1 || x === 0) && y >= 14 && y <= 16) ? T.EDGE : -1); // gaps: the road north and south, east to the gymnasion, and west
       }
     }
     // The road through, and the square where it widens.
     for (let y = 0; y < VH; y++) ground[y][20] = T.PATH;
     for (let y = 12; y <= 18; y++) for (let x = 13; x <= 27; x++) ground[y][x] = T.PATH;
     for (let x = 27; x < VW; x++) { ground[15][x] = T.PATH; } // the track east to the gymnasion
+    for (let x = 0; x < 13; x++) { ground[15][x] = T.PATH; } // and the track west, out into the country
     for (const b of BUILDINGS) for (let y = b.ty + 3; y <= 12; y++) ground[y][b.tx + Math.floor(b.w / 32)] = T.PATH;
     for (const b of BUILDINGS) for (let y = 18; y <= b.ty + 3; y++) ground[y][b.tx + Math.floor(b.w / 32)] = T.PATH;
     // A few olives, flowers and stones about the place.
-    for (const [x, y, t] of [[3, 15, T.OLIVE], [37, 19, T.OLIVE], [3, 17, T.FLOWERS], [36, 18, T.FLOWERS], [17, 2, T.FLOWERS], [27, 2, T.STONE], [17, 27, T.FLOWERS], [21, 27, T.OLIVE], [29, 15, T.FLOWERS],
+    for (const [x, y, t] of [[4, 19, T.OLIVE], [37, 19, T.OLIVE], [3, 17, T.FLOWERS], [36, 18, T.FLOWERS], [17, 2, T.FLOWERS], [27, 2, T.STONE], [17, 27, T.FLOWERS], [21, 27, T.OLIVE], [29, 15, T.FLOWERS],
       [2, 26, T.OLIVE], [3, 28, T.OLIVE], [35, 26, T.OLIVE], [38, 6, T.OLIVE], [2, 4, T.OLIVE], [37, 23, T.FLOWERS], [26, 25, T.FLOWERS], [9, 26, T.FLOWERS], [33, 3, T.FLOWERS], [18, 8, T.FLOWERS]] as [number, number, number][]) objs[y][x] = t;
     // The ordinary households: a cottage each, with a path from the door to the square.
     this.households = villageHouseholds(G.data.seed);
@@ -9444,6 +9467,7 @@ class VillageScene extends PlayScene {
     if (G.data.entry === "N") { sx = 20 * TILE + 8; sy = 1.5 * TILE; }
     if (G.data.entry === "S") { sx = 20 * TILE + 8; sy = (VH - 1.5) * TILE; }
     if (G.data.entry === "E") { sx = (VW - 1.5) * TILE; sy = 15 * TILE + 8; }
+    if (G.data.entry === "W") { sx = 1.5 * TILE; sy = 15 * TILE + 8; }
     G.data.entry = ""; G.data.scene = "Village";
     for (let y = 14; y <= 16; y++) for (let x = VW - 2; x < VW; x++) this.objects.putTileAt(-1, x, y); // keep the east way clear
     this.makePlayer(sx, sy);
@@ -9713,11 +9737,13 @@ class VillageScene extends PlayScene {
     if (this.player.x > VW * TILE - 6) { if (!this.leaving) { G.data.entry = "W"; G.data.scene = "Gym"; this.goTo("Gym"); } return; }
     if (this.player.y < 6) this.leaveVillage("Farm");
     else if (this.player.y > VH * TILE - 12) this.leaveVillage("Wild");
+    else if (this.player.x < 6) this.leaveVillage("West");
   }
 
-  leaveVillage(to: "Farm" | "Wild") {
+  leaveVillage(to: "Farm" | "Wild" | "West") {
     if (this.leaving) return;
     if (to === "Farm") { G.data.entry = "S"; G.data.scene = "Farm"; this.goTo("Farm"); return; }
+    if (to === "West") { G.data.wx = -1; G.data.wy = 1; G.data.entry = "E"; G.data.entryAt = null; G.data.lastTerrain = HOME_TERRAIN; G.data.scene = "Wild"; this.goTo("Wild"); return; }
     G.data.wx = 0; G.data.wy = 2; G.data.entry = "N"; G.data.entryAt = null; G.data.lastTerrain = HOME_TERRAIN; G.data.scene = "Wild";
     this.goTo("Wild");
   }
@@ -9962,7 +9988,7 @@ class UIScene extends Phaser.Scene {
   create() {
     // A scene object is reused when it restarts: start every list and panel fresh.
     this.hotbar = []; this.labels = {}; this.log = []; this.modal = false;
-    this.inv = undefined; this.market = undefined; this.loreBook = undefined; this.craft = undefined; this.talkPanel = undefined; this.talkOpts = [];
+    this.inv = undefined; this.market = undefined; this.loreBook = undefined; this.craft = undefined; this.talkPanel = undefined; this.talkOpts = []; this.vitText = undefined;
     this.sheetPanel = undefined; this.sheet = ""; this.ritual = undefined; this.dialog = undefined; this.held = null;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     this.shade = this.add.rectangle(0, 0, W, H, 0x000000, 0).setOrigin(0, 0);
@@ -9974,8 +10000,10 @@ class UIScene extends Phaser.Scene {
     }
     this.helmView = this.add.image(0, 0, "helmView").setOrigin(0, 0).setVisible(false);
 
-    // Date, hour and patron.
-    this.add.rectangle(12, 12, 400, 92, 0x1f1712, 0.78).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f);
+    // Date, hour and patron (the left group), Energy and Essence (the right): each a container, so they can move to the
+    // bottom of the screen when you walk up under them.
+    this.hudL = this.add.container(0, 0); this.hudR = this.add.container(0, 0); this.hudFlip = false;
+    this.hudL.add(this.add.rectangle(12, 12, 400, 92, 0x1f1712, 0.78).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     this.date = this.add.text(24, 20, "", { ...font, fontSize: "15px" });
     this.badge = this.add.rectangle(24, 46, 12, 12, 0xffffff).setOrigin(0, 0);
     this.timeText = this.add.text(44, 42, "", { ...font, fontSize: "17px", color: "#fbe39a" });
@@ -9983,10 +10011,13 @@ class UIScene extends Phaser.Scene {
     this.place = this.add.text(16, 110, "", { ...font, fontSize: "14px", color: "#f2e6c9", stroke: "#1f1712", strokeThickness: 4 });
 
     // Energy and Essence, top right.
-    this.add.rectangle(W - 312, 12, 300, 108, 0x1f1712, 0.78).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f);
+    this.hudR.add(this.add.rectangle(W - 312, 12, 300, 108, 0x1f1712, 0.78).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     this.bars = this.add.graphics();
     this.thread = this.add.text(W - 16, 146, "", { ...font, fontSize: "13px", color: "#e8c0b0", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(1, 0);
     this.purse = this.add.text(W - 16, 126, "", { ...font, fontSize: "14px", color: "#e8e2d0", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(1, 0);
+
+    this.hudL.add([this.date, this.badge, this.timeText, this.patron, this.place]);
+    this.hudR.add([this.bars, this.thread, this.purse]);
 
     // Hotbar.
     this.hotbarGfx = this.add.graphics();
@@ -10033,6 +10064,7 @@ class UIScene extends Phaser.Scene {
     });
     kb.on("keyup", (e: KeyboardEvent) => { if (e.key === "v" || e.key === "V") this.singStop(); });
     this.input.on("wheel", (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      if (this.help?.visible) { this.helpScroll?.(dy * 0.5); return; }
       if (this.scroller && this.modal) { this.scroller.scroll(dy * 0.5); return; }
       if (SING.on) { SING.mode = (SING.mode + (dy > 0 ? 1 : HARMONIAI.length - 1)) % HARMONIAI.length; SING.buf = []; return; }
       if (this.modal) return;
@@ -10040,7 +10072,7 @@ class UIScene extends Phaser.Scene {
     });
 
     this.makeHelp(font);
-    G.say(`Dawn on your homestead. ${G.dateLabel()}. Press H for help.`);
+    G.say(`Dawn on your homestead. ${G.dateLabel()}. Press H or / for help.`);
   }
 
   makeHelp(font: { fontFamily: string; color: string }) {
@@ -10051,7 +10083,7 @@ class UIScene extends Phaser.Scene {
       "Aim: point the mouse at anything within two paces. Mouse outside the window: you act on what you face.",
       "Left click or Space: work with what you hold. Right click or E: interact. Q: study.",
       "Items: 1–0 or the mouse wheel. I or Tab: inventory (click two slots to swap; what you wear is below). C: crafting. Clothes and armor: hold one and press Space to put it on.",
-      "J: journal. K: lore book. F: the gods. P: who you are. V (hold): sing. M: mute. N: music. H: this help. Esc: pause, save and quit.",
+      "J: journal. K: lore book. F: the gods. P: who you are. V (hold): sing. M: mute. N: music. H or /: this help (wheel or ↑ ↓ to scroll it). Esc: pause, save and quit.",
       "",
       "PACING",
       "Every action draws Essence from its Aretai's element: fighting and heavy labor burn Fire; field work, making and calming use Earth; study and wit Water; aim, song and running Air. Skill makes each act cheaper, and so does the matching god's hour. An empty bar refills in about 12 seconds (slower when weary).",
@@ -10095,7 +10127,7 @@ class UIScene extends Phaser.Scene {
       "Hold V to hum: 1–8 sing the steps of the harmonia, and the mouse wheel changes harmonia. Hold an instrument to play it instead. Some melodies are minor magic: people teach them; nymphs and birds sing them (sing them back to learn).",
     ]], [[
       "THE WILD",
-      "East of the farm lies the wild; each place stays as you left it. Gaps in its borders can be anywhere along an edge. Forage shows its fruit once you know the plant (Q).",
+      "The wild lies all around: the farm opens north, east and west (south is the village), and the village opens west and south too. The lands next door to home are always farmland, woodland or the mineral hills. Each place stays as you left it. Gaps in its borders can be anywhere along an edge. Forage shows its fruit once you know the plant (Q).",
       "Each land has a landmark: things to find (restocked each season), often a cache to search, and its own dangers.",
       "Far out lie citadels of the heroes' age, three screens by three, walled with Cyclopean stone; and off the coasts, row on into the open sea to find its isles. Both go in your journal's Places.",
       "Somewhere out there are Delphi, where the Pythia speaks Apollo's oracles to the clean, once a month, and Knossos, Minos' palace, with the Labyrinth beneath it. Take a torch, and Ariadne's thread.",
@@ -10120,27 +10152,52 @@ class UIScene extends Phaser.Scene {
     ]]];
     const hbg = this.add.rectangle(W / 2, H / 2, 920, 630, 0x1f1712, 0.96).setStrokeStyle(2, 0xc4703f);
     const title = this.add.text(W / 2, 18, "Works & Days", { ...font, fontSize: "20px" }).setOrigin(0.5, 0);
-    const col = (lines: string[], x: number) => this.add.text(x, 54, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 2, wordWrap: { width: 424 } });
+    // The columns scroll inside a window between the title and the foot, each page on its own.
+    const TOP = 50, BOT = H - 34, VIEW = BOT - TOP;
+    const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(W / 2 - 456, TOP, 912, VIEW);
+    const mask = mg.createGeometryMask();
+    const col = (lines: string[], x: number) => this.add.text(x, TOP + 4, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 2, wordWrap: { width: 418 } }).setMask(mask);
     const pageObjs = pages.map(([l, r]) => [col(l, W / 2 - 444), col(r, W / 2 + 14)]);
     const foot = this.add.text(W / 2, H - 26, "", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
-    let page = 0;
+    const bar = this.add.graphics();
+    const arrows = [this.add.text(W / 2 + 448, TOP - 2, "▲", { ...font, fontSize: "12px", color: "#f2c14e" }).setOrigin(0.5, 1), this.add.text(W / 2 + 448, BOT + 2, "▼", { ...font, fontSize: "12px", color: "#f2c14e" }).setOrigin(0.5, 0)];
+    let page = 0, off = 0;
+    const span = () => Math.max(0, Math.max(...pageObjs[page].map((o) => o.height)) + 12 - VIEW);
+    const setOff = (v: number) => {
+      const max = span(); off = Math.round(Math.max(0, Math.min(max, v)));
+      for (const o of pageObjs[page]) o.setY(TOP + 4 - off);
+      bar.clear();
+      arrows[0].setVisible(off > 0); arrows[1].setVisible(off < max);
+      if (!max) return;
+      const total = VIEW + max, th = Math.max(20, Math.round(VIEW * VIEW / total)), ty = TOP + Math.round((VIEW - th) * off / max);
+      bar.fillStyle(0x3a2c22).fillRect(W / 2 + 446, TOP, 4, VIEW).fillStyle(0xc4703f).fillRect(W / 2 + 446, ty, 4, th);
+    };
+    this.helpScroll = (dy: number) => setOff(off + dy);
     const showPage = (n: number) => {
       page = (n + pages.length) % pages.length;
       pageObjs.forEach((objs, i) => objs.forEach((o) => o.setVisible(i === page)));
-      foot.setText(`Page ${page + 1} of ${pages.length}  ·  ← → or click to turn the page  ·  H, Space or Esc to close`);
+      setOff(0);
+      foot.setText(`Page ${page + 1} of ${pages.length}  ·  ← → or click to turn the page  ·  wheel or ↑ ↓ to scroll  ·  H, /, Space or Esc to close`);
     };
     showPage(0);
     const lt = pageObjs[0][0], rt = pageObjs[0][1];
     this.input.keyboard!.on("keydown-RIGHT", () => { if (this.help.visible) showPage(page + 1); });
     this.input.keyboard!.on("keydown-LEFT", () => { if (this.help.visible) showPage(page - 1); });
     this.helpPage = showPage;
-    const ht = this.add.container(0, 0, [title, ...pageObjs.flat(), foot]); void lt; void rt;
+    const ht = this.add.container(0, 0, [title, ...pageObjs.flat(), foot, bar, ...arrows]); void lt; void rt;
     this.help = this.add.container(0, 0, [hbg, ht]).setDepth(20).setVisible(true);
     this.modal = true;
     const closeHelp = () => { if (this.help.visible) { this.help.setVisible(false); this.modal = !!this.inv; } };
-    this.input.keyboard!.on("keydown-H", () => {
+    const toggleHelp = () => {
       if (this.dialog || this.inv) return;
       this.help.setVisible(!this.help.visible); this.modal = this.help.visible; if (this.help.visible) showPage(0);
+    };
+    this.input.keyboard!.on("keydown-H", toggleHelp);
+    this.input.keyboard!.on("keydown", (e: KeyboardEvent) => {
+      if (e.key === "/" || e.key === "?") { if (this.help.visible || !this.modal) toggleHelp(); return; }
+      if (!this.help.visible) return;
+      const d = ({ ArrowDown: 40, ArrowUp: -40, PageDown: 300, PageUp: -300, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key];
+      if (d) this.helpScroll?.(d);
     });
     this.input.keyboard!.on("keydown-E", () => {
       if (this.chestPanel) { this.closeChest(); this.closedByE = performance.now(); }
@@ -10154,6 +10211,7 @@ class UIScene extends Phaser.Scene {
   }
 
   helpPage?: (n: number) => void;
+  helpScroll?: (dy: number) => void;
   prompt(label: string | null) { this.promptText.setText(label ? `E — ${label}` : ""); }
 
   update(_t: number, dms: number) {
@@ -10197,6 +10255,7 @@ class UIScene extends Phaser.Scene {
     this.shade.setFillStyle(col, a);
     this.helmView.setVisible(G.gear.ourania < 0);
 
+    this.placeHud();
     this.drawBars();
     this.drawHotbar();
     if (this.inv) this.drawInventory();
@@ -10204,7 +10263,7 @@ class UIScene extends Phaser.Scene {
     G.messages.forEach((m) => (m.t += dt));
     G.messages = G.messages.filter((m) => m.t < 6).slice(-4);
     // Stack the messages upward from just above the prompt, so long ones wrap instead of running off screen.
-    let y = HOTBAR_Y - 64 - (SING.on ? 150 : 0); // above the singing panel while you sing
+    let y = HOTBAR_Y - 64 - (SING.on ? 150 : 0) - (this.hudFlip ? 190 : 0); // above the singing panel while you sing, and above the panels when they're down here
     for (let i = this.log.length - 1; i >= 0; i--) {
       const t = this.log[i], m = G.messages[i];
       const txt = m ? m.text : "";
@@ -10215,6 +10274,28 @@ class UIScene extends Phaser.Scene {
   }
 
   vitText?: Phaser.GameObjects.Text;
+  hudL!: Phaser.GameObjects.Container;
+  hudR!: Phaser.GameObjects.Container;
+  hudFlip = false;
+  /**
+   * When you walk up under the panels at the top of the screen (at the top of a map, where the camera stops), they
+   * move down to sit just above the hotbar, and the messages move up to make room; they go back when you come away.
+   */
+  placeHud() {
+    const play = this.playScene() as PlayScene | undefined;
+    let flip = this.hudFlip;
+    if (play?.player && play.cameras?.main) {
+      const cam = play.cameras.main, sx = (play.player.x - cam.worldView.x) * cam.zoom, sy = (play.player.y - cam.worldView.y) * cam.zoom;
+      const under = sy < 190 && (sx < 440 || sx > 620);
+      const clear = sy > 250 || (sx > 470 && sx < 590);
+      if (!flip && under) flip = true; else if (flip && clear) flip = false;
+    } else flip = false;
+    if (flip === this.hudFlip) return;
+    this.hudFlip = flip;
+    const lH = 132, rH = 182; // the left group's height (with the place line), the right's (with purse and Life Thread)
+    this.tweens.add({ targets: this.hudL, y: flip ? HOTBAR_Y - 70 - lH : 0, duration: 160, ease: "Quad.easeOut" });
+    this.tweens.add({ targets: this.hudR, y: flip ? HOTBAR_Y - 70 - rH : 0, duration: 160, ease: "Quad.easeOut" });
+  }
   drawBars() {
     const g = this.bars; g.clear();
     const x = W - 300, y0 = 22;
@@ -10224,12 +10305,12 @@ class UIScene extends Phaser.Scene {
       g.fillStyle(color).fillRect(x + 70, y, 210 * Math.max(0, Math.min(1, frac)), 11);
       // The element you just ran dry of blinks, so you can see what you are waiting on.
       if (flash && flash.el === label && since < 900 && Math.floor(since / 150) % 2 === 0) g.lineStyle(2, 0xfff3c0, 1).strokeRect(x + 69, y - 1, 212, 13);
-      if (!this.labels[label]) this.labels[label] = this.add.text(x, y - 3, label, { fontFamily: FONT, fontSize: "13px", color: "#f2e6c9" });
+      if (!this.labels[label]) { this.labels[label] = this.add.text(x, y - 3, label, { fontFamily: FONT, fontSize: "13px", color: "#f2e6c9" }); this.hudR.add(this.labels[label]); }
     };
     const vf = G.data.vitality / G.vitalityMax, low = vf <= 0.3 && Math.floor(performance.now() / 400) % 2 === 0;
     bar("Vitality", y0, vf, low ? 0xff6a5a : 0xc0392b);
     const vt = `${Math.ceil(G.data.vitality)} / ${G.vitalityMax}`;
-    this.vitText ??= this.add.text(x + 175, y0 - 1, "", { fontFamily: FONT, fontSize: "10px", color: "#fff4e8", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(0.5, 0);
+    if (!this.vitText) { this.vitText = this.add.text(x + 175, y0 - 1, "", { fontFamily: FONT, fontSize: "10px", color: "#fff4e8", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(0.5, 0); this.hudR.add(this.vitText); }
     if (this.vitText.text !== vt) this.vitText.setText(vt);
     const energy = 1 - G.data.fatigue / 100; // shown as Energy, full when rested (the save keeps fatigue: 0 is rested)
     bar("Energy", y0 + 16, energy, energy <= 0.25 ? 0xd0503a : 0xe0b048); // gold, turning red when it runs low
@@ -10913,7 +10994,7 @@ class UIScene extends Phaser.Scene {
     const cands: [string, number][] = [];
     for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
       const d = Math.abs(x) + Math.abs(y), key = `${x},${y}`;
-      if (d < 2 || d > 6 || (x === 0 && (y === 0 || y === 1)) || G.data.screens[key] || fortressAt(G.data.seed, x, y) || G.data.rumors.some((r) => r.key === key)) continue;
+      if (d < 2 || d > 6 || (x === 0 && (y === 0 || y === 1)) || HOME_RING.has(key) || G.data.screens[key] || fortressAt(G.data.seed, x, y) || G.data.rumors.some((r) => r.key === key)) continue;
       cands.push([key, 1 / d]);
     }
     if (!cands.length) return null;
