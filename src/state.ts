@@ -19,7 +19,7 @@ import {
   MONTHS, WHEEL, START_ARETAI, essencePools, ESSENCE, DAYLIGHT_REAL_SECONDS, rollWeather, WEATHER_WORD, type Weather,
   NIGHT_WATCHES_PLAYABLE, SLEEP_RECOVERY_PER_HOUR, moonPhase,
   ITEMS, money, STACK_MAX, JAR_CAPACITY, INVENTORY_SIZE, MANGER_MAX, TROUGH_MAX,
-  START_GOATS, type Goat, terrain, HOME_TERRAIN,
+  START_GOATS, type Goat, terrain, HOME_TERRAIN, GROW_DAYS, FLOCK_MAX, SHEEP_NAMES, KID_NAMES,
   CROPS, seedId, START_SEEDS, START_SILVER, STARTING_ARROWS, ARCHERY, START_LIFE_THREAD, DRY_LIMIT, QUALITY_MULT,
 } from "./data";
 
@@ -779,11 +779,28 @@ export class GameState {
       else if (this.warded("Hera")) { /* Hera keeps the household fed */ }
       else { b.hungry = this.dayNumber; notes.push(`${b.name} the ${BEASTS[b.kind].name} went hungry in the night: the manger was empty.`); }
     }
-    // The goats eat and drink in the night; a goat that goes without gives no milk.
+    // The goats eat and drink in the night; a goat that goes without gives no milk. One that grazed her fill
+    // out on the farm today needs only water.
+    const today = this.dayNumber;
     for (const g of this.data.goats) {
-      if (this.data.manger >= 1 && this.data.trough >= 1) { this.data.manger--; this.data.trough--; g.fed = true; }
+      const grazed = g.grazedDay !== undefined && today - g.grazedDay <= 1;
+      if (grazed && this.data.trough >= 1) { this.data.trough--; g.fed = true; }
+      else if (this.data.manger >= 1 && this.data.trough >= 1) { this.data.manger--; this.data.trough--; g.fed = true; }
       else if (this.warded("Hera")) { g.fed = true; } // Hera keeps the household fed
       else { g.fed = false; g.affection = Math.max(0, g.affection - 1); notes.push(`${g.name} went hungry or thirsty in the night.`); }
+    }
+    // The young grow up; in spring a well-kept ewe or nanny bears a lamb or a kid, if there is room in the flock.
+    for (const g of this.data.goats) if (g.born !== undefined && today - g.born === GROW_DAYS) notes.push(`${g.name} is grown now: ${g.sheep ? "a young ewe" : "a young nanny"}, with a place of her own in the flock.`);
+    if (this.month.season === "Spring") for (const g of [...this.data.goats]) {
+      if (this.data.goats.length >= FLOCK_MAX) break;
+      if ((g.born !== undefined && today - g.born < GROW_DAYS * 3) || g.bredYear === this.data.year || !g.fed || g.affection < 3) continue;
+      if (Math.random() > 0.07 + (this.blessed("flock") ? 0.05 : 0)) continue;
+      g.bredYear = this.data.year;
+      const names = (g.sheep ? SHEEP_NAMES : KID_NAMES).filter((n) => !this.data.goats.some((o) => o.name === n));
+      const name = names[Math.floor(Math.random() * names.length)] ?? (g.sheep ? "Arnion" : "Eriphos");
+      const tint = g.sheep ? [0xffffff, 0xf2ead8, 0xd8cdb8][Math.floor(Math.random() * 3)] : g.tint;
+      this.data.goats.push({ name, tint, affection: Math.min(10, g.affection - 1), fed: true, pettedDay: -1, milkedDay: -1, sheep: g.sheep, shornDay: today, born: today, dam: g.name });
+      notes.push(`In the night ${g.name} gave birth: a ${g.sheep ? "lamb" : "kid"}, wobbling on her new legs by morning. You call her ${name}.`);
     }
     return { hoursSlept, recovered, healed, notes };
   }

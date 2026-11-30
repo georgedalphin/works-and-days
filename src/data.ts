@@ -120,6 +120,7 @@ export interface ItemDef { id: string; name: string; greek?: string; kind: ItemK
 export const ITEMS: Record<string, ItemDef> = {
   hoe: { id: "hoe", name: "Hoe", greek: "dikella", kind: "tool", desc: "Breaks ground into tilled soil." },
   jar: { id: "jar", name: "Water jar", greek: "hydria", kind: "tool", desc: "Waters tilled soil. Refill it at the well." },
+  Crook: { id: "Crook", value: 6, name: "Shepherd's crook", greek: "kalaurops", kind: "tool", desc: "A staff with a hooked head. On the farm, lead the flock out of the pen to graze (they need no fodder that night). Space at a charging ram, goat or deer hooks its horns and turns it aside (Kardia). A poor club otherwise." },
   sickle: { id: "sickle", name: "Sickle", greek: "drepanon", kind: "tool", desc: "Cuts brush and flowers." },
   axe: { id: "axe", name: "Bronze axe", greek: "pelekys", kind: "tool", desc: "Fells saplings, and trees with several swings." },
   bow: { id: "bow", name: "Hunting bow", greek: "toxon", kind: "tool", desc: "Hold Space to draw and aim, click where you want the arrow to land. Arrows strike only where they fall." },
@@ -254,7 +255,18 @@ export const ITEMS: Record<string, ItemDef> = {
 export const MANGER_MAX = 10; // fodder, one per goat and working beast per night
 export const TROUGH_MAX = 6; // water, one per goat per night
 export const HIVE_DAYS = 4; // days for the bees to fill new comb
-export interface Goat { name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number }
+export interface Goat { name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number;
+  /** Born on the farm (dayNumber): young until GROW_DAYS have passed, following her mother; dam is the mother's name. */
+  born?: number; dam?: string;
+  /** The year she last bore young (one lamb or kid a spring). */
+  bredYear?: number;
+  /** The day she grazed her fill out on the farm with you and the crook: she needs no fodder from the manger that night. */
+  grazedDay?: number }
+/** Days a lamb or kid takes to grow up. */
+export const GROW_DAYS = 56;
+export const KID_NAMES = ["Kissos", "Chloe", "Pyrrha", "Aix", "Kerasia", "Nyx", "Phoibe", "Myrto", "Klyte", "Doris"];
+/** Seconds of grazing near you (with the crook) before an animal has had her fill for the day. */
+export const GRAZE_SECONDS = 40;
 /** Days a sheep's fleece takes to grow back after shearing. */
 export const FLEECE_DAYS = 28;
 export const EWE_PRICE = 30, FLOCK_MAX = 6;
@@ -474,6 +486,7 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "Figurine", qty: 1, needs: [["Clay", 2], ["Ochre", 1]], desc: "A votive, painted with ochre: an excellent offering.", at: "kiln", quality: true },
   // At the loom.
   { out: "Cloth", qty: 1, needs: [["Fiber", 3]], desc: "A bolt of linen.", at: "loom", quality: true },
+  { out: "Crook", qty: 1, needs: [["Wood", 3]], desc: "A shepherd's crook: lead the flock out to graze, and turn a butting ram aside.", at: "workbench" },
   { out: "Cloth", qty: 1, needs: [["Wool", 2]], desc: "A bolt of woolen cloth: wool spins quicker than flax.", at: "loom", quality: true },
   { out: "Cloak", qty: 1, needs: [["Cloth", 2], ["Hide", 1]], desc: "A traveler's cloak: keeps off the weather, and a blanket at night.", at: "loom" },
   { out: "Chiton", qty: 1, needs: [["Cloth", 2]], desc: "A plain tunic.", at: "loom" },
@@ -496,9 +509,9 @@ export const PEACE_FOOD: Record<string, string[]> = {
   jackal: ["Meat"], bear: ["Honey", "Meat"], crab: [], scorpion: [], // the bear: "an offering of food left and abandoned"
 };
 /** Melee damage by what's in hand (hits needed: boar 3, wolf 2). */
-export const MELEE: Record<string, number> = { axe: 2, mattock: 2, sickle: 1, spear: 2, sword: 3, Kopis: 4, Club: 2, Labrys: 4, SilverDagger: 2, Javelin: 1 };
+export const MELEE: Record<string, number> = { Crook: 1, axe: 2, mattock: 2, sickle: 1, spear: 2, sword: 3, Kopis: 4, Club: 2, Labrys: 4, SilverDagger: 2, Javelin: 1 };
 /** How far a blow reaches, in pixels from you to the creature (26 for anything not listed). */
-export const MELEE_REACH: Record<string, number> = { spear: 42, sword: 24, Kopis: 24, SilverDagger: 20, Javelin: 34 };
+export const MELEE_REACH: Record<string, number> = { Crook: 34, spear: 42, sword: 24, Kopis: 24, SilverDagger: 20, Javelin: 34 };
 /** Weapons are made for fighting: +1 to land a blow. */
 export const WEAPONS = ["spear", "sword", "Kopis", "Club", "Labrys", "SilverDagger", "Javelin"];
 /** The thrown spear: shorter range than the bow, a heavier blow, and only the one. */
