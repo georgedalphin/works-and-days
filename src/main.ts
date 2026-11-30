@@ -198,6 +198,11 @@ const SPENT: Record<string, string> = {
 };
 let lastSpentSay = 0;
 /** What a piece of work would cost you now, in the element of the Aretai it tests. */
+/** Tools and weapons drawn swinging (or thrusting) in your hand when you work or strike with them. */
+const SWING_ITEMS = new Set(["axe", "mattock", "hoe", "sickle", "Crook", "spear", "sword", "Kopis", "Club", "Labrys", "SilverDagger", "Javelin", "torch", "Torch"]);
+const THRUST_ITEMS = new Set(["spear", "Javelin", "SilverDagger"]);
+/** When labor last asked for a swing (performance.now()). */
+let swingReq = 0;
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
   return [ELEMENT_OF[aretai] ?? "Earth", skillCost(effort, G.data.aretai[aretai] ?? 3) * G.hourDiscount(aretai)];
 }
@@ -217,6 +222,8 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
     if (performance.now() - lastSpentSay > 1500) { G.say(SPENT[el]); lastSpentSay = performance.now(); }
     return null;
   }
+  const held = G.selectedItem?.id;
+  if (held && SWING_ITEMS.has(held) && (["Kratos", "Oikos", "Thymos"].includes(aretai) || (aretai === "Kardia" && held === "Crook"))) swingReq = performance.now(); // the scene draws the swing
   const zeus = aretai === "Kratos" ? (G.warded("Zeus") ? 0 : 1 - 0.08 * G.boon("Zeus")) : 1; // Zeus eases heavy labor
   G.addFatigue(fatigue * disc * zeus * (G.gear.work ? 0.85 : 1) * (G.blessed("dawn") ? 0.85 : 1) * (G.crownHas("ivy") ? 0.9 : 1)); // a working tunic, the dawn's blessing, an ivy crown: the work tires you less
   return disc < 1 ? ` (${poss(G.patron!.god)} hour: the work comes easier)` : "";
@@ -472,7 +479,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
     this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false;
-    this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false;
+    this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
     this.focusTag = this.add.text(0, 0, "", { fontFamily: FONT, fontSize: "6px", color: "#fbe39a", stroke: "#1f1712", strokeThickness: 2 }).setOrigin(0.5, 1).setResolution(5).setAlpha(0.9).setDepth(99982).setVisible(false);
@@ -576,11 +583,56 @@ abstract class PlayScene extends Phaser.Scene {
   poseT = 0;
   walkT = 0;
 
+  swungAt = 0;
+  /**
+   * The tool or weapon in your hand, drawn swinging through a short arc (a spear or dagger thrusts) with a trail of
+   * single pixels where its head passed. Drawn from the item's own icon, small, pivoting at your hand.
+   */
+  swingFx(id: string) {
+    if (!this.textures.getFrame("items", id === "torch" ? "Torch" : id)) return;
+    const p = this.player, f = this.facing; // 0 down, 1 left, 2 right, 3 up
+    const hx = [3, -3, 3, -3][f], hy = [1, 0, 0, -2][f];
+    const img = this.add.image(Math.round(p.x + hx), Math.round(p.y + hy), "items", id === "torch" ? "Torch" : id).setScale(0.6).setOrigin(0.18, 0.82);
+    img.setDepth(f === 3 ? p.depth - 1 : p.depth + 1).setFlipX(f === 1);
+    const trail = this.add.graphics().setDepth(img.depth);
+    const base = f === 1 ? -135 : -45; // where the icon's head points before turning (up-right; up-left when mirrored)
+    const R = 10 * 0.6 * 1.25;
+    const tip = (r: number) => { const a = (base + r) * Math.PI / 180; return [Math.round(img.x + Math.cos(a) * R), Math.round(img.y + Math.sin(a) * R)]; };
+    if (THRUST_ITEMS.has(id)) {
+      // A thrust is drawn straight, in whole pixels: shaft and point along the way you face.
+      img.destroy();
+      const len = id === "SilverDagger" ? 5 : 12, ux = [0, -1, 1, 0][f], uy = [1, 0, 0, -1][f];
+      const g = this.add.graphics().setDepth(f === 3 ? p.depth - 1 : p.depth + 1).setPosition(Math.round(p.x + hx), Math.round(p.y + hy));
+      const shaft = id === "SilverDagger" ? 0x6b4a2b : 0x8a6a40, point = id === "SilverDagger" ? 0xd8dce4 : 0xc8a060;
+      for (let i = 0; i < len; i++) g.fillStyle(i >= len - (id === "SilverDagger" ? 3 : 2) ? point : shaft).fillRect(ux * i, uy * i, 1, 1);
+      const x0 = g.x, y0 = g.y;
+      this.tweens.add({ targets: g, x: x0 + ux * 6, y: y0 + uy * 6, duration: 80, yoyo: true, hold: 50, ease: "Quad.easeOut",
+        onUpdate: () => { trail.fillStyle(0xf4ecd8, 0.5).fillRect(Math.round(g.x + ux * (len + 1)), Math.round(g.y + uy * (len + 1)), 1, 1); },
+        onComplete: () => { g.destroy(); this.tweens.add({ targets: trail, alpha: 0, duration: 140, onComplete: () => trail.destroy() }); } });
+      return;
+    }
+    const [r0, r1] = ({ 0: [-15, 145], 1: [90, -75], 2: [-90, 75], 3: [75, -75] } as Record<number, [number, number]>)[f];
+    const o = { r: r0 };
+    img.setAngle(r0);
+    let last = tip(r0);
+    this.tweens.add({ targets: o, r: r1, duration: 150, ease: "Quad.easeIn",
+      onUpdate: () => {
+        img.setAngle(Math.round(o.r / 15) * 15); // turned in steps, like a few frames drawn by hand
+        const [tx, ty] = tip(o.r);
+        if (tx !== last[0] || ty !== last[1]) { trail.fillStyle(0xf4ecd8, 0.6).fillRect(tx, ty, 1, 1); last = [tx, ty]; }
+      },
+      onComplete: () => {
+        this.tweens.add({ targets: img, alpha: 0, duration: 70, delay: 40, onComplete: () => img.destroy() });
+        this.tweens.add({ targets: trail, alpha: 0, duration: 160, onComplete: () => trail.destroy() });
+      } });
+  }
+
   /** Play a gesture: a tool swing ("act") or shading the eyes to look around ("look"). */
   gesture(kind: "act" | "look") { this.poseKind = kind; this.poseT = kind === "act" ? 0.3 : 1.2; }
 
   /** Steps while walking (quicker when running), a swing when working, a look about when studying. */
   animatePlayer(dt: number, moving: boolean, speed: number) {
+    if (swingReq > this.swungAt) { this.swungAt = swingReq; const id = G.selectedItem?.id; if (id) { this.swingFx(id); this.gesture("act"); } }
     let pose: number = POSE.stand;
     if (this.poseT > 0) {
       this.poseT -= dt;
@@ -1509,13 +1561,16 @@ abstract class PlayScene extends Phaser.Scene {
     }
     a.charge(a.kind === "wolf" ? 7 : a.kind === "skeleton" ? 40 : a.kind === "centaur" ? 12 : 5);
     this.alarm(a);
+    // A pack comes at you together, the others a beat behind.
+    const mates = (a.pack ?? []).filter((m) => m !== a && m.sprite.active && m.state !== "dead" && m.state !== "charge" && m.state !== "recoil" && !m.appeased && Math.hypot(m.sprite.x - a.sprite.x, m.sprite.y - a.sprite.y) < 260);
+    mates.forEach((m, i) => this.time.delayedCall(350 + i * 450, () => { if (m.sprite.active && m.state !== "dead" && m.state !== "charge" && !m.appeased) { (this as unknown as { hunts?: Map<Animal, unknown> }).hunts?.delete(m); m.rolled = true; m.rerollT = 25; m.charge(a.kind === "wolf" ? 7 : 5); } }));
     if (a.kind === "empousa") a.sprite.setTexture("empousaTrue", 0);
     const name = loreName(a.kind);
     const how: Record<string, string> = { boar: "lowers its tusks and charges", wolf: "bares its teeth and comes for you", fox: "snarls and darts at you", deer: "lowers its antlers and charges",
       centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
       lion: "flattens its ears and charges", stymphalian: "screams, bronze feathers rattling, and stoops at you", strix: "shrieks and drops out of the dark at you", sphinx: "springs from the rock", skeleton: "lifts its corroded blade and marches at you", empousa: "shows her true face, a grin too wide for any mouth, and springs at you" };
     const what = a.kind === "skeleton" ? "Run, or break it." : a.kind === "empousa" ? `Run, fight, or ${G.lore("empousa") >= 1 ? "mock her" : "do something"} (E).` : isMonster(a.kind) && !MONSTERS[a.kind].calm ? "Run, or fight." : d.temper === "defender" ? "Back away and it may let you go; or fight, or calm it (E)." : "Run, fight, or calm it (E).";
-    G.say(`${name[0].toUpperCase() + name.slice(1)} ${how[a.kind] ?? "comes at you"}! (d12 ${roll}${G.lore(a.kind) >= 2 ? `, Aggression ${agg}` : ""}) ${what}`);
+    G.say(`${name[0].toUpperCase() + name.slice(1)} ${how[a.kind] ?? "comes at you"}!${mates.length ? ` The rest of the pack ${mates.length > 1 ? "come" : "comes"} with it.` : ""} (d12 ${roll}${G.lore(a.kind) >= 2 ? `, Aggression ${agg}` : ""}) ${what}`);
     return true;
   }
 
@@ -4999,7 +5054,12 @@ interface WayGroup {
   seed?: number;
 }
 /** A beast's hunt: stalking its quarry, running it down, at its kill, or mauling someone it has dragged down. */
-interface Hunt { prey?: Animal; w?: Wayfarer; g?: WayGroup; phase: "stalk" | "run" | "feed" | "maul"; t: number; dur: number; bit?: number; sure?: boolean }
+interface Hunt { prey?: Animal; w?: Wayfarer; g?: WayGroup; phase: "stalk" | "run" | "feed" | "maul"; t: number; dur: number; bit?: number; sure?: boolean;
+  /** A packmate's part in the hunt: the one who leads it, which side it circles to, and (at the kill) eating beside the one who caught it. */
+  lead?: Animal; side?: number; helper?: boolean }
+/** Something dead lying out in the wild, left by a hunter: carrion birds circle and come down, jackals wait their turn. */
+interface Carrion { prey: Animal; x: number; y: number; by?: Animal; t: number; life: number; birds: CarrionBird[]; kind: "vulture" | "raven"; told: boolean; jackals: Map<Animal, number>; fed: number; called: boolean; gone: boolean }
+interface CarrionBird { s: Phaser.GameObjects.Sprite; ang: number; r: number; mode: "in" | "circle" | "land" | "peck" | "away"; tx: number; ty: number; t: number }
 /**
  * What a screen was like when you left it, kept for a little while: if you dash back, the same creatures (and the same
  * people) are there, and whatever was after you is still about, near where you left.
@@ -5288,12 +5348,12 @@ class WildScene extends PlayScene {
     const fgen = rng(screenSeed(wx, wy) ^ 0x2545f491);
     this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : 4 + Math.floor(fgen() * 4), (x, y) =>
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS);
-    this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.ruts = []; this.rutLook = 1; this.rutCool = new Map();
+    this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map();
     // Back within moments of leaving: the screen as you left it.
     const mem = SCREEN_MEMORY.get(this.key);
     this.memory = mem && Date.now() - mem.at < MEMORY_MS && plain ? mem : undefined;
     SCREEN_MEMORY.delete(this.key);
-    if (!this.isSea) this.spawnCreatures(p, gen); else { this.animals = []; this.chase = new Map(); }
+    if (!this.isSea) { this.spawnCreatures(p, gen); this.packUp(); } else { this.animals = []; this.chase = new Map(); }
     if (this.memory) this.recallCreatures(this.memory);
     if (plain) this.spawnMythborn();
     if (this.hasCave) this.placeCaveMouth();
@@ -6195,6 +6255,7 @@ class WildScene extends PlayScene {
           flock.forEach((a) => (a.flock = flock));
         } else {
           this.makeCreature(kind, x, y);
+          if (kind === "jackal") for (let k = 0; k < 1 + (gen() < 0.5 ? 1 : 0); k++) if (free(x + 20 + k * 18, y + 10)) this.makeCreature("jackal", x + 20 + k * 18, y + 10); // jackals go in twos and threes
           if (kind === "ram" && G.month.season === "Autumn" && gen() < 0.75 && free(x + 48, y + 8)) this.makeCreature("ram", x + 48, y + 8); // in the rut they go in pairs, and fight
         }
       }
@@ -7542,7 +7603,20 @@ class WildScene extends PlayScene {
       this.hunts.set(a, { prey: best.prey, w: best.w, g: best.g, phase: "stalk", t: 0, dur: 0 });
       taken.add(best.prey ?? best.w);
       a.state = "stalk"; a.rolled = a.rolled || false;
+      // The rest of the pack goes with it, fanning out to either side.
+      const mates = (a.pack ?? []).filter((m) => m !== a && this.alive(m) && !this.hunts.has(m) && (m.state === "idle" || m.state === "walk") && !m.appeased && !owned.has(m) && Math.hypot(m.sprite.x - ax, m.sprite.y - ay) < 280);
+      mates.forEach((m, i) => { this.hunts.set(m, { prey: best!.prey, w: best!.w, g: best!.g, phase: "stalk", t: 0, dur: 0, lead: a, side: i % 2 ? -1 : 1 }); m.state = "stalk"; m.hungerT = 30; });
     }
+  }
+
+  /** The pack breaks cover together: one roll for the run, better the more of them there are. */
+  packRun(lead: Animal) {
+    const h = this.hunts.get(lead); if (!h) return;
+    const mates = [...this.hunts].filter(([m, mh]) => mh.lead === lead && mh.prey === h.prey && mh.w === h.w && mh.phase === "stalk");
+    const base = h.w ? 0.85 : ({ wolf: 0.45, lion: 0.5, jackal: 0.35, fox: 0.3, bear: 0.25 } as Record<string, number>)[lead.kind] ?? 0.45;
+    h.sure = Math.random() < Math.min(0.85, base + 0.15 * mates.length);
+    if (h.phase === "stalk") { h.phase = "run"; h.t = 0; }
+    for (const [, mh] of mates) { mh.phase = "run"; mh.t = 0; mh.sure = h.sure; }
   }
 
   huntStep(a: Animal, h: Hunt, dt: number) {
@@ -7551,7 +7625,8 @@ class WildScene extends PlayScene {
     // Killed, or turned from it by you (it charged you, or ran from you): the hunt is over.
     if (!a.sprite.active || a.state === "dead" || !this.animals.includes(a) || a.state !== "stalk") {
       this.hunts.delete(a);
-      if (h.phase === "feed" && h.prey) this.leaveKill(a, h.prey, true);
+      if (h.phase === "feed" && h.prey && !h.helper && !this.feeders(h.prey, a).length) this.leaveKill(a, h.prey, true);
+      else if (h.phase === "feed" && h.prey && !h.helper) { const [m] = this.feeders(h.prey, a); const mh = this.hunts.get(m); if (mh) mh.helper = false; } // another of the pack has it now
       if (h.phase === "maul" && h.w && h.g) this.rescued(a, h.w, h.g);
       a.hungerT = 30 + Math.random() * 30;
       return;
@@ -7565,8 +7640,9 @@ class WildScene extends PlayScene {
     const dx = tgt.x - a.sprite.x, dy = tgt.y - a.sprite.y, d = Math.hypot(dx, dy) || 1;
     const go = (sp: number) => a.sprite.setVelocity((dx / d) * sp, (dy / d) * sp);
     if (h.phase === "feed") {
+      if (h.helper && d > 13) { go(Math.max(30, a.def.walk * 2)); return; } // coming in to eat beside the one that caught it
       a.sprite.setVelocity(0, 0); a.sprite.setFlipX(dx < 0);
-      if (h.t > h.dur) { this.leaveKill(a, h.prey!, false); end(180 + Math.random() * 120); }
+      if (h.t > h.dur) { if (!h.helper) this.leaveKill(a, h.prey!, false); end(180 + Math.random() * 120); }
       return;
     }
     if (h.phase === "maul") {
@@ -7589,6 +7665,19 @@ class WildScene extends PlayScene {
     if (h.phase === "stalk") {
       // Creeping in, low and slow.
       if (h.t > 18 || d > 320) { end(20 + Math.random() * 20); return; }
+      const lh = h.lead && this.hunts.get(h.lead);
+      if (h.lead && (!lh || lh.prey !== prey || lh.w !== w)) h.lead = undefined; // the leader gave it up: on its own now
+      if (h.lead && lh) {
+        if (lh.phase !== "stalk") { h.phase = "run"; h.t = 0; h.sure = lh.sure; return; }
+        // A packmate circles out to the quarry's flank, to cut it off when it runs.
+        const lx = h.lead.sprite.x, ly = h.lead.sprite.y, ul = Math.hypot(tgt.x - lx, tgt.y - ly) || 1, ux = (tgt.x - lx) / ul, uy = (tgt.y - ly) / ul, sd = h.side ?? 1;
+        const fx = tgt.x - uy * 48 * sd + ux * 20, fy = tgt.y + ux * 48 * sd + uy * 20, fl = Math.hypot(fx - a.sprite.x, fy - a.sprite.y) || 1;
+        const sp = Math.max(22, a.def.walk * 2);
+        a.sprite.setVelocity((fx - a.sprite.x) / fl * sp, (fy - a.sprite.y) / fl * sp);
+        const seenF = prey ? d < prey.def.scare * 0.5 : d < 36;
+        if (seenF) { if (prey && prey.state !== "flee") prey.bolt(a.sprite); this.packRun(h.lead); }
+        return;
+      }
       go(Math.max(18, a.def.walk * 1.5));
       const strike = prey ? Math.max(30, prey.def.scare * 0.7) : 46;
       let seen = false;
@@ -7598,8 +7687,7 @@ class WildScene extends PlayScene {
       if (g?.afraid || prey?.state === "flee") seen = true; // already running: no use creeping now
       if (seen || d < strike) {
         // Whether it has the legs of it this time: most hunts fail, and the quarry outruns it.
-        h.phase = "run"; h.t = 0;
-        h.sure = Math.random() < (w ? 0.85 : ({ wolf: 0.45, lion: 0.5, jackal: 0.35, fox: 0.3, bear: 0.25 } as Record<string, number>)[a.kind] ?? 0.45);
+        this.packRun(a);
       }
       return;
     }
@@ -7612,8 +7700,11 @@ class WildScene extends PlayScene {
     // Caught.
     if (prey) {
       prey.state = "dead"; prey.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.chase.delete(prey);
-      h.phase = "feed"; h.t = 0; h.dur = 18 + Math.random() * 14; a.sprite.setVelocity(0, 0);
-      if (near(a.sprite, 260)) G.say(`The ${beast(a.kind)} runs down a ${beast(prey.kind)}, and falls to eating where it dropped.`);
+      h.phase = "feed"; h.t = 0; h.dur = 18 + Math.random() * 14; a.sprite.setVelocity(0, 0); h.helper = false;
+      let pack = 0;
+      for (const [m, mh] of this.hunts) if (m !== a && mh.prey === prey) { mh.phase = "feed"; mh.t = 0; mh.dur = h.dur * (0.8 + Math.random() * 0.3); mh.helper = true; m.sprite.setVelocity(0, 0); pack++; }
+      this.addCarrion(prey, a);
+      if (near(a.sprite, 260)) G.say(pack ? `The ${beast(a.kind)}s run down a ${beast(prey.kind)} together, and fall to eating where it dropped.` : `The ${beast(a.kind)} runs down a ${beast(prey.kind)}, and falls to eating where it dropped.`);
       return;
     }
     if (w && g) {
@@ -7624,10 +7715,152 @@ class WildScene extends PlayScene {
         if (near(w.sprite, 260)) G.say(`${w.folk.name} turns on the ${beast(a.kind)} with ${g.def.id === "hunter" ? "his bow" : "a spear"}, and it bolts.`);
         return;
       }
+      for (const [m, mh] of [...this.hunts]) if (m !== a && mh.w === w) { this.hunts.delete(m); m.hungerT = 60; m.state = "walk"; m.tx = w.sprite.x + (m.sprite.x - w.sprite.x) * 2; m.ty = w.sprite.y + (m.sprite.y - w.sprite.y) * 2; m.timer = 2; } // the rest circle off
       w.lying = true; w.walk([]); w.hold = 0; w.say(pick(["Help!", "Gods!", "Aaah!"]));
       h.phase = "maul"; h.t = 0; h.dur = 11 + Math.random() * 5; a.sprite.setVelocity(0, 0).setPosition(w.sprite.x + (dx > 0 ? -9 : 9), w.sprite.y + 1);
       if (near(w.sprite, 320)) G.say(`The ${beast(a.kind)} drags ${g.met ? w.folk.name : `one of ${theTitle(g.def.title)}`} down! (Drive it off!)`);
     }
+  }
+
+  /** The others of a pack still eating at this kill. */
+  feeders(prey: Animal, but?: Animal) { return [...this.hunts].filter(([m, mh]) => m !== but && mh.prey === prey && mh.phase === "feed" && this.animals.includes(m) && m.state === "stalk").map(([m]) => m); }
+
+  /** Wolves and jackals near each other run as a pack. */
+  packUp() {
+    for (const kind of ["wolf", "jackal"] as Species[]) {
+      const free = this.animals.filter((a) => a.kind === kind && this.alive(a) && !a.pack && !this.owned().has(a));
+      for (const a of free) {
+        if (a.pack) continue;
+        const pack = free.filter((b) => !b.pack && Math.hypot(b.sprite.x - a.sprite.x, b.sprite.y - a.sprite.y) < 200);
+        if (pack.length < 2) continue;
+        for (const b of pack) b.pack = pack;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- carrion: the birds overhead, and the jackals' turn
+  carrion: Carrion[] = [];
+  circleSaid = -1e9;
+  addCarrion(prey: Animal, by?: Animal) {
+    const t = this.rec?.terrain ?? 1;
+    const kind = [2, 5, 6, 7, 3].includes(t) ? "raven" : "vulture"; // ravens in the woods, the marsh and the fields; vultures over open and high country
+    this.carrion.push({ prey, x: prey.sprite.x, y: prey.sprite.y, by, t: 0, life: 150 + Math.random() * 60, birds: [], kind, told: false, jackals: new Map(), fed: 0, called: false, gone: false });
+  }
+  carrionTick(dt: number) {
+    if (this.paused) return;
+    const px = this.player.x, py = this.player.y;
+    for (const c of [...this.carrion]) {
+      c.t += dt;
+      const pd = Math.hypot(px - c.x, py - c.y);
+      const eating = this.feeders(c.prey).length > 0 || [...this.hunts].some(([, h]) => h.prey === c.prey && h.phase === "feed");
+      if (!c.gone && c.t > c.life) {
+        c.gone = true;
+        for (const b of c.birds) { b.mode = "away"; b.t = 0; }
+        for (const j of c.jackals.keys()) if (j.state === "stalk") { j.state = "idle"; j.timer = 1; }
+        c.jackals.clear();
+        if (c.prey.sprite.active) this.tweens.add({ targets: c.prey.sprite, alpha: 0, duration: 1500, onComplete: () => c.prey.sprite.destroy() });
+      }
+      // The birds find it after a while: two or three, coming in high from far off.
+      if (!c.gone && !c.birds.length && c.t > 5) {
+        const n = 2 + (Math.random() < 0.5 ? 1 : 0), from = Math.random() * Math.PI * 2;
+        for (let i = 0; i < n; i++) {
+          const sx = c.x + Math.cos(from) * 320 + (Math.random() - 0.5) * 60, sy = c.y + Math.sin(from) * 240 - 80;
+          const s = this.add.sprite(sx, sy, c.kind, 1).setDepth(99980);
+          c.birds.push({ s, ang: Math.random() * Math.PI * 2, r: 22 + Math.random() * 18, mode: "in", tx: 0, ty: 0, t: Math.random() });
+        }
+      }
+      let landed = 0;
+      for (const b of [...c.birds]) {
+        b.t += dt;
+        const s = b.s;
+        const ox = c.x + Math.cos(b.ang) * b.r, oy = c.y - 30 + Math.sin(b.ang) * b.r * 0.5;
+        const fly = (tx: number, ty: number, sp: number) => { const dx = tx - s.x, dy = ty - s.y, l = Math.hypot(dx, dy); if (l < sp * dt + 0.5) { s.setPosition(tx, ty); return true; } s.setPosition(s.x + dx / l * sp * dt, s.y + dy / l * sp * dt); s.setFlipX(dx < 0); return false; };
+        const wing = () => s.setFrame(Math.floor(b.t / 0.5) % 4 === 0 ? 2 : 1);
+        switch (b.mode) {
+          case "in": wing(); if (fly(ox, oy, 70)) b.mode = "circle"; break;
+          case "circle":
+            b.ang += dt * 26 / b.r; s.setPosition(Math.round(ox), Math.round(oy)); wing(); s.setFlipX(Math.sin(b.ang) > 0); s.setDepth(99980);
+            if (!c.told && pd > 140 && pd < 720 && this.time.now - this.circleSaid > 45000) { c.told = true; this.circleSaid = this.time.now; G.say(`${c.kind === "vulture" ? "Vultures" : "Ravens"} are circling ${this.dirWord(c.x - px, c.y - py)} of you, over something dead.`); }
+            if (!eating && pd > 90 && c.t > 12 && Math.random() < dt * 0.25) { b.mode = "land"; b.tx = c.x + (Math.random() - 0.5) * 26; b.ty = c.y + (Math.random() - 0.5) * 8 + 2; }
+            break;
+          case "land": wing(); if (fly(b.tx, b.ty, 55)) { b.mode = "peck"; s.setFrame(0).setDepth(b.ty); s.setFlipX(b.tx > c.x); } break;
+          case "peck":
+            landed++;
+            if (Math.random() < dt * 1.2) s.y = b.ty - (s.y === b.ty ? 1 : 0); // a hop, a tug
+            if (pd < 64 || eating || [...c.jackals.keys()].some((j) => Math.hypot(j.sprite.x - s.x, j.sprite.y - s.y) < 14)) { b.mode = "circle"; s.setDepth(99980); if (pd < 64 && !c.called) { c.called = true; G.say(`The ${c.kind}s heave up off the carcass, croaking, and circle overhead.`); } }
+            break;
+          case "away": wing(); s.setAlpha(Math.max(0, 1 - b.t / 4)); s.setPosition(s.x + 50 * dt, s.y - 40 * dt); if (b.t > 4) { s.destroy(); c.birds.splice(c.birds.indexOf(b), 1); } break;
+        }
+      }
+      void landed;
+      if (c.gone) { if (!c.birds.length) this.carrion.splice(this.carrion.indexOf(c), 1); continue; }
+      this.scavenge(c, eating, pd, dt);
+    }
+  }
+  /** Jackals hang about a kill until the hunter has done, then go in; they take any meat left lying there. */
+  scavenge(c: Carrion, eating: boolean, pd: number, dt: number) {
+    for (const [j, t] of [...c.jackals]) {
+      if (!this.alive(j) || j.state !== "stalk") { c.jackals.delete(j); continue; }
+      const dx = c.x - j.sprite.x, dy = c.y + 2 - j.sprite.y, l = Math.hypot(dx, dy);
+      if (eating) { // waiting their turn, at a safe distance
+        const tx = c.x - dx / (l || 1) * 44, ty = c.y - dy / (l || 1) * 44, tl = Math.hypot(tx - j.sprite.x, ty - j.sprite.y);
+        if (tl > 4) j.sprite.setVelocity((tx - j.sprite.x) / tl * 30, (ty - j.sprite.y) / tl * 30); else { j.sprite.setVelocity(0, 0); j.sprite.setFlipX(dx < 0); }
+        continue;
+      }
+      if (l > 9) { j.sprite.setVelocity(dx / l * 42, dy / l * 42); continue; }
+      j.sprite.setVelocity(0, 0); j.sprite.setFlipX(dx < 0);
+      const left = t - dt; c.jackals.set(j, left);
+      const meat = this.pickups.find((p) => p.id === "Meat" && Math.hypot(p.img.x - c.x, p.img.y - c.y) < 26);
+      if (meat && pd > 110 && left < 12) {
+        this.pickups.splice(this.pickups.indexOf(meat), 1); meat.img.destroy();
+        if (pd < 360) G.say("A jackal snatches the meat off the carcass and lopes away with it.");
+        c.jackals.delete(j); j.state = "walk"; j.tx = j.sprite.x - dx * 12; j.ty = j.sprite.y - dy * 12; j.timer = 5; continue;
+      }
+      if (left <= 0) { c.jackals.delete(j); c.fed++; j.state = "idle"; j.timer = 2; j.hungerT = 120; }
+    }
+    // Who comes: jackals already about (and, at a lion's kill on the plains, a couple more out of nowhere).
+    if (c.fed >= 3 || Math.random() > dt * 1.5) return;
+    if (c.by?.kind === "lion" && !c.called && c.t > 6 && [8, 10, 11].includes(this.rec?.terrain ?? 0) && !this.animals.some((a) => a.kind === "jackal" && this.alive(a))) {
+      c.called = true;
+      const n = 1 + (Math.random() < 0.5 ? 1 : 0), made: Animal[] = [];
+      for (let i = 0; i < n; i++) { const a = this.wanderInKind("jackal"); if (a) made.push(a); }
+      if (made.length > 1) for (const a of made) a.pack = made;
+    }
+    const owned = this.owned();
+    for (const j of this.animals) {
+      if (j.kind !== "jackal" || c.jackals.has(j) || !this.alive(j) || (j.state !== "idle" && j.state !== "walk") || j.appeased || owned.has(j) || this.hunts.has(j) || c.jackals.size >= 3) continue;
+      if (Math.hypot(j.sprite.x - c.x, j.sprite.y - c.y) > 420 || this.carrion.some((o) => o.jackals.has(j))) continue;
+      c.jackals.set(j, 14 + Math.random() * 8); j.state = "stalk";
+    }
+  }
+  /** Jackals trail a lion at a distance, for what it leaves. */
+  jackalT = 0;
+  tailLions(dt: number) {
+    if (this.paused || (this.jackalT -= dt) > 0) return;
+    this.jackalT = 1.5;
+    const lion = this.animals.find((a) => a.kind === "lion" && this.alive(a)); if (!lion) return;
+    for (const j of this.animals) {
+      if (j.kind !== "jackal" || !this.alive(j) || (j.state !== "idle" && j.state !== "walk") || this.hunts.has(j) || j.appeased) continue;
+      const dx = j.sprite.x - lion.sprite.x, dy = j.sprite.y - lion.sprite.y, d = Math.hypot(dx, dy) || 1;
+      if (d > 600) continue;
+      if (d > 120 || d < 60) { j.state = "walk"; j.tx = lion.sprite.x + dx / d * 90 + (Math.random() - 0.5) * 30; j.ty = lion.sprite.y + dy / d * 90 + (Math.random() - 0.5) * 30; j.timer = 3; }
+      else { j.state = "idle"; j.timer = 1.5; }
+    }
+  }
+  dirWord(dx: number, dy: number) {
+    const a = Math.atan2(dy, dx) * 180 / Math.PI, k = Math.round(((a + 360) % 360) / 45) % 8;
+    return ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][k];
+  }
+  /** One of the given kind comes in from somewhere out of sight. */
+  wanderInKind(kind: Species): Animal | undefined {
+    const view = this.cameras.main.worldView;
+    for (let i = 0; i < 80; i++) {
+      const x = (3 + Math.floor(Math.random() * (WW - 6))) * TILE + 8, y = (3 + Math.floor(Math.random() * (WH - 6))) * TILE + 8;
+      if (!this.free(x, y) || this.depthAt(x, y + 5) || Phaser.Geom.Rectangle.Contains(view, x, y) || Math.hypot(x - this.player.x, y - this.player.y) < 170) continue;
+      const a = this.makeCreature(kind, x, y); a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 1, duration: 800 });
+      return a;
+    }
+    return undefined;
   }
 
   /** The beast has done with its kill, or been driven from it: what's left lies on the ground for anyone. */
@@ -7636,7 +7869,9 @@ class WildScene extends PlayScene {
     const q = QUARRY[prey.kind]?.drops ?? [];
     q.forEach(([id, n], i) => { const k = whole ? n : id === "Meat" ? 0 : n; if (k > 0) this.dropItem(id, k, prey.sprite.x - 6 + i * 6, prey.sprite.y + 2 + (i % 2) * 4); });
     if (whole && Math.hypot(prey.sprite.x - this.player.x, prey.sprite.y - this.player.y) < 300) G.say(`The ${beast(a.kind)} leaves its kill: the ${beast(prey.kind)} lies there whole.`);
-    this.tweens.add({ targets: prey.sprite, alpha: 0, duration: 900, delay: 300, onComplete: () => { prey.sprite.destroy(); const i = this.animals.indexOf(prey); if (i >= 0) this.animals.splice(i, 1); } });
+    const i0 = this.animals.indexOf(prey); if (i0 >= 0) this.animals.splice(i0, 1);
+    if (this.carrion.some((c) => c.prey === prey && !c.gone)) { prey.sprite.setTint(whole ? 0xb0a090 : 0x8a6a5a).setDepth(prey.sprite.y - 2); return; } // the carcass lies there for the birds
+    this.tweens.add({ targets: prey.sprite, alpha: 0, duration: 900, delay: 300, onComplete: () => prey.sprite.destroy() });
   }
 
   /** You drove the beast off someone it had dragged down: up they get, bloodied, and they don't forget it. */
@@ -8474,14 +8709,17 @@ class WildScene extends PlayScene {
     if (this.wolvesOut || (this.rec.terrain !== 2 && this.rec.terrain !== 9) || (G.isDay && G.data.clock < G.daylight - 1)) return;
     this.wolvesOut = true;
     const n = 2 + (gen() < 0.5 ? 1 : 0);
-    for (let tries = 0, made = 0; tries < 60 && made < n; tries++) {
-      const x = 3 + Math.floor(gen() * (WW - 6)), y = 3 + Math.floor(gen() * (WH - 6));
+    let cx = -1, cy = -1; // a pack: they lie up together
+    for (let tries = 0, made = 0; tries < 90 && made < n; tries++) {
+      const x = cx < 0 ? 3 + Math.floor(gen() * (WW - 6)) : Math.max(2, Math.min(WW - 3, cx + Math.floor(gen() * 7) - 3)), y = cy < 0 ? 3 + Math.floor(gen() * (WH - 6)) : Math.max(2, Math.min(WH - 3, cy + Math.floor(gen() * 7) - 3));
       if (Math.hypot(x * TILE - this.player.x, y * TILE - this.player.y) < 140 || !this.free(x * TILE + 8, y * TILE + 8)) continue;
+      if (cx < 0) { cx = x; cy = y; }
       const a = new Animal(this, "wolf", x * TILE + 8, y * TILE + 8, new Phaser.Geom.Rectangle(x * TILE - 90, y * TILE - 90, 180, 180), (px, py) => this.free(px, py));
       this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
       this.animals.push(a); made++;
     }
-    G.say("Somewhere in the trees, a wolf howls.");
+    this.packUp();
+    G.say(n > 2 ? "Somewhere in the trees a wolf howls, and others answer it: a pack." : "Somewhere in the trees, a wolf howls, and another answers.");
   }
 
   update(_t: number, dms: number) {
@@ -8494,6 +8732,8 @@ class WildScene extends PlayScene {
     this.directSiteFolk(dt);
     this.wayTick(dt);
     this.predation(dt);
+    this.carrionTick(dt);
+    this.tailLions(dt);
     this.rutTick(dt);
     this.siteTick();
     this.landmarkTick();
@@ -8583,6 +8823,7 @@ class WildScene extends PlayScene {
       const [x, y] = this.inside(c.x, c.y), a = this.makeCreature(c.kind, x, y);
       this.resume(a, c, mem);
     }
+    this.packUp();
   }
   recallMonster(mem: ScreenMemory) {
     this.monster = undefined; this.meeting = ""; this.shootT = 1.5;

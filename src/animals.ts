@@ -127,6 +127,8 @@ export class Animal {
   tx = 0; ty = 0;
   animT = 0;
   flock: Animal[] = [];
+  /** Wolves and jackals that hunt together: they share a quarry, fan out round it, and come at you together. */
+  pack?: Animal[];
 
   constructor(
     public scene: Phaser.Scene,

@@ -675,6 +675,29 @@ export function makeTextures(scene: Phaser.Scene) {
   flyer("stymphalian", "#a87a3a", "#d8a850", "#8a5a2a", "#e8d070", 2);
   flyer("strix", "#4a3a3a", "#2a2026", "#6a5048", "#e8d040", 1);
 
+  // Carrion birds: standing at a carcass (0), and soaring overhead, wings level (1) and lifted (2).
+  const carrionBird = (key: string, body: string, dark: string, pale: string, head: string, small: boolean) => {
+    const t = canvasTex(scene, key, 48, 16, (c) => {
+      const k = small ? 1 : 0;
+      // standing, hunched, facing right
+      px(c, 4, 14, 8, 1, "rgba(0,0,0,0.22)");
+      px(c, 4 + k, 7, 7 - k, 5, body); px(c, 3 + k, 8, 2, 3, dark); px(c, 5 + k, 11, 5, 1, dark);
+      px(c, 9, 6, 2, 2, pale); px(c, 10, 4, 2, 3, head); px(c, 12, 5, 1, 1, "#d8c090"); px(c, 12, 6, 1, 1, dark);
+      px(c, 7, 12, 1, 2, "#6b5a45"); px(c, 9, 12, 1, 2, "#6b5a45");
+      for (const [o, up] of [[16, 0], [32, 1]] as [number, number][]) {
+        // soaring, seen from below: broad wings, fingered tips
+        const span = small ? 6 : 7, y = 7;
+        px(c, o + 8 - span, y - up, span, 2, body); px(c, o + 8, y - up, span, 2, body);
+        px(c, o + 8 - span, y - up, 2, 1, dark); px(c, o + 6 + span, y - up, 2, 1, dark);
+        px(c, o + 8 - span, y + 1 - up, 1, 1 + up, dark); px(c, o + 7 + span, y + 1 - up, 1, 1 + up, dark);
+        px(c, o + 6, y - 1, 4, 4, body); px(c, o + 7, y - 3, 2, 2, head); px(c, o + 7, y + 3, 2, 2, dark);
+        if (!small) { px(c, o + 3, y + 1 - up, 3, 1, pale); px(c, o + 10, y + 1 - up, 3, 1, pale); }
+      }
+    });
+    for (let i = 0; i < 3; i++) t.add(i, 0, i * 16, 0, 16, 16);
+  };
+  carrionBird("vulture", "#5a4434", "#3a2c22", "#e6dccb", "#d8a898", false);
+  carrionBird("raven", "#1e1c24", "#0e0c12", "#3a3848", "#2a2832", true);
   strip("bird", (c, o, f) => {
     if (f === 0) {
       px(c, o + 6, 14, 5, 1, "rgba(0,0,0,0.2)");
