@@ -106,16 +106,16 @@ export const SKINS = ["#c98e62", "#e0b08a", "#a8744a", "#7a5034"];
 // ---- the guided creation: plain words for a new player ----
 /** What each Aretai does in play, in plain words, and the Essence it feeds. */
 export const ARETAI_PLAIN: Record<string, string> = {
-  Phoenix: "Charm: people warm to you sooner, gifts please more, friendships grow. (Fire)",
-  Kardia: "The hunter's heart: foraging, tracking, hunting, handling animals. (Earth)",
+  Phoenix: "Charm: chats warm people (or fall flat), gifts land better, prices are kinder, strangers share. (Fire)",
+  Kardia: "The hunter's heart: foraging, tracking, dressing a kill, a way with animals, holding your breath. (Earth)",
   Oikos: "The household: farming, clearing land, cooking, the farm's daily work. (Earth)",
   Techne: "Skilled hands: making things at the workbench, kiln and forge. (Earth)",
   Metis: "Cunning: fishing and the sea, creeping unseen, slipping out of trouble. (Water)",
-  Gnosis: "Knowing: studying the plants, beasts and signs of the world. (Water)",
+  Gnosis: "Knowing: studying the plants, beasts and signs of the world, and binding wounds. (Water)",
   Logos: "Reason and speech: persuading, bargaining, learning from what people say. (Water)",
-  Ourania: "Heaven's gifts: healing, herbs and remedies, music. (Air)",
+  Ourania: "The heavens: a steady aim with the bow, music, reading tomorrow's sky. (Air)",
   Pneuma: "Spirit: wine, rites and festivals, the wonders bound into things. (Air)",
-  Aiolos: "The wind: running, long roads, staying the course. (Air)",
+  Aiolos: "The wind: running, walking the wild faster and lighter, outrunning pursuit, sailing. (Air)",
   Thymos: "Courage: fighting beasts and brigands, and standing your ground. (Fire)",
   Kratos: "Strength: heavy labor, chopping, digging, quarrying. (Fire)",
 };

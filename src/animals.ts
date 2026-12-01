@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 
+/** How far a chaser follows before giving up, as a share of its own giveUp: set by the scene from your Aiolos. */
+export const PURSUIT = { mult: 1 };
 export type Species = "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur";
@@ -231,9 +233,10 @@ export class Animal {
       if (this.timer <= 0) { this.state = "charge"; }
       return;
     }
-    const lost = d.temper === "hunter" ? dist > (d.giveUp ?? 230) * 1.5 // a hunter keeps on until you're far out of reach
+    const gu = (d.giveUp ?? 230) * PURSUIT.mult; // a fleet-footed quarry (Aiolos) is given up sooner
+    const lost = d.temper === "hunter" ? dist > gu * 1.5 // a hunter keeps on until you're far out of reach
       : d.temper === "defender" ? false
-      : this.chaseT <= 0 || dist > (d.giveUp ?? 230);
+      : this.chaseT <= 0 || dist > gu;
     if (lost) { this.state = "idle"; this.timer = 2; s.setVelocity(0, 0); return; } // it gives up
     const ang = Math.atan2(player.y + 3 - s.y, player.x - s.x);
     s.setVelocity(Math.cos(ang) * d.charge, Math.sin(ang) * d.charge);

@@ -9,16 +9,16 @@ export interface WheelPosition {
 }
 
 export const WHEEL: WheelPosition[] = [
-  { n: 1, aretai: "Phoenix", god: "Aphrodite", color: "#f2a6c4", benefit: "Gifts and conversations go better" },
-  { n: 2, aretai: "Kardia", god: "Artemis", color: "#b9773f", benefit: "Foraging and hunting" },
+  { n: 1, aretai: "Phoenix", god: "Aphrodite", color: "#f2a6c4", benefit: "Charm: friendships, gifts, kinder prices" },
+  { n: 2, aretai: "Kardia", god: "Artemis", color: "#b9773f", benefit: "Foraging, tracking, hunting, animals" },
   { n: 3, aretai: "Oikos", god: "Demeter", color: "#6fae52", benefit: "Farm work and clearing brush come easier" },
   { n: 4, aretai: "Techne", god: "Hephaestus", color: "#e6c74a", benefit: "Crafting and forge work" },
   { n: 5, aretai: "Metis", god: "Poseidon", color: "#3fa9a0", benefit: "Fishing and sailing" },
   { n: 6, aretai: "Gnosis", god: "Hera", color: "#4f7fd1", benefit: "Household and family" },
   { n: 7, aretai: "Logos", god: "Athena", color: "#4b4fa8", benefit: "Weaving, the olive press, puzzles" },
-  { n: 8, aretai: "Ourania", god: "Apollo", color: "#8d6cc9", benefit: "Healing, herbs, music" },
+  { n: 8, aretai: "Ourania", god: "Apollo", color: "#8d6cc9", benefit: "Aim, music, reading the sky" },
   { n: 9, aretai: "Pneuma", god: "Dionysus", color: "#7a3f96", benefit: "Wine, revelry, festivals" },
-  { n: 10, aretai: "Aiolos", god: "Hermes", color: "#c9479a", benefit: "Running costs less breath" },
+  { n: 10, aretai: "Aiolos", god: "Hermes", color: "#c9479a", benefit: "Running, travel, getting away" },
   { n: 11, aretai: "Thymos", god: "Ares", color: "#b02a3a", benefit: "Combat" },
   { n: 12, aretai: "Kratos", god: "Zeus", color: "#d63a2a", benefit: "Heavy labor comes easier" },
 ];

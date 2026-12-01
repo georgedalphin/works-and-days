@@ -740,6 +740,11 @@ export class GameState {
     this.data.weather = this.data.nextWeather ?? rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
     this.data.nextWeather = rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
     if (this.grace("Apollo") >= 4) notes.push(this.apolloDream());
+    else if (!collapsed) { // Ourania: reading the dawn sky for tomorrow's weather
+      const our = this.data.aretai.Ourania ?? 3, roll = 1 + Math.floor(Math.random() * 12), need = Math.min(12, our + 1);
+      const sky: Record<string, string> = { clear: "fair weather", rain: "rain", cloudy: "a grey, overcast day", wind: "wind", mist: "morning mist", storm: "a storm" };
+      if (roll <= need) notes.push(`You read the dawn sky: tomorrow will bring ${sky[this.data.nextWeather ?? "clear"] ?? "weather"}. (Ourania d12 ${roll}, needed 1–${need})`);
+    }
     if (this.data.weather === "rain") {
       for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "tilled") this.data.ground[k] = "wet";
       notes.push("Rain is falling: the fields are watered.");
