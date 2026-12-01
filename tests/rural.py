@@ -122,8 +122,8 @@ async def house(b):
     print("HEARTH:", (await perform(pg, "Hearth Blessing", "rural_plan_hearth.png"))[:600])
     print("   blessed", await pg.evaluate("G.blessed('hearth')"), "| comfort", c0, "->", await pg.evaluate("G.homeComfort"), "| pathos", await pg.evaluate("G.data.currencies.Pathos"))
     print("   hearth menu:", (await pg.evaluate(f"(()=>{{ {Ho}.constructor; {U}.closeTalk(); {U}.hearthMenu(()=>{{}}); return {U}.talkOpts.map(o=>o.label).join(' / '); }})()")))
-    await pg.evaluate(f"{U}.closeTalk(); G.addItem('Millet',3)")
-    await pg.evaluate(f"{U}.openCook('hearth'); {U}.pot=['Millet']; {U}.cook()"); await pg.wait_for_timeout(200)
+    await pg.evaluate(f"{U}.closeTalk(); G.addItem('Millet',3); G.addItem('Honey',2)")
+    await pg.evaluate(f"{U}.openCook('hearth'); {U}.pot=['Millet','Honey']; {U}.cook()"); await pg.wait_for_timeout(200)
     print("   cook:", await msg(pg))
     print("ERRORS:", errs); await pg.close()
 

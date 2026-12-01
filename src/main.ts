@@ -20,7 +20,7 @@ import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { fishHere, fishDef, type FishDef } from "./fishing";
 import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festivals";
 import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_SONGS, type Melody } from "./music";
-import { INGREDIENTS, PLAIN, NAMED, PLAIN_EFFECT, NAMED_EFFECT, cookResult, dishId, DISH_GOD, DISH_IDS } from "./cooking";
+import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, YOUNG_ADULT, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, type TableEntry } from "./creation";
@@ -123,6 +123,48 @@ const lc1 = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
  * someone who knows it well, how it behaves (Deep). Never the Full understanding: that you must study yourself.
  * Who they are decides what they talk of (their trade, their god, the land around). Returns the words to add, or "".
  */
+/** Whether you know a recipe (cooked it, or been told all of it). */
+const knowsRecipe = (r: Recipe) => G.data.dishes.includes(recipeOut(r));
+/** The needs of a recipe you've heard of (indices into its needs), if you've only heard part of it. */
+const heardOf = (r: Recipe) => (G.data.heard ??= {})[r.key];
+/** A recipe's ingredients as words: "chickpeas, garlic and olive oil". With `hide`, the needs at those indices are "?". */
+function recipeWords(r: Recipe, show?: number[]): string {
+  const parts = r.needs.map((n, i) => (show && !show.includes(i) ? "something more" : needLabel(n, (id) => ITEMS[id]?.name.toLowerCase() ?? id)));
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+}
+/** Learn a recipe whole, or hear part of it (all but one thing). Returns the line to tell, or "" if nothing new. */
+function learnRecipe(r: Recipe, who: string, full: boolean, pron = "they"): string {
+  if (knowsRecipe(r)) return "";
+  const heard = (G.data.heard ??= {});
+  const nm = r.name.toLowerCase();
+  if (full || r.needs.length <= 2 && heard[r.key]) {
+    G.data.dishes.push(recipeOut(r)); delete heard[r.key]; G.note("recipe");
+    return `${who} tells you how ${pron} make${pron === "they" ? "" : "s"} ${nm}: ${recipeWords(r)}${r.hearth ? ", baked in an oven" : ""}. (A new recipe: see it when you cook.)`;
+  }
+  const had = heard[r.key] ?? [];
+  const hidden = r.needs.map((_, i) => i).filter((i) => !had.includes(i));
+  if (hidden.length <= 1) { // they fill in the last of it
+    G.data.dishes.push(recipeOut(r)); delete heard[r.key]; G.note("recipe");
+    return `${who} fills in what you didn't know of ${nm}: ${recipeWords(r)}. (You know the whole recipe now.)`;
+  }
+  // All but one thing (more of it than you had).
+  const keep = hidden[Math.floor(Math.random() * hidden.length)];
+  heard[r.key] = r.needs.map((_, i) => i).filter((i) => i !== keep);
+  return `${who} talks about ${nm}: ${recipeWords(r, heard[r.key])}, ${pick([`and something else ${pron} won't tell`, `and one more thing ${pron} can't call to mind`, `"and the rest is my secret"`])}. (Heard of: see it when you cook; find the last of it yourself.)`;
+}
+/**
+ * Talk turns to food: someone shares a recipe they know (by who they are), whole if they like you or by chance,
+ * otherwise all but one thing. Returns text to append, or "".
+ */
+function recipeTalk(o: { who: string; topics?: string; chance?: number; friend?: boolean; pron?: string }): string {
+  if (Math.random() > (o.chance ?? 0.25) + 0.02 * (G.data.aretai.Oikos ?? 3)) return "";
+  const theirs = (RECIPE_FROM[o.topics ?? ""] ?? []).map((k) => COOK_RECIPES.find((r) => r.key === k)!).filter((r) => r && !knowsRecipe(r));
+  const pool = theirs.length ? theirs : COMMON_RECIPES.map((k) => COOK_RECIPES.find((r) => r.key === k)!).filter((r) => !knowsRecipe(r));
+  if (!pool.length) return "";
+  const r = pool[Math.floor(Math.random() * pool.length)];
+  const line = learnRecipe(r, o.who, !!o.friend || Math.random() < 0.35, o.pron);
+  return line ? `\n\n${line}` : "";
+}
 function hearsay(o: { who: string; topics?: string; god?: string; terrain?: number; chance?: number }): string {
   const logos = G.data.aretai.Logos ?? 3;
   if (Math.random() > (o.chance ?? 0.3) + 0.02 * logos) return ""; // a good listener (Logos) catches more
@@ -387,21 +429,17 @@ function rollFind(table: keyof typeof FIND_TABLES, chance: number): boolean {
 }
 
 /** What a dish does when eaten, by its quality (1–3). */
-function mealEffect(id: string, q: number): { ar?: string; god?: string; n: number; hours: number } {
-  const named = NAMED.find((n) => dishId(n) === id);
-  if (named) { const e = NAMED_EFFECT[q]!; return { god: named.god, n: e.n, hours: e.hours }; }
-  const e = PLAIN_EFFECT[q]!; return { ar: id.slice(5), n: e.n, hours: e.hours };
-}
+function mealEffect(id: string, q: number): { ar?: string; god?: string; n: number; hours: number } { return dishEffect(id, q); }
 /** An item's name in a sentence: lower case, except names of gods and heroes. */
 const lowerName = (id: string) => /^(Hecate|Prometheus|Kykeon|Kakavia|Melikraton)/.test(ITEMS[id].name) ? ITEMS[id].name : ITEMS[id].name.toLowerCase();
-const effectText = (e: { ar?: string; god?: string; n: number; hours: number }) => e.god ? `${poss(e.god)} favor counts as ${e.n} higher for ${e.hours} hours` : `${e.ar} +${e.n} for ${e.hours} hours`;
+const effectText = (e: { ar?: string; god?: string; n: number; hours: number }) => e.god ? `${poss(e.god)} favor counts as ${e.n} higher for ${e.hours} hours` : e.n ? `${e.ar} +${e.n} for ${e.hours} hours` : "it fills you, nothing more";
 /** Eat the dish in your hand. */
 function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
   s.qty--; if (s.qty <= 0) G.data.slots[i] = null;
   const v0 = G.data.vitality; G.heal(3 + 3 * q);
-  G.eatMeal(id, e); G.addFatigue(-(4 + 4 * q)); SOUND.sfx("pickup");
+  if (e.n) G.eatMeal(id, e); G.addFatigue(-(4 + 4 * q)); SOUND.sfx("pickup");
   G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${4 + 4 * q}.)`);
 }
 
@@ -3291,7 +3329,7 @@ abstract class PlayScene extends Phaser.Scene {
     const u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.talkToFriend(f, t), he = f.female ? "she" : "he", him = f.female ? "her" : "him";
     const opts: { label: string; fn: () => void }[] = [];
     const respawn = () => { for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = false; };
-    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const g = this.warmth(); u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, chance: 0.3 })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const g = this.warmth(); u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, chance: 0.3 })}${recipeTalk({ who: f.name, topics: f.trade, chance: 0.25, friend: true, pron: he })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today && !(held.id === "Garland" && G.rel(f.id) >= MARRY_REL && !G.spouse)) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -3797,6 +3835,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
+  Object.assign(window, { eatHeld, recipeTalk }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -6994,7 +7033,7 @@ class WildScene extends PlayScene {
     const opts: { label: string; fn: () => void }[] = [];
     if (f.hosted !== today) opts.push({ label: "Sit at their table", fn: () => {
       f.hosted = today; G.addFatigue(-20);
-      again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${hearsay({ who: "the farmer", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, chance: 0.5 })}`);
+      again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${hearsay({ who: "the farmer", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, chance: 0.5 })}${recipeTalk({ who: "The farmer's wife", topics: `farm_${f.kind}`, chance: 0.4, friend: (f.rel ?? 0) >= 3, pron: "she" })}`);
     } });
     // The farm gate: today's stock, cheaper than the market.
     if (f.stockDay !== today) {
@@ -7078,7 +7117,7 @@ class WildScene extends PlayScene {
     if (hut.hosted !== today) opts.push({ label: "Accept their hospitality", fn: () => {
       hut.hosted = today;
       G.data.fatigue = Math.max(0, G.data.fatigue - 30); G.essence = { ...G.essenceMax };
-      u.showTalk(kind.title, names, `They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while, and listen to them talk. (Energy +30, Essence full.)${hearsay({ who: "the eldest of them", topics: kind.id, god: kind.patron, terrain: this.rec.terrain, chance: 0.5 })}`, [{ label: "Back", fn: again }]);
+      u.showTalk(kind.title, names, `They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while, and listen to them talk. (Energy +30, Essence full.)${hearsay({ who: "the eldest of them", topics: kind.id, god: kind.patron, terrain: this.rec.terrain, chance: 0.5 })}${recipeTalk({ who: "The one who cooked", topics: kind.id, chance: 0.45, pron: "they" })}`, [{ label: "Back", fn: again }]);
     } });
     const held = G.selectedItem;
     const food = held && (ITEMS[held.id].kind === "crop" || ["Milk", "Honey", "Meat", "Grapes", "Wine", "WildGrapes", "Plum", "Cornel", "Mint", "Thyme"].includes(held.id));
@@ -8908,7 +8947,7 @@ class WildScene extends PlayScene {
     // Passing the time with people on the road: they talk of what they know.
     if (!d.hostile && g.done.talk === undefined && !w.lying) opts.push({ label: `Pass the time with ${g.people.length > 1 ? "them" : w.folk.female ? "her" : "him"}`, fn: () => {
       g.done.talk = today;
-      const heard = hearsay({ who: w.folk.name, topics: d.id, god: g.god, terrain: this.rec.terrain, chance: 0.55 });
+      const heard = hearsay({ who: w.folk.name, topics: d.id, god: g.god, terrain: this.rec.terrain, chance: 0.55 }) + recipeTalk({ who: w.folk.name, topics: d.id, chance: 0.3, pron: w.folk.female ? "she" : "he" });
       again(`You stand a while and talk: where ${g.people.length > 1 ? "they've" : w.folk.female ? "she's" : "he's"} been, the weather, the price of things.${heard || ` Nothing you didn't know, but it passes the time pleasantly.`}`);
     } });
     switch (d.id) {
@@ -10036,7 +10075,7 @@ class VillageScene extends PlayScene {
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const g = this.warmth(); ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: h.trade.id, god: h.trade.patron, terrain: 3, chance: 0.35 })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const g = this.warmth(); ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: h.trade.id, god: h.trade.patron, terrain: 3, chance: 0.35 })}${f.age !== "child" ? recipeTalk({ who: f.name, topics: h.trade.id, chance: 0.25, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" }) : ""}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -10468,7 +10507,7 @@ class UIScene extends Phaser.Scene {
       "FLOWERS AND DYES: anemones, hyacinths, narcissus, violets, irises and lilies for gifts and offerings; madder (red), weld (yellow), woad (blue), the saffron crocus, murex shells from the shore (purple) and alum from the hills to fix the color. Build a dye vat (workbench) and dye cloth, or the clothes you wear.",
       "",
       "COOKING",
-      "At a campfire or the hearth (E): up to three foods in the pot. A dish strengthens the Aretai of its rarest food for a while, and heals; some old combinations are a god's own dish, and bring that god near. Eat with Space.",
+      "Cooking, at a campfire (three things in the pot) or the hearth (four, and an oven for bread and cakes), E: only real recipes make real dishes, each strengthening an Aretai for a while, or a god's own dish that brings the god near. Anything else comes out plain fare. Find recipes by trying (the pot tells you when you're close, or when something doesn't belong) or learn them from people: Eudora at the inn, households, huts, farms and folk on the road, who may keep one thing back. Bread, barley cake and cheese go into other dishes. Eat with Space.",
       "",
       "FISHING",
       "Make a rod (C). Hold it and press Space facing water within three paces to cast. Strike (Space) when the float dips, then press as the mark crosses the green. Fresh water and the sea hold different fish; the deep holds the big ones; dawn, dusk and rain bring them up.",
@@ -10890,7 +10929,7 @@ class UIScene extends Phaser.Scene {
         const felt = 1 + Math.floor(Math.random() * 12) <= (G.data.aretai.Pneuma ?? 3) + 2;
         kledon = `\n\nAs you turn to go, ${v.name} says to no one in particular: ${KLEDON[G.data.nextWeather]}${felt ? " The words stay with you, as if meant for you: a kledon." : ""}`;
       }
-      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${hearsay({ who: v.name, topics: v.id, god: v.patron, terrain: 3 })}`);
+      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${hearsay({ who: v.name, topics: v.id, god: v.patron, terrain: 3 })}${recipeTalk({ who: v.name, topics: v.id, chance: 0.2, friend: r >= 4, pron: ["eudora", "myrrhine"].includes(v.id) ? "she" : "he" })}`);
     } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${v.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
@@ -10962,6 +11001,18 @@ class UIScene extends Phaser.Scene {
         this.talkTo(v, Math.random() < 0.4 ? spring : `"${pick(v.lines[rec.rel >= 4 ? "friend" : "new"])}"`);
       } });
       if (G.data.silver >= 30 && !G.count("Aulos")) opts.push({ label: "Buy the aulos a troupe of players left behind (1 gold, 10 silver)", fn: () => { G.data.silver -= 30; give("Aulos", 1); this.talkTo(v, `"Take it, and welcome. They never came back for it, and nobody here can play the thing without sounding like a goose."`); } });
+      // Eudora's kitchen: once a day she'll talk about a dish. A friend gets the whole of it.
+      const cooking = (G.data.askedRumor ??= {}).eudoraPot;
+      if (cooking !== G.dayNumber) opts.push({ label: "Ask what's in the pot today", fn: () => {
+        G.data.askedRumor.eudoraPot = G.dayNumber;
+        const mine = (RECIPE_FROM.eudora ?? []).map((k) => COOK_RECIPES.find((r) => r.key === k)!).filter((r) => r && !knowsRecipe(r));
+        // Something you've only half heard, she may finish for you.
+        const half = COOK_RECIPES.filter((r) => heardOf(r) && !knowsRecipe(r));
+        const r = mine.find((x) => heardOf(x)) ?? mine[Math.floor(Math.random() * mine.length)] ?? (rec.rel >= 2 ? half[0] : undefined);
+        if (!r) { this.talkTo(v, `"Same as yesterday, love. You know all my pots now. Go and find some new ones out on the roads, and bring them back to me."`); return; }
+        const line = learnRecipe(r, "Eudora", rec.rel >= 3 || !!heardOf(r), "she");
+        this.talkTo(v, `"${pick(["Smell that?", "Come and look.", "Here, taste."])} ${r.name}." ${line}${rec.rel < 3 ? "\n\n(Better friends get the whole recipe.)" : ""}`);
+      } });
       const st = G.data.stranger;
       if (st) opts.push({ label: "Ask about the stranger", fn: () => this.talkTo(v, `"That one? ${STRANGER_KINDS[st.kind].desc[0].toUpperCase() + STRANGER_KINDS[st.kind].desc.slice(1)}. Came in ${G.dayNumber - st.arrived === 0 ? "this morning" : `${G.dayNumber - st.arrived} day${G.dayNumber - st.arrived > 1 ? "s" : ""} ago`}. Keeps to the bench out front. Be kind; you never know."`) });
     }
@@ -12281,79 +12332,124 @@ class UIScene extends Phaser.Scene {
   }
   /** How well you cook: Oikos, and more in Demeter's hour. */
   static cookSkill() { return (G.data.aretai.Oikos ?? 3) + (G.patron?.aretai === "Oikos" ? 2 : 0); }
+  /** How many things go in the pot: three at a campfire, four at the hearth. */
+  potSize() { return this.cookAt === "hearth" ? 4 : 3; }
   buildCook() {
+    const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0;
     this.craft?.destroy();
     const font = { fontFamily: FONT, color: "#f2e6c9" };
+    const size = this.potSize();
     const have = Object.keys(INGREDIENTS).filter((id) => ITEMS[id] && G.count(id) > 0);
     const inPot = (id: string) => this.pot.filter((x) => x === id).length;
-    const cols = 4, cw = 150, rows = Math.max(1, Math.ceil(have.length / cols));
-    const known = NAMED.filter((n) => G.data.dishes.includes(dishId(n)));
-    const w = 660, h = 230 + rows * 30 + (known.length ? 26 + Math.ceil(known.length / 2) * 17 : 20), x0 = (W - w) / 2, y0 = Math.max(6, (H - h) / 2 - 30);
+    const cols = 4, cw = 160, rows = Math.max(1, Math.ceil(have.length / cols));
+    const w = 700, x0 = (W - w) / 2;
+    const py = 74 + rows * 26; // the pot's row, from the top of the panel
+    const bookY = py + 112, bookH = Math.min(220, H - 40 - bookY - 30);
+    const h = bookY + bookH + 34, y0 = Math.max(6, (H - h) / 2 - 20);
     const root = this.add.container(0, 0).setDepth(23); this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 10, this.cookAt === "hearth" ? "Cooking at the hearth" : "Cooking at the campfire", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 38, "Click foods to put up to three in the pot; click the pot to take them out. Rarer things make stronger dishes.", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
-    if (!have.length) root.add(this.add.text(W / 2, y0 + 66, "You carry nothing to cook: meat, grain, greens, herbs, fruit, milk, honey, oil or wine.", { ...font, fontSize: "14px", color: "#8d877b" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 36, `Put up to ${size} things in the pot (click to add, click the pot to take out). Only real recipes make real dishes.${this.cookAt === "hearth" ? "" : " Baking wants the hearth's oven."}`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
+    if (!have.length) root.add(this.add.text(W / 2, y0 + 66, "You carry nothing to cook: meat, fish, grain, greens, herbs, fruit, milk, honey, oil or wine.", { ...font, fontSize: "14px", color: "#8d877b" }).setOrigin(0.5, 0));
     have.forEach((id, i) => {
-      const x = x0 + 24 + (i % cols) * cw, y = y0 + 62 + Math.floor(i / cols) * 30, left = G.count(id) - inPot(id), ing = INGREDIENTS[id];
+      const x = x0 + 20 + (i % cols) * cw, y = y0 + 64 + Math.floor(i / cols) * 26, left = G.count(id) - inPot(id), ing = INGREDIENTS[id];
+      const can = left > 0 && this.pot.length < size;
       root.add(this.add.image(x + 8, y + 9, "items", id).setScale(1.25));
-      const t = this.add.text(x + 22, y, `${ITEMS[id].name} ${left}${"·".repeat(ing.rarity - 1) ? " " + "★".repeat(ing.rarity - 1) : ""}`, { ...font, fontSize: "13px", color: left > 0 && this.pot.length < 3 ? "#f2e6c9" : "#8d877b" });
+      const t = this.add.text(x + 22, y + 1, `${ITEMS[id].name} ${left}${ing.rarity > 1 ? " " + "★".repeat(ing.rarity - 1) : ""}`, { ...font, fontSize: "13px", color: can ? "#f2e6c9" : "#8d877b" });
       root.add(t);
-      if (left > 0 && this.pot.length < 3) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => { this.pot.push(id); this.buildCook(); });
+      if (can) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => { this.pot.push(id); this.buildCook(); });
     });
     // The pot.
-    const py = y0 + 74 + rows * 30;
-    root.add(this.add.text(x0 + 24, py + 10, "The pot:", { ...font, fontSize: "15px" }));
-    for (let k = 0; k < 3; k++) {
-      const bx = x0 + 110 + k * 46;
-      const box = this.add.rectangle(bx, py, 38, 38, 0x3a2c22).setOrigin(0, 0).setStrokeStyle(1, 0x8a6a4a);
+    const pty = y0 + py;
+    root.add(this.add.text(x0 + 20, pty + 10, "The pot:", { ...font, fontSize: "15px" }));
+    for (let k = 0; k < size; k++) {
+      const bx = x0 + 96 + k * 44;
+      const box = this.add.rectangle(bx, pty, 38, 38, 0x3a2c22).setOrigin(0, 0).setStrokeStyle(1, 0x8a6a4a);
       root.add(box);
       const id = this.pot[k];
-      if (id) { root.add(this.add.image(bx + 19, py + 19, "items", id).setScale(2)); box.setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.pot.splice(k, 1); this.buildCook(); }); }
+      if (id) { root.add(this.add.image(bx + 19, pty + 19, "items", id).setScale(2)); box.setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.pot.splice(k, 1); this.buildCook(); }); }
     }
-    // What it will make.
-    let preview = "Put something in the pot.";
+    // What it will make, or how near it is to something.
+    const known = COOK_RECIPES.filter((r) => knowsRecipe(r)).map((r) => r.key);
+    let preview = "Put something in the pot.", ok = this.pot.length > 0;
     if (this.pot.length) {
       const r = cookResult(this.pot), stars = ["", "plain", "good", "rich"][r.tier];
-      if (r.named && G.data.dishes.includes(r.id)) preview = `${r.named.name}: ${poss(r.named.god)} own dish (${stars}). ${effectText(mealEffect(r.id, r.tier))}.`;
+      const rec = r.recipe;
+      if (rec && rec.hearth && this.cookAt !== "hearth") { preview = `${knowsRecipe(rec) ? rec.name : "This"} wants baking: it can only be made at the hearth, with its oven.`; ok = false; }
+      else if (rec && knowsRecipe(rec)) preview = `${rec.name} (${stars}): ${effectText(mealEffect(r.id, r.tier))}.`;
+      else if (rec) preview = `Something about this smells right. You don't know this dish yet: cook it and see.`;
       else {
-        const plain = PLAIN[r.aretai];
-        preview = `${plain.name} (${stars}): ${effectText(mealEffect(`meal_${r.aretai}`, r.tier))}.${r.named ? "\nSomething about this combination smells like a festival..." : ""}`;
+        const hint = potHint(this.pot, known), skill = UIScene.cookSkill();
+        if (!hint) preview = "Plain fare: these don't make any dish you can think of. It will fill you, and nothing more.";
+        else if (hint.extra === 0 && hint.missing === 1) {
+          const n = hint.missed[0], kind = INGREDIENTS[Array.isArray(n) ? n[0] : n]?.kind;
+          preview = `It smells nearly right, as if it wants one thing more.${skill >= 4 && kind ? ` You'd guess it wants ${KIND_HINT[kind]} (Oikos ${skill}).` : " (A better cook, Oikos 4, might guess what.)"}`;
+        } else if (hint.missing === 0 && hint.extra === 1) preview = "There's a dish in this somewhere, but one thing doesn't belong.";
+        else preview = hint.missing > hint.extra ? "Promising, but there's more to it than this." : "Something in here wants to be a dish, but there's too much in the pot.";
+        preview = `Plain fare, as it stands. ${preview}`;
       }
-      preview += `\nA good cook (Oikos ${UIScene.cookSkill()}) may make it richer; so do fine ingredients.`;
+      if (ok) preview += `\nA good cook (Oikos ${UIScene.cookSkill()}) may make it richer; so do fine ingredients.`;
     }
-    root.add(this.add.text(x0 + 260, py - 2, preview, { ...font, fontSize: "13px", color: "#fbe39a", wordWrap: { width: w - 280 } }));
-    const ok = this.pot.length > 0;
-    const btn = this.add.text(x0 + 24, py + 52, "▶ Cook it", { ...font, fontSize: "17px", color: ok ? "#f2c14e" : "#8d877b" });
+    root.add(this.add.text(x0 + 110 + size * 44, pty - 2, preview, { ...font, fontSize: "13px", color: "#fbe39a", wordWrap: { width: w - 130 - size * 44 } }));
+    const btn = this.add.text(x0 + 20, pty + 54, "▶ Cook it", { ...font, fontSize: "17px", color: ok ? "#f2c14e" : "#8d877b" });
     root.add(btn);
     if (ok) btn.setInteractive({ useHandCursor: true }).on("pointerover", () => btn.setColor("#ffffff")).on("pointerout", () => btn.setColor("#f2c14e")).on("pointerdown", () => this.cook());
-    // The dishes of the gods you have found.
-    let ky = py + 90;
-    if (known.length) {
-      root.add(this.add.text(x0 + 24, ky, "Dishes of the gods you know:", { ...font, fontSize: "13px", color: "#c9b48f" })); ky += 20;
-      known.forEach((n, i) => root.add(this.add.text(x0 + 24 + (i % 2) * 310, ky + Math.floor(i / 2) * 17, `${n.name} (${n.god}): ${n.needs.map((x) => (Array.isArray(x) ? x.map((y) => ITEMS[y].name).join(" or ") : ITEMS[x].name)).join(", ")}`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 300 } })));
-    } else root.add(this.add.text(x0 + 24, ky, "Some old combinations are the gods' own dishes. You'll know one when you cook it.", { ...font, fontSize: "12px", color: "#8d877b" }));
-    root.add(this.add.text(W / 2, y0 + h - 22, "E or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    // The recipe book: what you know (click to fill the pot from your pack), then what you've heard of.
+    const by = y0 + bookY - 26;
+    const knownR = COOK_RECIPES.filter((r) => knowsRecipe(r)), heardR = COOK_RECIPES.filter((r) => !knowsRecipe(r) && heardOf(r));
+    root.add(this.add.text(x0 + 20, by, `Recipes you know (${knownR.length})${heardR.length ? ` and have heard of (${heardR.length})` : ""}. Click one you have everything for to fill the pot.`, { ...font, fontSize: "12px", color: "#c9b48f" }));
+    const sc = this.makeScroll(root, x0 + 16, y0 + bookY, w - 40, bookH, keep), book = sc.content;
+    let ry = 0;
+    if (!knownR.length && !heardR.length) book.add(this.add.text(4, 0, "None yet. Try things together and watch what the pot tells you, or ask people what they cook: Eudora at the inn, the households, folk on the road and in the huts.", { ...font, fontSize: "12px", color: "#8d877b", wordWrap: { width: w - 60 } }));
+    const fill = (r: Recipe): string[] | null => {
+      // One of each need from what you carry (the first option you have enough of).
+      const out: string[] = [];
+      for (const n of r.needs) {
+        const opts = Array.isArray(n) ? n : [n];
+        const id = opts.find((o) => G.count(o) > out.filter((x) => x === o).length);
+        if (!id) return null; out.push(id);
+      }
+      return out.length <= size ? out : null;
+    };
+    for (const r of knownR) {
+      const got = fill(r), bake = r.hearth && this.cookAt !== "hearth", too = r.needs.length > size;
+      const what = r.god ? `${poss(r.god)} dish` : `${r.aretai}`;
+      const t = this.add.text(4, ry, `${r.name}  ·  ${what}${r.hearth ? "  ·  baked" : ""}`, { ...font, fontSize: "13px", color: got && !bake && !too ? "#f2e6c9" : "#8d877b" });
+      book.add(t);
+      book.add(this.add.text(330, ry + 1, recipeWords(r) + (too ? "  (four things: the hearth)" : bake ? "  (at the hearth)" : ""), { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: w - 380 } }));
+      if (got && !bake && !too) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => { this.pot = got; this.buildCook(); });
+      ry += r.needs.length > 3 ? 30 : 19;
+    }
+    if (heardR.length) { book.add(this.add.text(4, ry + 4, "Heard of, but not all of it:", { ...font, fontSize: "12px", color: "#c9b48f" })); ry += 24; }
+    for (const r of heardR) {
+      book.add(this.add.text(4, ry, `${r.name}  ·  ${r.god ? `${poss(r.god)} dish` : r.aretai}`, { ...font, fontSize: "13px", color: "#b9a88a" }));
+      book.add(this.add.text(330, ry + 1, recipeWords(r, heardOf(r)) + ": find the rest", { ...font, fontSize: "11px", color: "#8d877b", wordWrap: { width: w - 380 } }));
+      ry += 19;
+    }
+    const more = sc.done();
+    root.add(this.add.text(W / 2, y0 + h - 22, `E or Esc to close${more ? "   ·   wheel or arrow keys to scroll the recipes" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
   cook() {
     const pot = [...this.pot];
     if (pot.some((id) => G.count(id) < pot.filter((x) => x === id).length)) { this.pot = []; this.buildCook(); return; }
+    const r = cookResult(pot), rec = r.recipe;
+    if (rec?.hearth && this.cookAt !== "hearth") return;
     const b = labor(EFFORT.hand, 1, "Oikos"); if (b === null) return;
-    const r = cookResult(pot);
     // Fine ingredients make a finer dish: if every one can come from your better stock, use it.
     const fine = pot.every((id) => UIScene.countQ(id, 2) >= pot.filter((x) => x === id).length);
     for (const id of pot) UIScene.takeQ(id, 1, fine ? 2 : 1);
-    const skill = UIScene.cookSkill(), roll = d12(), well = roll <= Math.ceil(skill / 2);
-    const blest = this.cookAt === "hearth" && (G.blessed("hearth") || G.wreathHas("barley")); // a blessed hearth, a barley wreath
-    const tier = Math.min(3, r.tier + (fine ? 1 : 0) + (well ? 1 : 0) + (blest ? 1 : 0));
-    const first = !G.data.dishes.includes(r.id);
-    if (first) G.data.dishes.push(r.id);
+    const skill = UIScene.cookSkill(), roll = d12(), well = !!rec && roll <= Math.ceil(skill / 2);
+    const blest = !!rec && this.cookAt === "hearth" && (G.blessed("hearth") || G.wreathHas("barley")); // a blessed hearth, a barley wreath
+    const tier = rec ? Math.min(3, r.tier + (fine ? 1 : 0) + (well ? 1 : 0) + (blest ? 1 : 0)) : 1;
+    const first = !!rec && !knowsRecipe(rec);
+    if (first) { G.data.dishes.push(r.id); delete (G.data.heard ??= {})[rec!.key]; G.note("recipe"); }
     G.note("cook"); G.note(`cook:${r.id}`);
-    SOUND.sfx(r.named && first ? "find" : "pickup");
+    SOUND.sfx(first ? "find" : "pickup");
     const got = give(r.id, 1, tier);
     const how = [fine && "fine ingredients", well && `well cooked (Oikos d12 ${roll})`, blest && "a blessed hearth"].filter(Boolean).join(", ");
-    if (r.named && first) G.say(`A dish of the gods! ${r.named.name}: ${r.named.desc}`);
-    G.say(`You cook: ${got}${how ? ` (${how})` : ""}. Eaten: ${effectText(mealEffect(r.id, tier))}.${b}`);
+    if (first) G.say(rec!.god ? `A dish of the gods! ${rec!.name}: ${rec!.desc}` : `A new dish! ${rec!.name}: ${rec!.desc} (It's in your recipes now.)`);
+    if (!rec) G.say(`It makes nothing in particular: ${got}. Eaten, it fills you, and that's all.${b}`);
+    else G.say(`You cook: ${got}${how ? ` (${how})` : ""}. Eaten: ${effectText(mealEffect(r.id, tier))}.${b}`);
     this.pot = []; this.buildCook();
   }
 

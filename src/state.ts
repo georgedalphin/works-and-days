@@ -187,6 +187,8 @@ export interface SaveData {
   fest: Record<string, { rite?: number; feast?: number; agon?: number; place?: number }>;
   /** The dishes you have cooked, so you know them when you see them in the pot. */
   dishes: string[];
+  /** Recipes you've heard part of: recipe key → which of its needs you were told. */
+  heard?: Record<string, number[]>;
   tir: { step: number; ev: Record<string, number>; base: Record<string, number>; doneDay: number; spot: number; met: boolean; said: number };
   /** The gods at work: gifts and troubles waiting in their domains, powers used, Chosen marks, charges, and days. */
   divine: {

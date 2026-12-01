@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { CROPS, seedId, WHEEL } from "./data";
-import { DISH_IDS, NAMED } from "./cooking";
+import { DISH_IDS, COOKED_ITEMS, recipeByOut } from "./cooking";
 import { FORAGE } from "./forage";
 import { ASPECTS, PHARM_ICON_IDS, type Aspect } from "./pharmakeia";
 import { DYE_ICON_IDS, DYE_FORAGE_ICON, DYES, DYE_IDS } from "./dyes";
@@ -1039,7 +1039,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
   "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
-  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS];
+  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
   Millet: ["#d9b25e", "#b38f48"], Chickpeas: ["#d8c48e", "#9aa04a"], Melon: ["#7aa04a", "#e8c86a"], Mint: ["#5e9f5a", "#3f7a3f"],
@@ -1214,11 +1214,24 @@ function drawIcon(c: Ctx, o: number, id: string) {
     for (let i = 0; i < 10; i++) { px(c, o + 7 - Math.floor(i / 3), 3 + i, 1, 1, "#b08a52"); px(c, o + 8 + Math.floor(i / 3), 3 + i, 1, 1, "#b08a52"); }
     px(c, o + 7, 2, 2, 2, "#5a4020"); for (const y of [6, 9]) { px(c, o + 6, y, 1, 1, "#3a2810"); px(c, o + 9, y, 1, 1, "#3a2810"); } return;
   }
+  if (id === "Bread") { // a round loaf, scored
+    px(c, o + 3, 6, 10, 6, "#c88a4a"); px(c, o + 4, 5, 8, 1, "#c88a4a"); px(c, o + 2, 8, 12, 3, "#c88a4a"); px(c, o + 3, 12, 10, 1, "#8a5a2a");
+    px(c, o + 5, 6, 6, 1, "#e0a868"); px(c, o + 5, 8, 1, 2, "#8a5a2a"); px(c, o + 8, 7, 1, 2, "#8a5a2a"); px(c, o + 11, 8, 1, 2, "#8a5a2a"); return;
+  }
+  if (id === "Maza") { // a flat barley cake
+    px(c, o + 2, 8, 12, 4, "#d8c08a"); px(c, o + 3, 7, 10, 1, "#d8c08a"); px(c, o + 3, 12, 10, 1, "#9a8050");
+    for (const [x, y] of [[4, 9], [7, 8], [10, 10], [12, 8], [6, 11]]) px(c, o + x, y, 1, 1, "#a8905a"); return;
+  }
+  if (id === "Cheese") { // a white round, a wedge cut out
+    px(c, o + 2, 6, 12, 7, "#f2ead0"); px(c, o + 3, 5, 10, 1, "#f2ead0"); px(c, o + 2, 13, 12, 1, "#c8b890");
+    px(c, o + 9, 5, 5, 4, "rgba(0,0,0,0)"); c.clearRect(o + 9, 5, 5, 4); px(c, o + 9, 9, 5, 1, "#d8cca8"); px(c, o + 9, 5, 1, 4, "#d8cca8");
+    for (const [x, y] of [[4, 8], [6, 11], [11, 11]]) px(c, o + x, y, 1, 1, "#d8cca8"); return;
+  }
   if (id.startsWith("meal_") || id.startsWith("dish_")) {
     // A clay bowl, its food colored by the Aretai (plain dishes) or the god (a god's dish), steam rising.
     const GOD_COL: Record<string, string> = { Hades: "#5a4a6a", Hecate: "#6a4a8a" };
-    const ar = id.slice(5), named = NAMED.find((n) => `dish_${n.key}` === id);
-    const col = named ? GOD_COL[named.god] ?? WHEEL.find((w) => w.god === named.god)?.color ?? "#c9a35a" : WHEEL.find((w) => w.aretai === ar)?.color ?? "#c9a35a";
+    const rec = recipeByOut(id), named = rec?.god ? rec : undefined, ar = rec?.aretai ?? id.slice(5);
+    const col = id === "meal_plain" ? "#a8966e" : named ? GOD_COL[named.god!] ?? WHEEL.find((w) => w.god === named.god)?.color ?? "#c9a35a" : WHEEL.find((w) => w.aretai === ar)?.color ?? "#c9a35a";
     px(c, o + 2, 8, 12, 1, "#9c5532"); px(c, o + 3, 9, 10, 3, "#c4703f"); px(c, o + 5, 12, 6, 2, "#9c5532");
     px(c, o + 3, 7, 10, 2, col); px(c, o + 5, 6, 6, 1, col); px(c, o + 6, 7, 2, 1, "rgba(255,255,255,0.45)");
     if (named) { px(c, o + 7, 10, 2, 1, "#f2d27a"); } // a gold mark: a god's dish
