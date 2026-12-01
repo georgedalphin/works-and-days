@@ -108,6 +108,30 @@ export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "ba
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 
+/**
+ * How a creature fights: it closes to its ring, makes a few feints (circling you, darting in and out, or a display:
+ * pawing, rearing, swaying), then winds up (it stops and flashes: the warning) and lunges once, straight, at where you
+ * were. Step aside and it misses; then it backs off and begins again. feints: how many, at least and at most;
+ * windup: seconds of warning; lunge: its lunge speed as a multiple of its charge; ring: how far off it feints.
+ */
+export interface FightStyle { feints: [number, number]; moves: ("circle" | "dart" | "display")[]; windup: number; lunge: number; ring: number }
+const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: number, lunge: number, ring: number): FightStyle => ({ feints, moves, windup, lunge, ring });
+export const FIGHT_DEFAULT = STYLE([1, 2], ["circle", "dart"], 0.45, 1.3, 40);
+export const FIGHT: Record<string, FightStyle> = {
+  wolf: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), melankyos: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), // circles and snaps
+  jackal: STYLE([2, 4], ["dart", "circle", "dart"], 0.3, 1.3, 34), fox: STYLE([2, 3], ["dart", "circle"], 0.3, 1.3, 32), // dart in and out
+  boar: STYLE([1, 2], ["display", "dart"], 0.55, 1.5, 48), // paws the ground, false rushes, then a long charge
+  bear: STYLE([1, 2], ["display", "circle"], 0.6, 1.25, 40), // rears up, swipes the air
+  lion: STYLE([1, 2], ["circle", "display"], 0.45, 1.5, 46), // low and circling, then the pounce
+  deer: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ibex: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ram: STYLE([1, 2], ["display", "dart"], 0.5, 1.45, 44), // head down, stamping
+  skeleton: STYLE([1, 2], ["circle", "display"], 0.5, 1.2, 34), eidolon: STYLE([2, 3], ["circle", "dart"], 0.4, 1.3, 36), // lurching; drifting in and out
+  brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
+  crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
+  strix: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44), stymphalian: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44),
+  sphinx: STYLE([1, 2], ["display", "circle"], 0.55, 1.45, 46), empousa: STYLE([1, 2], ["circle", "dart"], 0.4, 1.4, 36), lampad: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 38),
+};
+const randInt = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+
 export class Animal {
   sprite: Phaser.Physics.Arcade.Sprite;
   /** "stalk": the scene is moving it, on the hunt for something other than you (or at its kill). */
@@ -129,6 +153,12 @@ export class Animal {
   /** The scene decides what happens when it notices you (the Aggression roll) and when it lands a blow. */
   decide?: (a: Animal) => void;
   strikes?: (a: Animal) => void;
+  /** The scene's word that a blow is coming (a growl, a snort): called as it winds up. */
+  telegraph?: (a: Animal) => void;
+  /** Where it is in a bout (see FightStyle): closing in, feinting, winding up, lunging or backing off. */
+  fightPhase: "close" | "feint" | "windup" | "lunge" | "back" = "close";
+  fightT = 0; feintLen = 0; feintsLeft = 0; feintMove: FightStyle["moves"][number] = "circle"; lungeAng = 0; circleSign = 1;
+  private tintWas: number | null | undefined = undefined;
   hp = -1; // set from the quarry table on the first hit
   /** Footing: the pace it means to go (before mud, brush or water slows it), what was last applied, and its breath in deep water. */
   /** Held at bay by a hound (seconds left), and how long before it can be held again. */
@@ -239,21 +269,72 @@ export class Animal {
       if (this.awayT > 0.8 || (this.awayT > 0.3 && dist > threat) || dist > threat * 3) { this.retreat(player); return; }
     }
     if (this.state === "recoil") {
-      if (this.timer <= 0) { this.state = "charge"; }
+      if (this.timer <= 0) { this.state = "charge"; this.fightPhase = "back"; this.fightT = 0.3; this.restoreTint(); }
       return;
     }
     const gu = (d.giveUp ?? 230) * PURSUIT.mult; // a fleet-footed quarry (Aiolos) is given up sooner
     const lost = d.temper === "hunter" ? dist > gu * 1.5 // a hunter keeps on until you're far out of reach
       : d.temper === "defender" ? false
       : this.chaseT <= 0 || dist > gu;
-    if (lost) { this.state = "idle"; this.timer = 2; s.setVelocity(0, 0); return; } // it gives up
-    const ang = Math.atan2(player.y + 3 - s.y, player.x - s.x);
-    s.setVelocity(Math.cos(ang) * d.charge, Math.sin(ang) * d.charge);
-    if (dist < 10) {
-      this.strikes?.(this);
-      this.state = "recoil"; this.timer = 1.0; // a breath between blows
-      s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60);
+    if (lost) { this.state = "idle"; this.timer = 2; s.setVelocity(0, 0); this.restoreTint(); this.fightPhase = "close"; return; } // it gives up
+    const ang = Math.atan2(player.y + 3 - s.y, player.x - s.x), st = FIGHT[this.kind] ?? FIGHT_DEFAULT;
+    const go = (a: number, sp: number) => s.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
+    this.fightT -= dt;
+    switch (this.fightPhase) {
+      case "close": // run in to its ring
+        if (dist > st.ring) { go(ang, d.charge); break; }
+        this.feintsLeft = randInt(st.feints[0], st.feints[1]); this.nextFeint(st);
+        break;
+      case "feint": {
+        if (dist > st.ring * 2.4) { this.fightPhase = "close"; this.restoreTint(); break; } // you got clear: it closes again
+        if (this.feintMove === "circle") { // sideways round you, holding its distance
+          const t = ang + this.circleSign * Math.PI / 2, radial = Math.max(-60, Math.min(60, (dist - st.ring) * 2.5)), sp = d.charge * 0.45;
+          s.setVelocity(Math.cos(t) * sp + Math.cos(ang) * radial, Math.sin(t) * sp + Math.sin(ang) * radial);
+        } else if (this.feintMove === "dart") { // in, then out again: a snap that doesn't land
+          const inward = this.fightT > this.feintLen / 2;
+          if (inward && dist < 16) go(ang + Math.PI, d.charge * 0.6); else go(inward ? ang : ang + Math.PI, d.charge * (inward ? 0.8 : 0.6));
+        } else { s.setVelocity(0, 0); this.flicker(0xffe6c4, 7); } // a display: pawing, rearing, swaying
+        if (this.fightT <= 0) { this.restoreTint(); if (--this.feintsLeft > 0) this.nextFeint(st); else this.startWindup(st); }
+        break;
+      }
+      case "windup": // the warning: still, and flashing
+        s.setVelocity(0, 0); this.flicker(0xff8a6a, 12, 0xffc4a8); // never quite its own color while it winds up
+        if (this.fightT <= 0) {
+          this.restoreTint(); this.fightPhase = "lunge"; this.lungeAng = ang; // it commits to where you are now
+          this.fightT = Math.max(0.18, Math.min(0.6, (dist + 16) / (d.charge * st.lunge)));
+        }
+        break;
+      case "lunge":
+        go(this.lungeAng, d.charge * st.lunge);
+        if (dist < 11 + d.charge * st.lunge * dt * 0.6) { // (a fast lunge can't skip past you between frames)
+          this.strikes?.(this);
+          this.state = "recoil"; this.timer = 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60);
+        } else if (this.fightT <= 0) { this.fightPhase = "back"; this.fightT = 0.35; } // missed
+        break;
+      case "back": // gives ground, then begins again
+        if (dist < st.ring) go(ang + Math.PI, d.charge * 0.4); else s.setVelocity(0, 0);
+        if (this.fightT <= 0) { this.feintsLeft = randInt(st.feints[0], st.feints[1]); this.nextFeint(st); }
+        break;
     }
+  }
+
+  private nextFeint(st: FightStyle) {
+    this.fightPhase = "feint";
+    this.feintMove = st.moves[Math.floor(Math.random() * st.moves.length)];
+    this.feintLen = this.fightT = this.feintMove === "display" ? 0.6 + Math.random() * 0.3 : 0.5 + Math.random() * 0.4;
+    if (Math.random() < 0.4) this.circleSign = -this.circleSign;
+  }
+  private startWindup(st: FightStyle) { this.fightPhase = "windup"; this.fightT = st.windup; this.telegraph?.(this); }
+  /** Flash a tint on and off (n times a second), remembering any tint it already had. */
+  private flicker(col: number, n: number, off?: number) {
+    const s = this.sprite;
+    if (this.tintWas === undefined) this.tintWas = s.isTinted ? s.tintTopLeft : null;
+    if (Math.floor(this.fightT * n) % 2 === 0) s.setTint(col); else if (off !== undefined) s.setTint(off); else if (this.tintWas === null) s.clearTint(); else s.setTint(this.tintWas);
+  }
+  private restoreTint() {
+    if (this.tintWas === undefined) return;
+    if (this.tintWas === null) this.sprite.clearTint(); else this.sprite.setTint(this.tintWas);
+    this.tintWas = undefined;
   }
 
   /** A defender breaks off: it turns and goes off a little way, and won't come at you again for a while. */
@@ -262,12 +343,12 @@ export class Animal {
     const ang = Math.atan2(s.y - from.y, s.x - from.x) + rand(-0.4, 0.4);
     const sp = Math.max(d.walk * 2, d.flee ? Math.min(d.flee, d.charge) * 0.6 : d.charge * 0.4);
     s.setVelocity(Math.cos(ang) * sp, Math.sin(ang) * sp);
-    this.state = "flee"; this.timer = rand(1.2, 2);
+    this.state = "flee"; this.timer = rand(1.2, 2); this.restoreTint(); this.fightPhase = "close";
     this.rolled = true; this.rerollT = 30; this.awayT = 0; this.plx = undefined;
     this.retreats?.(this);
   }
 
-  charge(seconds = 5) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; }
+  charge(seconds = 5) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; if (this.fightPhase !== "feint" && this.fightPhase !== "windup") this.fightPhase = "close"; }
 
   animate(dt: number) {
     const s = this.sprite, d = this.def;

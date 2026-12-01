@@ -4137,7 +4137,7 @@ abstract class PlayScene extends Phaser.Scene {
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
     const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
-    for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); }
+    for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); a.telegraph ??= (x) => { if (Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 200) SOUND.sfx("growl"); }; }
     const lights = this.animals.some((a) => a.kind === "eidolon") ? this.fireLights() : [];
     if (!this.paused) { this.shadeTick(); this.thrallTick(dt); this.wispTick(dt); }
     if (!this.paused) for (const a of this.animals) {
@@ -11748,6 +11748,9 @@ class UIScene extends Phaser.Scene {
       "THE ARTS (R)",
       "Rites you know, and weaving. The Rural Arts (Hearth Blessing, Crop Blessing, Flock Thriving, Dawn Renewal, Wild Panic, Solar Witness) are taught by country folk; each is done in its place, and components, the hour and the season lower its CRs. Crowns and wreaths are woven of fresh plants (sprigs cut from trees with the sickle): a crown is worn, a wreath hangs at home.",
       "The dead: ghosts walk less often now, and fewer come at you. Speak to a shade that isn't attacking (E) to learn its name and how it died; give it honey, milk, wine or asphodel and it comes to know you. The Chthonic Arts: Speak with the Dead and Spirit Guidance (taught by a graveyard's keeper), Ancestral Communion at your altar (Myrrhine), Soul Binding (bind a willing or beaten shade to you or your homestead) and the forbidden Raise Corpse (both from Melinoe, met by night at mountain crossroads). Beware the marsh-light, and Hecate's hounds at crossroads.",
+      "",
+      "READING A FIGHT",
+      "A beast that comes for you doesn't just rush in. It circles, darts in and out, paws the ground or rears up: feints, to unsettle you. Then it stops and flashes red, with a growl: the warning. Its lunge goes straight at where you stood, so step aside and it misses. Wolves and jackals give little warning; a boar or a bear gives more, and hits harder. Strike while it feints, or in the moment after it misses.",
       "",
       "ERRANDS",
       "Now and then someone looks troubled: a villager, a neighbor in the village, a traveler on the road, a farmer, the folk of a hut. Ask what's wrong. Something lost out in a certain stretch of country (it glints when you come near: nearer with Kardia); a goat or ewe strayed (hold out food, or a crook, and lead it home on a cord); someone gone into the cave who never came out (find them, and they follow your light up the ladder); a sealed tablet to carry to a farm or hut, and the answer back; something to gather fresh in a certain land; a traveler to walk safely to the village. Sometimes a beast or the dead are there first. One errand at a time; the journal (J) says where and how many days are left, and your map (use the Map item) marks it ✕. A traveler waits at the inn: give it to Eudora.",
