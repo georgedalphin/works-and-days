@@ -11494,7 +11494,54 @@ class UIScene extends Phaser.Scene {
     const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(W / 2 - 456, TOP, 912, VIEW);
     const mask = mg.createGeometryMask();
     const col = (lines: string[], x: number) => this.add.text(x, TOP + 4, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 2, wordWrap: { width: 418 } }).setMask(mask);
-    const pageObjs = pages.map(([l, r]) => [col(l, W / 2 - 444), col(r, W / 2 + 14)]);
+    // The first page: every key, in two tables (the key in gold, right-aligned, and what it does).
+    const KEYS: [string, string][][] = [[
+      ["", "MOVING"],
+      ["W A S D, arrows", "Walk"],
+      ["Shift (tap)", "Run in bursts (each tap spends a little Air)"],
+      ["X", "Creep, low and quiet; X again to stand"],
+      ["", ""],
+      ["", "DOING"],
+      ["Space, left click", "Use what you hold: tool, weapon, food, clothes"],
+      ["E, right click", "Talk, open, pick, take; calm a beast (food in hand)"],
+      ["Q", "Study what is in front of you"],
+      ["1 – 0, wheel", "Choose an item from the hotbar"],
+      ["Hold Space, click", "Aim, then shoot or throw (bow, sling, spear)"],
+      ["Space (a tap)", "Thrust with a spear or javelin"],
+      ["Hold V", "Sing: 1–8 the notes, the wheel the harmonia"],
+      ["", ""],
+      ["", "FISHING (hold a rod)"],
+      ["Space", "Cast, facing water; Space again when it bites"],
+      ["Space", "Press as the mark crosses the green"],
+    ], [
+      ["", "WINDOWS"],
+      ["I, Tab", "Belongings: swap, wear, drop"],
+      ["C", "Crafting by hand"],
+      ["R", "The Arts: rites and weaving"],
+      ["J", "Journal"],
+      ["L", "Past messages"],
+      ["K", "Lore book (Q closes it too)"],
+      ["F", "The gods"],
+      ["P", "Who you are"],
+      ["H, /, ?", "This help (← → turn the page)"],
+      ["M", "Sound on or off"],
+      ["N", "Music on or off"],
+      ["Esc", "Close a window; with none open, pause and save"],
+      ["Right click", "Close any window"],
+      ["", ""],
+      ["", "IN A WINDOW"],
+      ["1 – 9", "Choose a numbered answer"],
+      ["↑ ↓, PgUp, PgDn", "Scroll (or the wheel)"],
+      ["Home, End", "To the top, to the bottom"],
+      ["E", "Close a chest, a workbench or a stall"],
+      ["Y, N", "Answer yes or no"],
+      ["Space", "Each step of a rite"],
+    ]];
+    const keyCols = (rows: [string, string][], x: number) => [
+      this.add.text(x + 128, TOP + 4, rows.map(([k]) => k).join("\n"), { ...font, fontSize: "13px", lineSpacing: 4, color: "#f2c14e", align: "right" }).setOrigin(1, 0).setMask(mask),
+      this.add.text(x + 140, TOP + 4, rows.map(([k, d]) => (k ? d : d.toUpperCase())).join("\n"), { ...font, fontSize: "13px", lineSpacing: 4 }).setMask(mask),
+    ];
+    const pageObjs = [[...keyCols(KEYS[0], W / 2 - 444), ...keyCols(KEYS[1], W / 2 + 14)], ...pages.map(([l, r]) => [col(l, W / 2 - 444), col(r, W / 2 + 14)])];
     const foot = this.add.text(W / 2, H - 26, "", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
     const bar = this.add.graphics();
     const arrows = [this.add.text(W / 2 + 448, TOP - 2, "▲", { ...font, fontSize: "12px", color: "#f2c14e" }).setOrigin(0.5, 1), this.add.text(W / 2 + 448, BOT + 2, "▼", { ...font, fontSize: "12px", color: "#f2c14e" }).setOrigin(0.5, 0)];
@@ -11511,10 +11558,11 @@ class UIScene extends Phaser.Scene {
     };
     this.helpScroll = (dy: number) => setOff(off + dy);
     const showPage = (n: number) => {
-      page = (n + pages.length) % pages.length;
+      page = (n + pageObjs.length) % pageObjs.length;
       pageObjs.forEach((objs, i) => objs.forEach((o) => o.setVisible(i === page)));
       setOff(0);
-      foot.setText(`Page ${page + 1} of ${pages.length}  ·  ← → or click to turn the page  ·  wheel or ↑ ↓ to scroll  ·  H, /, Space or Esc to close`);
+      title.setText(page === 0 ? "Works & Days: the keys" : "Works & Days");
+      foot.setText(`Page ${page + 1} of ${pageObjs.length}  ·  ← → or click to turn the page  ·  wheel or ↑ ↓ to scroll  ·  H, /, Space or Esc to close`);
     };
     showPage(0);
     const lt = pageObjs[0][0], rt = pageObjs[0][1];
@@ -12547,6 +12595,7 @@ class UIScene extends Phaser.Scene {
   openPause() {
     const ps = this.playScene(); if (!ps) return;
     this.showTalk("Paused", G.dateLabel(), "Your life is saved each dawn. You can also save now and leave, and pick up exactly here.", [
+      { label: "The keys", fn: () => { this.closeTalk(); this.help.setVisible(true); this.modal = true; this.helpPage?.(0); } },
       { label: "Save and quit to the title", fn: () => this.quitToTitle(true) },
       { label: "Quit without saving (back to the last save)", fn: () => this.choose("Quit without saving? Anything since your last save will be lost.", () => this.quitToTitle(false)) },
     ]);
