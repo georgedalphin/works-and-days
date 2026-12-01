@@ -150,14 +150,14 @@ function learnRecipe(r: Recipe, who: string, full: boolean, pron = "they"): stri
   // All but one thing (more of it than you had).
   const keep = hidden[Math.floor(Math.random() * hidden.length)];
   heard[r.key] = r.needs.map((_, i) => i).filter((i) => i !== keep);
-  return `${who} talks about ${nm}: ${recipeWords(r, heard[r.key])}, ${pick([`and something else ${pron} won't tell`, `and one more thing ${pron} can't call to mind`, `"and the rest is my secret"`])}. (Heard of: see it when you cook; find the last of it yourself.)`;
+  const P = pron.charAt(0).toUpperCase() + pron.slice(1);
+  return `${who} talks about ${nm}: ${recipeWords(r, heard[r.key])}. ${pick([`What that last thing is, ${pron} won't tell.`, `The last thing ${pron} can't call to mind.`, `${P} smile${pron === "they" ? "" : "s"}: "The rest is my secret."`])} (Heard of: see it when you cook; find the last of it yourself.)`;
 }
 /**
  * Talk turns to food: someone shares a recipe they know (by who they are), whole if they like you or by chance,
  * otherwise all but one thing. Returns text to append, or "".
  */
 function recipeTalk(o: { who: string; topics?: string; chance?: number; friend?: boolean; pron?: string }): string {
-  if (Math.random() > (o.chance ?? 0.25) + 0.02 * (G.data.aretai.Oikos ?? 3)) return "";
   const theirs = (RECIPE_FROM[o.topics ?? ""] ?? []).map((k) => COOK_RECIPES.find((r) => r.key === k)!).filter((r) => r && !knowsRecipe(r));
   const pool = theirs.length ? theirs : COMMON_RECIPES.map((k) => COOK_RECIPES.find((r) => r.key === k)!).filter((r) => !knowsRecipe(r));
   if (!pool.length) return "";
@@ -165,9 +165,20 @@ function recipeTalk(o: { who: string; topics?: string; chance?: number; friend?:
   const line = learnRecipe(r, o.who, !!o.friend || Math.random() < 0.35, o.pron);
   return line ? `\n\n${line}` : "";
 }
+/**
+ * Learning something in talk: one Logos check for the whole conversation (d12 at or under Logos, adjusted by the
+ * setting: a long evening by a fire is easier to learn from than a word in passing). On a success, they tell you
+ * about something in the world (hearsay) or, now and then, a recipe. Returns text to append, or "".
+ */
+function talkLearn(o: { who: string; topics?: string; god?: string; terrain?: number; mod: number; friend?: boolean; pron?: string; cook?: string; noFood?: boolean }): string {
+  const need = Math.max(1, (G.data.aretai.Logos ?? 3) + o.mod), roll = 1 + Math.floor(Math.random() * 12);
+  if (roll > need) return "";
+  const recipeFirst = Math.random() < 0.35;
+  const lore = () => hearsay(o), food = () => o.noFood ? "" : recipeTalk({ who: o.cook ?? o.who, topics: o.topics, friend: o.friend, pron: o.pron });
+  const got = (recipeFirst ? food() : lore()) || (recipeFirst ? lore() : food());
+  return got ? `${got}\n(You listened well: Logos d12 ${roll}, needed 1–${Math.min(12, need)}.)` : "";
+}
 function hearsay(o: { who: string; topics?: string; god?: string; terrain?: number; chance?: number }): string {
-  const logos = G.data.aretai.Logos ?? 3;
-  if (Math.random() > (o.chance ?? 0.3) + 0.02 * logos) return ""; // a good listener (Logos) catches more
   const topics = (TALK_TOPICS[o.topics ?? ""] ?? []).filter((id) => LORE[id]);
   const land = o.terrain ? terrain(o.terrain).name : "";
   const pool: { id: string; w: number; deep: boolean }[] = [];
@@ -3337,7 +3348,7 @@ abstract class PlayScene extends Phaser.Scene {
     const u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.talkToFriend(f, t), he = f.female ? "she" : "he", him = f.female ? "her" : "him";
     const opts: { label: string; fn: () => void }[] = [];
     const respawn = () => { for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = false; };
-    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const g = this.warmth(); u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, chance: 0.3 })}${recipeTalk({ who: f.name, topics: f.trade, chance: 0.25, friend: true, pron: he })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const g = this.warmth(); u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. (+${g}: ${relLabel(G.rel(f.id))})${talkLearn({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, mod: -1, friend: true, pron: he })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today && !(held.id === "Garland" && G.rel(f.id) >= MARRY_REL && !G.spouse)) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -3843,7 +3854,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -7346,7 +7357,7 @@ class WildScene extends PlayScene {
     const opts: { label: string; fn: () => void }[] = [];
     if (f.hosted !== today) opts.push({ label: "Sit at their table", fn: () => {
       f.hosted = today; G.addFatigue(-20);
-      again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${hearsay({ who: "the farmer", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, chance: 0.5 })}${recipeTalk({ who: "The farmer's wife", topics: `farm_${f.kind}`, chance: 0.4, friend: (f.rel ?? 0) >= 3, pron: "she" })}`);
+      again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${talkLearn({ who: "the farmer", cook: "The farmer's wife", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, mod: 0, friend: (f.rel ?? 0) >= 3, pron: "she" })}`);
     } });
     // The farm gate: today's stock, cheaper than the market.
     if (f.stockDay !== today) {
@@ -7430,7 +7441,7 @@ class WildScene extends PlayScene {
     if (hut.hosted !== today) opts.push({ label: "Accept their hospitality", fn: () => {
       hut.hosted = today;
       G.data.fatigue = Math.max(0, G.data.fatigue - 30); G.essence = { ...G.essenceMax };
-      u.showTalk(kind.title, names, `They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while, and listen to them talk. (Energy +30, Essence full.)${hearsay({ who: "the eldest of them", topics: kind.id, god: kind.patron, terrain: this.rec.terrain, chance: 0.5 })}${recipeTalk({ who: "The one who cooked", topics: kind.id, chance: 0.45, pron: "they" })}`, [{ label: "Back", fn: again }]);
+      u.showTalk(kind.title, names, `They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while, and listen to them talk. (Energy +30, Essence full.)${talkLearn({ who: "the eldest of them", cook: "The one who cooked", topics: kind.id, god: kind.patron, terrain: this.rec.terrain, mod: 0, pron: "they" })}`, [{ label: "Back", fn: again }]);
     } });
     const held = G.selectedItem;
     const food = held && (ITEMS[held.id].kind === "crop" || ["Milk", "Honey", "Meat", "Grapes", "Wine", "WildGrapes", "Plum", "Cornel", "Mint", "Thyme"].includes(held.id));
@@ -9260,7 +9271,7 @@ class WildScene extends PlayScene {
     // Passing the time with people on the road: they talk of what they know.
     if (!d.hostile && g.done.talk === undefined && !w.lying) opts.push({ label: `Pass the time with ${g.people.length > 1 ? "them" : w.folk.female ? "her" : "him"}`, fn: () => {
       g.done.talk = today;
-      const heard = hearsay({ who: w.folk.name, topics: d.id, god: g.god, terrain: this.rec.terrain, chance: 0.55 }) + recipeTalk({ who: w.folk.name, topics: d.id, chance: 0.3, pron: w.folk.female ? "she" : "he" });
+      const heard = talkLearn({ who: w.folk.name, topics: d.id, god: g.god, terrain: this.rec.terrain, mod: -1, pron: w.folk.female ? "she" : "he" });
       again(`You stand a while and talk: where ${g.people.length > 1 ? "they've" : w.folk.female ? "she's" : "he's"} been, the weather, the price of things.${heard || ` Nothing you didn't know, but it passes the time pleasantly.`}`);
     } });
     switch (d.id) {
@@ -10388,7 +10399,7 @@ class VillageScene extends PlayScene {
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const g = this.warmth(); ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${hearsay({ who: f.name, topics: h.trade.id, god: h.trade.patron, terrain: 3, chance: 0.35 })}${f.age !== "child" ? recipeTalk({ who: f.name, topics: h.trade.id, chance: 0.25, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" }) : ""}`); } });
+    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const g = this.warmth(); ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -10820,7 +10831,7 @@ class UIScene extends Phaser.Scene {
       "FLOWERS AND DYES: anemones, hyacinths, narcissus, violets, irises and lilies for gifts and offerings; madder (red), weld (yellow), woad (blue), the saffron crocus, murex shells from the shore (purple) and alum from the hills to fix the color. Build a dye vat (workbench) and dye cloth, or the clothes you wear.",
       "",
       "COOKING",
-      "Cooking, at a campfire (three things in the pot) or the hearth (four, and an oven for bread and cakes), E: only real recipes make real dishes, each strengthening an Aretai for a while, or a god's own dish that brings the god near. Anything else comes out plain fare. Find recipes by trying (the pot tells you when you're close, or when something doesn't belong) or learn them from people: Eudora at the inn, households, huts, farms and folk on the road, who may keep one thing back. Bread, barley cake and cheese go into other dishes. Eat with Space.",
+      "Cooking, at a campfire (three things in the pot) or the hearth (four, and an oven for bread and cakes), E: only real recipes make real dishes, each strengthening an Aretai for a while, or a god's own dish that brings the god near. Anything else comes out plain fare. Find recipes by trying (the pot tells you when you're close, or when something doesn't belong) or learn them from people (a Logos check, as with all you learn in talk; or ask Eudora at the inn what's in her pot): households, huts, farms and folk on the road, who may keep one thing back. Bread, barley cake and cheese go into other dishes. Eat with Space.",
       "",
       "FISHING",
       "Make a rod (C). Hold it and press Space facing water within three paces to cast. Strike (Space) when the float dips, then press as the mark crosses the green. Fresh water and the sea hold different fish; the deep holds the big ones; dawn, dusk and rain bring them up.",
@@ -10829,7 +10840,7 @@ class UIScene extends Phaser.Scene {
       "Rites you know, and weaving. The Rural Arts (Hearth Blessing, Crop Blessing, Flock Thriving, Dawn Renewal, Wild Panic, Solar Witness) are taught by country folk; each is done in its place, and components, the hour and the season lower its CRs. Crowns and wreaths are woven of fresh plants (sprigs cut from trees with the sickle): a crown is worn, a wreath hangs at home.",
       "",
       "HEARSAY",
-      "People talk of what they know: chatting with villagers and neighbors, passing the time with travelers on the road, sitting by a hut's fire, talking with your friends. Now and then it teaches you what some plant, beast, sign or wonder is (Basics), and someone who knows it well (a hunter about deer, the beekeeper about bees) tells you how it behaves (Deep). Logos makes you a better listener. Full understanding you must study yourself (Q).",
+      "People talk of what they know: chatting with villagers and neighbors, passing the time with travelers on the road, sitting by a hut's fire, talking with your friends. Now and then it teaches you what some plant, beast, sign or wonder is (Basics), and someone who knows it well (a hunter about deer, the beekeeper about bees) tells you how it behaves (Deep). Whether you take anything away is a Logos check, once a conversation: easiest by a fire or at a farm table, harder in passing chat in the village. A good listener (high Logos) learns often; others, now and then. Sometimes it's a recipe instead. Full understanding you must study yourself (Q).",
       "",
       "THAUMATAPOIIA, WONDER-MAKING",
       "Lykos the smith teaches it once he knows you (4), and more when he knows you well (8); Hephaestus' favor (+4) gives his own: Flame Weapon and Living Armor. At a forge (yours; Lykos' for 5 silver, +1; the god's forge on its island, +5): choose a thing you carry or wear and a working. Components and cosmic costs are spent whether or not it takes; each check passed is a success (0 fails, 1 weak, 2 full, 3 a masterpiece). Long workings take a few days' sessions, and some must settle overnight or a week.",
@@ -11242,7 +11253,7 @@ class UIScene extends Phaser.Scene {
         const felt = 1 + Math.floor(Math.random() * 12) <= (G.data.aretai.Pneuma ?? 3) + 2;
         kledon = `\n\nAs you turn to go, ${v.name} says to no one in particular: ${KLEDON[G.data.nextWeather]}${felt ? " The words stay with you, as if meant for you: a kledon." : ""}`;
       }
-      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${hearsay({ who: v.name, topics: v.id, god: v.patron, terrain: 3 })}${recipeTalk({ who: v.name, topics: v.id, chance: 0.2, friend: r >= 4, pron: ["eudora", "myrrhine"].includes(v.id) ? "she" : "he" })}`);
+      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${talkLearn({ who: v.name, topics: v.id, god: v.patron, terrain: 3, mod: -2, friend: r >= 4, pron: ["eudora", "myrrhine"].includes(v.id) ? "she" : "he" })}`);
     } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${v.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
