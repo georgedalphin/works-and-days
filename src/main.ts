@@ -11708,8 +11708,10 @@ class UIScene extends Phaser.Scene {
       const clear = sy > 250 || (sx > 470 && sx < 590);
       if (!want && under) want = true; else if (want && clear) want = false;
     } else want = false;
-    const lH = 132, rH = 182; // the left group's height (with the place line), the right's (with purse and Life Thread)
-    const yL = (f: boolean) => f ? HOTBAR_Y - 70 - lH : 0, yR = (f: boolean) => f ? HOTBAR_Y - 70 - rH : 0;
+    // Both panels drop by the same amount, so they land side by side as they sit at the top: enough for the taller
+    // group (the right, with purse and Life Thread under it) to clear the hotbar.
+    const rH = 182, drop = HOTBAR_Y - 70 - rH;
+    const yL = (f: boolean) => f ? drop : 0, yR = yL;
     if (key !== this.hudScene) { // a new place: the panels are simply where they belong, no sliding
       this.hudScene = key; this.hudFlip = want;
       this.tweens.killTweensOf([this.hudL, this.hudR]);
