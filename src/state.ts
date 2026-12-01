@@ -233,6 +233,8 @@ export class GameState {
   /** The crown wilted: the player's look must be redrawn. */
   crownChanged?: boolean;
   messages: { text: string; t: number }[] = [];
+  /** The last 200 things said, for the message history (L). Not saved. */
+  history: { text: string; day: number; when: string; n: number }[] = [];
 
   constructor(data?: SaveData) {
     this.data = GameState.migrate(data ?? GameState.fresh());
@@ -829,7 +831,15 @@ export class GameState {
 
   /** Set when something just went into a donkey's panniers (the scene says so once). */
   toPanniers = "";
-  say(text: string) { this.messages.push({ text, t: 0 }); }
+  say(text: string) {
+    this.messages.push({ text, t: 0 });
+    // Everything said is kept a while, so it can be read again (L).
+    let day = 0, when = "";
+    try { day = this.dayNumber; when = this.timeLabel(); } catch { /* before a life has begun */ }
+    const last = this.history[this.history.length - 1];
+    if (last && last.text === text && last.day === day) last.n++;
+    else { this.history.push({ text, day, when, n: 1 }); if (this.history.length > 200) this.history.splice(0, this.history.length - 200); }
+  }
 
   // ---- saving ----
   save(): boolean {

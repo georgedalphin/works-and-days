@@ -84,6 +84,11 @@ interface Target { x: number; y: number; label: string; act: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
 /** Livestock: never a target for your weapons. */
 const TAME = new Set<string>(["goat", "sheep"]);
+/** Draw order for things anchored at their bottom edge (props, furniture, hens, figures drawn from the feet).
+ *  People and creatures sort by their middle, 8 px above their feet; this puts such a thing on the same footing,
+ *  so you are drawn behind it only when your feet are level with its foot or above (further back). */
+const FOOT = 8;
+function footDepth(bottom: number) { return bottom - FOOT + 0.01; }
 const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
 // ---- Hearsay: what people talk about teaches you about the world
 /** What each kind of person tends to talk about (lore ids; those missing in this build are skipped). */
@@ -983,7 +988,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (p.id === "Snare") this.resolveSnare(p);
     const frame = p.id === "Snare" ? (p.caught ? 1 : 0) : f.frames ? Math.abs(p.x * 7 + p.y * 3) % f.frames : undefined;
-    const img = this.add.image(cx, by, `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : by);
+    const img = this.add.image(cx, by, `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : footDepth(by));
     const o: { p: Placed; img: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t: Target; glow?: Phaser.GameObjects.Image } = { p, img, t: { x: cx, y: by - 5, label: "", act: () => {} } };
     if (p.id !== "Snare" && p.id !== "Boat" && !f.flat && !f.wall) {
       const body = this.add.zone(cx, by - 4, f.w * TILE - 2, 8); this.physics.add.existing(body, true);
@@ -4926,7 +4931,7 @@ class FarmScene extends PlayScene {
     solid(this.vine.x, this.vine.y + 8, 14, 6);
     this.cropSprites.clear();
     for (const k of Object.keys(G.data.crops)) this.drawCrop(k);
-    this.vat = this.add.image(20 * TILE + 16, 13 * TILE + 2, "vat", 0).setOrigin(0.5, 1).setDepth(13 * TILE);
+    this.vat = this.add.image(20 * TILE + 16, 13 * TILE + 2, "vat", 0).setOrigin(0.5, 1).setDepth(footDepth(13 * TILE));
     solid(this.vat.x, this.vat.y - 6, 20, 8);
     this.youngVines.clear();
     for (const k of Object.keys(G.data.vines)) this.drawYoungVine(k);
@@ -5372,7 +5377,7 @@ class FarmScene extends PlayScene {
 
   drawYoungVine(k: string) {
     const [x, y] = k.split(",").map(Number);
-    const img = this.add.image(x * TILE + 8, y * TILE + 14, "vine", 0).setOrigin(0.5, 1).setScale(0.75).setDepth(y * TILE + 12);
+    const img = this.add.image(x * TILE + 8, y * TILE + 14, "vine", 0).setOrigin(0.5, 1).setScale(0.75).setDepth(footDepth(y * TILE + 12));
     this.youngVines.set(k, img);
   }
 
@@ -6440,7 +6445,7 @@ class WildScene extends PlayScene {
     const sc = this, wx = G.data.wx, wy = G.data.wy, ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH;
     const here = ([x, y]: [number, number]) => x >= ox && x < ox + WW && y >= oy && y < oy + WH;
     const at = ([x, y]: [number, number]): [number, number] => [(x - ox) * TILE + 8, (y - oy) * TILE + 8];
-    const prop = (key: string, p: [number, number], solid = true, dy = 6) => { const [x, y] = at(p); const img = this.add.image(x, y + dy, key).setOrigin(0.5, 1).setDepth(y + dy); if (solid) this.solidAt(x, y + dy - 4, Math.min(img.width - 4, 30), 8); return img; };
+    const prop = (key: string, p: [number, number], solid = true, dy = 6) => { const [x, y] = at(p); const img = this.add.image(x, y + dy, key).setOrigin(0.5, 1).setDepth(footDepth(y + dy)); if (solid) this.solidAt(x, y + dy - 4, Math.min(img.width - 4, 30), 8); return img; };
     s.looted ??= []; s.marks ??= {};
     if (s.kind === "delphi" || s.kind === "knossos") {
       this.setupSanctuary();
@@ -6519,7 +6524,7 @@ class WildScene extends PlayScene {
         if (!here(f)) break;
         prop("cavemouth", f, true, 4);
         const [nx, ny] = at([f[0], f[1] + 2]);
-        const nymph = this.add.image(nx, ny + 6, "naiad").setOrigin(0.5, 1).setDepth(ny + 6);
+        const nymph = this.add.image(nx, ny + 6, "naiad").setOrigin(0.5, 1).setDepth(footDepth(ny + 6));
         this.tweens.add({ targets: nymph, y: ny + 5, yoyo: true, repeat: -1, duration: 1400 });
         const who = name === "Aiaia" ? "Circe" : name === "Ogygia" ? "Calypso" : "the nymph";
         this.targets.push({ x: nx, y: ny, label: `Speak with ${who}`, act: () => sc.nymphTalk(who) });
@@ -6595,7 +6600,7 @@ class WildScene extends PlayScene {
     const ox = ox0 ?? (wx - si.x0) * WW, oy = oy0 ?? (wy - si.y0) * WH;
     const here = ([x, y]: [number, number]) => x >= ox && x < ox + WW && y >= oy && y < oy + WH;
     const at = ([x, y]: [number, number]): [number, number] => [(x - ox) * TILE + 8, (y - oy) * TILE + 8];
-    const prop = (key: string, p: [number, number], solid = true, dy = 6) => { const [x, y] = at(p); const img = this.add.image(x, y + dy, key).setOrigin(0.5, 1).setDepth(y + dy); if (solid) this.solidAt(x, y + dy - 4, Math.min(img.width - 4, 30), 8); return img; };
+    const prop = (key: string, p: [number, number], solid = true, dy = 6) => { const [x, y] = at(p); const img = this.add.image(x, y + dy, key).setOrigin(0.5, 1).setDepth(footDepth(y + dy)); if (solid) this.solidAt(x, y + dy - 4, Math.min(img.width - 4, 30), 8); return img; };
     const figure = (p: [number, number], id: string, female: boolean, tunic: string, veil?: string) => {
       const key = `folk_${id}`;
       if (!this.textures.exists(key)) makeFigureTexture(this, key, { tunic, hair: "#2a1a12", skin: female ? "#d8a47a" : "#b07850" }, { veil, long: female });
@@ -6953,7 +6958,7 @@ class WildScene extends PlayScene {
     rec.lmTook ??= {};
     for (const [key, dx, dy, solid] of d.props) {
       const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 14;
-      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y);
+      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(footDepth(y));
       if (solid) this.solidAt(x, y - 4, Math.min(img.width - 6, 40), 8);
     }
     // Things lying about: the same spots each visit, gone once taken until the season turns.
@@ -7370,7 +7375,7 @@ class WildScene extends PlayScene {
   /** Melinoe at the crossroads, her train of shades circling her. */
   melinoeComes() {
     const x = 20 * TILE + 34, y = 15 * TILE + 20;
-    const img = this.add.sprite(x, y, "melinoe", 0).setOrigin(0.5, 1).setDepth(y).setAlpha(0);
+    const img = this.add.sprite(x, y, "melinoe", 0).setOrigin(0.5, 1).setDepth(footDepth(y)).setAlpha(0);
     this.tweens.add({ targets: img, alpha: 1, duration: 2500 });
     this.time.addEvent({ delay: 500, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" ? 1 : 0) });
     const train: Animal[] = [];
@@ -7472,7 +7477,7 @@ class WildScene extends PlayScene {
     // The herm at the crossroads: Hermes' by day, Hecate's by night.
     if (rec.crossroads) {
       const hx = (cx + 1) * TILE + 6, hy = (cy - 1) * TILE + 14;
-      this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(hy);
+      this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy));
       this.solidAt(hx, hy - 3, 8, 6);
       if (Math.abs(rec.hecateNight ?? 0) !== G.dayNumber) rec.hecateNight = Math.random() < 0.35 ? G.dayNumber : -G.dayNumber; // some nights she is there
       this.siteKeeper("Hecate", screenSeed(G.data.wx, G.data.wy) ^ 0x4ec, hx - 20, hy + 10, "night", "Hecate's wise woman");
@@ -7490,7 +7495,7 @@ class WildScene extends PlayScene {
     if (rec.shrine) {
       const s = rec.shrine; this.clearSite(s.tx, s.ty, 3, 3);
       const x = s.tx * TILE + 24, y = s.ty * TILE + 30;
-      this.add.image(x, y, "wshrine").setOrigin(0.5, 1).setDepth(y);
+      this.add.image(x, y, "wshrine").setOrigin(0.5, 1).setDepth(footDepth(y));
       this.add.rectangle(x, y - 26, 4, 4, Phaser.Display.Color.HexStringToColor(WHEEL.find((w) => w.god === s.god)!.color).color).setDepth(y + 1);
       this.solidAt(x, y - 4, 30, 8);
       this.siteKeeper(s.god, s.seed, x + 22, y + 10, "day", `${["Aphrodite", "Artemis", "Demeter", "Hera", "Athena", "Hecate"].includes(s.god) ? "priestess" : "priest"} of ${s.god}`);
@@ -7508,7 +7513,7 @@ class WildScene extends PlayScene {
     if (rec.graveyard) {
       const [tx, ty] = rec.graveyard; this.clearSite(tx, ty, 3, 3);
       const x = tx * TILE + 24, y = ty * TILE + 30;
-      this.add.image(x, y, "graves").setOrigin(0.5, 1).setDepth(y);
+      this.add.image(x, y, "graves").setOrigin(0.5, 1).setDepth(footDepth(y));
       this.solidAt(x + 12, y - 8, 20, 10);
       this.siteKeeper("Hades", tx * 977 + ty * 131 + G.data.seed, x - 30, y + 12, "day", "keeper of the graves");
       this.targets.push({ x: x - 8, y: y - 6, get label() { return G.isDay ? "Look at the graves" : "Pour an offering for the dead"; }, act: () => ui(sc).priestTalk("Hades", "", "the graves", true) });
@@ -7637,7 +7642,7 @@ class WildScene extends PlayScene {
     const solids = this.physics.add.staticGroup();
     const solid = (x: number, y: number, ww: number, hh: number) => { const b = solids.create(x, y, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(ww, hh); };
     this.physics.add.collider(this.player, solids);
-    const prop = (key: string, x: number, y: number, frame?: string | number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key, frame).setOrigin(0.5, 1).setDepth(y); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
+    const prop = (key: string, x: number, y: number, frame?: string | number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key, frame).setOrigin(0.5, 1).setDepth(footDepth(y)); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
     // The house, its door, its smoke.
     const hx = (f.tx + 1) * TILE, hy = (f.ty + 1) * TILE;
     this.add.image(hx, hy, `cottage${f.seed % 3}`).setOrigin(0, 0).setDepth(hy + 42);
@@ -8356,7 +8361,7 @@ class WildScene extends PlayScene {
       const ax = at[0] * TILE + 8, ay = at[1] * TILE + 8;
       g.anchor = [ax, ay];
       if (def.activity === "camp") {
-        g.fire = this.add.image(ax, ay + 7, "pl_Campfire").setOrigin(0.5, 1).setDepth(ay + 7);
+        g.fire = this.add.image(ax, ay + 7, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(ay + 7));
         g.glow = this.add.image(ax, ay + 1, "focusGlow").setDepth(ay + 6).setTint(0xffa040).setAlpha(0.5).setScale(2.2).setBlendMode(Phaser.BlendModes.ADD);
         this.tweens.add({ targets: g.glow, alpha: 0.25, scale: 2, yoyo: true, repeat: -1, duration: 420 });
         this.tweens.add({ targets: g.fire, scaleY: 1.06, yoyo: true, repeat: -1, duration: 260 });
@@ -10595,7 +10600,7 @@ class VillageScene extends PlayScene {
       const fx = 29 * TILE + 8, fy = 24 * TILE + 8;
       const glow = this.add.image(fx, fy, "focusGlow").setTint(0xffa040).setAlpha(0.5).setScale(2.2).setBlendMode(Phaser.BlendModes.ADD).setDepth(fy);
       this.tweens.add({ targets: glow, alpha: 0.25, scale: 2, yoyo: true, repeat: -1, duration: 420 });
-      this.add.image(fx, fy + 6, "pl_Campfire").setOrigin(0.5, 1).setDepth(fy);
+      this.add.image(fx, fy + 6, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(fy));
       this.targets.push({ x: fx, y: fy + 4, label: `The ${fest.name}: join the festival`, act: () => ui(this).festivalMenu(fest) });
       this.time.delayedCall(700, () => G.say(`The village keeps the ${fest.name} today. ${fest.rite}`));
     }
@@ -10652,7 +10657,7 @@ class VillageScene extends PlayScene {
   /** The village's furnishings (villageprops.ts): stalls, gardens, jars and woodpiles, the arbor, trees, hens and a dog. */
   furnish(solid: (x: number, y: number, w: number, h: number) => void) {
     makeVillageProps(this);
-    const prop = (key: string, x: number, y: number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
+    const prop = (key: string, x: number, y: number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(footDepth(y)); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
     // The market in the agora: pots, fruit, cloth every day; on market day a fishmonger and a merchant too, and a crowd.
     // At night the goods go in and a cloth is thrown over. Each keeper stands behind the counter and calls out now and then.
     this.stalls = []; this.crowd = [];
@@ -10663,7 +10668,7 @@ class VillageScene extends PlayScene {
       if (STALLS[id].marketDayOnly && !mkt) continue;
       const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8), tk = `folk_${f.id}`;
       if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
-      const keeper = this.add.image(x + 6, y - 13, tk, 0).setOrigin(0.5, 1).setDepth(y - 13);
+      const keeper = this.add.image(x + 6, y - 13, tk, 0).setOrigin(0.5, 1).setDepth(footDepth(y - 13));
       this.stalls.push({ img: im, day: key, keeper, cries: STALLS[id].cries, t: 4 + fr() * 10 });
       const name = f.name, sc = this;
       this.targets.push({ x, y: y + 4, get label() { return G.isDay ? `Trade with ${name}, ${STALLS[id].trade}` : ""; }, act: () => { sc.gesture("look"); ui(sc).openStall(id, name); } });
@@ -10675,7 +10680,7 @@ class VillageScene extends PlayScene {
         const f = makeFolk(cr, `crowd${i}`, cr() < 0.2 ? "elder" : cr() < 0.15 ? "child" : "adult", cr() < 0.5, used), tk = `folk_${f.id}`;
         if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
         const x = 236 + Math.floor(cr() * 190), y = 236 + Math.floor(cr() * 40);
-        const img = this.add.image(x, y, tk, 0).setOrigin(0.5, 1).setDepth(y).setFlipX(cr() < 0.5);
+        const img = this.add.image(x, y, tk, 0).setOrigin(0.5, 1).setDepth(footDepth(y)).setFlipX(cr() < 0.5);
         this.crowd.push({ img, t: 2 + cr() * 6, hx: x, hy: y });
       }
     }
@@ -10698,7 +10703,7 @@ class VillageScene extends PlayScene {
     this.hens = [];
     for (let i = 0; i < 4; i++) {
       const img = this.add.image(170 + i * 30 + Math.random() * 20, 410 + Math.random() * 40, "v_hen", 0).setOrigin(0.5, 1).setVisible(G.isDay);
-      img.setDepth(img.y); this.hens.push({ img, t: Math.random() * 2, peck: 0 });
+      img.setDepth(footDepth(img.y)); this.hens.push({ img, t: Math.random() * 2, peck: 0 });
     }
   }
   /** Hens wander a step or two, and peck; stalls open and shut with the day. */
@@ -10713,7 +10718,7 @@ class VillageScene extends PlayScene {
       if (Math.random() < 0.5) { h.peck = 0.6 + Math.random(); continue; }
       const nx = Phaser.Math.Clamp(h.img.x + (Math.random() - 0.5) * 30, 150, 300), ny = Phaser.Math.Clamp(h.img.y + (Math.random() - 0.5) * 20, 402, 462);
       h.img.setFlipX(nx < h.img.x);
-      this.tweens.add({ targets: h.img, x: nx, y: ny, duration: 500 + Math.random() * 500, onUpdate: () => h.img.setDepth(h.img.y) });
+      this.tweens.add({ targets: h.img, x: nx, y: ny, duration: 500 + Math.random() * 500, onUpdate: () => h.img.setDepth(footDepth(h.img.y)) });
       if (Math.hypot(h.img.x - this.player.x, h.img.y - this.player.y) < 24) this.tweens.add({ targets: h.img, x: h.img.x + Math.sign(h.img.x - this.player.x) * 20, duration: 300 }); // out from under your feet
     }
     for (const c of this.crowd) {
@@ -10723,7 +10728,7 @@ class VillageScene extends PlayScene {
       const nx = Phaser.Math.Clamp(c.hx + (Math.random() - 0.5) * 50, 230, 430), ny = Phaser.Math.Clamp(c.hy + (Math.random() - 0.5) * 20, 232, 276);
       if (Math.hypot(nx - this.player.x, ny - this.player.y) < 14) continue;
       c.img.setFlipX(nx < c.img.x);
-      this.tweens.add({ targets: c.img, x: nx, y: ny, duration: 900 + Math.hypot(nx - c.img.x, ny - c.img.y) * 30, onUpdate: () => c.img.setDepth(c.img.y) });
+      this.tweens.add({ targets: c.img, x: nx, y: ny, duration: 900 + Math.hypot(nx - c.img.x, ny - c.img.y) * 30, onUpdate: () => c.img.setDepth(footDepth(c.img.y)) });
     }
     for (const s of this.stalls) {
       const k = G.isDay ? s.day : "v_stallShut"; if (s.img.texture.key !== k) s.img.setTexture(k);
@@ -10977,7 +10982,7 @@ class GymScene extends PlayScene {
     solid(px0 + pw / 2, py0 + 18, pw, 30);
     // The herm of Hermes, lord of the gymnasion.
     const hx = 4 * TILE + 8, hy = 14 * TILE + 6;
-    this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(hy); solid(hx, hy - 3, 8, 6);
+    this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy)); solid(hx, hy - 3, 8, 6);
     const sc = this;
     this.targets = [
       { x: hx, y: hy - 4, label: "Touch the herm of Hermes", act: () => {
@@ -11209,6 +11214,7 @@ class UIScene extends Phaser.Scene {
       if ((e.key === "i" || e.key === "I" || e.key === "Tab") && !this.market && !this.loreBook) this.toggleInventory();
       if (e.key === "`" || e.key === "~") { if (this.devPanel) this.closeDev(); else this.openDev(); }
       if ((e.key === "j" || e.key === "J") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook) { if (this.talkPanel) this.closeTalk(); else this.openJournal(); }
+      if ((e.key === "l" || e.key === "L") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook && !this.ritual) { if (this.talkPanel) { if (this.talkLast?.title === "What has been said") this.closeTalk(); } else this.openHistory(); }
       if ((e.key === "k" || e.key === "K") && !this.market && !this.inv && !this.craft) { if (this.loreBook) this.closeLore(); else this.openLore(); }
       if ((e.key === "q" || e.key === "Q") && this.loreBook) { this.closeLore(); this.loreClosedAt = this.time.now; return; } // Q led you to it; Q takes you back
       if (e.key === "m" || e.key === "M") G.say(SOUND.toggleMute() ? "Sound off (M to turn it back on)." : "Sound on.");
@@ -11240,7 +11246,7 @@ class UIScene extends Phaser.Scene {
       "Aim: point the mouse at anything within two paces. Mouse outside the window: you act on what you face.",
       "Left click or Space: work with what you hold. Right click or E: interact (a right click also closes any open window). Q: study. You can squeeze between two trees, slowly.",
       "Items: 1–0 or the mouse wheel. I or Tab: inventory (click two slots to swap; what you wear is below). C: crafting. Clothes and armor: hold one and press Space to put it on.",
-      "J: journal. K: lore book. F: the gods. P: who you are. V (hold): sing. M: mute. N: music. H or /: this help (wheel or ↑ ↓ to scroll it). Esc: pause, save and quit.",
+      "J: journal. L: past messages. K: lore book. F: the gods. P: who you are. V (hold): sing. M: mute. N: music. H or /: this help (wheel or ↑ ↓ to scroll it). Esc: pause, save and quit.",
       "",
       "PACING",
       "Every action draws Essence from its Aretai's element: fighting and heavy labor burn Fire; field work, making and calming use Earth; study and wit Water; aim, song and running Air. Skill makes each act cheaper, and so does the matching god's hour. An empty bar refills in about 12 seconds (slower when weary).",
@@ -12376,6 +12382,22 @@ class UIScene extends Phaser.Scene {
     this.modal = false;
     for (const s of this.scene.manager.getScenes(true)) if (s !== this) s.scene.stop();
     this.scene.start("Title");
+  }
+
+  /** The message history (L): everything said lately, newest first, under the day and hour it was said. */
+  openHistory() {
+    const h = G.history;
+    if (!h.length) { this.showTalk("What has been said", "nothing yet", "Nothing has been said yet. Messages that pass by will be kept here.", []); return; }
+    const lines: string[] = [];
+    let head = "";
+    for (let i = h.length - 1; i >= 0; i--) {
+      const m = h[i];
+      const d = m.day === G.dayNumber ? "Today" : m.day === G.dayNumber - 1 ? "Yesterday" : `${G.dayNumber - m.day} days ago`;
+      const hd = m.when ? `${d}, ${m.when.toLowerCase()}` : d;
+      if (hd !== head) { lines.push(`${lines.length ? "\n" : ""}— ${hd} —`); head = hd; }
+      lines.push(`• ${m.text}${m.n > 1 ? `  (×${m.n})` : ""}`);
+    }
+    this.showTalk("What has been said", `the last ${h.length} message${h.length === 1 ? "" : "s"}, newest first · L or Esc closes`, lines.join("\n"), []);
   }
 
   openJournal() {
