@@ -67,10 +67,13 @@ const BUSHES: Record<number, number> = { [T.BRUSH]: 0.55, [T.REEDS]: 0.6, [T.THO
  * side, but slowly (treeFactor). Folk on the road walk through a stand of trees where it's quicker than going round.
  */
 const TRUNKS: Record<number, number> = { [T.TREE]: 3, [T.OLIVE]: 3, [T.PINE]: 3, [T.SAPLING]: 2.5 };
+/** Small rocks block only their own footprint, [width, height, centre y in the tile], not the whole tile:
+ *  the stone is drawn 8 px wide in the middle of its tile, so there is room to step round its edges. */
+const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5] };
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
-const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && t !== T.WATER && t !== T.SHALLOW); // water is waded, swum or rowed
+const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && !(t in ROCKS) && t !== T.WATER && t !== T.SHALLOW); // water is waded, swum or rowed
 const TREE_HITS = 3;
 
 type Dir = 0 | 1 | 2 | 3; // down, left, right, up
@@ -3109,12 +3112,18 @@ abstract class PlayScene extends Phaser.Scene {
   thornSaid = false;
   get layer() { return (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; }
 
-  /** Give every tree a small round trunk to bump against, instead of a whole blocked tile. */
+  /** Give every tree a small round trunk, and every small rock a low box, to bump against, instead of a whole blocked tile. */
   buildTrunks() {
     const layer = this.layer;
     if (this.trunks || !layer) return;
     this.trunks = this.physics.add.staticGroup();
     layer.forEachTile((t) => {
+      const rock = ROCKS[t.index];
+      if (rock) { // a small rock: a low box where it sits, open at the sides
+        const z = this.add.zone(t.x * TILE + 8, t.y * TILE + rock[2], rock[0], rock[1]);
+        this.physics.add.existing(z, true);
+        this.trunks!.add(z); this.trunkAt.set(`${t.x},${t.y}`, z); return;
+      }
       const r = TRUNKS[t.index]; if (!r) return;
       const z = this.add.zone(t.x * TILE + 8, t.y * TILE + 10, r * 2, r * 2);
       this.physics.add.existing(z, true);
