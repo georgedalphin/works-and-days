@@ -272,6 +272,8 @@ const SWING_LOOK: Record<string, { len: number; blade: number; shaft: number; he
 };
 /** When labor last asked for a swing (performance.now()). */
 let swingReq = 0;
+/** Whether the spear's aim-and-click has been explained this session. */
+let spearTold = false;
 /**
  * Creeping (X): crouched low, slow and soft-footed, a Metis art paid in Water as you go. Creatures notice you
  * much later, and a blow struck at one that hasn't seen you comes from nowhere. But anyone peaceable who catches
@@ -535,16 +537,15 @@ abstract class PlayScene extends Phaser.Scene {
     this.input.on("gameover", () => { this.mouseIn = true; });
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
       this.mouseUsed = true;
-      if (this.aiming) { if (p.leftButtonDown()) { if (this.holdingSpear) this.releaseSpear(); else { const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2; this.loose(w.x, w.y); } } return; }
+      // Every ranged weapon alike: Space held aims, a click lets fly.
+      if (this.aiming) { if (p.leftButtonDown()) { if (this.holdingSpear) this.throwNow(); else { const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2; this.loose(w.x, w.y); } } return; }
       // Like Stardew: left click works with what you hold, right click interacts. Clicks on the hotbar belong to it.
       if (this.paused || p.y > HOTBAR_Y - 8) return;
       if (p.rightButtonDown()) this.interactNow();
       else if (p.leftButtonDown() && !this.rangedHeld()) {
-        if (this.holdingSpear && this.canHunt) { this.spearHold = performance.now(); this.spearBy = "mouse"; } // a tap thrusts, a hold aims to throw
-        else this.useNow();
+        this.useNow(); // a spear in hand: a click thrusts
       }
     });
-    this.input.on("pointerup", () => { if (this.spearBy === "mouse") this.releaseSpear(); });
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,Q,SPACE,SHIFT,X") as Record<string, Phaser.Input.Keyboard.Key>;
   }
@@ -1651,7 +1652,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.interactNow();
     const bow = !!this.rangedHeld();
     if (this.spearHold && !this.holdingSpear) { this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; }
-    if (this.spearHold && !this.spearAiming && performance.now() - this.spearHold >= SPEAR_THROW.holdMs) this.spearAiming = true;
+    this.spearAiming = !!this.spearHold && this.holdingSpear && this.keys.SPACE.isDown;
     this.aiming = (bow && this.canHunt && this.keys.SPACE.isDown) || this.spearAiming;
     if (this.aiming) this.aimAtPointer();
     this.drawAim();
@@ -1659,6 +1660,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.updateFocus(); this.updateGhost();
     if (this.ambience) { this.maybeSign(dt); this.maybeOmen(dt); }
     if (this.spearBy === "key" && Phaser.Input.Keyboard.JustUp(this.keys.SPACE)) this.releaseSpear();
+    if (this.spearAiming && !spearTold) { spearTold = true; G.say("Aiming the spear: click to throw it, or let go of Space to lower it. (A quick tap of Space, or a click, thrusts.)"); }
     if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
       if (this.holdingSpear && this.canHunt) { this.spearHold = performance.now(); this.spearBy = "key"; }
       else if (!bow) this.useNow();
@@ -2221,12 +2223,18 @@ abstract class PlayScene extends Phaser.Scene {
   get holdingSpear() { return G.selectedItem?.id === "spear" || G.selectedItem?.id === "Javelin"; }
   /** Where things you drop and leave are remembered for this map. */
   groundKey() { return this.placeKey() || this.scene.key; }
-  /** The button comes up: a tap was a thrust, a hold was a throw. */
+  /** Space comes up: a quick tap (no throw) was a thrust; a longer hold was aiming, and lowering the spear throws nothing. */
   releaseSpear() {
-    const threw = this.spearAiming;
+    const tap = this.spearHold > 0 && performance.now() - this.spearHold < SPEAR_THROW.holdMs;
+    this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; this.aiming = false; this.drawAim();
+    if (this.paused) return;
+    if (tap) this.useNow();
+  }
+  /** A click while aiming: the spear (or javelin) flies. */
+  throwNow() {
     this.spearHold = 0; this.spearBy = ""; this.spearAiming = false;
     if (this.paused) return;
-    if (threw) { this.throwSpear(); this.aiming = false; this.drawAim(); } else this.useNow();
+    this.throwSpear(); this.aiming = false; this.drawAim();
   }
   /** How wide a thrown spear may stray: Thymos and Ares steady the arm; distance, weariness and the dark don't. */
   spearSpread(dist: number) {
@@ -10798,7 +10806,7 @@ class UIScene extends Phaser.Scene {
       "Sword (forged by Lykos): short reach, hardest blow. Axe, mattock and sickle serve at a pinch.",
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
-      "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones) and fire arrows (with a bow in your pack) aim the same way; javelins throw like the spear.",
+      "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [
       "THE HOMESTEAD",

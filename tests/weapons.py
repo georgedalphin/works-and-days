@@ -27,17 +27,24 @@ async def main():
         await pg.evaluate(f"(()=>{{const s={F}; G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='spear'); s.useNow();}})()")
         print("spear thrust at 36px:", await msg(pg, 2))
         await pg.wait_for_timeout(1200)
-        # Throw: hold the mouse ~90 px to the right, release.
+        # Mouse held alone no longer aims or throws: it's a thrust.
         await pg.evaluate(f"(()=>{{const s={F}; s.player.setPosition(30*16+8, 21*16+8); s.mouseUsed=true; s.mouseIn=true; G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='spear'); }})()")
         await pg.wait_for_timeout(200)
         x,y = await pg.evaluate(f"(()=>{{const s={F},c=s.cameras.main; return [(s.player.x+90-c.worldView.x)*c.zoom, (s.player.y+4-c.worldView.y)*c.zoom];}})()")
-        await pg.mouse.move(x,y); await pg.mouse.down(); await pg.wait_for_timeout(450)
-        print("aiming while held:", await pg.evaluate(f"{F}.aiming"), "| spearAiming:", await pg.evaluate(f"{F}.spearAiming"))
+        await pg.mouse.move(x,y); await pg.mouse.down(); await pg.wait_for_timeout(450); await pg.mouse.up(); await pg.wait_for_timeout(300)
+        print("mouse held and released, no Space: aiming", await pg.evaluate(f"{F}.aiming"), "| spear still in pack:", await pg.evaluate("G.count('spear')"))
+        # Space held aims; letting go without a click throws nothing.
+        await pg.keyboard.down("Space"); await pg.wait_for_timeout(450)
+        print("Space held: aiming", await pg.evaluate(f"{F}.aiming"), "| spearAiming", await pg.evaluate(f"{F}.spearAiming"), "|", await msg(pg))
+        await pg.keyboard.up("Space"); await pg.wait_for_timeout(300)
+        print("Space let go, no click: aiming", await pg.evaluate(f"{F}.aiming"), "| spear in pack:", await pg.evaluate("G.count('spear')"))
+        # Space held, click: it flies.
+        await pg.keyboard.down("Space"); await pg.wait_for_timeout(400)
         await pg.screenshot(path="/home/claude/test/w_aim.png")
-        await pg.mouse.up(); await pg.wait_for_timeout(150)
+        await pg.mouse.click(x, y); await pg.wait_for_timeout(150)
         await pg.screenshot(path="/home/claude/test/w_fly.png")
-        await pg.wait_for_timeout(900)
-        print("after throw:", await msg(pg), "| in pack:", await pg.evaluate("G.count('spear')"), "| spearAt:", await pg.evaluate("JSON.stringify(G.data.spearAt)"))
+        await pg.keyboard.up("Space"); await pg.wait_for_timeout(900)
+        print("Space + click: after throw:", await msg(pg), "| in pack:", await pg.evaluate("G.count('spear')"), "| spearAt:", await pg.evaluate("JSON.stringify(G.data.spearAt)"))
         await pg.screenshot(path="/home/claude/test/w_landed.png")
         # Leave and come back: the spear still lies there.
         await pg.evaluate("game.scene.getScene('Farm').goTo('House')"); await pg.wait_for_timeout(1500)
@@ -46,12 +53,16 @@ async def main():
         await pg.evaluate(f"(()=>{{const s={F}; const p=s.pickups.find(p=>p.id==='spear'); s.player.setPosition(p.img.x, p.img.y-4); s.player.setVelocity(0,0); }})()")
         await pg.wait_for_timeout(400)
         print("fetched:", await msg(pg), "| in pack:", await pg.evaluate("G.count('spear')"), "| spearAt:", await pg.evaluate("G.data.spearAt"))
-        # Quick tap with the spear: a thrust, not a throw
-        await pg.evaluate(f"G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='spear')")
-        await pg.mouse.move(x,y); await pg.mouse.down(); await pg.wait_for_timeout(60); await pg.mouse.up(); await pg.wait_for_timeout(200)
-        print("tap keeps spear:", await pg.evaluate("G.count('spear')"))
-        # Space hold throws too
-        await pg.keyboard.down("Space"); await pg.wait_for_timeout(400); await pg.keyboard.up("Space"); await pg.wait_for_timeout(1200)
-        print("space throw -> in pack:", await pg.evaluate("G.count('spear')"), "| spearAt:", await pg.evaluate("!!G.data.spearAt"))
+        # A quick tap of Space: a thrust, not a throw.
+        await pg.evaluate(f"G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='spear'); G.data.fatigue=0; G.essence.Fire=99")
+        n0 = await pg.evaluate("G.messages.length")
+        await pg.keyboard.down("Space"); await pg.wait_for_timeout(60); await pg.keyboard.up("Space"); await pg.wait_for_timeout(300)
+        print("Space tap keeps spear:", await pg.evaluate("G.count('spear')"), "| thrust happened:", await pg.evaluate(f"G.messages.length > {n0} || {F}.gestureT > 0"))
+        # The javelin works the same way.
+        await pg.evaluate(f"G.addItem('Javelin',3); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='Javelin'); G.essence.Fire=99")
+        await pg.keyboard.down("Space"); await pg.wait_for_timeout(400); await pg.keyboard.up("Space"); await pg.wait_for_timeout(300)
+        print("javelin, Space let go without click:", await pg.evaluate("G.count('Javelin')"))
+        await pg.keyboard.down("Space"); await pg.wait_for_timeout(400); await pg.mouse.click(x, y); await pg.keyboard.up("Space"); await pg.wait_for_timeout(900)
+        print("javelin, Space + click:", await pg.evaluate("G.count('Javelin')"), "|", await msg(pg))
         print("ERRORS:", errs); await b.close()
 asyncio.run(main())
