@@ -77,6 +77,12 @@ export function armorAt(worn: Worn, loc: number): number {
   for (const s of WEAR_SLOTS) { const d = WEAR[worn[s] ?? ""]; if (!d?.cover) continue; for (const [a, v] of d.cover) if (AREA[a].includes(loc)) n += v; }
   return n;
 }
+/** +1 for each excellent piece (wornQ 3) that covers that spot. */
+export function excellentCover(worn: Worn, wornQ: Partial<Record<WearSlot, number>>, loc: number): number {
+  let n = 0;
+  for (const s of WEAR_SLOTS) { const d = WEAR[worn[s] ?? ""]; if (d?.cover && wornQ[s] === 3 && d.cover.some(([a]) => AREA[a].includes(loc))) n++; }
+  return n;
+}
 /** What turned a blow there: the pieces that cover it. */
 export function coverers(worn: Worn, loc: number): string[] {
   return WEAR_SLOTS.map((s) => worn[s]).filter((id): id is string => !!id && !!WEAR[id]?.cover?.some(([a]) => AREA[a].includes(loc)));

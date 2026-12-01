@@ -47,7 +47,7 @@ const SAVE_KEY = "worksanddays.save.v1";
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
 /** Something you made and set down: a station, a chest, a fence, a snare. */
-export interface Placed { id: string; where: string; x: number; y: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number }
+export interface Placed { id: string; where: string; x: number; y: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number }
 export const CHEST_SIZE = 20;
 
 /** Something you set down and left lying (PlayScene.dropFromPack). */
@@ -122,6 +122,8 @@ export interface SaveData {
   /** The errand in hand (errands.ts), and when each person last asked one of you. */
   errand?: import("./errands").Errand | null;
   errandAsked?: Record<string, number>;
+  /** The quality of what you wear, by slot (3: excellent, +1 armor where it covers). */
+  wornQ?: Partial<Record<import("./gear").WearSlot, number>>;
   /** Things set down from your pack, by place (a screen key or a scene), till you pick them up. */
   dropped?: Record<string, DroppedThing[]>;
   /** The day each scrying glass (BlackMirror, SeerCrystal) was last used. */
@@ -362,17 +364,21 @@ export class GameState {
   wear(id: string): string | null {
     const d = WEAR[id]; if (!d) return "You can't wear that.";
     if (this.count(id) <= 0) return "You don't have that.";
-    const old = this.data.worn[d.slot];
-    this.removeItem(id, 1);
-    if (old && this.addItem(old, 1) > 0) { this.addItem(id, 1); return "Your pack is too full to take off what you're wearing."; }
-    this.data.worn[d.slot] = id;
+    const old = this.data.worn[d.slot], wq = (this.data.wornQ ??= {});
+    // take it from the slot in hand if that's it (keeping its quality), else the first
+    const i = this.data.slots[this.data.selected]?.id === id ? this.data.selected : this.data.slots.findIndex((s) => s?.id === id);
+    const sl = this.data.slots[i]!, q = sl.q, oldQ = wq[d.slot];
+    sl.qty -= 1; if (sl.qty <= 0) this.data.slots[i] = null;
+    if (old && this.addItem(old, 1, oldQ) > 0) { this.addItem(id, 1, q); return "Your pack is too full to take off what you're wearing."; }
+    this.data.worn[d.slot] = id; if (q) wq[d.slot] = q; else delete wq[d.slot];
     return null;
   }
   /** Take something off, into your pack. */
   unwear(slot: WearSlot): string | null {
     const id = this.data.worn[slot]; if (!id) return null;
-    if (this.addItem(id, 1) > 0) return "Your pack is full.";
-    this.data.worn[slot] = null;
+    const wq = (this.data.wornQ ??= {});
+    if (this.addItem(id, 1, wq[slot]) > 0) return "Your pack is full.";
+    this.data.worn[slot] = null; delete wq[slot];
     return null;
   }
   get selectedItem(): Slot | null { return this.data.slots[this.data.selected]; }
@@ -673,7 +679,8 @@ export class GameState {
     for (const p of this.data.placed) if (p.where === "house" && COMFORT_KIND[p.id]) kinds.add(COMFORT_KIND[p.id]);
     const fr = this.data.friends ?? [];
     const w = this.data.wreath, wreath = w && w.until > this.absHour ? w.mats.reduce((n, m) => n + (WREATH_COMFORT[m] ?? 0), 0) : 0; // a wreath over the door
-    return kinds.size + (this.grace("Hera") >= 4 ? 2 : 0) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
+    const fine = Math.min(3, this.data.placed.filter((p) => p.where === "house" && p.q === 3 && COMFORT_KIND[p.id]).length); // excellent furniture
+    return kinds.size + fine + (this.grace("Hera") >= 4 ? 2 : 0) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
   }
   /** How many people will throw in their lot with you: your Phoenix, less 2. */
   get friendCap() { return Math.max(0, (this.data.aretai.Phoenix ?? 3) - 2); }

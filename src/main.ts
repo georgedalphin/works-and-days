@@ -4,8 +4,8 @@ import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFig
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
-import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, coverers, armorSummary, type WearSlot } from "./gear";
-import { HOME, HOME_FIXED, HOME_WALL_BUSY, HOME_WINDOW, furn, footprint, footAnchor } from "./home";
+import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
+import { HOME, HOME_FIXED, HOME_WALL_BUSY, HOME_WINDOW, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
 import { fillShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
@@ -188,6 +188,17 @@ function makeErrand(g: Giver, herder = false): Errand | null {
     e.story = `"It's ${rel}, ${name}. ${f ? "She" : "He"} ${e.person.why}. The cave ${dir}. I'm afraid to go in. Please. ${f ? "She" : "He"} might be hurt."`;
   }
   return e;
+}
+/** What an excellent piece does better, in a word for the message (the effects: weapons in tryStrike, tools in labor, armor in landBlow, furniture in homeComfort). */
+function EXCELLENT_DOES(id: string): string | null {
+  const d = ITEMS[id];
+  if (id === "bow" || id === "Sling") return "It shoots truer (a fifth less spread).";
+  if (MELEE[id] !== undefined && d?.kind !== "tool") return "It strikes harder (+1 damage).";
+  if (WEAR[id]?.cover) return "It turns blows better (+1 armor where it covers).";
+  if (MELEE[id] !== undefined) return "It strikes harder (+1 damage), and makes the work lighter (a fifth less effort).";
+  if (d?.kind === "tool") return "It makes the work lighter (a fifth less effort).";
+  if (COMFORT_KIND[id]) return "It makes the house more comfortable (+1).";
+  return d?.value ? "It will fetch twice the price." : null; // (no better arrows or rope: nothing to be excellent at)
 }
 /** How far home prayer can raise a god's favor: one more with the altar faced in marble. */
 const homeCap = () => HOME_CAP + (G.data.marbleAltar ? 1 : 0);
@@ -467,6 +478,7 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
   let [el, cost] = laborCost(effort, aretai);
   const mw = wonderOn(G.selectedItem?.id, "masterwork"), mwF = mw ? [0.8, 0.6, 0.5][mw.tier - 1] : 1; // a masterwork tool: the work seems to do itself
   cost *= mwF; fatigue *= mwF;
+  const inHand = G.selectedItem; if (inHand?.q === 3 && ITEMS[inHand.id]?.kind === "tool" && inHand.id !== "bow" && inHand.id !== "Sling") { cost *= 0.8; fatigue *= 0.8; } // an excellent tool
   if (aretai === "Thymos" && G.data.divine.day.fury === G.dayNumber) cost /= 2; // Ares' battle-fury
   if (!G.spend({ [el]: cost })) {
     G.spentFlash = { el, at: performance.now() };
@@ -497,7 +509,7 @@ const campLit = (p: Placed) => (p.fuel ?? 0) > G.absHour;
  * in that place takes its rating off the damage). Returns the damage left and a few words on where it struck.
  */
 function landBlow(base: number): { dmg: number; where: string; turned: boolean } {
-  const loc = 1 + Math.floor(Math.random() * 12), a = armorAt(G.data.worn, loc), dmg = Math.max(0, base - a - (G.songOn("ward2") ? 1 : 0)); // an amulet softens the blow
+  const loc = 1 + Math.floor(Math.random() * 12), a = armorAt(G.data.worn, loc) + excellentCover(G.data.worn, G.data.wornQ ?? {}, loc), dmg = Math.max(0, base - a - (G.songOn("ward2") ? 1 : 0)); // an amulet softens the blow
   const by = coverers(G.data.worn, loc).map((id) => ITEMS[id].name.toLowerCase().replace(/^bronze /, ""));
   const list = by.length > 1 ? `${by.slice(0, -1).join(", ")} and ${by[by.length - 1]}` : by[0];
   const where = ` in the ${LOC_NAME[loc]}${a > 0 ? (dmg === 0 ? `, but your ${list} turn${by.length > 1 ? "" : "s"} it aside` : `; your ${list} take${by.length > 1 ? "" : "s"} ${a} of it`) : ""}`;
@@ -858,7 +870,8 @@ abstract class PlayScene extends Phaser.Scene {
    * along a line from your hand, with the item's head drawn square to it.
    */
   swingFx(id: string) {
-    const look = SWING_LOOK[id === "Torch" ? "torch" : id]; if (!look) return;
+    const base = SWING_LOOK[id === "Torch" ? "torch" : id]; if (!base) return;
+    const look = G.selectedItem?.q === 3 && G.selectedItem.id === id ? { ...base, head: 0xe8c050, light: 0xfff0a8 } : base; // excellent work flashes gold
     const p = this.player, f = this.facing; // 0 down, 1 left, 2 right, 3 up
     const hx = [3, -3, 3, -3][f], hy = [1, 0, 0, -2][f];
     const g = this.add.graphics().setDepth(f === 3 ? p.depth - 1 : p.depth + 1).setPosition(Math.round(p.x + hx), Math.round(p.y + hy));
@@ -1224,7 +1237,7 @@ abstract class PlayScene extends Phaser.Scene {
   pickUp(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
     const p = o.p;
     if (p.store?.some((s) => s)) { G.say("Empty the chest before you move it."); return; }
-    if (G.addItem(p.id, 1) > 0) { G.say("Your pack is full."); return; }
+    if (G.addItem(p.id, 1, p.q) > 0) { G.say("Your pack is full."); return; }
     if (p.id === "Fence") { this.objLayer()?.putTileAt(-1, p.x, p.y); this.refreshFences(); }
     if (this.seat?.o === o) this.standUp();
     if (this.seatFree === o) this.seatFree = undefined;
@@ -1242,8 +1255,8 @@ abstract class PlayScene extends Phaser.Scene {
     const why = this.placeProblem(held.id, tx, ty);
     if (why) { G.say(why); return; }
     if (held.id === "Snare" && G.data.placed.filter((p) => p.id === "Snare" && p.where === key).length >= 3) { G.say("Three snares on one stretch of ground is plenty."); return; }
-    G.removeItem(held.id, 1);
-    const p: Placed = { id: held.id, where: key, x: tx, y: ty };
+    const hq = held.q; held.qty -= 1; if (held.qty <= 0) G.data.slots[G.data.selected] = null; // (from the slot in hand, quality and all)
+    const p: Placed = { id: held.id, where: key, x: tx, y: ty, ...(hq ? { q: hq } : {}) };
     if (held.id === "Chest") p.store = Array(CHEST_SIZE).fill(null);
     if (held.id === "Snare") p.set = G.dayNumber;
     if (held.id === "Campfire") p.fuel = G.absHour + CAMP_HOURS_PER_FIBER; // lit with one fiber's worth
@@ -2328,6 +2341,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (tool !== "torch") dmg = weaponWonder(tool, a.kind, dmg); // wonder-made: keen, fire, ghost blade, bane
     if (dmg === 0) { G.say(`Your ${tool} skitters off bare bone. It needs a crushing blow.`); return true; }
     if (unseen) dmg += 1;
+    if (tool !== "torch" && G.selectedItem?.id === tool && G.selectedItem.q === 3) dmg += 1; // an excellent weapon
     a.hp -= dmg;
     if (a.kind === "empousa" && a.state !== "charge" && a.state !== "recoil") { a.charge(6); a.sprite.setTexture("empousaTrue", 0); }
     this.chips(Math.floor(a.sprite.x / TILE), Math.floor(a.sprite.y / TILE), -1, 4);
@@ -2829,7 +2843,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (rh.sling) { SOUND.sfx("grunt"); SOUND.sfx("loose"); } else SOUND.sfx("bow"); // a sling is thrown with the arm; a bow sings
     const [tx, ty] = this.aimPoint();
     const sx = this.player.x, sy = this.player.y + 4;
-    const d = Math.hypot(tx - sx, ty - sy), r = this.spread(d) * (rh.sling ? 1.35 : 1) * this.heightAim(tx, ty);
+    const d = Math.hypot(tx - sx, ty - sy), r = this.spread(d) * (rh.sling ? 1.35 : 1) * this.heightAim(tx, ty) * (G.selectedItem?.q === 3 && (G.selectedItem.id === "bow" || G.selectedItem.id === "Sling") ? 0.8 : 1); // an excellent bow or sling shoots truer
     const a = Math.random() * Math.PI * 2, rr = this.trueShot() ? 0 : r * Math.sqrt(Math.random());
     const lx = tx + Math.cos(a) * rr, ly = ty + Math.sin(a) * rr;
     if (!rh.sling) {
@@ -4443,7 +4457,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -12080,6 +12094,7 @@ class UIScene extends Phaser.Scene {
     const s = G.data.slots[i];
     if (!s) { cell.icon.setVisible(false); if (cell.qty.text) cell.qty.setText(""); if (cell.star.text) cell.star.setText(""); return; }
     cell.icon.setVisible(true).setFrame(s.id);
+    if (s.q === 3) { if (cell.icon.tintTopLeft !== 0xffe28a) cell.icon.setTint(0xffe28a); } else if (cell.icon.isTinted) cell.icon.clearTint(); // excellent work has a golden sheen
     cell.qty.setText(ITEMS[s.id].kind !== "tool" ? String(s.qty) : s.id === "jar" ? `${G.data.jarWater}` : "");
     // Only touch the star when it changes: restyling text every frame is costly and can fail in WebGL.
     const star = s.q && s.q > 1 ? "★" : "", col = s.q === 3 ? "#f2c14e" : "#d8d8e0";
@@ -13755,8 +13770,8 @@ class UIScene extends Phaser.Scene {
     const heavy = r.at && r.at !== "hand";
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
     // Clumsy hands spoil the work: a d12 over Techne + 7 (Hephaestus' favor helps). Half the stuff is wasted, rounded down; nothing made.
+    const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus")), need = skill + 7, roll = (globalThis as { CRAFT_ROLL?: number }).CRAFT_ROLL ?? d12(); // (tests can fix CRAFT_ROLL)
     if (!r.dye) {
-      const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus")), need = skill + 7, roll = d12();
       if (roll > need && !(globalThis as { CRAFT_SURE?: boolean }).CRAFT_SURE) { // (tests set CRAFT_SURE)
         const lost: string[] = [];
         for (const [id, n] of needsOf(r)) { const k = Math.floor(n / 2); if (k > 0) { G.removeItem(id, k); lost.push(`${k} ${ITEMS[id].name.toLowerCase()}`); } }
@@ -13780,13 +13795,18 @@ class UIScene extends Phaser.Scene {
       this.buildCraft(); return;
     }
     const qty = Math.max(1, r.qty + (r.out === "Arrow" ? G.boon("Hephaestus") : 0));
-    let q: number | undefined, note = "";
+    let q: number | undefined, note = "", grand = "";
     if (r.quality) {
       const c = UIScene.craftQuality(); q = c.q;
       note = ` (Techne d12 ${c.roll} against ${c.skill}: ${q === 3 ? "excellent work" : q === 2 ? "fine work" : "ordinary work"})`;
+    } else if ((roll <= skill - 4 || (G.data.divine.charges.Hephaestus ?? 0) > 0) && EXCELLENT_DOES(r.out)) {
+      // Skilled hands make something excellent (the same roll, low): it sells for twice as much, and is better at its work.
+      const god = roll > skill - 4; if (god) G.data.divine.charges.Hephaestus!--;
+      q = 3; grand = ` Excellent work!${god ? " The god's own hand guides yours." : ""} ${EXCELLENT_DOES(r.out)}${god ? "" : ` (Techne: d12 ${roll}, needed ${skill - 4} or less for excellent)`}`;
     }
     const got = give(r.out, qty, q);
-    G.say(`${STATION_NAME[r.at ?? "hand"]}: ${got}${note}.${qty > r.qty ? " Hephaestus guides your hands." : ""}`);
+    if (q === 3 && grand) SOUND.sfx("find");
+    G.say(`${STATION_NAME[r.at ?? "hand"]}: ${got}${note}.${grand}${qty > r.qty ? " Hephaestus guides your hands." : ""}`);
     this.buildCraft();
   }
 
