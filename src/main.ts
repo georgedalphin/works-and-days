@@ -11099,6 +11099,8 @@ class VillageScene extends PlayScene {
 const SLOT = 44, GAP = 4;
 interface Cell { bg: Phaser.GameObjects.Rectangle; icon: Phaser.GameObjects.Image; qty: Phaser.GameObjects.Text; star: Phaser.GameObjects.Text }
 const HOTBAR_X = (W - (SLOT * 10 + GAP * 9)) / 2, HOTBAR_Y = H - SLOT - 14;
+/** Where the messages go: under the top panels (between the place line on the left and the purse on the right), down to just above the character's head. */
+const MSG_TOP = 132, MSG_BOTTOM = 286, MSG_WIDTH = 520; // the character's head is about at 300
 
 // ------------------------------------------------------------------ the gymnasion
 const GW = 56, GH = 22;
@@ -11365,7 +11367,7 @@ class UIScene extends Phaser.Scene {
     this.itemName = this.add.text(W / 2, HOTBAR_Y - 12, "", { ...font, fontSize: "14px", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(0.5, 1);
     this.promptText = this.add.text(W / 2, HOTBAR_Y - 36, "", { ...font, fontSize: "16px", color: "#fbe39a", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(0.5, 1);
 
-    for (let i = 0; i < 4; i++) this.log.push(this.add.text(W / 2, H - 240 + i * 22, "", { ...font, fontSize: "15px", stroke: "#1f1712", strokeThickness: 4, align: "center", wordWrap: { width: 860 } }).setOrigin(0.5, 0).setDepth(3));
+    for (let i = 0; i < 4; i++) this.log.push(this.add.text(W / 2, MSG_TOP + i * 22, "", { ...font, fontSize: "15px", stroke: "#1f1712", strokeThickness: 4, align: "center", wordWrap: { width: MSG_WIDTH } }).setOrigin(0.5, 0).setDepth(3));
 
     // Keys: 1-0 choose a hotbar slot, the wheel cycles, I or Tab opens the inventory.
     const kb = this.input.keyboard!;
@@ -11657,14 +11659,25 @@ class UIScene extends Phaser.Scene {
 
     G.messages.forEach((m) => (m.t += dt));
     G.messages = G.messages.filter((m) => m.t < 6).slice(-4);
-    // Stack the messages upward from just above the prompt, so long ones wrap instead of running off screen.
-    let y = HOTBAR_Y - 64 - (SING.on ? 150 : 0) - (this.hudFlip ? 190 : 0); // above the singing panel while you sing, and above the panels when they're down here
-    for (let i = this.log.length - 1; i >= 0; i--) {
-      const t = this.log[i], m = G.messages[i];
-      const txt = m ? m.text : "";
+    // The messages sit where your eye is: just under the top panels, above the character, oldest first and the newest
+    // nearest you, never reaching down over your head (older ones give way). When you walk up under the panels and they
+    // move down, you're near the top of the screen: then the messages stack upward from just above the lowered panels.
+    for (let i = 0; i < this.log.length; i++) {
+      const t = this.log[i], m = G.messages[i], txt = m ? m.text : "";
       if (t.text !== txt) t.setText(txt);
       t.setAlpha(m ? Math.min(1, (6 - m.t) / 1.5) : 0);
-      if (txt) { y -= t.height + 2; t.setY(y); }
+    }
+    const shown = this.log.filter((t) => t.text);
+    if (!this.hudFlip) {
+      let total = shown.reduce((n, t) => n + t.height + 2, 0);
+      let y = MSG_TOP;
+      for (const t of shown) {
+        if (total > MSG_BOTTOM - MSG_TOP && t !== shown[shown.length - 1]) { total -= t.height + 2; t.setAlpha(0); continue; } // no room: the oldest give way
+        t.setY(y); y += t.height + 2;
+      }
+    } else {
+      let y = HOTBAR_Y - 64 - (SING.on ? 150 : 0) - 190;
+      for (let i = shown.length - 1; i >= 0; i--) { y -= shown[i].height + 2; shown[i].setY(y); }
     }
   }
 
@@ -11674,7 +11687,7 @@ class UIScene extends Phaser.Scene {
   hudFlip = false;
   /**
    * When you walk up under the panels at the top of the screen (at the top of a map, where the camera stops), they
-   * move down to sit just above the hotbar, and the messages move up to make room; they go back when you come away.
+   * move down to sit just above the hotbar, and the messages stack up above them; they go back when you come away.
    */
   placeHud() {
     const play = this.playScene() as PlayScene | undefined;
