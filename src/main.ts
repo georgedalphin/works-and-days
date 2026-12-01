@@ -9974,7 +9974,8 @@ class VillageScene extends PlayScene {
       if (this.paused) continue;
       const s = w.sprite;
       if (!day) { if (s.visible) s.setVisible(false); continue; }
-      if (!s.visible) { s.setVisible(true).setPosition(w.home[0], w.home[1] + 4); w.doing = "idle"; w.wait = Math.random() * 4; }
+      // Out again in the morning (but not at dusk: someone who has gone in stays in, or they flicker in and out at the door).
+      if (!s.visible) { if (dusk) continue; s.setVisible(true).setPosition(w.home[0], w.home[1] + 4); w.doing = "idle"; w.wait = Math.random() * 4; }
       if (dusk) {
         if (w.doing !== "home") { w.talkWith = undefined; w.goTo(w.home[0], w.home[1]); w.doing = "home"; w.wait = 30; }
         else if (Math.hypot(s.x - w.home[0], s.y - w.home[1]) < 8) s.setVisible(false);
