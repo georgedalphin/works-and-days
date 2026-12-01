@@ -40,7 +40,7 @@ import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
 import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
 import { STONES_OF, KEPT_STONES, WONDER_STONE } from "./stones";
-import { LOST, RESCUE_WHY, RESCUE_REL, STRAY_HOW, GIFTS, LAIR, CAVE_FOES, DUE, type Errand, type Giver, type ErrandKind } from "./errands";
+import { LOST, RESCUE_WHY, RESCUE_REL, STRAY_HOW, GIFTS, LAIR, CAVE_FOES, DUE, MESSAGES, MESSAGE_ITEM, ESCORT_WHY, FETCH_WHY, type Errand, type Giver, type ErrandKind } from "./errands";
 import { makeRelief, layCliffs, cliffDir, heightAt, tileH, computeFaces, STEP, type Relief } from "./relief";
 import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
@@ -104,11 +104,15 @@ function errandAsks(g: Giver, pct: number) {
   if (G.dayNumber - last < 5) return false;
   return hashStr(`${giverKey(g)}:${G.dayNumber}:${G.data.seed}`) % 100 < ((globalThis as { ERRAND_PCT?: number }).ERRAND_PCT ?? pct); // (tests can set ERRAND_PCT)
 }
-function errandWhat(e: Errand) { return e.kind === "lost" ? LOST.find((l) => l.item === e.item)!.name.toLowerCase() : e.kind === "stray" ? (e.young ? (e.beast === "goat" ? "kid" : "lamb") : e.beast === "goat" ? "goat" : "ewe") : e.person!.name; }
+function errandWhat(e: Errand) { if (e.kind === "message") return "sealed tablet"; if (e.kind === "fetch") return `${e.need} ${ITEMS[e.item!].name.toLowerCase()}`; if (e.kind === "escort") return e.person!.name; return e.kind === "lost" ? LOST.find((l) => l.item === e.item)!.name.toLowerCase() : e.kind === "stray" ? (e.young ? (e.beast === "goat" ? "kid" : "lamb") : e.beast === "goat" ? "goat" : "ewe") : e.person!.name; }
 /** Where it is, in the words of the journal. */
 function errandWhere(e: Errand) {
-  const [x, y] = e.where.split(",").map(Number), land = terrain(G.data.screens[e.where]?.terrain ?? 3).name.toLowerCase();
+  const [x, y] = e.where.split(",").map(Number), seen = G.data.screens[e.where], land = seen ? terrain(seen.terrain).name.toLowerCase() : "open country";
   const left = e.due - G.dayNumber, when = e.state === "out" ? (left > 1 ? ` (${left} days left)` : left === 1 ? " (by tomorrow)" : " (today, or never)") : "";
+  const back = e.from.type === "road" ? "the inn, where they said they'd wait" : e.from.type === "farm" || e.from.type === "hut" ? `${e.from.name}, at their ${e.from.type === "farm" ? "farm" : "hut"} ${directions(...(e.from.farmKey ?? e.from.hutKey ?? "0,0").split(",").map(Number) as [number, number])}` : e.from.name;
+  if (e.kind === "message") return e.state === "found" ? `the tablet is delivered: take the answer back to ${back}` : `carry ${poss(e.from.name)} sealed tablet to the ${e.dest!.kind === "farm" ? "farm" : "hut"} in the ${land} ${directions(x, y)}${when}`;
+  if (e.kind === "fetch") return `bring ${e.from.name} ${e.need} ${ITEMS[e.item!].name.toLowerCase()}, gathered fresh in the ${terrain(e.terrain!).name.toLowerCase()} (nearest ${directions(x, y)}): ${e.got ?? 0} so far${when}`;
+  if (e.kind === "escort") return `walk ${e.person!.name} safely to the village${e.state === "leading" ? "" : ""}${when || (e.due - G.dayNumber >= 0 ? ` (${Math.max(0, e.due - G.dayNumber)} days left)` : "")}`;
   if (e.kind === "lost") return e.state === "found" ? `you have ${poss(e.from.name)} ${errandWhat(e)}: take it back to ${e.from.type === "road" ? "the inn, where they wait" : e.from.name}` : `${poss(e.from.name)} ${errandWhat(e)}, lost in the ${land} ${directions(x, y)}${when}`;
   if (e.kind === "stray") return e.state === "leading" ? `lead ${poss(e.from.name)} ${errandWhat(e)} home to ${e.from.type === "road" ? "the inn" : e.from.type === "farm" ? "their farm" : "the village"}` : `${poss(e.from.name)} ${errandWhat(e)}, strayed into the ${land} ${directions(x, y)}${when}`;
   if (e.state === "rescued") return `${e.person!.name} is out of the cave: tell ${e.from.type === "road" ? "the one who waits at the inn" : e.from.name}`;
@@ -125,26 +129,53 @@ function errandPlace(): string | null {
   for (const [k, w] of cands) if ((r -= w) <= 0) return k;
   return cands[0][0];
 }
+/** Something to fetch: a plant or stone bearing now, from a land you know (or the lands round home), a few stadia out. */
+function fetchChoice(): { item: string; terrain: number; need: number; key: string; id: string } | null {
+  const lands = new Map<number, string>(); // terrain → its nearest known screen
+  const keys = Object.keys(G.data.screens).sort((a, b) => { const d = (k: string) => k.split(",").map(Number).reduce((n, v) => n + Math.abs(v), 0); return d(a) - d(b); });
+  for (const k of keys) { const r = G.data.screens[k], t = r.terrain; if (t > 0 && t !== 6 && !r.site && !lands.has(t) && k !== "0,0" && k !== "0,1") lands.set(t, k); } // only land you've seen
+  const opts: { item: string; terrain: number; need: number; key: string; id: string }[] = [];
+  for (const f of Object.values(FORAGE)) {
+    if (!f.months.includes(G.data.month) || !ITEMS[f.item]) continue;
+    for (const t of f.terrains) { const k = lands.get(t); if (k) opts.push({ item: f.item, terrain: t, need: Math.min(6, f.qty * 2 + 1), key: k, id: f.id }); }
+  }
+  return opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
+}
 /** Make up what this person needs (or null if nothing fits yet). */
 function makeErrand(g: Giver, herder = false): Errand | null {
-  const cave = G.data.anchors.cave;
-  const kinds: [ErrandKind, number][] = [["lost", 4], ["stray", herder ? 7 : 3], ...(cave ? [["rescue", 3] as [ErrandKind, number]] : [])];
+  const cave = G.data.anchors.cave, here = g.farmKey ?? g.hutKey ?? "";
+  // places a message could go: farms and huts you've seen, a few stadia out, not the asker's own
+  const dests = Object.entries(G.data.screens).filter(([k, r]) => (r.farm || r.hut) && k !== here && (() => { const [x, y] = k.split(",").map(Number); return Math.abs(x) + Math.abs(y) <= 7; })()).map(([k, r]) => ({ key: k, kind: (r.farm ? "farm" : "hut") as "farm" | "hut" }));
+  const fetchDef = fetchChoice();
+  const kinds: [ErrandKind, number][] = [["lost", 4], ["stray", herder ? 7 : 3], ...(cave && g.type !== "road" ? [["rescue", 3] as [ErrandKind, number]] : []),
+    ...(dests.length ? [["message", 3] as [ErrandKind, number]] : []), ...(fetchDef ? [["fetch", 3] as [ErrandKind, number]] : []), ...(g.type === "road" ? [["escort", 5] as [ErrandKind, number]] : [])];
   let r = Math.random() * kinds.reduce((n, [, w]) => n + w, 0), kind: ErrandKind = "lost";
   for (const [k, w] of kinds) if ((r -= w) <= 0) { kind = k; break; }
-  const forced = (globalThis as { ERRAND_KIND?: ErrandKind; ERRAND_FIGHT?: boolean }); if (forced.ERRAND_KIND && (forced.ERRAND_KIND !== "rescue" || cave)) kind = forced.ERRAND_KIND; // (tests)
+  const forced = (globalThis as { ERRAND_KIND?: ErrandKind; ERRAND_FIGHT?: boolean });
+  if (forced.ERRAND_KIND && kinds.some(([k]) => k === forced.ERRAND_KIND)) kind = forced.ERRAND_KIND; // (tests)
   const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-  const where = kind === "rescue" ? cave! : errandPlace(); if (!where) return null;
+  const dest = kind === "message" ? pick(dests) : undefined;
+  const where = kind === "rescue" ? cave! : kind === "message" ? dest!.key : kind === "fetch" ? fetchDef!.key : kind === "escort" ? "0,1" : errandPlace(); if (!where) return null;
   const [x, y] = where.split(",").map(Number), dist = Math.abs(x) + Math.abs(y);
-  const fight = forced.ERRAND_FIGHT ?? Math.random() < (kind === "lost" ? 0.35 : kind === "stray" ? 0.45 : 0.5);
+  const fight = kind === "message" || kind === "fetch" ? false : forced.ERRAND_FIGHT ?? Math.random() < (kind === "lost" ? 0.35 : kind === "stray" ? 0.45 : 0.5);
   const gifts = GIFTS[g.id] ?? GIFTS[g.type] ?? GIFTS.house;
   const reward = {
-    silver: (kind === "lost" ? 5 + 3 * dist : kind === "stray" ? 8 + 3 * dist : 20) + Math.floor(Math.random() * 5) + (fight ? 4 : 0),
+    silver: ({ lost: 5 + 3 * dist, stray: 8 + 3 * dist, rescue: 20, message: 4 + 2 * dist, fetch: 6 + 2 * dist, escort: 10 + 2 * dist } as Record<ErrandKind, number>)[kind] + Math.floor(Math.random() * 5) + (fight ? 4 : 0),
     gift: kind === "rescue" || Math.random() < 0.5 ? pick(gifts) : undefined,
-    rel: kind === "lost" ? 1 : kind === "stray" ? 2 : 3, kleos: kind === "rescue" ? (fight ? 2 : 1) : 0,
+    rel: ({ lost: 1, stray: 2, rescue: 3, message: 1, fetch: 1, escort: 0 } as Record<ErrandKind, number>)[kind], kleos: kind === "rescue" ? (fight ? 2 : 1) : kind === "escort" && fight ? 1 : 0,
   };
   const e: Errand = { kind, from: g, where, fight, posted: G.dayNumber, due: G.dayNumber + DUE[kind], state: "out", reward, story: "" };
-  const [lx, ly] = [x, y], land = terrain(G.data.screens[where]?.terrain ?? 3).name.toLowerCase(), dir = directions(lx, ly);
-  if (kind === "lost") {
+  const [lx, ly] = [x, y], seen = G.data.screens[where], land = seen ? terrain(seen.terrain).name.toLowerCase() : "open country", dir = directions(lx, ly);
+  if (kind === "message") {
+    const [what] = pick(MESSAGES); e.dest = dest; e.msg = MESSAGES.findIndex(([w]) => w === what);
+    e.story = `"Would you carry a tablet for me? It's ${what}. It goes to the ${dest!.kind === "farm" ? "farm" : "hut"} in the ${land}, ${dir}.${g.type === "road" ? " Bring their answer to the inn; I'll wait there a few days." : " Bring me back their answer."}"`;
+  } else if (kind === "fetch") {
+    const f = fetchDef!; e.item = f.item; e.terrain = f.terrain; e.need = f.need; e.got = 0; e.forage = f.id;
+    e.story = `"I need ${f.need} ${ITEMS[f.item].name.toLowerCase()}, ${pick(FETCH_WHY)}. It has to be fresh, gathered in the ${terrain(f.terrain).name.toLowerCase()}, not something you've had lying in your pack. The nearest is ${dir}."`;
+  } else if (kind === "escort") {
+    e.story = `"${pick(ESCORT_WHY)}"`;
+    e.person = { name: g.name, female: g.female, why: "", rel: "" };
+  } else if (kind === "lost") {
     const l = pick(LOST); e.item = l.item;
     e.story = `"I've lost ${pick(l.how)}. Out in the ${land}, ${dir}. I've looked and looked. If you're going that way... I'd be grateful."`;
   } else if (kind === "stray") {
@@ -693,7 +724,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
-    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.bodies = [];
+    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.bodies = []; this.escort = undefined; // (scene instances are reused: the follower is made afresh in each)
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
@@ -2582,7 +2613,14 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.isDay) { G.addFatigue(15); SOUND.sfx("hurt"); G.say("The root comes up screaming, a thin, terrible shriek that goes through your skull. (−15 Energy) The root-cutters dig it by night."); }
       else { const v = G.addFavor("Hecate", 1, 4); G.say(`You dig it by night, as the root-cutters do, and its scream is only a whisper in the dark. (Hecate ${v >= 0 ? "+" : ""}${v})`); }
     }
-    G.say(`You gather from the ${name}: ${give(d.item, d.qty + mastery(d.id) + extra, undefined, "grab")}${extra ? ` (a forager's eye finds a little more: Kardia d12 ${eye!.roll}, needed 1–${eye!.need})` : ""}${b}`);
+    const gotN = d.qty + mastery(d.id) + extra, before = G.count(d.item), gotText = give(d.item, gotN, undefined, "grab");
+    // An errand to fetch this, fresh from this land: count what you've gathered for it.
+    const fe = errandOn(); let fetchNote = "";
+    if (fe && fe.kind === "fetch" && d.item === fe.item && (this as unknown as { rec?: { terrain: number } }).rec?.terrain === fe.terrain && this.scene.key === "Wild") {
+      fe.got = Math.min(fe.need!, (fe.got ?? 0) + (G.count(d.item) - before));
+      fetchNote = fe.got >= fe.need! ? ` That's the ${fe.need} ${poss(fe.from.name)} wanted: take them back, fresh.` : ` (${fe.got} of ${fe.need} for ${fe.from.name})`;
+    }
+    G.say(`You gather from the ${name}: ${gotText}${extra ? ` (a forager's eye finds a little more: Kardia d12 ${eye!.roll}, needed 1–${eye!.need})` : ""}${fetchNote}${b}`);
     this.chips(tx, ty, T.FLOWERS, 4);
     this.refreshForage();
     return true;
@@ -3319,10 +3357,12 @@ abstract class PlayScene extends Phaser.Scene {
   errandTick(dt: number) {
     const e = errandOn();
     // Too late: forgiving, but not forever.
-    if (e && e.state === "out" && G.dayNumber > e.due) {
+    if (e && (e.state === "out" || (e.kind === "escort" && e.state === "leading") || (e.kind === "message" && e.state === "found")) && G.dayNumber > e.due) {
       e.state = "failed";
       const n = e.from.name;
-      if (e.kind === "lost") G.say(`You never found ${poss(n)} ${errandWhat(e)}. ${e.from.female ? "She's" : "He's"} given up hope of it. (The errand is over.)`);
+      if (e.kind === "escort") G.say(`${n} gives up on you: "I'll find my own way." And goes. (The errand is over.)`);
+      else if (e.kind === "message" || e.kind === "fetch") { if (G.count(MESSAGE_ITEM) > 0 && e.kind === "message") G.removeItem(MESSAGE_ITEM, 1); G.say(`Too late: ${n} has ${e.kind === "message" ? "sent word another way" : "found what they needed elsewhere"}. (The errand is over.)`); }
+      else if (e.kind === "lost") G.say(`You never found ${poss(n)} ${errandWhat(e)}. ${e.from.female ? "She's" : "He's"} given up hope of it. (The errand is over.)`);
       else {
         if (e.from.type === "villager" || e.from.type === "house") ui(this).changeRel(e.from.id, -1);
         G.say(e.kind === "stray" ? `Word comes that ${poss(n)} ${errandWhat(e)} was taken by wolves before anyone found it. (Friendship with ${n} −1)` : `Word comes that ${e.person!.name} crawled out of the cave alone, half dead, cursing the dark, and that ${n} waited for you in vain. (Friendship with ${n} −1)`);
@@ -3344,11 +3384,12 @@ abstract class PlayScene extends Phaser.Scene {
       if (near && !this.errandFoesWoke) {
         this.errandFoesWoke = true;
         for (const a of live) { a.appeased = false; a.rolled = true; a.charge(10); }
-        G.say(e?.kind === "rescue" ? `Something is down here with ${e.person!.name}, and it has heard you.` : e?.kind === "stray" ? `Wolves have found the ${errandWhat(e!)} before you, and they don't mean to give it up.` : `A ${beast(live[0].kind)} has made its lair where the ${e ? errandWhat(e) : "thing"} lies, and it doesn't mean to share.`);
+        G.say(e?.kind === "escort" ? `They come out of the brush at you, low and fast. ${e.person!.name} hangs back behind you.` : e?.kind === "rescue" ? `Something is down here with ${e.person!.name}, and it has heard you.` : e?.kind === "stray" ? `Wolves have found the ${errandWhat(e!)} before you, and they don't mean to give it up.` : `A ${beast(live[0].kind)} has made its lair where the ${e ? errandWhat(e) : "thing"} lies, and it doesn't mean to share.`);
       }
     }
     // The one who follows.
-    const want = !!e && ((e.kind === "stray" && e.state === "leading" && this.petAllowed()) || (e.kind === "rescue" && e.state === "found" && this.scene.key === "Cave"));
+    if (this.escort && !this.escort.s.active) this.escort = undefined; // left behind with an old screen
+    const want = !!e && ((e.kind === "stray" && e.state === "leading" && this.petAllowed()) || (e.kind === "rescue" && e.state === "found" && this.scene.key === "Cave") || (e.kind === "escort" && e.state === "leading" && this.petAllowed()));
     if (!want) { if (this.escort) this.dropEscort(); return; }
     if (!this.escort) {
       const x = this.player.x + (this.facing === 1 ? 14 : -14), y = this.player.y + 6;
@@ -3356,7 +3397,7 @@ abstract class PlayScene extends Phaser.Scene {
         const s = this.add.sprite(x, y, e!.beast!, 0).setScale(e!.young ? 0.65 : 1);
         this.escort = { s, animT: 0 };
       } else {
-        const p = e!.person!, folk: Folk = { ...makeFolk(rng(hashStr(p.name)), `errand_${p.name}`, "adult", p.female, new Set()), name: p.name };
+        const p = e!.person!, folk: Folk = e!.folk ?? { ...makeFolk(rng(hashStr(p.name)), `errand_${p.name}`, "adult", p.female, new Set()), name: p.name };
         const w = new Walker(this, folk, x, y, [x, y]);
         Object.defineProperty(w, "speed", { get: () => 62 });
         const objs = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (objs) this.physics.add.collider(w.sprite, objs);
@@ -3367,8 +3408,15 @@ abstract class PlayScene extends Phaser.Scene {
     const es = this.escort, s = es.s, d = Math.hypot(s.x - this.player.x, s.y - this.player.y);
     if (d > 240) { s.setPosition(this.player.x + 12, this.player.y + 6); return; } // lost sight of you: it catches up
     if (es.w) {
-      if (d > 24) es.w.goTo(this.player.x + (s.x < this.player.x ? -12 : 12), this.player.y + 4);
+      // they keep back while there's a fight (and come on when it's over)
+      const danger = this.errandFoes.some((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.active && Math.hypot(a.sprite.x - s.x, a.sprite.y - s.y) < 200);
+      if (d > 24 && !danger) es.w.goTo(this.player.x + (s.x < this.player.x ? -12 : 12), this.player.y + 4);
       es.w.update(dt, this.paused);
+      // the one you walked with, safe in the village
+      if (e!.kind === "escort" && this.scene.key === "Village" && !this.paused && !ui(this).modal) {
+        es.animT += dt;
+        if (es.animT > 1.5) { const u = ui(this); const said = u.errandDone(e!, e!.from); u.showTalk(e!.person!.name, "the village, safe", said, [{ label: "Goodbye", fn: () => u.closeTalk() }]); }
+      }
       return;
     }
     let vx = 0, vy = 0;
@@ -7369,7 +7417,24 @@ class WildScene extends PlayScene {
   /** An errand that leads here: the lost thing lying hidden, the strayed beast, and whatever keeps them. */
   errandArrive() {
     const e = errandOn(); this.errandFoesWoke = false;
-    if (!e || e.where !== this.key || e.state !== "out" || e.kind === "rescue") return;
+    // Walking someone to the village: trouble may come out of the brush on the way.
+    if (e && e.kind === "escort" && e.state === "leading") {
+      const seen = (e.ambushed ??= []);
+      if (seen.includes(this.key)) return;
+      seen.push(this.key);
+      if (!e.fight || Math.random() > ((globalThis as { ERRAND_AMBUSH?: number }).ERRAND_AMBUSH ?? 0.45)) return; // (tests can set ERRAND_AMBUSH)
+      const t = this.rec.terrain, kind = ([8, 10, 11].includes(t) ? "jackal" : "wolf") as Species, pack: Animal[] = [], ang = Math.random() * Math.PI * 2;
+      for (let i = 0; i < 2; i++) {
+        let x = this.player.x + Math.cos(ang + i * 0.5) * 170, y = this.player.y + Math.sin(ang + i * 0.5) * 130;
+        x = Phaser.Math.Clamp(x, 40, this.objLayer()!.tilemap.widthInPixels - 40); y = Phaser.Math.Clamp(y, 40, this.objLayer()!.tilemap.heightInPixels - 40);
+        if (!this.openGround(x, y)) continue;
+        const a = this.makeCreature(kind, x, y); a.appeased = true; a.rolled = true; a.hungerT = 9999; pack.push(a); this.errandFoes.push(a);
+      }
+      if (pack.length > 1) for (const a of pack) a.pack = pack;
+      if (pack.length) { this.time.delayedCall(700, () => G.say(`${e.person!.name} grabs your arm. "There, in the brush! Something's been following us."`)); this.time.delayedCall(2500, () => { if (!this.errandFoesWoke) { this.errandFoesWoke = true; for (const a of pack) if (a.sprite.active) { a.appeased = false; a.charge(10); } } }); }
+      return;
+    }
+    if (!e || e.where !== this.key || e.state !== "out" || (e.kind !== "lost" && e.kind !== "stray")) return; // a message, a fetch or a rescue needs nothing laid out here
     if (e.kind === "lost" && G.count(e.item!) > 0) return;
     if (!e.spot) { // somewhere open, away from the edges and from where you came in
       const W0 = this.objLayer()!.tilemap.width, H0 = this.objLayer()!.tilemap.height;
@@ -8046,7 +8111,7 @@ class WildScene extends PlayScene {
     // What they know, told to a friend.
     if (f.rel >= 3 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
     const head = this.farmFolk[0]?.folk;
-    if (head) u.errandOptions({ type: "farm", id: `farm${f.seed}`, name: head.name, female: head.female, farmKey: this.key }, opts, (t) => again(t), 30, f.kind === "flock");
+    if (head) u.errandOptions({ type: "farm", id: `farm${f.seed}`, name: head.name, female: head.female, farmKey: this.key }, opts, (t) => again(t), 30, f.kind === "flock", this.key);
     u.showTalk(title, `${names} · ${def.patron}'s folk`, said ?? (G.isDay ? pick(def.greeting) : `A dog barks; a shutter opens. "Who's there?" Then: ${pick(def.greeting)}`), opts);
   }
 
@@ -8128,7 +8193,9 @@ class WildScene extends PlayScene {
       const seen = hut.god && roll <= target;
       u.showTalk(kind.title, names, seen ? `Something about the eldest of them catches at you: eyes a little too bright, a stillness too deep for a hut in the wild. Whoever this is, they are more than they seem. (d12 ${roll}, needed 1–${target})` : `Ordinary folk, weathered by the wild, kind enough. (d12 ${roll}, needed 1–${target})`, [{ label: "Back", fn: again }]);
     } });
-    u.showTalk(kind.title, `${names} · ${kind.patron}'s folk`, G.isDay ? kind.greeting : `A voice behind the door: "Who's there at this hour?" Then the bar lifts. ${kind.greeting}`, opts);
+    const elder = this.hutFolk[0]?.folk;
+    if (elder) u.errandOptions({ type: "hut", id: `hut${this.key}`, name: elder.name, female: elder.female, hutKey: this.key }, opts, (t) => u.showTalk(kind.title, names, t, [{ label: "Back", fn: again }]), 30, ["shepherd", "goatherd"].includes(kind.id), this.key);
+    u.showTalk(kind.title, `${names} · ${poss(kind.patron)} folk`, G.isDay ? kind.greeting : `A voice behind the door: "Who's there at this hour?" Then the bar lifts. ${kind.greeting}`, opts);
   }
 
   hutSpecial(kind: typeof HUT_KINDS[number], names: string, back: () => void) {
@@ -10149,7 +10216,11 @@ class WildScene extends PlayScene {
     }
     if (!d.hostile && !["runner", "soldiers", "procession", "wounded", "parched"].includes(d.id) && !g.afraid) {
       const ek = `road${g.seed ?? 0}`, e = errandOn();
-      if (!e || e.from.id === ek) u.errandOptions({ type: "road", id: ek, name: w.folk.name, female: w.folk.female }, opts, again, 30, d.id === "herder");
+      if (!e || e.from.id === ek) u.errandOptions({ type: "road", id: ek, name: w.folk.name, female: w.folk.female }, opts, again, 30, d.id === "herder", this.key, (ne) => {
+        if (ne.kind !== "escort") return;
+        ne.folk = w.folk; ne.ambushed = [this.key]; // they leave the road with you (the rest of their party go on)
+        this.dropWay(g); this.dropEscort();
+      });
     }
     u.showTalk(d.title, sub, text, opts);
   }
@@ -11679,7 +11750,7 @@ class UIScene extends Phaser.Scene {
       "The dead: ghosts walk less often now, and fewer come at you. Speak to a shade that isn't attacking (E) to learn its name and how it died; give it honey, milk, wine or asphodel and it comes to know you. The Chthonic Arts: Speak with the Dead and Spirit Guidance (taught by a graveyard's keeper), Ancestral Communion at your altar (Myrrhine), Soul Binding (bind a willing or beaten shade to you or your homestead) and the forbidden Raise Corpse (both from Melinoe, met by night at mountain crossroads). Beware the marsh-light, and Hecate's hounds at crossroads.",
       "",
       "ERRANDS",
-      "Now and then someone looks troubled: a villager, a neighbor in the village, a traveler on the road, a farmer. Ask what's wrong. Something lost out in a certain stretch of country (it glints when you come near: nearer with Kardia); a goat or ewe strayed (hold out food, or a crook, and lead it home on a cord); someone gone into the cave who never came out (find them, and they follow your light up the ladder). Sometimes a beast or the dead are there first. One errand at a time; the journal (J) says where, and how many days are left. A traveler waits at the inn: give it to Eudora.",
+      "Now and then someone looks troubled: a villager, a neighbor in the village, a traveler on the road, a farmer, the folk of a hut. Ask what's wrong. Something lost out in a certain stretch of country (it glints when you come near: nearer with Kardia); a goat or ewe strayed (hold out food, or a crook, and lead it home on a cord); someone gone into the cave who never came out (find them, and they follow your light up the ladder); a sealed tablet to carry to a farm or hut, and the answer back; something to gather fresh in a certain land; a traveler to walk safely to the village. Sometimes a beast or the dead are there first. One errand at a time; the journal (J) says where and how many days are left, and your map (use the Map item) marks it ✕. A traveler waits at the inn: give it to Eudora.",
       "",
       "HEARSAY",
       "People talk of what they know: chatting with villagers and neighbors, passing the time with travelers on the road, sitting by a hut's fire, talking with your friends. Now and then it teaches you what some plant, beast, sign or wonder is (Basics), and someone who knows it well (a hunter about deer, the beekeeper about bees) tells you how it behaves (Deep). Whether you take anything away is a Logos check, once a conversation: easiest by a fire or at a farm table, harder in passing chat in the village. A good listener (high Logos) learns often; others, now and then. Sometimes it's a recipe instead. Full understanding you must study yourself (Q).",
@@ -12842,15 +12913,24 @@ class UIScene extends Phaser.Scene {
    * Errands with this person: hand back what they asked for, or hear again where it is; or, now and then, a new one
    * ("looks troubled"). A traveler's errand is handed back at the inn, to Eudora, who keeps their word for them.
    */
-  errandOptions(g: Giver, opts: { label: string; fn: () => void }[], back: (said: string) => void, pct = 25, herder = false) {
+  errandOptions(g: Giver, opts: { label: string; fn: () => void }[], back: (said: string) => void, pct = 25, herder = false, placeKey = "", onTake?: (e: Errand) => void) {
     const e = errandOn();
     if (e) {
+      // A message reaching where it was going.
+      if (e.kind === "message" && e.state === "out" && placeKey && e.dest?.key === placeKey && G.count(MESSAGE_ITEM) > 0) {
+        opts.unshift({ label: `Hand over the sealed tablet from ${e.from.name}`, fn: () => {
+          G.removeItem(MESSAGE_ITEM, 1); e.state = "found"; G.addFatigue(-10);
+          back(`${g.name} breaks the seal and reads it, lips moving. ${MESSAGES[e.msg ?? 0][1]} They give you a cup of water and a fig for your trouble. (Energy +10) (Take the answer back to ${e.from.type === "road" ? "the inn" : e.from.name}.)`);
+        } });
+      }
       const mine = giverKey(e.from) === giverKey(g) || (e.from.type === "road" && g.type === "villager" && g.id === "eudora");
       if (!mine) return;
       const play = this.playScene();
-      const ready = (e.kind === "lost" && !!e.item && G.count(e.item) > 0) || (e.kind === "stray" && e.state === "leading" && !!play?.escort) || (e.kind === "rescue" && e.state === "rescued");
+      const ready = (e.kind === "lost" && !!e.item && G.count(e.item) > 0) || (e.kind === "stray" && e.state === "leading" && !!play?.escort) || (e.kind === "rescue" && e.state === "rescued")
+        || (e.kind === "message" && e.state === "found") || (e.kind === "fetch" && (e.got ?? 0) >= e.need! && G.count(e.item!) >= e.need!);
       const who = e.from.type === "road" && g.id === "eudora" ? "the traveler" : g.name;
-      if (ready) opts.unshift({ label: e.kind === "lost" ? `Give back the ${errandWhat(e)}` : e.kind === "stray" ? `Bring back the ${errandWhat(e)}` : `Tell ${who} that ${e.person!.name} is safe`, fn: () => back(this.errandDone(e, g)) });
+      if (e.kind === "escort") return; // they're walking with you
+      if (ready) opts.unshift({ label: e.kind === "lost" ? `Give back the ${errandWhat(e)}` : e.kind === "stray" ? `Bring back the ${errandWhat(e)}` : e.kind === "message" ? `Give ${who} the answer` : e.kind === "fetch" ? `Give ${who} the ${errandWhat(e)}` : `Tell ${who} that ${e.person!.name} is safe`, fn: () => back(this.errandDone(e, g)) });
       else opts.push({ label: e.kind === "rescue" ? `About ${e.person!.name}…` : `About the ${errandWhat(e)}…`, fn: () => back(`(${errandWhere(e)[0].toUpperCase() + errandWhere(e).slice(1)}.)`) });
       return;
     }
@@ -12859,9 +12939,17 @@ class UIScene extends Phaser.Scene {
       const ne = makeErrand(g, herder);
       (G.data.errandAsked ??= {})[giverKey(g)] = G.dayNumber;
       if (!ne) { back(`"Oh, it's nothing. Nothing you can help with."`); return; }
-      const what = ne.kind === "rescue" ? "Someone in the cave" : ne.kind === "stray" ? "A strayed beast" : "Something lost";
+      const what = ({ rescue: "Someone in the cave", stray: "A strayed beast", lost: "Something lost", message: "A message to carry", fetch: "Something to fetch", escort: "Company on the road" } as Record<ErrandKind, string>)[ne.kind];
       this.showTalk(g.name, `${what} · ${ne.reward.silver} silver${ne.reward.gift ? ", and a gift" : ""}${ne.reward.kleos ? ", and you'll be talked of" : ""}`, ne.story, [
-        { label: "I'll do it", fn: () => { G.data.errand = ne; G.note("errand:take"); back(`"Thank you! Thank you. ${ne.kind === "rescue" ? "Go quickly, and take a light." : "The gods go with you."}"\n\n(Your journal, J, notes it: ${errandWhere(ne)}.)`); } },
+        { label: "I'll do it", fn: () => {
+          G.data.errand = ne; G.note("errand:take");
+          let extra = "";
+          if (ne.kind === "message") { G.addItem(MESSAGE_ITEM, 1); extra = " They press a sealed tablet into your hands."; }
+          if (ne.kind === "fetch" && ne.forage && G.lore(ne.forage) < 1) { G.data.lore.tier[ne.forage] = 1; extra = ` ${g.female ? "She" : "He"} tells you how to know it when you see it. (You know ${LORE[ne.forage]?.name.toLowerCase() ?? "it"} now: K.)`; }
+          if (ne.kind === "escort") { ne.state = "leading"; onTake?.(ne); this.closeTalk(); G.say(`${g.name} shoulders ${g.female ? "her" : "his"} bundle and falls in beside you. "Lead on, then. The village." (Walk there: they follow you.)`); return; }
+          onTake?.(ne);
+          back(`"Thank you! Thank you. ${ne.kind === "rescue" ? "Go quickly, and take a light." : "The gods go with you."}"${extra}\n\n(Your journal, J, notes it: ${errandWhere(ne)}.)`);
+        } },
         { label: "I can't just now", fn: () => back(`"No. No, of course. I'll manage somehow."`) },
       ]);
     } });
@@ -12870,6 +12958,7 @@ class UIScene extends Phaser.Scene {
   errandDone(e: Errand, g: Giver): string {
     const play = this.playScene();
     if (e.kind === "lost" && e.item) G.removeItem(e.item, 1);
+    if (e.kind === "fetch" && e.item) G.removeItem(e.item, e.need!);
     if (e.kind === "stray") play?.dropEscort();
     e.state = "done"; G.note("errand"); G.note(`errand:${e.kind}`);
     G.data.silver += e.reward.silver;
@@ -12880,7 +12969,10 @@ class UIScene extends Phaser.Scene {
     else if (e.from.type === "farm" && e.from.farmKey) { const f = G.data.screens[e.from.farmKey]?.farm; if (f) { f.rel += e.reward.rel; rel = ` (friendship with the household ${f.rel})`; } }
     if (e.reward.kleos) G.earn("Kleos", e.reward.kleos, `you brought ${e.person?.name ?? "them"} out of the dark`);
     const road = e.from.type === "road" && g.id === "eudora";
-    const thanks = e.kind === "lost" ? (road ? `Eudora takes it and turns it over. "${e.from.name} said you'd come, and left this with me for your trouble. I'll see it gets back to ${e.from.female ? "her" : "him"}."` : `"My ${errandWhat(e)}! You found it! I never thought I'd see it again."`)
+    const thanks = e.kind === "escort" ? `"Here we are, and in one piece${e.fight ? ", thanks to you and that arm of yours" : ""}. I won't forget it. Here, for your trouble."`
+      : e.kind === "message" ? `${road ? "Eudora calls the traveler down, who " : `${g.name} `}listens to the answer, and nods slowly. "Good. Good. You've saved me two days' walking."`
+      : e.kind === "fetch" ? `${road ? `Eudora takes the ${errandWhat(e)} for the traveler. ` : ""}"${road ? "They'll be glad of it." : "Fresh, and just what I needed."} ${e.need! > 2 ? "And plenty. " : ""}Thank you."`
+      : e.kind === "lost" ? (road ? `Eudora takes it and turns it over. "${e.from.name} said you'd come, and left this with me for your trouble. I'll see it gets back to ${e.from.female ? "her" : "him"}."` : `"My ${errandWhat(e)}! You found it! I never thought I'd see it again."`)
       : e.kind === "stray" ? `${road ? `Eudora whistles, and the traveler comes out of the inn at a run. ` : ""}"There she is, the wanderer! Look at her, not a scratch${e.fight ? ", and you with the wolves" : ""}. Thank you."`
       : `"${e.person!.name} came home! ${e.person!.female ? "She" : "He"} told us how you found ${e.person!.female ? "her" : "him"} in the dark${e.fight ? ", and what you fought" : ""}. We'll never forget it."`;
     return `${thanks}\n\n(You get ${got.join(", ")}.${rel})`;
@@ -14336,7 +14428,8 @@ class UIScene extends Phaser.Scene {
     for (const [k, r] of Object.entries(G.data.screens)) cells.set(k, r.terrain);
     for (const st of Object.values(G.data.sites)) for (let y = st.y0; y < st.y0 + st.h; y++) for (let x = st.x0; x < st.x0 + st.w; x++) if (!cells.has(`${x},${y}`)) cells.set(`${x},${y}`, st.kind === "isle" ? 7 : st.terrain);
     const here = G.data.scene === "Wild" ? [G.data.wx, G.data.wy] : G.data.scene === "Village" ? [0, 1] : [0, 0];
-    const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])), ys = [...cells.keys()].map((k) => Number(k.split(",")[1]));
+    const er = errandOn(), mark = er ? (er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found") ? null : er.where.split(",").map(Number) : null;
+    const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])).concat(mark ? [mark[0]] : []), ys = [...cells.keys()].map((k) => Number(k.split(",")[1])).concat(mark ? [mark[1]] : []);
     const minX = Math.min(...xs, here[0]), maxX = Math.max(...xs, here[0]), minY = Math.min(...ys, here[1]), maxY = Math.max(...ys, here[1]);
     const aw = w - 40, ah = h - 150, c = Math.max(4, Math.min(48, Math.floor(aw / (maxX - minX + 1)), Math.floor(ah / (maxY - minY + 1))));
     const ox = x0 + 20 + (aw - c * (maxX - minX + 1)) / 2, oy = y0 + 54 + (ah - c * (maxY - minY + 1)) / 2;
@@ -14353,6 +14446,12 @@ class UIScene extends Phaser.Scene {
       g.lineStyle(2, col, 1).strokeRect(px, py, st.w * c - 1, st.h * c - 1);
       if (c >= 10) root.add(this.add.text(px + (st.w * c) / 2, py + st.h * c + 1, st.name[0].toUpperCase() + st.name.slice(1), { ...font, fontSize: "11px", color: "#3a2a1a" }).setOrigin(0.5, 0));
     }
+    // The errand's place: a mark, even on land you haven't walked.
+    if (mark) {
+      const [mx, my] = at(mark[0], mark[1]);
+      if (!cells.has(`${mark[0]},${mark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
+      root.add(this.add.text(mx + c / 2, my + c / 2, "✕", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#f2c14e", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
+    }
     const [fx, fy] = at(0, 0);
     root.add(this.add.text(fx + c / 2, fy + c / 2, "⌂", { ...font, fontSize: `${Math.max(10, Math.min(20, c))}px`, color: "#3a1a10" }).setOrigin(0.5));
     const [hx, hy] = at(here[0], here[1]), home = !here[0] && !here[1], you = this.add.circle(hx + (home ? c * 0.8 : c / 2), hy + (home ? c * 0.2 : c / 2), Math.max(2, c / (home ? 6 : 4)), 0xd8402a).setStrokeStyle(1, 0xffffff);
@@ -14364,7 +14463,7 @@ class UIScene extends Phaser.Scene {
       root.add(this.add.rectangle(lx, ly + 2, 12, 12, COL[t] ?? 0x999999).setOrigin(0, 0));
       root.add(this.add.text(lx + 16, ly, terrain(t)?.name ?? "", { ...font, fontSize: "12px" }));
     });
-    root.add(this.add.text(W / 2, y0 + h - 24, "⌂ your farm  ·  red: you are here  ·  any key or click to close", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 24, `⌂ your farm  ·  red: you are here${mark ? "  ·  ✕ your errand" : ""}  ·  any key or click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const close = () => { this.mapPanel?.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", close); this.input.off("pointerdown", close); };
     this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", close); this.input.on("pointerdown", close); });
   }

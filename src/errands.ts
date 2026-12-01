@@ -4,16 +4,22 @@
  * after someone who went in and didn't come out. One at a time; forgiving about time; some of them end in a fight.
  */
 import { ITEMS } from "./data";
+import type { Folk } from "./folk";
 
-export type ErrandKind = "lost" | "stray" | "rescue";
+export type ErrandKind = "lost" | "stray" | "rescue" | "message" | "fetch" | "escort";
 /** Who asked, and where you go back to them: a villager or a village household (the village), a traveler (they wait at the inn), a farm (its screen). */
-export interface Giver { type: "villager" | "house" | "road" | "farm"; id: string; name: string; female: boolean; farmKey?: string }
+export interface Giver { type: "villager" | "house" | "road" | "farm" | "hut"; id: string; name: string; female: boolean; farmKey?: string; hutKey?: string }
 export interface Errand {
   kind: ErrandKind; from: Giver; where: string; // the screen key (for a rescue: the cave's screen)
   level?: number; // a rescue: the cave level they're on
   item?: string; // a lost thing's item id
   beast?: "goat" | "sheep"; young?: boolean; // a stray
-  person?: { name: string; female: boolean; why: string; rel: string }; // a rescue
+  person?: { name: string; female: boolean; why: string; rel: string; look?: string }; // a rescue, or the one you walk with
+  dest?: { key: string; kind: "farm" | "hut" }; // a message: where it goes
+  need?: number; got?: number; terrain?: number; forage?: string; // a fetch: how many, how many gathered fresh, from which land, what (forage id)
+  msg?: number; // a message: which (MESSAGES)
+  ambushed?: string[]; // an escort: screens where trouble has already come
+  folk?: Folk; // an escort: how the one you walk with looks
   fight: boolean; // something waits there
   spot?: [number, number]; // where it lies (chosen on first arrival)
   posted: number; due: number;
@@ -61,4 +67,25 @@ export const LAIR: Record<number, string> = { 1: "wolf", 2: "boar", 3: "wolf", 4
 export const CAVE_FOES: Record<string, [string, number]> = { common: ["wolf", 2], sacred: ["bear", 1], chthonic: ["skeleton", 2] };
 
 /** Days allowed (forgiving, to begin with). */
-export const DUE = { lost: 14, stray: 7, rescue: 6 };
+export const DUE: Record<ErrandKind, number> = { lost: 14, stray: 7, rescue: 6, message: 8, fetch: 8, escort: 3 };
+
+/** What a message is about, and the answer that comes back. */
+export const MESSAGES: [string, string][] = [
+  ["an invitation to my daughter's wedding, at the next new moon", "\"Tell them we'll come, and bring a goat for the feast.\""],
+  ["word that my brother is sick, and asks for them", "\"Tell him we'll come as soon as the work allows. Tell him to keep warm.\""],
+  ["an offer for their spare ox, and what I'll pay", "\"Too little. Tell him half again, and it's his.\""],
+  ["a reckoning of what they still owe me for the seed", "They read it and grimace. \"Tell him he'll have it at harvest. All of it.\""],
+  ["a warning: wolves have been at the folds near us", "\"We've seen them too. Tell them we'll keep the dogs out.\""],
+];
+export const MESSAGE_ITEM = "Tablet";
+ITEMS[MESSAGE_ITEM] = { id: MESSAGE_ITEM, name: "Sealed tablet", greek: "deltos", value: 0, kind: "find", desc: "A folded wax tablet, tied and sealed: a message you've promised to carry. The journal (J) says where." };
+
+/** Why a traveler wants company on the road to the village. */
+export const ESCORT_WHY = [
+  "I've walked alone for three days, and the last stretch is the worst, they say. Would you walk with me to the village?",
+  "There are wolves on this road; I heard them last night. Walk me to the village and I'll pay you for it.",
+  "I'm carrying my whole year's earnings. If you'd see me safe to the village, I'd sleep easier.",
+  "My feet are blistered and my eyes aren't what they were. Would you show me the way to the village?",
+];
+/** Fetch: the turn of phrase for what it's wanted for. */
+export const FETCH_WHY = ["for a remedy my mother swears by", "for the festival", "for my wife, who's craving it", "for the household shrine", "to dye with", "for a poultice", "because mine failed this year"];

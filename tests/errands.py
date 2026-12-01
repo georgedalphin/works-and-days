@@ -3,11 +3,14 @@
 # pick-up, back to Theron and the reward. stray: wolves round a goat, the cord, leading it into the village, Theron.
 # rescue: the cave anchored at 1,0, someone down there with something; the fight, Help, the follower, up the ladder, Theron.
 # road: a traveler asks; handed back to Eudora at the inn. late: the day passes the due day.
+# message: a farm put on 2,0; Theron's tablet carried there, handed over (visitFarm), the answer back to Theron.
+# fetch: what's wanted, gathered in the named land (counted), handed in. hut: a hut on 1,0 asks; handed back there.
+# escort: a traveler walks with you; an ambush on the next screen (they hold back); into the village; paid. map: the mark.
 import asyncio, sys
 sys.path.insert(0, "tests")
 from wayfarers import setup, U, spawn, talk
 from playwright.async_api import async_playwright
-ARGS = sys.argv[1:] or ["lost", "stray", "rescue", "road", "late"]
+ARGS = sys.argv[1:] or ["lost", "stray", "rescue", "road", "late", "message", "fetch", "hut", "escort", "map"]
 P = "game.scene.getScenes(true).find(s=>s.player)"
 LOG = "window._log.slice(-1)[0]"
 async def scene(pg, name):
@@ -15,11 +18,17 @@ async def scene(pg, name):
         if await pg.evaluate(f"game.scene.isActive('{name}') && !!game.scene.getScene('{name}').player && !game.scene.getScene('{name}').leaving"): break
         await pg.wait_for_timeout(500)
     await pg.wait_for_timeout(1500)
+async def ready(pg):
+    for _ in range(60):
+        if await pg.evaluate(f"!!{P} && !{P}.leaving"): return
+        await pg.wait_for_timeout(500)
 async def go_wild(pg, key):
+    await ready(pg)
     x, y = key.split(",")
     await pg.evaluate(f"(()=>{{ G.data.wx={x}; G.data.wy={y}; G.data.entry='S'; G.data.px=-1; G.data.scene='Wild'; const s={P}; s.goTo('Wild'); }})()")
     await pg.wait_for_timeout(800); await scene(pg, "Wild")
 async def go_village(pg):
+    await ready(pg)
     await pg.evaluate(f"(()=>{{ G.data.entry='N'; G.data.scene='Village'; const s={P}; s.goTo('Village'); }})()"); await pg.wait_for_timeout(800); await scene(pg, "Village")
 async def theron(pg):
     await pg.evaluate(f"{U}.closeTalk(); {U}.talkTo(game.scene.getScene('Village').constructor && window.VILLAGERS_THERON || null)") if False else None
@@ -118,5 +127,77 @@ async def main():
             await go_village(pg); await theron(pg); await pick(pg, "troubled"); await pick(pg, "I'll do it"); await pg.evaluate(f"{U}.closeTalk()")
             await pg.evaluate("G.data.day += 8"); await pg.wait_for_timeout(600)
             print(" late:", await pg.evaluate(LOG), "| state", await pg.evaluate("G.data.errand.state"))
+        Wd = "game.scene.getScene('Wild')"
+        async def restart_wild(pg):
+            await pg.evaluate(f"G.data.scene='Wild'; {U}.closeTalk(); {Wd}.scene.restart()"); await pg.wait_for_timeout(800); await scene(pg, "Wild")
+        if "message" in ARGS:
+            print("== message")
+            await go_wild(pg, "2,0")
+            await pg.evaluate(f"{Wd}.rec.farm = {{tx: 14, ty: 8, w: 13, h: 9, kind: 'grain', size: 'small', seed: 4242, rel: 0}}; {Wd}.rec.hut = null")
+            await restart_wild(pg)
+            await ask(pg, "message", False)
+            print(" tablet in pack:", await pg.evaluate("G.count('Tablet')"), "| dest:", await pg.evaluate("JSON.stringify(G.data.errand.dest)"))
+            dest = await pg.evaluate("G.data.errand.dest.key"); dk = await pg.evaluate("G.data.errand.dest.kind")
+            await go_wild(pg, dest)
+            if dk == "farm": await pg.evaluate(f"(()=>{{const s={Wd}; G.data.clock=10; s.visitFarm(s.farmFolk.map(f=>f.folk.name).join(', ')); }})()")
+            else: await pg.evaluate(f"(()=>{{const s={Wd}; G.data.clock=10; const t=s.targets.find(t=>/hut/i.test(t.label)); t.act(); }})()")
+            await pg.wait_for_timeout(300)
+            print(" at the farm:", (await pick(pg, "sealed tablet"))[:260])
+            await pg.evaluate(f"{U}.closeTalk()")
+            await go_village(pg); await theron(pg); print(" answer:", (await pick(pg, "answer"))[:260])
+            await pg.evaluate(f"{U}.closeTalk()")
+        if "fetch" in ARGS:
+            print("== fetch")
+            await ask(pg, "fetch", False)
+            e = await pg.evaluate("JSON.stringify({item:G.data.errand.item, need:G.data.errand.need, terrain:G.data.errand.terrain, where:G.data.errand.where, forage:G.data.errand.forage, lore:G.lore(G.data.errand.forage)})"); print(" wants:", e)
+            key = await pg.evaluate("G.data.errand.where"); await go_wild(pg, key)
+            # gather it here, enough times
+            for i in range(4):
+                await pg.evaluate(f"""(()=>{{const s={Wd}, e=G.data.errand, f=window.FORAGE[e.forage]; let sp=s.spots.find(p=>p.def.id===e.forage);
+                  if (!sp) {{ sp=s.spots[0]; sp.def=f; }} sp.picked=undefined; if (s.rec.picked) delete s.rec.picked[sp.tx+','+sp.ty]; G.essence={{...G.essenceMax}}; G.data.fatigue=0; s.gather(sp.tx, sp.ty, null);}})()""")
+                await pg.wait_for_timeout(150)
+                print("  gathered:", (await pg.evaluate("window._log.slice(-1)[0]"))[:160], "| here", await pg.evaluate(f"{Wd}.rec.terrain+' '+{Wd}.key+' got '+G.data.errand.got+' scene '+game.scene.getScenes(true).map(s=>s.scene.key).join(',')"))
+                if await pg.evaluate("G.data.errand.got >= G.data.errand.need"): break
+            await go_village(pg); await theron(pg); print(" handed in:", (await pick(pg, "Give Theron"))[:240])
+            await pg.evaluate(f"{U}.closeTalk()")
+        if "hut" in ARGS:
+            print("== hut")
+            await pg.evaluate("window.ERRAND_PCT=100; window.ERRAND_KIND='lost'; window.ERRAND_FIGHT=false; G.data.errand=null; G.data.errandAsked={}")
+            await go_wild(pg, "1,0")
+            await pg.evaluate(f"{Wd}.rec.hut = {{kind:'shepherd', hosted:-1, special:-1}}; {Wd}.rec.farm = null"); await restart_wild(pg)
+            await pg.evaluate(f"(()=>{{const s={Wd}; G.data.clock=10; const t=s.targets.find(t=>/hut/i.test(t.label)); t && t.act(); }})()"); await pg.wait_for_timeout(300)
+            print(" hut options:", [x for x in await pg.evaluate(f"{U}.talkOpts.map(o=>o.label)") if "troubled" in x])
+            print(" asked:", (await pick(pg, "troubled"))[:200]); await pick(pg, "I'll do it")
+            await pg.evaluate("G.addItem(G.data.errand.item,1); G.data.errand.state='found'"); await pg.evaluate(f"{U}.closeTalk()")
+            print(" journal:", await pg.evaluate("G.data.errand && G.data.errand.from.hutKey"))
+            await pg.evaluate(f"(()=>{{const s={Wd}; const t=s.targets.find(t=>/hut/i.test(t.label)); t && t.act(); }})()"); await pg.wait_for_timeout(300)
+            print(" handed back:", (await pick(pg, "Give back"))[:200])
+            await pg.evaluate(f"{U}.closeTalk()")
+        if "escort" in ARGS:
+            print("== escort")
+            await pg.evaluate("window.ERRAND_PCT=100; window.ERRAND_KIND='escort'; window.ERRAND_FIGHT=true; window.ERRAND_AMBUSH=1; G.data.errand=null; G.data.errandAsked={}")
+            await go_wild(pg, "1,1")
+            await spawn(pg, "traveler"); await talk(pg)
+            print(" asked:", (await pick(pg, "troubled"))[:200]); await pick(pg, "I'll do it")
+            print(" setting off:", await pg.evaluate(LOG), "| state", await pg.evaluate("G.data.errand.state"))
+            await pg.wait_for_timeout(1500); print(" follower:", await pg.evaluate(f"!!{Wd}.escort"))
+            # an ambush on the next screen (forced: fight is set; roll until it comes)
+            for k in ["2,1", "2,2", "1,2"]:
+                await go_wild(pg, k); await pg.evaluate(f"{Wd}.invuln=999"); await pg.wait_for_timeout(3200)
+                foes = await pg.evaluate(f"{Wd}.errandFoes.map(a=>a.kind+':'+a.state).join(',')")
+                print(f"  {k}: follower {await pg.evaluate(f'!!{Wd}.escort')} foes {foes or '-'}")
+                if foes:
+                    print("  said:", await pg.evaluate("window._log.slice(-2).join(' | ')"))
+                    await pg.screenshot(path="/home/claude/test/errand_escort.png")
+                    await pg.evaluate(f"(()=>{{const s={Wd}; for (const a of s.errandFoes) if (a.state!=='dead') {{ a.hp=0; s.kill(a); }} }})()"); break
+            await go_village(pg); await pg.wait_for_timeout(2500)
+            print(" arrived:", (await pg.evaluate(f"{U}.talkLast.text"))[:220], "| state", await pg.evaluate("G.data.errand.state"))
+            await pg.evaluate(f"{U}.closeTalk()")
+        if "map" in ARGS:
+            print("== map")
+            await pg.evaluate("window.ERRAND_PCT=100; window.ERRAND_KIND='lost'; window.ERRAND_FIGHT=false; G.data.errand=null; G.data.errandAsked={}")
+            await go_village(pg); await theron(pg); await pick(pg, "troubled"); await pick(pg, "I'll do it"); await pg.evaluate(f"{U}.closeTalk(); G.data.errand.where='-2,-3'")
+            await pg.evaluate(f"{U}.openMap()"); await pg.wait_for_timeout(400)
+            await pg.screenshot(path="/home/claude/test/errand_map.png")
         print("ERRORS:", errs); await pg.close()
 asyncio.run(main())
