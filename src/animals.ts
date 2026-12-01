@@ -2,7 +2,7 @@ import Phaser from "phaser";
 
 /** How far a chaser follows before giving up, as a share of its own giveUp: set by the scene from your Aiolos. */
 export const PURSUIT = { mult: 1 };
-export type Species = "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "centaur" | "skeleton" | "empousa"
+export type Species = "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur";
 
@@ -37,7 +37,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   boar: { name: "boar", walk: 16, flee: 80, scare: 48, idle: [1, 3.5], body: [11, 5, 2, 10], frameRate: 6, aggression: 5, charge: 100, damage: 15, temper: "defender" },
   bat: { name: "bat", walk: 40, flee: 90, scare: 30, idle: [0.2, 0.8], body: [6, 4, 5, 6], frameRate: 14, aggression: 0, charge: 0, damage: 0 },
   myrmex: { name: "myrmex", walk: 16, flee: 0, scare: 0, idle: [1, 3], body: [14, 6, 1, 9], frameRate: 8, aggression: 8, charge: 92, damage: 12, notice: 84, temper: "defender" },
-  eidolon: { name: "eidolon", walk: 8, flee: 0, scare: 0, idle: [1.5, 4], body: [8, 6, 4, 9], frameRate: 3, aggression: 6, charge: 42, damage: 5, notice: 72, temper: "hunter" }, // slow, drifting; a chill touch (2 Vitality)
+  eidolon: { name: "eidolon", walk: 8, flee: 0, scare: 0, idle: [1.5, 4], body: [8, 6, 4, 9], frameRate: 3, aggression: 2, charge: 42, damage: 5, notice: 72, temper: "hunter" }, // slow, drifting; a chill touch (2 Vitality)
   lampad: { name: "lampad", walk: 6, flee: 0, scare: 0, idle: [2, 5], body: [8, 6, 4, 9], frameRate: 3, aggression: 1, charge: 50, damage: 5, notice: 70, temper: "defender" },
   // Wandering monsters (AEGIS Terata). The centaur gallops; the dead march and never tire.
   centaur: { name: "centaur", walk: 26, flee: 0, scare: 0, idle: [1, 3], body: [14, 6, 5, 16], frameRate: 8, aggression: 5, charge: 118, damage: 13, notice: 120, giveUp: 320, temper: "hunter" },
@@ -69,6 +69,10 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // The bull-headed son of Pasiphae, in the dark of the Labyrinth. Its hunting is done by the Labyrinth itself.
   minotaur: { name: "minotaur", walk: 24, flee: 0, scare: 0, idle: [1, 3], body: [10, 6, 5, 14], frameRate: 6, aggression: 0, charge: 60, damage: 18, notice: 0, giveUp: 9999 },
   brigand: { name: "brigand", walk: 20, flee: 100, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 10], frameRate: 7, aggression: 0, charge: 84, damage: 7, notice: 110, giveUp: 280 }, // a club, swung to cow you: robbers want your purse, not your life
+  // The drowned dead's light (Terata, Skiophos): it never fights; it beckons and drifts, and the water does the rest.
+  skiophos: { name: "skiophos", walk: 10, flee: 0, scare: 0, idle: [1, 3], body: [6, 6, 5, 5], frameRate: 6, aggression: 0, charge: 0, damage: 0, notice: 0 },
+  // Hecate's death-hounds (Terata, Melankyos): black, cold-eyed, hunting in packs at night on the roads near the Thin Places.
+  melankyos: { name: "melankyos", walk: 24, flee: 0, scare: 0, idle: [1, 3], body: [12, 5, 2, 10], frameRate: 8, aggression: 6, charge: 112, damage: 10, notice: 140, giveUp: 420, temper: "hunter" },
   strix: { name: "strix", walk: 20, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 4, 4, 10], frameRate: 10, aggression: 5, charge: 100, damage: 10, notice: 120, giveUp: 260, temper: "hunter" },
 };
 
@@ -86,6 +90,7 @@ export const PREY: Partial<Record<Species, { beasts: Species[]; people?: "day" |
   sphinx: { beasts: ["ibex", "deer"], people: "any" },
   empousa: { beasts: [], people: "any" },
   strix: { beasts: ["hare"], people: "night" },
+  melankyos: { beasts: ["deer"], people: "night" },
   stymphalian: { beasts: [], people: "any" },
   skeleton: { beasts: [], people: "any" },
   eidolon: { beasts: [], people: "night" },
@@ -99,7 +104,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "bat", "strix", "stymphalian", "siren", "crab"]);
+export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 
@@ -113,6 +118,10 @@ export class Animal {
   rolled = false;
   rerollT = 0;
   appeased = false;
+  /** One of the dead with a name of its own (a shade remembered at its place), or a dead thing bound to serve you. */
+  shade?: string;
+  /** Bound to you (a shade you bound, a corpse you raised): it follows and serves, and is nobody's quarry. */
+  bound?: boolean;
   /** A shade that has already shrunk from the light once (so it is said only once). */
   shunned = false;
   /** A ghost circling a crossroads or graveyard on the night of Noumenia: the center, radius and its place in the ring. */

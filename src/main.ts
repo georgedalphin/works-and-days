@@ -36,6 +36,7 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, type StallId, type Season } from "./market";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
+import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
 import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
 import { makeRelief, layCliffs, cliffDir, heightAt, tileH, computeFaces, STEP, type Relief } from "./relief";
@@ -165,6 +166,21 @@ function recipeTalk(o: { who: string; topics?: string; chance?: number; friend?:
   const line = learnRecipe(r, o.who, !!o.friend || Math.random() < 0.35, o.pron);
   return line ? `\n\n${line}` : "";
 }
+// ---- The dead of each place: shades with names, who may come to know you.
+const SHADE_NAMES = ["Kleon", "Phaidra", "Lysias", "Eurydike", "Damon", "Ismene", "Thrasyllos", "Aglaia", "Menon", "Kallisto", "Polemon", "Theano", "Arkas", "Myrto", "Hippon", "Xanthe", "Doros", "Pherenike", "Gorgias", "Nikaia"];
+const SHADE_DEATHS = ["drowned at the ford", "was taken by fever in a hard winter", "fell from the rocks above", "was killed on the road by robbers", "died far from home and was never brought back", "starved in a bad year", "was struck by lightning in the open", "died in childbirth", "was killed in a quarrel over a boundary stone", "went into the hills and never came down"];
+/** The dead of a place: created the first time one walks there. */
+function shadeRec(key: string) {
+  const all = (G.data.shades ??= {});
+  if (!all[key]) { const r = rng(hashStr(key) ^ G.data.seed), names = [...SHADE_NAMES].sort(() => r() - 0.5).slice(0, 4); all[key] = { names, friend: {} }; }
+  return all[key];
+}
+const hashStr = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+/** How a shade's death is told (the same each time for the same name). */
+const shadeDeath = (name: string) => SHADE_DEATHS[hashStr(name) % SHADE_DEATHS.length];
+/** The dead who can be spoken with and befriended: shades, and the marsh-light. */
+const isShade = (k: string) => k === "eidolon" || k === "skiophos";
+
 // ---- Phoenix: charm. Chats that warm people, gifts that land, kinder prices.
 /** A compass word for a direction on the map. */
 const compass = (dx: number, dy: number) => ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][Math.round(((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360) / 45) % 8];
@@ -601,7 +617,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
-    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false;
+    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.bodies = [];
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
@@ -1576,8 +1592,18 @@ abstract class PlayScene extends Phaser.Scene {
       moon: G.moon, weather: G.data.weather, terrain: w?.terrain, nearHome: w ? near : 0, cave: !!(this as unknown as { hasCave?: boolean }).hasCave, threatened,
       hostedDays: G.dayNumber - G.data.hostedDay, family: (G.data.friends ?? []).some((f) => f.role !== "follow"), tended: G.data.tendedHearthDay === G.dateKey,
       festGod: festToday()?.god, sprouted: Object.values(G.data.crops).some((c) => !c.withered && c.growth === 1), years: G.data.year - 1,
-      spotKey: `${this.scene.key}:${wx},${wy}`, lastDawnSpot: G.data.dawnSpot };
+      spotKey: `${this.scene.key}:${wx},${wy}`, lastDawnSpot: G.data.dawnSpot, ...this.deadCtx() };
   }
+  /** What the Chthonic Arts look for here: a shade, a fresh body, the ground of the dead, your altar. */
+  deadCtx() {
+    const sh = this.nearShade(), w = this.wildRec as (typeof this.wildRec & { graveyard?: unknown; crossroads?: boolean }) | undefined;
+    const f = sh ? this.shadeFriend(sh) : 0;
+    return { shade: !!sh, shadeKnows: f >= 1, shadeWilling: f >= 3, shadeHurt: !!sh && sh.hp > 0 && sh.hp < (QUARRY[sh.kind]?.hp ?? 3), corpse: !!this.freshBody(),
+      deadGround: !!w?.graveyard || !!w?.crossroads, crossroads: !!w?.crossroads, altar: this.scene.key === "House", ghostFest: !!festToday()?.ghosts };
+  }
+  /** Fresh bodies (a kill not a day old), for Raise Corpse. */
+  bodies: { kind: string; x: number; y: number; at: number }[] = [];
+  freshBody() { return this.bodies.filter((b) => G.absHour - b.at < 24 && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 50).sort((x, y) => Math.hypot(x.x - this.player.x, x.y - this.player.y) - Math.hypot(y.x - this.player.x, y.y - this.player.y))[0]; }
   /** A rite has worked: what happens now (and the words for it). */
   artDone(id: string): string {
     switch (id) {
@@ -1606,8 +1632,72 @@ abstract class PlayScene extends Phaser.Scene {
         lines.push("For the rest of the day, no disguise holds under the sun: an empousa shows her true face to you.");
         return lines.join(" ");
       }
+      // ---- the Chthonic Arts
+      case "speak": {
+        const a = this.nearShade(140); if (!a) return "But the shade has gone, and nothing answers.";
+        const wisp = a.kind === "skiophos", n = this.addShadeFriend(a, wisp ? 2 : 1), name = a.shade ?? "the shade";
+        G.data.lore.tier[a.kind] = Math.max(2, G.lore(a.kind));
+        const told: string[] = [];
+        if (wisp) told.push("The light speaks in the voices of the drowned, all at once and very far away. They know where the things they took down with them lie. Follow it now: it will lead you there, not to the water.");
+        else {
+          told.push(`${name} tells you of its life, and how it ${shadeDeath(name)}.`);
+          const r = UIScene.makeRumor("road", SLICE_TERRAINS);
+          if (r) { r.from = "the dead"; const [x, y] = r.key.split(",").map(Number); told.push(`"The dead go everywhere," it says. "There are ${RUMOR_WORDS[r.terrain]}, ${directions(x, y)}." (Your journal, J, notes the way.)`); }
+          const b = G.data.birth; if (b && Math.random() < 0.5) told.push(`And then, looking at you: "I see your end, a little. I see ${(MOROS_DREAMS[b.moros[0]] ?? "a road").replace(/^You dream of /, "").replace(/\.$/, "")}. That is all."`);
+        }
+        if (G.isDay === false && G.data.nextWeather) told.push(`"Tomorrow," it adds, "${({ clear: "the sky will be clear", rain: "it will rain", cloudy: "the sky will be grey", wind: "the wind will blow", mist: "there will be mist", storm: "a storm will come" } as Record<string, string>)[G.data.nextWeather] ?? "the weather will turn"}. The dead feel it in what is left of their bones."`);
+        return `${told.join(" ")} (${wisp ? "The light" : name} knows you now: ${["", "a little", "well", "well enough to be bound willingly", "as a friend", "as its dearest friend"][n]}.)`;
+      }
+      case "guide": {
+        const a = this.nearShade(140); if (!a) return "But the shade has gone already.";
+        const name = a.shade ?? "the shade", rec = shadeRec(this.groundKey());
+        rec.laid = G.dayNumber + 28; rec.names = rec.names.filter((x) => x !== name); delete rec.friend[name];
+        a.appeased = true; a.state = "stalk"; a.sprite.setVelocity(0, -10);
+        this.tweens.add({ targets: a.sprite, alpha: 0, y: a.sprite.y - 20, duration: 2500, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } });
+        for (const b of this.animals) if (isShade(b.kind) && b !== a && !b.bound && b.state !== "dead") { b.appeased = true; this.tweens.add({ targets: b.sprite, alpha: 0, duration: 3000, onComplete: () => { b.state = "gone"; b.sprite.setVisible(false); } }); }
+        const h = G.addFavor("Hermes", 1, 8); G.data.currencies.Kleos += 1; G.note("guide");
+        return `You walk ${name} to the edge of things, and show it the way down, and it goes: a little paler with every step, and then not there at all. The dead of this place grow quiet; they will not walk here for a month. (Hermes, who guides souls, ${h >= 0 ? "+" : ""}${h}; +1 Kleos)`;
+      }
+      case "ancestors": {
+        const b = G.data.birth, w = G.data.nextWeather;
+        const lines = [`They come up into the smoke over the altar: faces you half know, from your mother's side and your father's, and the old ones behind them.`];
+        if (b) lines.push(`"Child," says the oldest, "we see where your thread runs. We see ${(MOROS_DREAMS[b.moros[0]] ?? "a road").replace(/^You dream of /, "").replace(/\.$/, "")}. And mind this in yourself: ${b.hamartia[1].charAt(0).toLowerCase() + b.hamartia[1].slice(1)}"`);
+        if (w) lines.push(`"Tomorrow, ${({ clear: "fair weather", rain: "rain", cloudy: "grey skies", wind: "wind", mist: "mist", storm: "storm" } as Record<string, string>)[w] ?? "weather"}." They always did talk about the weather.`);
+        return lines.join(" ");
+      }
+      case "binding": {
+        const a = this.nearShade(140); if (!a) return "But the shade has slipped away before the last words.";
+        const willing = this.shadeFriend(a) >= 3, name = a.shade ?? "a nameless shade";
+        this.bindTarget = { name, willing, a };
+        if (!willing) { G.data.currencies.Hubris += 5; const v = G.addFavor("Hades", -2); return `It fights the binding all the way, and loses. ${name} is yours, against its will: enthralled. (+5 Hubris; Hades, from whose realm you have stolen, −2, favor now ${v >= 0 ? "+" : ""}${v})\n\nWhere will you bind it?`; }
+        return `${name} comes into the vessel willingly, like someone coming in out of the cold. It is yours, and glad of it.\n\nWhere will you bind it?`;
+      }
+      case "raise": {
+        const body = this.freshBody(); if (!body) return "But the body is gone.";
+        this.bodies.splice(this.bodies.indexOf(body), 1);
+        G.data.risen = { kind: body.kind, until: G.absHour + 24 };
+        const v = G.addFavor("Hades", -3);
+        return `The ${beast(body.kind)} gets up. It should not, and it does: stiff, silent, its eyes on you, waiting to be told. It will serve you a day, and then it is dust. (Hades −3, favor now ${v >= 0 ? "+" : ""}${v}: he remembers.)`;
+      }
     }
     return "";
+  }
+  /** A creature of a kind, here (anywhere: the farm, the wild). */
+  makeCreatureAt(kind: string, x: number, y: number) {
+    if (!(kind in SPECIES)) return null;
+    const a = new Animal(this, kind as Species, x, y, new Phaser.Geom.Rectangle(x - 60, y - 40, 120, 80)); this.animals.push(a); return a;
+  }
+  /** The shade just bound, waiting for you to say where it goes. */
+  bindTarget?: { name: string; willing: boolean; a: Animal };
+  /** Bind it: to you, or to your homestead. */
+  bindTo(to: "self" | "farm") {
+    const t = this.bindTarget; if (!t) return "";
+    const old = G.data.boundShade;
+    G.data.boundShade = { name: t.name, willing: t.willing, to, since: G.dayNumber };
+    const rec = shadeRec(this.groundKey()); rec.names = rec.names.filter((x) => x !== t.name);
+    if (t.a.sprite.active) { t.a.state = "gone"; t.a.sprite.setVisible(false); }
+    this.bindTarget = undefined; G.note("bind");
+    return `${old && old.name !== t.name ? `You let ${old.name} go: it drifts off into the dark, free. ` : ""}${t.name} is bound ${to === "self" ? "to you. By night it walks at your side, and goes at whatever comes at you" : "to your homestead. By night it drifts about the farm, and nothing that walks in the dark will trouble it"}.${t.willing ? "" : " It serves because it must."}`;
   }
   /** A rite has gone badly wrong. */
   artFailed(id: string) {
@@ -1617,6 +1707,15 @@ abstract class PlayScene extends Phaser.Scene {
       case "crop": { const cs = Object.values(G.data.crops).filter((c) => !c.withered); if (cs.length) { cs[Math.floor(Math.random() * cs.length)].withered = true; this.redrawFarm(); } break; }
       case "flock": for (const g of G.data.goats) g.affection = Math.max(0, g.affection - 1); break;
       case "dawn": G.addFatigue(15); break;
+      case "speak": { G.say("Something answers that is not the shade you called. It comes up out of the ground, cold and angry."); this.summon("eidolon"); const a = this.animals[this.animals.length - 1]; if (a) { a.shade = "something nameless"; a.appeased = false; a.charge(8); } break; }
+      case "guide": { const a = this.nearShade(140); if (a) { a.appeased = false; a.charge(6); this.addShadeFriend(a, -2); } break; }
+      case "ancestors": G.addFatigue(15); break;
+      case "binding": { G.addFatigue(30); G.addFavor("Hecate", -1); const a = this.nearShade(140); if (a) { a.appeased = false; this.addShadeFriend(a, -3); a.bolt(this.player); } break; }
+      case "raise": {
+        const body = this.freshBody(); if (!body) break; this.bodies.splice(this.bodies.indexOf(body), 1);
+        const a = this.makeCreatureAt(body.kind, body.x, body.y); if (a) { a.sprite.setTint(0x9aa890); a.charge(15); this.time.delayedCall(20000, () => { if (a.sprite.active && a.state !== "dead") { a.state = "gone"; this.tweens.add({ targets: a.sprite, alpha: 0, duration: 800, onComplete: () => a.sprite.setVisible(false) }); } }); }
+        G.addFavor("Hades", -1); break;
+      }
       case "panic": G.addFatigue(20); for (const a of this.animals) if (a.state !== "dead" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 200 && SPECIES[a.kind]?.aggression > 0) a.charge(6); break;
     }
   }
@@ -1694,6 +1793,7 @@ abstract class PlayScene extends Phaser.Scene {
     G.data.px = this.player.x; G.data.py = this.player.y;
     this.current = this.findTarget();
     if (!this.current) { const l = this.animals.find((x) => this.lured(x) && Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 28); if (l) this.current = { x: l.sprite.x, y: l.sprite.y, label: `Let the ${beast(l.kind)} eat from your hand`, act: () => this.feedWild(l) }; }
+    if (!this.current) { const sh = this.animals.find((x) => isShade(x.kind) && (x.appeased || (x.state !== "charge" && x.state !== "recoil")) && !x.bound && x.state !== "dead" && x.state !== "gone" && x.sprite.visible && Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 34); if (sh) this.current = { x: sh.sprite.x, y: sh.sprite.y, label: sh.kind === "skiophos" ? "Speak to the light" : `Speak to the shade of ${sh.shade ?? "the dead"}`, act: () => this.shadeTalk(sh) }; }
     const angry = this.animals.find((a) => (a.state === "charge" || a.state === "recoil") && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 56 && !(isMonster(a.kind) && !MONSTERS[a.kind].calm));
     if (angry) this.current = { x: angry.sprite.x, y: angry.sprite.y, label: angry.kind === "brigand" ? "Yield: throw them your purse" : isMonster(angry.kind) && G.lore(angry.kind) >= 1 ? MONSTERS[angry.kind].calm : `Calm the ${beast(angry.kind)}`, act: () => this.appease(angry) };
     ui(this).prompt(this.current ? this.current.label : null);
@@ -1732,7 +1832,9 @@ abstract class PlayScene extends Phaser.Scene {
     const beastly = !isMonster(a.kind) && a.kind !== "eidolon" && a.kind !== "lampad";
     if (beastly && (G.warded("Artemis") || G.data.divine.day.calm === G.dayNumber)) return false; // the Mistress of beasts holds them
     if ((a.kind === "eidolon" || a.kind === "lampad" || a.kind === "skeleton") && G.songOn("ward")) return false; // an amulet's herbs: the dead keep off
-    if ((a.kind === "eidolon" || a.kind === "lampad" || a.kind === "skeleton") && (G.warded("Hecate") || G.grace("Hecate") >= 7 || G.data.divine.day.hecateLight === G.dayNumber)) return false; // the Key-Holder passes
+    if ((a.kind === "eidolon" || a.kind === "lampad" || a.kind === "skeleton" || a.kind === "melankyos") && (G.warded("Hecate") || G.grace("Hecate") >= 7 || G.data.divine.day.hecateLight === G.dayNumber)) return false; // the Key-Holder passes
+    if ((a.kind === "eidolon" || a.kind === "skeleton") && G.blessed("ancestors") && (this.scene.key === "Farm" || this.scene.key === "House")) return false; // your ancestors keep watch
+    if (a.bound) return false;
     if (beastly && G.grace("Artemis") >= 10 && bonus < 3) return false; // the Huntress's Companion: beasts let you be unless you hurt them
     if (beastly && G.doomed("Artemis")) bonus += 3;
     // Beasts answer to Artemis and the hunter's hour; a monster to the god whose domain it is.
@@ -2082,6 +2184,145 @@ abstract class PlayScene extends Phaser.Scene {
    * Calm an angry creature (E): a Kardia check, easier with food it likes held out in your hand.
    * The first step of befriending: a calmed creature lets you be.
    */
+  // ---------------------------------------------------------------- your bound dead
+  thrallCool = new Map<Animal, number>();
+  /**
+   * A shade bound to you walks with you by night; one bound to the homestead drifts about the farm by night; a raised
+   * carcass follows you, night and day, until its hour comes. They go at whatever comes at you: the shade with terror
+   * (beasts bolt, the dead fall back), the carcass with tooth and hoof. An enthralled shade obeys grudgingly, or not.
+   */
+  thrallTick(dt: number) {
+    const bs = G.data.boundShade, rz = G.data.risen, px = this.player.x, py = this.player.y;
+    const wantShade = !!bs && !G.isDay && this.outdoors && (bs.to === "self" || this.scene.key === "Farm");
+    if (rz && G.absHour >= rz.until) {
+      G.data.risen = null;
+      for (const a of this.animals.filter((x) => x.bound && !isShade(x.kind))) { this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1200, onComplete: () => a.sprite.destroy() }); this.animals.splice(this.animals.indexOf(a), 1); }
+      G.say("The thing you raised stops, and sways, and falls in on itself: a heap of dust where it stood. Its day is over, and something below has noted what you did.");
+    }
+    const wantRisen = !!G.data.risen && this.outdoors;
+    // Bring them in, or let them go.
+    const have = this.animals.filter((a) => a.bound);
+    for (const a of have) {
+      const keep = isShade(a.kind) ? wantShade && a.shade === bs?.name : wantRisen && a.kind === G.data.risen?.kind;
+      if (!keep) { a.sprite.destroy(); this.animals.splice(this.animals.indexOf(a), 1); }
+    }
+    const spawn = (kind: Species, name?: string) => {
+      const a = new Animal(this, kind, px - 18, py + 6, new Phaser.Geom.Rectangle(px - 40, py - 40, 80, 80));
+      a.bound = true; a.appeased = true; a.shade = name; a.state = "walk";
+      if (isShade(kind)) a.sprite.setAlpha(0.7); else a.sprite.setTint(0x9aa890);
+      this.animals.push(a); return a;
+    };
+    if (wantShade && !this.animals.some((a) => a.bound && isShade(a.kind))) spawn("eidolon", bs!.name);
+    if (wantRisen && !this.animals.some((a) => a.bound && !isShade(a.kind))) spawn(G.data.risen!.kind as Species);
+    // Move and serve.
+    const threat = this.animals.filter((a) => !a.bound && a.state !== "dead" && a.state !== "gone" && (a.state === "charge" || a.state === "recoil") && Math.hypot(a.sprite.x - px, a.sprite.y - py) < 180)
+      .sort((x, y) => Math.hypot(x.sprite.x - px, x.sprite.y - py) - Math.hypot(y.sprite.x - px, y.sprite.y - py))[0];
+    for (const a of this.animals) {
+      if (!a.bound || !a.sprite.active) continue;
+      const farm = isShade(a.kind) && bs?.to === "farm";
+      let tx: number, ty: number;
+      if (threat && !farm) { tx = threat.sprite.x; ty = threat.sprite.y; }
+      else if (farm) { const t = this.time.now / 1000 * 0.25; tx = DOOR_X + Math.cos(t) * 90; ty = (DOOR.ty + 4) * TILE + Math.sin(t) * 50; }
+      else { tx = px + (this.facing === 1 ? 18 : -18); ty = py + 8; }
+      const dx = tx - a.sprite.x, dy = ty - a.sprite.y, d = Math.hypot(dx, dy) || 1;
+      const sp = isShade(a.kind) ? 70 : Math.max(60, SPECIES[a.kind].walk * 3);
+      if (d > 300 && !farm) { a.sprite.setPosition(px - 18, py + 6); continue; } // it keeps up with you, whatever the way
+      a.sprite.setVelocity(d > 10 ? (dx / d) * sp : 0, d > 10 ? (dy / d) * sp : 0);
+      a.sprite.setFlipX(dx < 0);
+      a.animT = (a.animT ?? 0) + dt; if (a.animT > 0.3) { a.animT = 0; a.sprite.setFrame(a.sprite.frame.name === "0" ? 1 : 0); }
+      if (!threat || farm || d > 20 || (this.thrallCool.get(a) ?? 0) > this.time.now) continue;
+      this.thrallCool.set(a, this.time.now + (isShade(a.kind) ? 6000 : 1000));
+      if (isShade(a.kind)) {
+        if (!bs?.willing && Math.random() < 0.4) { G.say(`The shade of ${a.shade} hangs back, and watches, and does nothing. It serves you because it must, and no more than it must.`); continue; }
+        if (isDead(threat.kind) || threat.kind === "melankyos") { threat.appeased = true; threat.state = "idle"; threat.timer = 4; threat.sprite.setVelocity(0, 0); }
+        else threat.bolt(a.sprite);
+        this.alarm(threat);
+        G.say(`The shade of ${a.shade} rises up before the ${beast(threat.kind)} with a sound like wind in a tomb, and the ${beast(threat.kind)} ${isDead(threat.kind) ? "falls back" : "flees"}.`);
+      } else {
+        const q = QUARRY[threat.kind]; if (threat.hp < 0) threat.hp = q?.hp ?? 3;
+        threat.hp -= 2; threat.sprite.setTint(0xff8080); this.time.delayedCall(200, () => threat.sprite.active && threat.sprite.clearTint());
+        if (threat.hp <= 0) { G.say(`The thing you raised pulls down the ${beast(threat.kind)}.`); this.kill(threat); }
+      }
+    }
+  }
+  /** The marsh-light: it keeps ahead of you and drifts toward deep water, unless it knows you; then toward what the drowned buried. */
+  wispTick(dt: number) {
+    void dt;
+    for (const a of this.animals) {
+      if (a.kind !== "skiophos" || a.bound || a.state === "dead" || a.state === "gone" || !a.sprite.visible) continue;
+      const px = this.player.x, py = this.player.y, d = Math.hypot(a.sprite.x - px, a.sprite.y - py);
+      if (d > 170) continue;
+      const friend = this.shadeFriend(a) >= 2;
+      const goal = friend ? this.wispGoal(a) : this.deepNear(a.sprite.x, a.sprite.y);
+      if (!goal) continue;
+      const gx = goal[0], gy = goal[1], gd = Math.hypot(gx - a.sprite.x, gy - a.sprite.y);
+      // It stays a little ahead of you, between you and where it's going.
+      const ahead = d < 50 ? 1 : d > 110 ? -0.4 : 0.25;
+      const ux = gd > 4 ? (gx - a.sprite.x) / gd : 0, uy = gd > 4 ? (gy - a.sprite.y) / gd : 0;
+      a.state = "stalk"; a.sprite.setVelocity(ux * 30 * ahead + (d > 110 ? (px - a.sprite.x) / d * 12 : 0), uy * 30 * ahead + (d > 110 ? (py - a.sprite.y) / d * 12 : 0));
+      if (!a.rolled) { a.rolled = true; G.say(friend ? "The marsh-light bobs, and goes ahead of you, slowly, as if to show you the way." : G.lore("skiophos") >= 1 ? "The skiophos drifts away from you over the marsh, beckoning. It is going toward the deep water. Do not follow it." : "A pale light drifts away from you over the marsh. It seems to beckon."); }
+      if (friend && gd < 8 && d < 20 && !(a as Animal & { gave?: boolean }).gave) {
+        (a as Animal & { gave?: boolean }).gave = true;
+        const found = pick(["OldCoin", "Fibula", "Amber", "Figurine"]);
+        G.say(`The light sinks into the reeds and goes out. Where it was, half under the mud, something the drowned took with them: ${give(found, 1, 2)}. (Hades, +1)`);
+        G.addFavor("Hades", 1, 6);
+        this.tweens.add({ targets: a.sprite, alpha: 0, duration: 900, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } });
+      }
+    }
+  }
+  /** The nearest deep water to a point (tile centre), within a dozen tiles. */
+  deepNear(x: number, y: number): [number, number] | null {
+    let best: [number, number] | null = null, bd = 1e9;
+    for (let ty = -12; ty <= 12; ty++) for (let tx = -12; tx <= 12; tx++) {
+      const wx = x + tx * TILE, wy = y + ty * TILE; if (this.depthAt(wx, wy) < 2) continue;
+      const d = Math.hypot(tx, ty); if (d < bd) { bd = d; best = [Math.floor(wx / TILE) * TILE + 8, Math.floor(wy / TILE) * TILE + 8]; }
+    }
+    return best;
+  }
+  /** Where a friendly marsh-light leads: a dry spot some way off (the same for the night). */
+  wispGoal(a: Animal): [number, number] {
+    const g = (a as Animal & { goal?: [number, number] }).goal;
+    if (g) return g;
+    const ang = Math.random() * Math.PI * 2, r = 120 + Math.random() * 80;
+    let gx = a.sprite.x + Math.cos(ang) * r, gy = a.sprite.y + Math.sin(ang) * r;
+    for (let i = 0; i < 20 && this.depthAt(gx, gy) > 0; i++) { gx = a.sprite.x + Math.cos(ang + i) * r * 0.7; gy = a.sprite.y + Math.sin(ang + i) * r * 0.7; }
+    const out: [number, number] = [gx, gy]; (a as Animal & { goal?: [number, number] }).goal = out; return out;
+  }
+
+  // ---------------------------------------------------------------- the dead of a place
+  /** Whether the dead of this place were laid to rest (Spirit Guidance) and still rest. */
+  laidHere() { const r = (G.data.shades ?? {})[this.groundKey()]; return !!r?.laid && G.dayNumber < r.laid; }
+  /** Name the shades walking here (each place keeps its own dead), and those who know you come in peace. */
+  shadeTick() {
+    for (const a of this.animals) {
+      if (!isShade(a.kind) || a.shade || a.state === "dead" || a.state === "gone") continue;
+      const rec = shadeRec(this.groundKey()), taken = new Set(this.animals.map((b) => b.shade));
+      a.shade = rec.names.find((n) => !taken.has(n)) ?? rec.names[0];
+      if ((rec.friend[a.shade] ?? 0) >= 1) { a.appeased = true; if (a.state === "charge") { a.state = "idle"; a.sprite.setVelocity(0, 0); } }
+    }
+  }
+  shadeFriend(a: Animal) { return a.shade ? shadeRec(this.groundKey()).friend[a.shade] ?? 0 : 0; }
+  addShadeFriend(a: Animal, n: number) { if (!a.shade) return 0; const r = shadeRec(this.groundKey()); r.friend[a.shade] = Math.max(0, Math.min(5, (r.friend[a.shade] ?? 0) + n)); if (r.friend[a.shade] >= 1) a.appeased = true; return r.friend[a.shade]; }
+  /** The shade (or marsh-light) nearest you, for the Chthonic Arts. */
+  nearShade(r = 90) { return this.animals.filter((a) => isShade(a.kind) && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !a.bound).sort((x, y) => Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) - Math.hypot(y.sprite.x - this.player.x, y.sprite.y - this.player.y)).find((a) => Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < r); }
+  /** Speak to a shade that lets you near: who it was, an offering, and the Arts you know. */
+  shadeTalk(a: Animal, said?: string) {
+    const u = ui(this), f = this.shadeFriend(a), name = a.shade ?? "someone", wisp = a.kind === "skiophos";
+    const held = G.selectedItem?.id ?? "", rec = shadeRec(this.groundKey()), today = G.dayNumber;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (held && (PEACE_FOOD[a.kind] ?? []).includes(held)) opts.push({ label: `Give ${wisp ? "the light" : `the shade of ${name}`} your ${ITEMS[held].name.toLowerCase()}`, fn: () => {
+      if ((rec.gifted ??= {})[name] === today) { this.shadeTalk(a, `${wisp ? "The light" : "The shade"} has had its offering tonight. It flickers, content.`); return; }
+      G.removeItem(held, 1); rec.gifted[name] = today;
+      const n = this.addShadeFriend(a, held === "dish_melikraton" ? 2 : 1); G.data.currencies.Pathos += 1;
+      this.shadeTalk(a, `${wisp ? "The light drinks it in and burns steadier." : `${name} bends over the ${ITEMS[held].name.toLowerCase()} and drinks the scent of it, and for a moment looks almost alive.`} (+1 Pathos; ${wisp ? "the light" : name} knows you ${["not at all", "a little", "better", "well", "as a friend", "as its dearest friend"][n]})`);
+    } });
+    for (const id of ["speak", "guide", "binding"]) if (G.data.arts.includes(id) && ARTS[id]) opts.push({ label: `${ARTS[id].name} (a rite)`, fn: () => u.planRitual(ARTS[id]) });
+    const lines = wisp
+      ? ["The light hangs in the air before you, wavering. It seems to wait.", "The light dips toward the dark water, and back to you, as if it wanted to show you something.", "The light hums, almost. Where it has been, the reeds bow down."]
+      : [`A whisper, from very near: "I am ${name}. I ${shadeDeath(name)}. No one poured for me."`, `"${name}," it says, as if to remind itself. "I was someone. I had a house, and a door, and a name on it."`, `"You came back," ${name} says. "The living forget. You don't."`, `"I would stay by you, if you asked it," ${name} says. "It is cold, being no one's."`];
+    const line = said ?? (wisp ? lines[Math.min(2, f)] : lines[Math.min(3, f)]);
+    u.showTalk(wisp ? "A pale light over the marsh" : `The shade of ${name}`, `${wisp ? "the drowned dead's light" : `who ${shadeDeath(name)}`} · ${["a stranger to you", "knows you a little", "knows you", "would be bound by you, willingly", "a friend among the dead", "your dearest friend among the dead"][f]}`, line, opts);
+  }
   appease(a: Animal) {
     if (a.kind === "empousa") { this.mock(a); return; }
     const b = labor(EFFORT.calm, 1, "Kardia"); if (b === null) return;
@@ -2097,7 +2338,8 @@ abstract class PlayScene extends Phaser.Scene {
       a.appeased = true; a.state = "idle"; a.timer = 3; a.sprite.setVelocity(0, 0);
       const t = this.add.text(a.sprite.x, a.sprite.y - 12, "♥", { fontFamily: FONT, fontSize: "9px", color: "#9ad07a" }).setOrigin(0.5).setResolution(3).setDepth(99999);
       this.tweens.add({ targets: t, y: t.y - 10, alpha: 0, duration: 1100, onComplete: () => t.destroy() });
-      G.say(`You speak low and hold still. The ${name} calms and lets you be (${odds}).`);
+      G.say(`You speak low and hold still. The ${name} calms and lets you be (${odds}).${isShade(a.kind) && food ? ` The shade drinks the offering: it will know you again. (Speak to it: E.)` : ""}`);
+      if (isShade(a.kind) && food) this.addShadeFriend(a, 1);
       this.creatureEvent(a, "appeased");
     } else {
       a.charge(4);
@@ -2327,7 +2569,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Where the spear comes down: a heavy blow if it finds a creature, and then it lies there until you fetch it. */
   landSpear(x: number, y: number, ammo = "spear") {
     const jav = ammo === "Javelin", what = jav ? "javelin" : "spear";
-    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind)
+    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind) && !a.bound
       && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= QUARRY[a.kind].size + 3);
     const ret = wonderOn(ammo, "returning");
     if (hit && hit.kind === "eidolon" && !touchesDead(ammo)) { G.say(`Your ${what} passes through the shade and clatters on the stone.`); hit.charge(5); }
@@ -3496,7 +3738,7 @@ abstract class PlayScene extends Phaser.Scene {
   land(x: number, y: number, ammo = "Arrow") {
     if (this.mythHit(x, y)) return;
     const fire = ammo === "FireArrow", stone = ammo === "Stone", what = stone ? "stone" : fire ? "fire arrow" : "arrow";
-    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind)
+    const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind) && !a.bound
       && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= QUARRY[a.kind].size + 2);
     const goat = this.animals.find((a) => TAME.has(a.kind) && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= 10);
     let broke = Math.random() < 0.1;
@@ -3532,6 +3774,7 @@ abstract class PlayScene extends Phaser.Scene {
 
   kill(a: Animal) {
     if (this.overcome(a)) return;
+    if (!isDead(a.kind) && !isShade(a.kind) && a.kind !== "lampad" && !a.bound) this.bodies.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, at: G.absHour });
     const known = G.lore(a.kind) >= 1;
     G.note("kill"); G.note(`kill:${a.kind}`);
     a.state = "dead"; a.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090);
@@ -3591,7 +3834,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (cursor && !this.inReach(fx, fy)) return null;
     let best: Animal | null = null, bestD = cursor ? 14 : 34;
     for (const a of this.animals) {
-      if (a.state === "gone" || !a.sprite.visible) continue;
+      if (a.state === "gone" || !a.sprite.visible || a.bound) continue;
       if (cursor && !this.inReach(a.sprite.x, a.sprite.y)) continue;
       const d = Math.hypot(a.sprite.x - fx, a.sprite.y - fy);
       if (d < bestD) { bestD = d; best = a; }
@@ -3618,7 +3861,9 @@ abstract class PlayScene extends Phaser.Scene {
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
     for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); }
     const lights = this.animals.some((a) => a.kind === "eidolon") ? this.fireLights() : [];
+    if (!this.paused) { this.shadeTick(); this.thrallTick(dt); this.wispTick(dt); }
     if (!this.paused) for (const a of this.animals) {
+      if (a.bound) continue; // your bound dead move as you bid (thrallTick)
       if (this.lured(a)) { // it smells the food in your hand, and comes to see
         a.rolled = true; const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
         if (d > 18 && d < 120 && a.state !== "walk") { a.state = "walk"; a.tx = this.player.x + (a.sprite.x < this.player.x ? -10 : 10); a.ty = this.player.y; a.timer = 2; }
@@ -4871,6 +5116,7 @@ class FarmScene extends PlayScene {
   /** At dusk a fox comes out of the brush on the wild side of the farm. */
   maybeFox() {
     if (this.fox || G.data.clock < G.daylight - 1.2) return;
+    if (G.data.boundShade?.to === "farm" && !G.isDay) return; // the shade bound to the farm keeps the fox off
     for (let tries = 0; tries < 40; tries++) {
       const tx = 38 + Math.floor(Math.random() * 7), ty = 6 + Math.floor(Math.random() * 24);
       if (!this.free(tx * TILE + 8, ty * TILE + 8)) continue;
@@ -5031,7 +5277,7 @@ class FarmScene extends PlayScene {
     this.drawBees(dt);
     if (!this.common(dt)) return;
     this.tiresiasTick(dt);
-    this.noumeniaVisit([[26, 13], [21, 12], [29, 12]], 0.45, 1, "It is the night of Noumenia. A shade has come up to your hut, and stands by the door as if it once lived here.");
+    if (G.data.boundShade?.to !== "farm") this.noumeniaVisit([[26, 13], [21, 12], [29, 12]], 0.45, 1, "It is the night of Noumenia. A shade has come up to your hut, and stands by the door as if it once lived here.");
     this.maybeFox();
     // Walking off the east or south edge leads into the wild.
     if (this.knock > 0) return;
@@ -5713,7 +5959,7 @@ class WildScene extends PlayScene {
   }
 
   create() {
-    this.leaving = false; this.heatSaid = false; this.trackT = 10 + Math.random() * 10;
+    this.leaving = false; this.heatSaid = false; this.trackT = 10 + Math.random() * 10; this.melinoe = undefined;
     const wx = G.data.wx, wy = G.data.wy;
     this.key = `${wx},${wy}`;
     for (const sd of ["N", "S", "E", "W"] as Side[]) this.open[sd] = this.sideOpen(wx, wy, sd);
@@ -6751,7 +6997,7 @@ class WildScene extends PlayScene {
       if (dg.kind !== "hazard" && dg.when && (dg.when === "night") === G.isDay) continue;
       if (dg.kind === "hazard" && dg.rain && !rain) continue;
       if (dg.kind === "hazard" && dg.cause === "bees" && on === "search" && G.selectedItem?.id === "Torch") { G.say("You hold the torch to the hollow: the smoke sends the bees drowsy."); continue; }
-      if (Math.random() >= dg.chance) continue;
+      if (Math.random() >= dg.chance * (dg.kind === "beast" && dg.species === "eidolon" ? (this.laidHere() ? 0 : 0.6) : 1)) continue; // the dead walk less often (and not at all where they were laid to rest)
       if (dg.kind === "hazard") { this.harm(dg.dmg, dg.text, dg.cause, true); continue; }
       if (on === "enter" && this.lmGuards.length) continue; // they've already come for you this visit
       G.say(dg.text);
@@ -6905,7 +7151,7 @@ class WildScene extends PlayScene {
    */
   departures(dt: number) {
     const W = WW * TILE, H = WH * TILE, m = 6;
-    const owned = new Set<Animal>(this.farmGoats); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) owned.add(a);
+    const owned = this.owned();
     for (const a of [...this.animals]) {
       if (a.state === "dead" || a.state === "gone" || a.def.flies || a === this.monster || owned.has(a) || this.chase.has(a) || a.orbit) continue;
       const x = a.sprite.x, y = a.sprite.y;
@@ -7097,21 +7343,103 @@ class WildScene extends PlayScene {
    * a little more often in a marsh. On the night of Noumenia they gather: a ring of them circles every crossroads and graveyard,
    * and they come close to the huts of the living, and may turn up anywhere.
    */
+  /**
+   * The other things of the night: the marsh-light over drowned ground, Hecate's hounds at a crossroads, and, rarely, at
+   * a crossroads in the mountains, Melinoe herself with her train of the dead.
+   */
+  rollNightThings() {
+    const rec = this.rec, nou = G.data.day === 1, R = Math.random;
+    const deep = this.water.filter(([x, y]) => this.depthAt(x * TILE + 8, y * TILE + 8) >= 2);
+    if (deep.length > 4 && R() < (rec.terrain === 5 ? 0.4 : 0.05)) {
+      const [wx, wy] = deep[Math.floor(R() * deep.length)];
+      let x = wx * TILE + 8, y = wy * TILE + 8;
+      for (let i = 0; i < 30 && this.depthAt(x, y) > 0; i++) { x += (R() - 0.5) * 48; y += (R() - 0.5) * 48; }
+      const a = new Animal(this, "skiophos", x, y, new Phaser.Geom.Rectangle(x - 60, y - 40, 120, 80));
+      a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 0.95, duration: 2000 }); this.animals.push(a);
+    }
+    if (rec.crossroads && R() < (nou ? 0.25 : 0.06)) {
+      const n = 2 + (R() < 0.4 ? 1 : 0), cx = 20 * TILE + 8, cy = 15 * TILE + 8, pack: Animal[] = [];
+      for (let i = 0; i < n; i++) { const a = this.makeCreature("melankyos", cx + (i - 1) * 18, cy + 20 + i * 6); pack.push(a); }
+      for (const a of pack) a.pack = pack;
+      G.say("Somewhere close, dogs are baying, and there are no dogs here. Hecate's hounds are at the crossroads tonight.");
+    }
+    if (rec.crossroads && [9, 12, 4].includes(rec.terrain) && R() < (nou ? 0.6 : 0.12)) this.melinoeComes();
+  }
+  // ---------------------------------------------------------------- Melinoe
+  melinoe?: { img: Phaser.GameObjects.Sprite; x: number; y: number; train: Animal[]; gifted?: boolean; faced?: boolean };
+  /** Melinoe at the crossroads, her train of shades circling her. */
+  melinoeComes() {
+    const x = 20 * TILE + 34, y = 15 * TILE + 20;
+    const img = this.add.sprite(x, y, "melinoe", 0).setOrigin(0.5, 1).setDepth(y).setAlpha(0);
+    this.tweens.add({ targets: img, alpha: 1, duration: 2500 });
+    this.time.addEvent({ delay: 500, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" ? 1 : 0) });
+    const train: Animal[] = [];
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2, r = 28;
+      const a = new Animal(this, "eidolon", x + Math.cos(ang) * r, y + Math.sin(ang) * r, new Phaser.Geom.Rectangle(x - 80, y - 60, 160, 120));
+      a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 0.8, duration: 2500 }); a.orbit = { cx: x, cy: y - 4, r, phase: ang }; a.appeased = true;
+      this.animals.push(a); train.push(a);
+    }
+    this.melinoe = { img, x, y, train };
+    const sc = this;
+    this.targets.push({ x, y: y - 8, get label() { return sc.melinoe ? "Face the woman at the crossroads" : ""; }, act: () => sc.melinoeTalk() });
+    G.say(G.lore("melinoe") >= 1 ? "Melinoe is at the crossroads tonight, her ghosts wheeling about her." : "At the crossroads stands a woman, one side of her pale as the moon and one side dark as earth, and the dead go round and round her.");
+    if (G.lore("melinoe") < 1) G.data.lore.tier.melinoe = 1;
+  }
+  /** Facing Melinoe: Pneuma to stand before her; then words, offerings, and her darker Arts. */
+  melinoeTalk(said?: string) {
+    const m = this.melinoe; if (!m) return;
+    const u = ui(this);
+    if (!m.faced) {
+      const pn = (G.data.aretai.Pneuma ?? 3) + 2 + Math.max(0, G.boon("Hecate")), roll = d12();
+      if (roll > pn) {
+        G.addFatigue(25); this.player.setPosition(this.player.x + (this.player.x < m.x ? -40 : 40), this.player.y + 20);
+        u.showTalk("Melinoe", "daughter of Persephone, mistress of the wandering dead", `She turns her face to you, the dark half and the pale half, and you see things in it: your own grave, your mother weeping, the river. You come to yourself some way off, shaking, with no memory of running. (Pneuma d12 ${roll}, needed 1–${pn}: Energy −25)`, []);
+        return;
+      }
+      m.faced = true; G.data.lore.tier.melinoe = Math.max(2, G.lore("melinoe"));
+      said = `She turns her two-sided face to you, and you hold steady, though the dead wheel close. "You can bear to look at me," she says. "Few can. What do you want of the dead?" (Pneuma d12 ${roll}, needed 1–${pn})`;
+    }
+    const held = G.selectedItem?.id ?? "", opts: { label: string; fn: () => void }[] = [];
+    if (!m.gifted && ["dish_hecate", "dish_melikraton", "Honey", "Asphodel", "Wine"].includes(held)) opts.push({ label: `Offer her your ${lowerName(held)}`, fn: () => {
+      G.removeItem(held, 1); m.gifted = true; const v = G.addFavor("Hecate", held === "dish_hecate" ? 3 : 2, 9);
+      this.melinoeTalk(`"For my mother's mother, then," she says, and the ghosts sigh. (Hecate ${v >= 0 ? "+" : ""}${v})`);
+    } });
+    const knows = (id: string) => G.data.arts.includes(id);
+    if (!knows("binding")) opts.push({ label: "Ask her how the dead are bound", fn: () => {
+      if (G.favor("Hecate") < 1 && !knows("speak")) { this.melinoeTalk(`"You know nothing of them yet, not even how to speak to them. Learn that first, from the keepers of graves. Or come to me with Hecate's favor."`); return; }
+      G.data.arts.push("binding"); this.melinoeTalk(`"A willing shade is bound with honor; an unwilling one with iron and blood, and the gods below will not thank you for it." She shows you how. (You learn Soul Binding. Press R for the Arts.)`);
+    } });
+    else if (!knows("raise")) opts.push({ label: "Ask her about the forbidden art", fn: () => {
+      if (G.favor("Hecate") < 3) { this.melinoeTalk(`"That? No. Not until the goddess of the crossroads knows you better." (Hecate favor 3 needed)`); return; }
+      G.data.arts.push("raise"); this.melinoeTalk(`She is quiet a long time. "A fresh death, your own blood, and the dark of night. It serves you a day, and then it is dust, and Hades remembers. Every time, he remembers." (You learn Raise Corpse. Press R for the Arts.)`);
+    } });
+    u.showTalk("Melinoe", "daughter of Persephone, mistress of the wandering dead", said ?? `"Well?" says Melinoe. The dead go round.`, opts);
+  }
+  /** At dawn Melinoe and her train are gone. */
+  melinoeTick() {
+    const m = this.melinoe; if (!m || !G.isDay) return;
+    this.melinoe = undefined;
+    this.tweens.add({ targets: m.img, alpha: 0, duration: 1500, onComplete: () => m.img.destroy() });
+    for (const a of m.train) if (a.sprite.active) this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1500, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } });
+  }
   rollGhosts() {
     const rec = this.rec, nou = G.data.day === 1, R = Math.random;
+    if (this.laidHere() && !nou) return; // the dead of this place were laid to rest
+    this.rollNightThings();
     const site: [number, number] | null = rec.graveyard ? [rec.graveyard[0] * TILE + 24, rec.graveyard[1] * TILE + 34] : rec.crossroads ? [20 * TILE + 8, 15 * TILE + 8] : null;
     let n = 0, at: [number, number] | null = null, ring = false, say = "";
     if (site && nou) {
       n = 3 + Math.floor(R() * 3); at = site; ring = true;
       say = rec.graveyard ? "It is the night of Noumenia. The dead have risen among the graves, and circle them, and circle." : "It is the night of Noumenia, and the dead have gathered at the crossroads. They circle the herm, waiting for Hecate's supper.";
-    } else if (site && R() < 0.35) {
-      n = R() < 0.25 ? 2 : 1; at = site;
+    } else if (site && R() < 0.22) {
+      n = R() < 0.2 ? 2 : 1; at = site;
       say = rec.graveyard ? (n > 1 ? "Two pale shapes stand among the graves." : "A pale shape rises among the graves.") : "At the crossroads, in the dark, a shade is standing.";
     } else if (nou && rec.hut && R() < 0.6) {
       n = R() < 0.4 ? 2 : 1; at = [rec.hut.tx * TILE + 30, rec.hut.ty * TILE + 44];
       say = "On Noumenia night the dead come near the living: a shade stands by the hut, looking in.";
     } else {
-      const road = !!rec.roads?.length, p = nou ? 0.25 : rec.terrain === 5 ? 0.12 : road ? 0.06 : 0;
+      const road = !!rec.roads?.length, p = nou ? 0.2 : rec.terrain === 5 ? 0.08 : road ? 0.04 : 0;
       if (R() < p) { n = 1; at = (road && rec.terrain !== 5 && this.roadSpot()) || this.openSpot(); say = rec.terrain === 5 ? "Out over the marsh, something pale is drifting." : road ? "Down the road, a pale figure walks without a sound." : "Something pale is standing in the dark."; }
     }
     if (!n || !at) return;
@@ -8405,7 +8733,7 @@ class WildScene extends PlayScene {
       this.tweens.add({ targets: m, alpha: 0, delay: 3500 + i * 150, duration: 1500, onComplete: () => m.destroy() });
     }
   }
-  owned() { const o = new Set<Animal>(this.farmGoats); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) o.add(a); return o; }
+  owned() { const o = new Set<Animal>(this.farmGoats); for (const g of this.ways) for (const a of [...g.foes, ...g.goats, ...g.raiders, ...(g.pack ?? [])]) o.add(a); for (const a of this.animals) if (a.bound) o.add(a); return o; }
   alive(a?: Animal) { return !!a && a.sprite.active && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && this.animals.includes(a); }
 
   /**
@@ -8568,7 +8896,7 @@ class WildScene extends PlayScene {
 
   /** Wolves and jackals near each other run as a pack. */
   packUp() {
-    for (const kind of ["wolf", "jackal"] as Species[]) {
+    for (const kind of ["wolf", "jackal", "melankyos"] as Species[]) {
       const free = this.animals.filter((a) => a.kind === kind && this.alive(a) && !a.pack && !this.owned().has(a));
       for (const a of free) {
         if (a.pack) continue;
@@ -8583,6 +8911,7 @@ class WildScene extends PlayScene {
   carrion: Carrion[] = [];
   circleSaid = -1e9;
   addCarrion(prey: Animal, by?: Animal) {
+    this.bodies.push({ kind: prey.kind, x: prey.sprite.x, y: prey.sprite.y, at: G.absHour });
     const t = this.rec?.terrain ?? 1;
     const kind = [2, 5, 6, 7, 3].includes(t) ? "raven" : "vulture"; // ravens in the woods, the marsh and the fields; vultures over open and high country
     this.carrion.push({ prey, x: prey.sprite.x, y: prey.sprite.y, by, t: 0, life: 150 + Math.random() * 60, birds: [], kind, told: false, jackals: new Map(), fed: 0, called: false, gone: false });
@@ -9600,6 +9929,7 @@ class WildScene extends PlayScene {
     this.tailLions(dt);
     this.rutTick(dt);
     this.siteTick();
+    this.melinoeTick();
     this.landmarkTick();
     if (!this.common(dt)) return;
     this.maybeWolves();
@@ -10943,6 +11273,7 @@ class UIScene extends Phaser.Scene {
       "",
       "THE ARTS (R)",
       "Rites you know, and weaving. The Rural Arts (Hearth Blessing, Crop Blessing, Flock Thriving, Dawn Renewal, Wild Panic, Solar Witness) are taught by country folk; each is done in its place, and components, the hour and the season lower its CRs. Crowns and wreaths are woven of fresh plants (sprigs cut from trees with the sickle): a crown is worn, a wreath hangs at home.",
+      "The dead: ghosts walk less often now, and fewer come at you. Speak to a shade that isn't attacking (E) to learn its name and how it died; give it honey, milk, wine or asphodel and it comes to know you. The Chthonic Arts: Speak with the Dead and Spirit Guidance (taught by a graveyard's keeper), Ancestral Communion at your altar (Myrrhine), Soul Binding (bind a willing or beaten shade to you or your homestead) and the forbidden Raise Corpse (both from Melinoe, met by night at mountain crossroads). Beware the marsh-light, and Hecate's hounds at crossroads.",
       "",
       "HEARSAY",
       "People talk of what they know: chatting with villagers and neighbors, passing the time with travelers on the road, sitting by a hut's fire, talking with your friends. Now and then it teaches you what some plant, beast, sign or wonder is (Basics), and someone who knows it well (a hunter about deer, the beekeeper about bees) tells you how it behaves (Deep). Whether you take anything away is a Logos check, once a conversation: easiest by a fire or at a farm table, harder in passing chat in the village. A good listener (high Logos) learns often; others, now and then. Sometimes it's a recipe instead. Full understanding you must study yourself (Q).",
@@ -11404,6 +11735,11 @@ class UIScene extends Phaser.Scene {
       if (rec.rel < need) { this.talkTo(v, `"Come to know me a little better first, and I'll tell you." (Friendship +${need} needed)`); return; }
       G.data.arts.push(id); this.talkTo(v, `${said}\n\n(You learn the ${ARTS[id].name}. Press R for the Arts.)`);
     } }); }
+    if (v.id === "myrrhine" && !G.data.arts.includes("ancestors")) opts.push({ label: "Ask her about speaking with the ancestors", fn: () => {
+      if (rec.rel < 4) { this.talkTo(v, `"The dead of your own house? That's not a thing I teach to strangers." (Friendship +4 needed)`); return; }
+      G.data.arts.push("ancestors");
+      this.talkTo(v, `"Your own dead are glad to be asked. At your household altar, at dusk or dawn: wine poured, sweet herbs on the coals, a meal set out for them as if they'd come to dinner. Call them by name, the ones you know, and listen. They'll watch over the house a while after." (You learn Ancestral Communion. Press R for the Arts.)`);
+    } });
     if (v.id === "myrrhine" && !G.data.weaveTaught) opts.push({ label: "Ask her how the crowns are woven", fn: () => {
       if (rec.rel < 3) { this.talkTo(v, `"The god's crowns are not toys. Come to know me better." (Friendship +3 needed)`); return; }
       G.data.weaveTaught = true;
@@ -11994,6 +12330,15 @@ class UIScene extends Phaser.Scene {
         this.priestTalk2(god, who, `"Bring ${qty} ${ITEMS[item].name.toLowerCase()} for ${god}, to this shrine or any of the god's. It would be well received."\n\n(Your journal, J, keeps it. Reward: favor +2, up to +10, and Kleos.)`);
       } });
     }
+    if (name && role === "keeper of the graves" && (!G.data.arts.includes("speak") || !G.data.arts.includes("guide"))) opts.push({ label: "Ask about the arts of the dead", fn: () => {
+      if (!G.data.arts.includes("speak")) {
+        G.data.arts.push("speak");
+        this.priestTalk2(god, who, `"The dead want to be asked, not ordered. By night, with one of them before you: asphodel, honey and milk poured, a coin for its trouble. Speak its name if you know it. Listen more than you talk." (You learn Speak with the Dead. Press R for the Arts.)`); return;
+      }
+      if (G.favor("Hades") < 2) { this.priestTalk2(god, who, `"Guiding them down is harder, and Hades must know you first. Pour for him here, by night." (Hades favor 2 needed)`); return; }
+      G.data.arts.push("guide");
+      this.priestTalk2(god, who, `"Some of them are lost: no one buried them, or they died too far from home. You can walk them down. A torch for the dark, an obol for the ferryman, asphodel strewn, and a burial offering. Go gently: they are afraid." (You learn Spirit Guidance. Press R for the Arts.)`);
+    } });
     if (name && god === "Hades" && !G.data.songs.includes("lament")) opts.push({ label: "Ask for the song of mourning", fn: () => this.priestTalk2(god, who, `"The lament. We sing it for the ones no one else sings for." The keeper sings it low, falling, note by note, to the ground.\n\n${this.learnSong(melody("lament"))}`) });
     if (held && ITEMS[held]?.kind !== "tool") opts.push({ label: `Offer the ${ITEMS[held].name.toLowerCase()} to ${god}`, fn: () => {
       if (chthonic && G.isDay) { this.priestTalk2(god, who, `"Not by daylight. The ones below take their offerings in the dark."`); return; }
@@ -12525,6 +12870,7 @@ class UIScene extends Phaser.Scene {
       if (it === "@springwater" && G.data.jarSpring && G.data.jarWater > 0 && G.count("jar") > 0) return it;
       if (it === "@blood" && G.data.vitality > 2) return it;
       if (it === "@pipes" && G.count("Syrinx") > 0) return it;
+      if (it === "@coin" && G.data.silver >= 1) return it;
       if (it === "@dish") { const d = DISH_IDS.find((id) => G.count(id) > 0); if (d) return d; continue; }
       if (!it.startsWith("@") && G.count(it) > 0) return it;
     }
@@ -12534,6 +12880,7 @@ class UIScene extends Phaser.Scene {
     if (it === "@water") { if (G.data.jarWater > 0 && G.count("jar") > 0) G.data.jarWater--; else G.data.skin = Math.max(0, (G.data.skin ?? 0) - 1); }
     else if (it === "@springwater") G.data.jarWater--;
     else if (it === "@blood") G.heal(-2);
+    else if (it === "@coin") G.data.silver -= 1;
     else if (!it.startsWith("@")) G.removeItem(it, 1);
   }
   /** The CR of each check after components, timing, place, and your heart poured in. */
@@ -12551,7 +12898,9 @@ class UIScene extends Phaser.Scene {
     const sel = use ?? new Set(art.components.map((c, i) => (UIScene.compHave(c) ? String(i) : "")).filter(Boolean));
     if (!use) this.ritualHeart = false;
     const crs = this.ritualCRs(art, sel, this.ritualHeart);
-    const ctx = this.playScene()?.artCtx(), notHere = ctx ? artWhere(art.where, ctx) : "You can't do that here.";
+    const ctx = this.playScene()?.artCtx();
+    let notHere = ctx ? artWhere(art.where, ctx) : "You can't do that here.";
+    if (!notHere && ctx && art.id === "binding" && !ctx.shadeWilling && !ctx.shadeHurt) notHere = "This shade is neither willing nor beaten down. Befriend it first (offerings, speaking with it), or wound it with fire or silver.";
     const exact = (G.data.aretai.Gnosis ?? 3) >= 4; // Gnosis reveals the true odds
     const rough = (p: number) => (p >= 0.85 ? "near certain" : p >= 0.6 ? "likely" : p >= 0.35 ? "a fair chance" : p >= 0.15 ? "unlikely" : "nearly impossible");
     const costs = Object.entries(art.cost).filter(([, v]) => v);
@@ -12637,7 +12986,7 @@ class UIScene extends Phaser.Scene {
       else if (art.days > 0) G.bless(art.id, art.days);
       const after = G.addFavor(art.patron, 1);
       const extra = sc ? sc.artDone(art.id) : "";
-      const opening = art.where === "hearth" ? "The fire leaps once, and settles warm." : art.where === "field" ? "A breeze runs over the furrows." : art.where === "dawn" ? "The sun clears the hills and looks you full in the face." : art.id === "panic" ? "Something vast and goat-footed laughs in the hills." : art.id === "solar" ? "The light sharpens, and everything stands out clear." : "The wild goes quiet, listening.";
+      const opening = art.where === "altar" ? "The smoke over the altar thickens, and turns, and there are faces in it." : art.where === "shade" ? "The cold deepens round you, and the dark listens." : art.where === "corpse" ? "Something far below stirs, and does not like it." : art.where === "hearth" ? "The fire leaps once, and settles warm." : art.where === "field" ? "A breeze runs over the furrows." : art.where === "dawn" ? "The sun clears the hills and looks you full in the face." : art.id === "panic" ? "Something vast and goat-footed laughs in the hills." : art.id === "solar" ? "The light sharpens, and everything stands out clear." : "The wild goes quiet, listening.";
       text = `The rite is complete. ${opening} ${art.instant ? "" : art.effect}${extra ? `\n\n${extra}` : ""}\n\n(${art.patron} +1: favor now ${after >= 0 ? "+" : ""}${after}.)`;
     } else {
       const roll = 1 + Math.floor(Math.random() * 12);
@@ -12648,7 +12997,12 @@ class UIScene extends Phaser.Scene {
     r.panel?.destroy();
     this.ritual = undefined;
     this.modal = false;
-    this.showTalk(art.name, ok ? "The rite holds" : "The rite fails", text, []);
+    const sc2 = this.playScene();
+    const after = ok && art.id === "binding" && sc2?.bindTarget ? [
+      { label: "Bind it to yourself (it walks with you by night)", fn: () => this.showTalk(art.name, "Bound", sc2.bindTo("self"), []) },
+      { label: "Bind it to your homestead (it guards the farm by night)", fn: () => this.showTalk(art.name, "Bound", sc2.bindTo("farm"), []) },
+    ] : [];
+    this.showTalk(art.name, ok ? "The rite holds" : "The rite fails", text, after);
   }
 
   craftAt: Station = "hand";
@@ -12901,6 +13255,9 @@ class UIScene extends Phaser.Scene {
     const unknown = Object.entries(RURAL_TEACHERS).filter(([id]) => !G.data.arts.includes(id));
     if (unknown.length) lines.push(`\nThe Rural Arts you don't know yet, and who might teach them: ${unknown.map(([id, who]) => `${ARTS[id].name}: ${who}`).join("; ")}.`);
     if (!G.data.weaveTaught) lines.push("A weaver or basket-maker in the village (or Myrrhine) could teach you to weave crowns properly.");
+    const deadUnknown = CHTHONIC_IDS.filter((id) => !G.data.arts.includes(id));
+    if (deadUnknown.length < CHTHONIC_IDS.length) { if (deadUnknown.length) lines.push(`\nThe Chthonic Arts you don't know yet: ${deadUnknown.map((id) => `${ARTS[id].name}: ${CHTHONIC_TEACHERS[id]}`).join("; ")}.`); }
+    else lines.push("The arts of the dead are known to the keepers of graveyards, out in the wild.");
     lines.push("Pharmakeia, the herb-Art, is done with the mortar: hold it and press Space.");
     this.showTalk("The Arts", "Rites to perform, and circlets to weave (R)", lines.join("\n"), opts);
   }

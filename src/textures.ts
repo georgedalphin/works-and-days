@@ -842,6 +842,36 @@ export function makeTextures(scene: Phaser.Scene) {
       px(c, o + 12, 3, 1, 8, "#6b4a2b"); px(c, o + 11, 1 - f, 3, 3, "#f2c14e"); px(c, o + 12, 0, 1, 2, "#e0703a"); }
   });
   lam.add(0, 0, 0, 0, 16, 16); lam.add(1, 0, 16, 0, 16, 16);
+  // The skiophos: a pale, wavering light, a little above the ground, with a faint glow round it.
+  const wisp = canvasTex(scene, "skiophos", 32, 16, (c) => {
+    for (const o of [0, 16]) { const f = o ? 1 : 0;
+      px(c, o + 5, 14, 6, 1, "rgba(160,200,190,0.18)");
+      px(c, o + 4, 4 + f, 8, 6, "rgba(170,230,210,0.18)"); px(c, o + 5, 3 + f, 6, 8, "rgba(170,230,210,0.18)");
+      px(c, o + 6, 5 + f, 4, 4, "rgba(200,245,230,0.6)"); px(c, o + 7, 6 + f, 2, 2, "#f2fff8"); px(c, o + 7 + f, 4 + f, 1, 1, "#ffffff"); }
+  });
+  wisp.add(0, 0, 0, 0, 16, 16); wisp.add(1, 0, 16, 0, 16, 16);
+  // Melinoe: a tall woman, one side pale as the moon and one side dark as earth, hair loose, a dark veil.
+  const mel = canvasTex(scene, "melinoe", 32, 16, (c) => {
+    for (const o of [0, 16]) { const f = o ? 1 : 0, P = "#e8e4ec", K = "#2a2430", V = "#3a2a4a";
+      px(c, o + 5, 15, 6, 1, "rgba(0,0,0,0.25)");
+      px(c, o + 5, 0, 6, 2, V); px(c, o + 4, 2, 1, 9, V); px(c, o + 11, 2, 1, 9, V); // the veil
+      px(c, o + 6, 2, 2, 4, P); px(c, o + 8, 2, 2, 4, K); px(c, o + 6, 3, 1, 1, "#1a1420"); px(c, o + 9, 3, 1, 1, "#d8e8ff"); // the face, two-sided
+      px(c, o + 5, 6, 3, 8, P); px(c, o + 8, 6, 3, 8, K); px(c, o + 5, 14, 6, 1, V); // the long gown, pale and dark
+      px(c, o + 4 - f, 7, 1, 4, P); px(c, o + 11 + f, 7, 1, 4, K); // arms
+      px(c, o + 12 + f, 4, 1, 1, "rgba(200,220,240,0.6)"); }
+  });
+  mel.add(0, 0, 0, 0, 16, 16); mel.add(1, 0, 16, 0, 16, 16);
+  // Hecate's hound: black, lean, with cold white-blue eyes (frame 0 standing, frame 1 running).
+  strip("melankyos", (c, o, f) => {
+    px(c, o + 2, 14, 12, 2, "rgba(0,0,0,0.3)");
+    const B = "#16141c", D = "#0a090e", E = "#bfe0ff";
+    if (f === 0) { px(c, o + 4, 10, 1, 4, D); px(c, o + 6, 10, 1, 4, D); px(c, o + 10, 10, 1, 4, D); px(c, o + 12, 10, 1, 4, D); }
+    else { px(c, o + 3, 10, 1, 4, D); px(c, o + 7, 10, 1, 3, D); px(c, o + 9, 10, 1, 3, D); px(c, o + 13, 10, 1, 4, D); }
+    px(c, o + 3, 6, 10, 5, B); px(c, o + 4, 5, 6, 1, "#26222e"); px(c, o + 0, 5, 4, 2, B); px(c, o + 0, 4, 1, 2, D);
+    px(c, o + 11, 3, 4, 5, B); px(c, o + 15, 5, 1, 2, D); px(c, o + 11, 1, 1, 2, B); px(c, o + 14, 1, 1, 2, B);
+    px(c, o + 13, 4, 1, 1, E); px(c, o + 12, 4, 1, 1, "rgba(191,224,255,0.4)"); px(c, o + 12, 7, 3, 1, "#3a2a3a");
+  });
+
   // Wandering monsters (AEGIS Terata).
   const cen = canvasTex(scene, "centaur", 48, 24, (c) => {
     for (const o of [0, 24]) { const f = o ? 1 : 0, H = "#7a4a2a", D = "#4a2c18";

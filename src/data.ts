@@ -402,6 +402,8 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   lion: { hp: 5, size: 10, drops: [["LionPelt", 1], ["Meat", 3]] },
   stymphalian: { hp: 2, size: 6, drops: [["Copper", 1], ["Feather", 1]] },
   strix: { hp: 2, size: 6, drops: [["Feather", 2]] },
+  skiophos: { hp: 1, size: 5, drops: [] },
+  melankyos: { hp: 5, size: 7, drops: [] },
   skeleton: { hp: 3, size: 7, drops: [] },
   empousa: { hp: 3, size: 6, drops: [] },
 };
@@ -505,7 +507,7 @@ export const START_LIFE_THREAD = 8; // a Young Adult's thread
 /** Food a creature will take as a peace offering when you try to calm it. */
 export const PEACE_FOOD: Record<string, string[]> = {
   boar: ["Millet", "Chickpeas", "Melon"], deer: ["Millet", "Chickpeas", "Melon"], wolf: ["Meat"], fox: ["Meat"],
-  myrmex: ["Honey"], eidolon: ["Wine", "Milk", "Honey", "Mint"], lampad: ["Honey", "Milk", "Mint"],
+  myrmex: ["Honey"], eidolon: ["dish_melikraton", "Wine", "Milk", "Honey", "Mint", "Asphodel"], skiophos: ["Honey", "Milk", "Asphodel"], melankyos: ["dish_hecate", "Meat"], lampad: ["Honey", "Milk", "Mint"],
   centaur: ["Wine"], // Terata: "wine offered with respect, not mockery"
   jackal: ["Meat"], bear: ["Honey", "Meat"], crab: [], scorpion: [], // the bear: "an offering of food left and abandoned"
 };

@@ -180,12 +180,23 @@ export interface ArtCtx {
   moon: string; weather: string; terrain?: number; nearHome: number; cave: boolean; threatened: boolean;
   hostedDays: number; family: boolean; tended: boolean; festGod?: string; sprouted: boolean; years: number;
   spotKey: string; lastDawnSpot?: string;
+  /** For the Chthonic Arts: a shade before you (and whether it knows you, is willing, is hurt), a fresh body, ground of the dead, the household altar. */
+  shade?: boolean; shadeKnows?: boolean; shadeWilling?: boolean; shadeHurt?: boolean; corpse?: boolean; deadGround?: boolean; crossroads?: boolean; altar?: boolean; ghostFest?: boolean;
 }
 const nearDay = (c: ArtCtx, month: number, day: number) => c.month === month && Math.abs(c.day - day) <= 2;
 /** Which of an Art's conditions hold. */
 export function artCondition(id: string, c: ArtCtx): boolean {
   const dawn = c.clock < 1.5, noon = Math.abs(c.clock - c.daylight / 2) <= 1, dusk = c.clock >= c.daylight - 1.5 && c.clock < c.daylight + 0.5;
   switch (id) {
+    case "deepnight": return c.clock >= c.daylight + 2 && c.clock < 23.5;
+    case "newmoon": return c.moon === "New moon";
+    case "noumenia": return c.day === 1;
+    case "dusk": return dusk || dawn;
+    case "shadeKnows": return !!c.shadeKnows;
+    case "shadeWilling": return !!c.shadeWilling;
+    case "deadGround": return !!c.deadGround;
+    case "crossroads": return !!c.crossroads;
+    case "ghostFest": return !!c.ghostFest;
     case "morning": return c.clock < 3;
     case "tended": return c.tended;
     case "hostedWeek": return c.hostedDays <= 7;
@@ -218,6 +229,9 @@ export function artCondition(id: string, c: ArtCtx): boolean {
 export function artWhere(where: string | undefined, c: ArtCtx): string | null {
   switch (where) {
     case "hearth": return c.scene === "House" ? null : "This is done at your own hearth, in your house.";
+    case "shade": return c.clock < c.daylight && !c.shade ? "The dead walk by night: this wants a shade before you, after dark." : !c.shade ? "There is no shade near you. (They walk at graveyards and crossroads, on roads and over marshes, by night.)" : null;
+    case "altar": return c.altar ? null : "This is done at your own household altar, in your house.";
+    case "corpse": return c.corpse ? null : "There is no fresh death here: this wants a body not a day dead, close by.";
     case "field": return c.scene === "Farm" ? null : "This is done in your own fields, on the homestead.";
     case "wild": return c.scene === "Wild" ? null : "This is done out in the wild, where Pan is.";
     case "outdoors": return c.outdoors ? null : "This is done outdoors.";

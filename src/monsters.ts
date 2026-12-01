@@ -5,7 +5,7 @@
  */
 import type { Species } from "./animals";
 
-export type MonsterKind = "centaur" | "skeleton" | "empousa" | "siren" | "sphinx" | "lion" | "stymphalian" | "strix";
+export type MonsterKind = "centaur" | "skeleton" | "empousa" | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "melankyos";
 
 export interface MonsterDef {
   kind: MonsterKind;
@@ -77,6 +77,12 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     first: "A shriek out of the dark overhead, and something with wide wings and a hungry face drops toward you.",
     again: "The night-bird's shriek, overhead.",
     calm: "",
+  },
+  melankyos: {
+    kind: "melankyos", terrains: [9, 12], when: "night", patron: "Hecate", count: 2,
+    first: "Baying, far off and then not far: black hounds with eyes like cold stars come loping down the night road. Hecate's dogs are hunting, and they have your scent.",
+    again: "Hecate's hounds, baying on the night road.",
+    calm: "Hold out a supper for Hecate's hounds",
   },
 };
 

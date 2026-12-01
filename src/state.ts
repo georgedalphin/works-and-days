@@ -189,6 +189,12 @@ export interface SaveData {
   dishes: string[];
   /** Recipes you've heard part of: recipe key → which of its needs you were told. */
   heard?: Record<string, number[]>;
+  /** The dead of each place: their names, how well each knows you, and when they were last laid to rest there. */
+  shades?: Record<string, { names: string[]; friend: Record<string, number>; laid?: number; gifted?: Record<string, number> }>;
+  /** A shade bound to you (it follows you by night) or to your homestead (it guards it by night); willing or enthralled. */
+  boundShade?: { name: string; willing: boolean; to: "self" | "farm"; since: number } | null;
+  /** A carcass raised by the forbidden art: it serves until the hour it falls to dust. */
+  risen?: { kind: string; until: number } | null;
   tir: { step: number; ev: Record<string, number>; base: Record<string, number>; doneDay: number; spot: number; met: boolean; said: number };
   /** The gods at work: gifts and troubles waiting in their domains, powers used, Chosen marks, charges, and days. */
   divine: {
@@ -739,6 +745,9 @@ export class GameState {
     // The new day's weather. Rain waters every tilled bed for you.
     this.data.weather = this.data.nextWeather ?? rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
     this.data.nextWeather = rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
+    // An enthralled shade is always testing its binding.
+    const bs = this.data.boundShade;
+    if (bs && !bs.willing && Math.random() < 0.06) { this.data.boundShade = null; notes.push(`In the night, ${bs.name} slipped its binding and is gone. The vessel is cold and empty.`); }
     if (this.grace("Apollo") >= 4) notes.push(this.apolloDream());
     else if (!collapsed) { // Ourania: reading the dawn sky for tomorrow's weather
       const our = this.data.aretai.Ourania ?? 3, roll = 1 + Math.floor(Math.random() * 12), need = Math.min(12, our + 1);
