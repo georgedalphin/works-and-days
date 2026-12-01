@@ -365,6 +365,15 @@ export class SoundScape {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
     src.connect(f); f.connect(g); g.connect(fx); src.start(t, Math.random() * 1.5); src.stop(t + 0.42); trem.start(t); trem.stop(t + 0.42);
   }
+  /** Work spoiling in your hands: a dull clatter, and a falling note of dismay. */
+  fumble(t: number, fx: AudioNode) {
+    this.noiseHit(t, 420, 0.12, 0.12, fx, "lowpass", 1);
+    this.noiseHit(t + 0.07, 900, 0.06, 0.06, fx, "bandpass", 2);
+    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(330, t + 0.1); o.frequency.exponentialRampToValueAtTime(140, t + 0.45);
+    g.gain.setValueAtTime(0.0001, t + 0.1); g.gain.exponentialRampToValueAtTime(0.06, t + 0.13); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(g); g.connect(fx); o.start(t + 0.1); o.stop(t + 0.52);
+  }
   /** A bow loosed: the string's low twang, its click, and the arrow's whisper away. */
   bowShot(t: number, fx: AudioNode) {
     const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain();
@@ -375,7 +384,7 @@ export class SoundScape {
     this.noiseHit(t + 0.02, 1600, 0.2, 0.035, fx, "bandpass", 1.4);
   }
 
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl") {
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     switch (name) {
@@ -383,6 +392,7 @@ export class SoundScape {
       case "grab": this.grab(t, fx); break;
       case "grunt": this.grunt(t, fx); break;
       case "bow": this.bowShot(t, fx); break;
+      case "fumble": this.fumble(t, fx); break;
       case "growl": this.growl(t, fx, 0.8 + Math.random() * 0.5); break;
       case "find": [64, 68, 71, 76].forEach((m, i) => this.pluck(midi(m), t + i * 0.09, 0.1, fx, 1.4)); break;
       case "sign": [52, 59, 64].forEach((m, i) => this.pluck(midi(m), t + i * 0.25, 0.1, fx, 2.5)); break;

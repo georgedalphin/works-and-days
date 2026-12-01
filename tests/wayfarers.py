@@ -11,7 +11,7 @@ async def setup(b, terrain, clock, wx=3, wy=0, feature="Stone outcrop"):
     k=f"{wx},{wy}"
     await pg.evaluate(f"G.data.screens['{k}']={{terrain:{terrain},special:false,feature:'{feature}',cleared:[]}}; G.data.wx={wx};G.data.wy={wy};G.data.entry='W';G.data.scene='Wild'; G.data.clock={clock}; {U}.help.setVisible(false); {U}.modal=false; game.scene.getScene('House').goTo('Wild')")
     await pg.wait_for_timeout(2500)
-    await pg.evaluate("window._log=[]; const s0=G.say.bind(G); G.say=(t)=>{window._log.push(t); s0(t)}; 0")
+    await pg.evaluate("window._log=[]; const s0=G.say.bind(G); G.say=(t)=>{window._log.push(t); s0(t)}; window.CRAFT_SURE=true; 0")  # (crafting never fails in tests unless a test turns CRAFT_SURE off)
     return pg, errs
 log = lambda pg, n=3: pg.evaluate(f"window._log.slice(-{n}).join(' | ')")
 async def spawn(pg, wid, arriving=False):

@@ -4443,7 +4443,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -11855,7 +11855,21 @@ class UIScene extends Phaser.Scene {
       this.add.text(x + 128, TOP + 4, rows.map(([k]) => k).join("\n"), { ...font, fontSize: "13px", lineSpacing: 4, color: "#f2c14e", align: "right" }).setOrigin(1, 0).setMask(mask),
       this.add.text(x + 140, TOP + 4, rows.map(([k, d]) => (k ? d : d.toUpperCase())).join("\n"), { ...font, fontSize: "13px", lineSpacing: 4 }).setMask(mask),
     ];
-    const pageObjs = [[...keyCols(KEYS[0], W / 2 - 444), ...keyCols(KEYS[1], W / 2 + 14)], ...pages.map(([l, r]) => [col(l, W / 2 - 444), col(r, W / 2 + 14)])];
+    // Each page's two columns are balanced: its sections (split at blank lines) keep their order, and the break between
+    // the columns falls where the two come out nearest the same height.
+    const balance = ([l, r]: [string[], string[]]): [string[], string[]] => {
+      const secs: string[][] = []; let cur: string[] = [];
+      for (const line of [...l, "", ...r]) { if (line === "") { if (cur.length) secs.push(cur); cur = []; } else cur.push(line); }
+      if (cur.length) secs.push(cur);
+      const probe = this.add.text(0, 0, "", { ...font, fontSize: "13px", lineSpacing: 2, wordWrap: { width: 418 } }).setVisible(false);
+      const hs = secs.map((sec) => { probe.setText(sec.join("\n")); return probe.height + 17; }); probe.destroy();
+      const total = hs.reduce((a, b) => a + b, 0);
+      let best = 1, bestH = Infinity, acc = 0;
+      for (let k = 1; k < secs.length; k++) { acc += hs[k - 1]; const tall = Math.max(acc, total - acc); if (tall < bestH) { bestH = tall; best = k; } }
+      const join = (list: string[][]) => list.flatMap((sec, i) => (i ? ["", ...sec] : sec));
+      return [join(secs.slice(0, best)), join(secs.slice(best))];
+    };
+    const pageObjs = [[...keyCols(KEYS[0], W / 2 - 444), ...keyCols(KEYS[1], W / 2 + 14)], ...pages.map((pg) => { const [l, r] = balance(pg); return [col(l, W / 2 - 444), col(r, W / 2 + 14)]; })];
     const foot = this.add.text(W / 2, H - 26, "", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
     const bar = this.add.graphics();
     const arrows = [this.add.text(W / 2 + 448, TOP - 2, "▲", { ...font, fontSize: "12px", color: "#f2c14e" }).setOrigin(0.5, 1), this.add.text(W / 2 + 448, BOT + 2, "▼", { ...font, fontSize: "12px", color: "#f2c14e" }).setOrigin(0.5, 0)];
@@ -13740,6 +13754,17 @@ class UIScene extends Phaser.Scene {
   makeRecipe(r: (typeof RECIPES)[number]) {
     const heavy = r.at && r.at !== "hand";
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
+    // Clumsy hands spoil the work: a d12 over Techne + 7 (Hephaestus' favor helps). Half the stuff is wasted, rounded down; nothing made.
+    if (!r.dye) {
+      const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus")), need = skill + 7, roll = d12();
+      if (roll > need && !(globalThis as { CRAFT_SURE?: boolean }).CRAFT_SURE) { // (tests set CRAFT_SURE)
+        const lost: string[] = [];
+        for (const [id, n] of needsOf(r)) { const k = Math.floor(n / 2); if (k > 0) { G.removeItem(id, k); lost.push(`${k} ${ITEMS[id].name.toLowerCase()}`); } }
+        SOUND.sfx("fumble"); G.note("craft:fail");
+        G.say(`${STATION_NAME[r.at ?? "hand"]}: the work goes wrong in your hands and spoils. ${lost.length ? `You've wasted ${lost.join(", ")}, and made nothing.` : "Nothing is lost but the time."} (Techne: d12 ${roll}, needed ${need} or less)`);
+        this.buildCraft(); return;
+      }
+    }
     for (const [id, n] of needsOf(r)) G.removeItem(id, n);
     if (r.dye) { // a garment you wear goes into the vat, and comes out another color
       G.data.dyed[r.out] = r.dye; G.note("dye"); SOUND.sfx("pickup");
@@ -14490,6 +14515,7 @@ class UIScene extends Phaser.Scene {
     this.marketMode = "stall"; this.modal = true; this.buildStall();
   }
   buildStall() {
+    const keepScroll = this.market && this.scroller?.root === this.market ? this.scroller.offset : 0; // rebuilt after a sale: stay where you were
     this.market?.destroy();
     const st = this.stall!, d = STALLS[st.id], day = G.dayNumber, season = G.month.season as Season, mkt = isMarketDay(day);
     const stock = stockOf(G.data.market, st.id, day, G.data.seed, season);
@@ -14500,10 +14526,10 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 14, `${st.keeper}, ${d.trade}  ·  your purse: ${money(G.data.silver)}`, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 42, `${st.said}${mkt ? "  (Market day: everything's a little cheaper, and they pay a little more.)" : ""}`, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
     const head = (x: number, y: number, t: string) => root.add(this.add.text(x, y, t, { ...font, fontSize: "15px", color: "#fbe39a" }));
-    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void) => {
+    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void, into: Phaser.GameObjects.Container = root) => {
       const tx = this.add.text(x, y, t, { ...font, fontSize: "14px", color: ok ? "#f2e6c9" : "#8d877b" });
       if (fn && ok) tx.setInteractive({ useHandCursor: true }).on("pointerover", () => tx.setColor("#f2c14e")).on("pointerout", () => tx.setColor("#f2e6c9")).on("pointerdown", () => { fn(); this.buildStall(); });
-      root.add(tx); return tx;
+      into.add(tx); return tx;
     };
     const say = (t: string) => { st.said = t; };
     // Left: their wares.
@@ -14538,17 +14564,20 @@ class UIScene extends Phaser.Scene {
       G.data.silver += got; SOUND.sfx("pickup");
       say(`${st.keeper} counts out ${money(got)} for ${k > 1 ? `${k} ${nm}` : `the ${nm}`}.${(G.data.market.sold[st.id] ?? 0) >= 6 ? " \"That's plenty of that for one day.\"" : ""}`);
     };
-    for (const { sl, i } of goods.slice(0, 15)) {
+    // All your goods they'd take, in a list that scrolls (wheel, arrows, or the bar) when it's long.
+    const sc = this.makeScroll(root, rx, y, x0 + w - 24 - rx, y0 + h - 44 - y, keepScroll);
+    goods.forEach(({ sl, i }, k) => {
       const each = charmSell(bidPrice(st.id, sl!.id, sl!.q ?? 1, G.data.market, day, hermes, scale, season));
-      row(rx, y, `${name(sl!)} × ${sl!.qty}  ·  ${money(each)}`, true, () => sellN(i, 1));
-      if (sl!.qty > 1) row(x0 + w - 60, y, "all", true, () => sellN(i, sl!.qty));
-      y += 20;
-    }
+      row(0, k * 20, `${name(sl!)} × ${sl!.qty}  ·  ${money(each)}`, true, () => sellN(i, 1), sc.content);
+      if (sl!.qty > 1) row(x0 + w - 60 - rx, k * 20, "all", true, () => sellN(i, sl!.qty), sc.content);
+    });
+    sc.done();
     root.add(this.add.text(W / 2, y0 + h - 26, `They pay less as you sell them more in a day. ${mkt ? "" : `Next market day: ${daysToMarket(day) === 1 ? "tomorrow" : `in ${daysToMarket(day)} days`}.`}  ·  E or Esc to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   /** The miller's cart: leave goods in the pithos to sell, and buy seeds. */
   buildMarket() {
+    const keepScroll = this.market && this.scroller?.root === this.market ? this.scroller.offset : 0; // rebuilt after a sale: stay where you were
     this.market?.destroy();
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 760, h = 470, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
@@ -14560,10 +14589,10 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 14, `${mill ? "Theron's mill" : "The miller's cart"}  ·  your purse: ${money(G.data.silver)}`, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 42, mill ? `Theron pays on the spot, and seeds go straight into your pack.${discount < 1 ? " As a friend, you pay a fifth less for seed." : ""}` : "Leave goods in the pithos; his cart takes them at dawn and leaves the coin. Seeds you buy come with it.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const head = (x: number, y: number, t: string) => root.add(this.add.text(x, y, t, { ...font, fontSize: "15px", color: "#fbe39a" }));
-    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void) => {
+    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void, into: Phaser.GameObjects.Container = root) => {
       const tx = this.add.text(x, y, t, { ...font, fontSize: "14px", color: ok ? "#f2e6c9" : "#8d877b" });
       if (fn && ok) tx.setInteractive({ useHandCursor: true }).on("pointerover", () => tx.setColor("#f2c14e")).on("pointerout", () => tx.setColor("#f2e6c9")).on("pointerdown", () => { fn(); this.buildMarket(); });
-      root.add(tx);
+      into.add(tx);
     };
     const name = (s: { id: string; q?: number }) => `${s.q && s.q > 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name}`;
     const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes"));
@@ -14575,15 +14604,17 @@ class UIScene extends Phaser.Scene {
     head(lx, y, mill ? "Your goods (click to sell a stack now)" : "Your goods (click to leave a stack in the pithos)"); y += 24;
     const goods = G.data.slots.map((s, i) => ({ s, i })).filter(({ s }) => s && (ITEMS[s.id].value ?? 0) > 0);
     if (!goods.length) { row(lx, y, "Nothing the miller wants yet.", false); y += 20; }
-    for (const { s, i } of goods.slice(0, mill ? 14 : 9)) {
-      row(lx, y, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))} each`, true, () => {
+    // All your goods, in a list that scrolls when it's long (the mill's fills the column; the cart's leaves room for the pithos).
+    const listH = mill ? y0 + h - 44 - y : 9 * 20, sc = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, listH, keepScroll);
+    goods.forEach(({ s, i }, k) => {
+      row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))} each`, true, () => {
         if (mill) { const got = each(s!) * s!.qty; G.data.silver += got; G.say(`Theron pays you ${money(got)} for the ${name(s!).toLowerCase()}.`); }
         else G.data.outbox.push({ ...s! });
         G.data.slots[i] = null;
-      });
-      y += 20;
-    }
-    y += 10;
+      }, sc.content);
+    });
+    sc.done();
+    y += (goods.length ? Math.min(listH, goods.length * 20) : 0) + 10;
     if (!mill) {
     const total = G.data.outbox.reduce((n, s) => n + each(s) * s.qty, 0);
     head(lx, y, `In the pithos for the cart: ${money(total)} (click to take back)`); y += 24;
