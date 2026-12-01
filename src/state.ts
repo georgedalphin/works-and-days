@@ -380,6 +380,14 @@ export class GameState {
   count(id: string) { return this.data.slots.reduce((n, s) => n + (s && s.id === id ? s.qty : 0), 0); }
 
   /** Add items, stacking where possible. Returns how many did not fit. */
+  /** Where whatever the pack can't hold goes: the game sets this to lay it on the ground at your feet (remembered there). */
+  spill?: (id: string, n: number, q?: number) => void;
+  /** Into the pack, and whatever won't fit onto the ground at your feet, so nothing is ever lost. Returns how many went on the ground. */
+  addOrDrop(id: string, qty: number, q?: number): number {
+    const left = this.addItem(id, qty, q);
+    if (left > 0) this.spill?.(id, left, q);
+    return left;
+  }
   addItem(id: string, qty: number, q?: number): number {
     const def = ITEMS[id];
     const stacks = def && def.kind !== "tool";
@@ -680,7 +688,7 @@ export class GameState {
     for (const f of this.data.friends ?? []) {
       if (f.role === "follow") continue;
       const c = f.chore ?? (f.role === "spouse" ? "hearth" : "trade");
-      const deliver = (id: string, n: number, what: string) => { const left = this.addItem(id, n); notes.push(left >= n ? `${f.name} ${what}, but your pack was too full to take it.` : `${f.name} ${what}: +${n - left} ${ITEMS[id].name.toLowerCase()}.`); };
+      const deliver = (id: string, n: number, what: string) => { const left = this.addOrDrop(id, n); notes.push(`${f.name} ${what}: +${n} ${ITEMS[id].name.toLowerCase()}${left ? ` (your pack was full: ${left} by your feet)` : ""}.`); };
       if (c === "fields") { let n = 0; for (const [k, v] of Object.entries(this.data.ground)) if (v === "tilled") { this.data.ground[k] = "wet"; n++; } notes.push(n ? `${f.name} watered the fields at first light (${n} plot${n > 1 ? "s" : ""}).` : `${f.name} looked over the fields: nothing needed water.`); }
       else if (c === "goats") { this.data.manger = MANGER_MAX; this.data.trough = TROUGH_MAX; for (const g of this.data.goats) g.affection = Math.min(10, g.affection + 1); notes.push(`${f.name} filled the manger and the trough, and saw to the goats.`); }
       else if (c === "forage") { const opts = NEAR_FORAGE[this.month.season] ?? NEAR_FORAGE.Summer; deliver(opts[Math.floor(Math.random() * opts.length)], 2, "went out early and came back with something"); }
@@ -753,8 +761,9 @@ export class GameState {
       notes.push(`The miller's cart took your goods and left ${money(earned)} in the pithos.`);
     }
     if (this.data.orders.length) {
-      for (const o of this.data.orders) this.addItem(o.id, o.qty);
-      notes.push(`Seeds arrived: ${this.data.orders.map((o) => `${o.qty} ${ITEMS[o.id].name}`).join(", ")}.`);
+      let waiting = false;
+      for (const o of this.data.orders) { const left = this.addItem(o.id, o.qty); if (left) { this.data.outbox.push({ id: o.id, qty: left }); waiting = true; } }
+      notes.push(`Seeds arrived: ${this.data.orders.map((o) => `${o.qty} ${ITEMS[o.id].name}`).join(", ")}.${waiting ? " Your pack was full: the rest wait in the miller's cart." : ""}`);
       this.data.orders = [];
     }
     for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "wet") this.data.ground[k] = "tilled";

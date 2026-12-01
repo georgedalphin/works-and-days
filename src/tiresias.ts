@@ -29,7 +29,7 @@ export interface TirStep {
 
 const have = (G: GameState, id: string, n = 1): [boolean, string] => [G.count(id) >= n, `you carry ${Math.min(G.count(id), n)} of ${n} ${ITEMS[id].name.toLowerCase()}`];
 const times = (c: TirCtx, ev: string, n: number, what: string): [boolean, string] => [c.got(ev) >= n, `${what}: ${Math.min(c.got(ev), n)} of ${n}`];
-const items = (G: GameState, list: [string, number][]) => list.map(([id, n]) => { G.addItem(id, n); return `${n} ${ITEMS[id].name.toLowerCase()}`; }).join(", ");
+const items = (G: GameState, list: [string, number][]) => list.map(([id, n]) => { G.addOrDrop(id, n); return `${n} ${ITEMS[id].name.toLowerCase()}`; }).join(", ");
 const silver = (G: GameState, n: number) => { G.data.silver += n; return `${n} silver`; };
 const favor = (G: GameState, god: string, n: number) => { G.addFavor(god, n); return `${god} +${n}`; };
 

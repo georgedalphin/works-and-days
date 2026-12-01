@@ -616,10 +616,10 @@ function eatHeld() {
 }
 
 function give(id: string, qty: number, q?: number, sound: "pickup" | "grab" = "pickup"): string {
-  const left = G.addItem(id, qty, q);
+  const left = G.addOrDrop(id, qty, q);
   if (qty - left > 0) SOUND.sfx(sound);
-  if (left > 0) G.say(`Your hands are full: ${left} ${ITEMS[id].name} left on the ground.`);
-  return `+${qty - left} ${q && q > 1 ? QUALITY[q] + " " : ""}${ITEMS[id].name}`;
+  if (left > 0) G.say(`Your pack is full: ${left > 1 ? `${left} × ` : ""}${ITEMS[id].name.toLowerCase()} set down at your feet. Make room, then pick ${left > 1 ? "them" : "it"} up.`);
+  return `+${qty} ${q && q > 1 ? QUALITY[q] + " " : ""}${ITEMS[id].name}${left > 0 ? ` (${left === qty ? "all" : left} at your feet)` : ""}`;
 }
 
 
@@ -724,7 +724,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
-    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.bodies = []; this.escort = undefined; // (scene instances are reused: the follower is made afresh in each)
+    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.bodies = []; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
@@ -1782,7 +1782,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (o && o.day === G.dayNumber) { o.read = true; lines.push(`Today's sign was ${o.god}${o.god.endsWith("s") ? "'" : "'s"}, and it was ${o.good ? "truly good" : "ill, whatever it seemed"}.`); }
         else lines.push("No sign was given today; Helios has nothing to say of omens.");
         const sat = mythRec("satyrs");
-        if (sat.stolen) { G.addItem(sat.stolen, 1); lines.push(`He saw the satyrs make off with your ${ITEMS[sat.stolen].name.toLowerCase()}, and shames them into giving it back. It's in your pack.`); sat.stolen = undefined; }
+        if (sat.stolen) { G.addOrDrop(sat.stolen, 1); lines.push(`He saw the satyrs make off with your ${ITEMS[sat.stolen].name.toLowerCase()}, and shames them into giving it back. It's in your pack.`); sat.stolen = undefined; }
         G.data.divine.day.solar = G.dayNumber;
         for (const a of this.animals) if (a.kind === "empousa" && a.state !== "dead") a.sprite.setTexture("empousaTrue", 0);
         lines.push("For the rest of the day, no disguise holds under the sun: an empousa shows her true face to you.");
@@ -4059,16 +4059,24 @@ abstract class PlayScene extends Phaser.Scene {
     let x = this.player.x + f[0] * 10, y = this.player.y + 6 + f[1] * 8;
     if (!this.openGround(x, y)) { x = this.player.x; y = this.player.y + 6; }
     sl.qty -= n; if (sl.qty <= 0) G.data.slots[i] = null;
-    const key = this.groundKey(), list = ((G.data.dropped ??= {})[key] ??= []);
-    const same = list.find((d) => d.id === sl.id && d.q === sl.q && Math.hypot(d.x - x, d.y - y) < 6);
-    if (same) { same.qty += n; const p = this.pickups.find((pp) => pp.left === same); if (p) { p.qty = same.qty; p.hold = true; } }
-    else {
-      const d: DroppedThing = { id: sl.id, qty: n, q: sl.q, x: Math.round(x), y: Math.round(y) };
-      if (list.length >= 60) { const old = list.shift()!; const p = this.pickups.find((pp) => pp.left === old); if (p) { p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1); } }
-      list.push(d); this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); const p = this.pickups[this.pickups.length - 1]; p.left = d; p.hold = true;
-    }
+    this.leaveOnGround(sl.id, n, sl.q, x, y);
     G.say(`You set down ${n > 1 ? `${n} × ` : ""}${ITEMS[sl.id].name.toLowerCase()}. It will lie here till you pick it up (walk over it).`);
     return true;
+  }
+
+  /** Lay something on the ground here (at x, y, or at your feet), remembered in the save till you pick it up; not picked straight back up. */
+  leaveOnGround(id: string, n: number, q?: number, x?: number, y?: number) {
+    if (x === undefined || y === undefined) {
+      const f = ([[0, 1], [-1, 0], [1, 0], [0, -1]] as const)[this.facing];
+      x = this.player.x + f[0] * 10; y = this.player.y + 6 + f[1] * 8;
+      if (!this.openGround(x, y)) { x = this.player.x; y = this.player.y + 6; }
+    }
+    const key = this.groundKey(), list = ((G.data.dropped ??= {})[key] ??= []);
+    const same = list.find((d) => d.id === id && d.q === q && Math.hypot(d.x - x!, d.y - y!) < 6);
+    if (same) { same.qty += n; const p = this.pickups.find((pp) => pp.left === same); if (p) { p.qty = same.qty; p.hold = true; } return; }
+    const d: DroppedThing = { id, qty: n, q, x: Math.round(x), y: Math.round(y) };
+    if (list.length >= 60) { const old = list.shift()!; const p = this.pickups.find((pp) => pp.left === old); if (p) { p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1); } }
+    list.push(d); this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); const p = this.pickups[this.pickups.length - 1]; p.left = d; p.hold = true;
   }
 
   dropItem(id: string, qty: number, x: number, y: number, tex?: string, q?: number, from?: string) {
@@ -4435,7 +4443,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -12947,7 +12955,7 @@ class UIScene extends Phaser.Scene {
         { label: "I'll do it", fn: () => {
           G.data.errand = ne; G.note("errand:take");
           let extra = "";
-          if (ne.kind === "message") { G.addItem(MESSAGE_ITEM, 1); extra = " They press a sealed tablet into your hands."; }
+          if (ne.kind === "message") { G.addOrDrop(MESSAGE_ITEM, 1); extra = " They press a sealed tablet into your hands."; }
           if (ne.kind === "fetch" && ne.forage && G.lore(ne.forage) < 1) { G.data.lore.tier[ne.forage] = 1; extra = ` ${g.female ? "She" : "He"} tells you how to know it when you see it. (You know ${LORE[ne.forage]?.name.toLowerCase() ?? "it"} now: K.)`; }
           if (ne.kind === "escort") { ne.state = "leading"; onTake?.(ne); this.closeTalk(); G.say(`${g.name} shoulders ${g.female ? "her" : "his"} bundle and falls in beside you. "Lead on, then. The village." (Walk there: they follow you.)`); return; }
           onTake?.(ne);
@@ -13168,7 +13176,7 @@ class UIScene extends Phaser.Scene {
       favor("Zeus", 1);
       const gifts = [
         () => { G.data.silver += 3; return `They press 3 silver into your hand. "For your trouble."`; },
-        () => { G.addItem(seedId("Melon"), 1); return `They give you a melon seed from their pack. "It grew well where I come from."`; },
+        () => { G.addOrDrop(seedId("Melon"), 1); return `They give you a melon seed from their pack. "It grew well where I come from."`; },
         () => `"Wolves in the eastern forests come out at dusk. And the boar there: hold out grain, and he'll often leave you be."`,
       ];
       this.talkToStranger(`${gifts[Math.floor(Math.random() * gifts.length)]()}\n\n(Zeus, god of guests and hosts, sees your xenia: favor with Zeus +${twice}.)`);
@@ -13177,15 +13185,15 @@ class UIScene extends Phaser.Scene {
     favor(st.god, 2); favor("Zeus", 1);
     G.addFatigue(-30); for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = G.essenceMax[k];
     const boons: Record<string, () => string> = {
-      Demeter: () => { G.addItem(seedId("Millet"), 5); G.addItem(seedId("Chickpeas"), 5); return "Your fields will remember this day. She leaves seed grain in your hands."; },
+      Demeter: () => { G.addOrDrop(seedId("Millet"), 5); G.addOrDrop(seedId("Chickpeas"), 5); return "Your fields will remember this day. She leaves seed grain in your hands."; },
       Hera: () => { G.data.lifeThread = Math.min(START_LIFE_THREAD, G.data.lifeThread + 1); return "Hera, queen of heaven. She touches your brow, and a frayed strand of your Life Thread is mended."; },
       Athena: () => { for (const id of Object.keys(G.data.lore.tier)) if (G.data.lore.tier[id] === 0) G.data.lore.tier[id] = 1; return "Grey-eyed Athena. Things you had only glimpsed come suddenly clear."; },
       Hermes: () => { G.data.silver += 40; return "Quick Hermes, laughing. 2 gold glints in your palm, where you don't remember any."; },
       Zeus: () => { favor("Zeus", 1); return "The sky darkens, then clears. Zeus, father of gods and men, who keeps the law of guests. He is pleased."; },
       Apollo: () => { G.data.archeryXp += 40; return "Bright Apollo, the far-shooter. Your hands remember a bow better than they did."; },
-      Dionysus: () => { G.addItem("Grapes", 6); return "Dionysus, wreathed in ivy. The air smells of wine; there are grapes in your pack."; },
+      Dionysus: () => { G.addOrDrop("Grapes", 6); return "Dionysus, wreathed in ivy. The air smells of wine; there are grapes in your pack."; },
       Aphrodite: () => { for (const id of Object.keys(VILLAGERS)) this.changeRel(id, 1); return "Aphrodite, golden. For days after, people smile at you more readily."; },
-      Hephaestus: () => { G.addItem("Ochre", 3); G.addItem("Clay", 3); return "Hephaestus, limping and sooty, smiling. He leaves earth for pigment and for the kiln."; },
+      Hephaestus: () => { G.addOrDrop("Ochre", 3); G.addOrDrop("Clay", 3); return "Hephaestus, limping and sooty, smiling. He leaves earth for pigment and for the kiln."; },
     };
     const boon = (boons[st.god] ?? boons.Zeus)();
     G.earn("Kleos", 1, `you hosted ${st.god} unknowing`);
@@ -13273,7 +13281,7 @@ class UIScene extends Phaser.Scene {
     m.last = G.dayNumber; m.days += G.grace("Dionysus") >= 7 ? 2 : 1; G.note(`myth:${id}`);
     const after = rungOf(m.days);
     let note = "";
-    if (m.stolen && id === "satyrs") { G.addItem(m.stolen, 1); note += ` A satyr sheepishly hands back your ${ITEMS[m.stolen].name.toLowerCase()}.`; m.stolen = undefined; }
+    if (m.stolen && id === "satyrs") { G.addOrDrop(m.stolen, 1); note += ` A satyr sheepishly hands back your ${ITEMS[m.stolen].name.toLowerCase()}.`; m.stolen = undefined; }
     if (after > before) {
       note += `\n\n${id === "naiad" ? m.name : `${m.name} and the satyrs`}: ${RUNGS[after]}.`;
       if (after === 1) note += ` ${id === "naiad" ? `She tells you her name: ${m.name}. You may draw from her spring now.` : `Their leader is ${m.name}.`}`;
@@ -13281,7 +13289,7 @@ class UIScene extends Phaser.Scene {
       if (after === 3) note += id === "naiad" ? " She invites you to bathe in her spring." : " They'll share their feasts with you now.";
       if (after === 4) {
         G.earn("Kleos", 1, `friend of the ${d.kind.toLowerCase()}`);
-        if (id === "satyrs") { G.addItem("Syrinx", 1); note += " They give you reed pipes of your own."; }
+        if (id === "satyrs") { G.addOrDrop("Syrinx", 1); note += " They give you reed pipes of your own."; }
         note += ` (Ally: one day, one of your line could live among the ${d.kind === "Naiad" ? "nymphs" : "satyrs"}. Playable Mythborn come later.)`;
       }
     }
@@ -14305,7 +14313,7 @@ class UIScene extends Phaser.Scene {
       if (first) p.made.push(r.id);
       if (b.aspect === "venom") G.earn("Hubris", 1, "you brewed a poison");
       SOUND.sfx(first ? "find" : "pickup");
-      G.addItem(r.id, 1, tier);
+      G.addOrDrop(r.id, 1, tier);
       G.say(`You grind, steep and strain${this.brewSlow ? ", slowly, as it should be done" : ""}: a ${["", "weak", "good", "strong"][tier]} ${r.name.toLowerCase()}. (${succ} of 3: ${shown})${first ? ` A new remedy: ${r.name}.` : ""}${learnt}${b0}`);
     }
     this.mortar = []; this.brewHeart = false; this.buildBrew();
