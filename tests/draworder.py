@@ -35,5 +35,14 @@ async def main():
         await pg.screenshot(path="/home/claude/test/history.png")
         await pg.keyboard.press("l"); await pg.wait_for_timeout(300)
         print("closed:", await pg.evaluate(f"!{U}.talkPanel"))
+        # the history is kept in the save: save, reload, Continue
+        n0 = await pg.evaluate("G.save(); G.history.length")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        await pg.mouse.click(480,320); await pg.wait_for_timeout(400); await pg.keyboard.press("Enter")
+        for _ in range(60):
+            if await pg.evaluate(f"!!(window.G && {U} && {U}.help)"): break
+            await pg.wait_for_timeout(500)
+        await pg.wait_for_timeout(2000)
+        print("history before", n0, "after reload", await pg.evaluate("G.history.length"), "| has the test lines:", await pg.evaluate("G.history.some(h=>h.text==='A test line 3') && G.history.find(h=>h.text==='Twice.').n"))
         print("ERRORS:", errs); await pg.close()
 asyncio.run(main())

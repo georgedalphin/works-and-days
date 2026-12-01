@@ -114,6 +114,8 @@ export interface SaveData {
   vineYear: number; // year the old vine was last picked
   /** The village market: today's stock at each stall and how much each has bought from you (market.ts). */
   market: MarketData;
+  /** The message history (L): the last 200 things said, with the day and hour, repeats counted. */
+  history?: { text: string; day: number; when: string; n: number }[];
   /** Where you have found the scarcer plants: lore id → screen keys ("x,y"). */
   grows: Record<string, string[]>;
   /** Clothes you have dyed (item id → color). */
@@ -233,8 +235,8 @@ export class GameState {
   /** The crown wilted: the player's look must be redrawn. */
   crownChanged?: boolean;
   messages: { text: string; t: number }[] = [];
-  /** The last 200 things said, for the message history (L). Not saved. */
-  history: { text: string; day: number; when: string; n: number }[] = [];
+  /** The last 200 things said, for the message history (L); kept in the save. */
+  get history() { return (this.data.history ??= []); }
 
   constructor(data?: SaveData) {
     this.data = GameState.migrate(data ?? GameState.fresh());
@@ -318,7 +320,7 @@ export class GameState {
     d.ground ??= {}; d.treeHits ??= {};
     d.goats ??= START_GOATS.map((g) => ({ ...g }));
     d.manger ??= 2; d.beasts ??= []; d.wonders ??= { known: [], on: {} }; d.trough ??= 2; d.hiveDay ??= -1;
-    d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); d.grows ??= {}; d.dyed ??= {};
+    d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); d.history ??= []; d.grows ??= {}; d.dyed ??= {};
     if (!d.seedsGiven) { d.seedsGiven = true; const g = Object.create(GameState.prototype) as GameState; g.data = d; for (const [c, n] of START_SEEDS) g.addItem(seedId(c), n); }
     d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
     if (!d.spearGiven) { d.spearGiven = true; if (!d.slots.some((s) => s?.id === "spear")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("spear", 1); } }
