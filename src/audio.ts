@@ -341,11 +341,40 @@ export class SoundScape {
   }
 
   // ------------------------------------------------------------------ small sounds
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk") {
+  /** A hand closing on something: two soft, dry ticks of rustle. */
+  grab(t: number, fx: AudioNode) {
+    this.noiseHit(t, 2000 + Math.random() * 600, 0.035, 0.11, fx, "bandpass", 1.6);
+    this.noiseHit(t + 0.035, 900 + Math.random() * 300, 0.06, 0.1, fx, "bandpass", 1.2);
+  }
+  /** A short grunt of effort: a low buzzing voice through two vowel formants, falling, with a little breath. */
+  grunt(t: number, fx: AudioNode) {
+    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+    const f0 = 92 + Math.random() * 30, dur = 0.13 + Math.random() * 0.05;
+    o.type = "sawtooth"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.72, t + dur);
+    f1.type = "bandpass"; f1.frequency.value = 520 + Math.random() * 120; f1.Q.value = 5;
+    f2.type = "bandpass"; f2.frequency.value = 1050 + Math.random() * 150; f2.Q.value = 6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.17, t + 0.018); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g); g.connect(fx); o.start(t); o.stop(t + dur + 0.02);
+    this.noiseHit(t, 800, dur * 0.8, 0.015, fx, "bandpass", 1.5);
+  }
+  /** A bow loosed: the string's low twang, its click, and the arrow's whisper away. */
+  bowShot(t: number, fx: AudioNode) {
+    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g); g.connect(fx); o.start(t); o.stop(t + 0.22);
+    this.noiseHit(t, 3500, 0.012, 0.06, fx, "highpass", 0.7);
+    this.noiseHit(t + 0.02, 1600, 0.2, 0.035, fx, "bandpass", 1.4);
+  }
+
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     switch (name) {
       case "pickup": this.pluck(midi(76), t, 0.08, fx, 0.5); break;
+      case "grab": this.grab(t, fx); break;
+      case "grunt": this.grunt(t, fx); break;
+      case "bow": this.bowShot(t, fx); break;
       case "find": [64, 68, 71, 76].forEach((m, i) => this.pluck(midi(m), t + i * 0.09, 0.1, fx, 1.4)); break;
       case "sign": [52, 59, 64].forEach((m, i) => this.pluck(midi(m), t + i * 0.25, 0.1, fx, 2.5)); break;
       case "omen": [52, 55, 59, 62].forEach((m) => this.pluck(midi(m), t, 0.07, fx, 3)); break;

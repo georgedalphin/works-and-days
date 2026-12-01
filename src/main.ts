@@ -519,9 +519,9 @@ function eatHeld() {
   G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${4 + 4 * q}.)`);
 }
 
-function give(id: string, qty: number, q?: number): string {
+function give(id: string, qty: number, q?: number, sound: "pickup" | "grab" = "pickup"): string {
   const left = G.addItem(id, qty, q);
-  if (qty - left > 0) SOUND.sfx("pickup");
+  if (qty - left > 0) SOUND.sfx(sound);
   if (left > 0) G.say(`Your hands are full: ${left} ${ITEMS[id].name} left on the ground.`);
   return `+${qty - left} ${q && q > 1 ? QUALITY[q] + " " : ""}${ITEMS[id].name}`;
 }
@@ -2191,7 +2191,7 @@ abstract class PlayScene extends Phaser.Scene {
     const a = this.creatureAhead();
     const reach = (tool ? MELEE_REACH[tool] : undefined) ?? 26, weapon = !!tool && WEAPONS.includes(tool);
     if (!a || TAME.has(a.kind) || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach) {
-      if (weapon && !(a && TAME.has(a.kind))) { if (labor(EFFORT.strike, 0.5, "Thymos") === null) return true; SOUND.sfx("loose"); if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`); return true; } // a swing at the air
+      if (weapon && !(a && TAME.has(a.kind))) { if (labor(EFFORT.strike, 0.5, "Thymos") === null) return true; SOUND.sfx("grunt"); SOUND.sfx("loose"); if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`); return true; } // a swing at the air
       return false;
     }
     if (torch) tool = "torch";
@@ -2199,6 +2199,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "skeleton" && a.state === "dead") return false;
     if (tool === "Crook" && !isMonster(a.kind) && a.kind !== "brigand" && (a.state === "charge" || a.state === "recoil" || a.state === "stalk")) { this.hookAside(a); return true; }
     const b = labor(tool ? EFFORT.strike : EFFORT.shove, 1, "Thymos"); if (b === null) return true;
+    SOUND.sfx("grunt"); // the effort of the blow
     const name = beast(a.kind);
     const thymos = G.data.aretai.Thymos ?? 3;
     if (!tool) { // bare fists: a light blow that knocks the creature back
@@ -2497,7 +2498,7 @@ abstract class PlayScene extends Phaser.Scene {
       const ck = `${this.mapKey()}:${s.k}`;
       if (G.data.cuttings[ck] !== undefined) { G.say("You've already taken a cutting from this vine. Let it heal."); return true; }
       G.data.cuttings[ck] = G.dayNumber;
-      G.say(`You take a cutting from the wild vine: ${give("Cutting", 1)}. Plant it in tilled soil at home.`);
+      G.say(`You take a cutting from the wild vine: ${give("Cutting", 1, undefined, "grab")}. Plant it in tilled soil at home.`);
       return true;
     }
     const picked = this.picked();
@@ -2515,7 +2516,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.isDay) { G.addFatigue(15); SOUND.sfx("hurt"); G.say("The root comes up screaming, a thin, terrible shriek that goes through your skull. (−15 Energy) The root-cutters dig it by night."); }
       else { const v = G.addFavor("Hecate", 1, 4); G.say(`You dig it by night, as the root-cutters do, and its scream is only a whisper in the dark. (Hecate ${v >= 0 ? "+" : ""}${v})`); }
     }
-    G.say(`You gather from the ${name}: ${give(d.item, d.qty + mastery(d.id) + extra)}${extra ? ` (a forager's eye finds a little more: Kardia d12 ${eye!.roll}, needed 1–${eye!.need})` : ""}${b}`);
+    G.say(`You gather from the ${name}: ${give(d.item, d.qty + mastery(d.id) + extra, undefined, "grab")}${extra ? ` (a forager's eye finds a little more: Kardia d12 ${eye!.roll}, needed 1–${eye!.need})` : ""}${b}`);
     this.chips(tx, ty, T.FLOWERS, 4);
     this.refreshForage();
     return true;
@@ -2623,7 +2624,7 @@ abstract class PlayScene extends Phaser.Scene {
     const lx = tx + Math.cos(a) * rr, ly = ty + Math.sin(a) * rr;
     const jav = G.selectedItem?.id === "Javelin";
     G.removeItem(jav ? "Javelin" : "spear", 1);
-    this.gesture("act"); SOUND.sfx("loose");
+    this.gesture("act"); SOUND.sfx("grunt"); SOUND.sfx("loose");
     const img = this.add.image(sx, sy - 8, "spearFly").setDepth(100001).setScale(jav ? 0.75 : 1, 1);
     const shadow = this.add.rectangle(sx, sy, 10, 2, 0x000000, 0.25).setDepth(1);
     this.arrows.push({ img, shadow, sx, sy: sy - 8, lx, ly, t: 0, T: 0.15 + Math.hypot(lx - sx, ly - sy) / (SPEAR_THROW.speed * (jav ? 1.15 : 1)), h: d * 0.16 + 5, spear: true, ammo: jav ? "Javelin" : "spear" });
@@ -2716,12 +2717,12 @@ abstract class PlayScene extends Phaser.Scene {
     return null;
   }
   loose(tx0: number, ty0: number) {
-    SOUND.sfx("loose");
     if (this.cooldown > 0) return;
     const rh = this.rangedHeld() ?? { ammo: "Arrow", sling: false };
     if (G.count(rh.ammo) <= 0) { G.say(rh.sling ? "No stones in your pack. Break some from the stones lying about (mattock)." : rh.ammo === "FireArrow" ? "No fire arrows left. Make more from arrows and oil or wax (C)." : "No arrows left. Craft more from wood and stone (C)."); return; }
     const b = labor(EFFORT.shoot, 0.5, "Ourania"); if (b === null) return;
     G.removeItem(rh.ammo, 1);
+    if (rh.sling) { SOUND.sfx("grunt"); SOUND.sfx("loose"); } else SOUND.sfx("bow"); // a sling is thrown with the arm; a bow sings
     const [tx, ty] = this.aimPoint();
     const sx = this.player.x, sy = this.player.y + 4;
     const d = Math.hypot(tx - sx, ty - sy), r = this.spread(d) * (rh.sling ? 1.35 : 1) * this.heightAim(tx, ty);
@@ -3900,6 +3901,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (dist > 12) continue;
       const left = G.addItem(p.id, p.qty, p.q);
       if (left === p.qty) continue; // no room
+      SOUND.sfx("grab");
       if (p.left) { const list = G.data.dropped?.[this.groundKey()]; if (list) { const k = list.indexOf(p.left); if (left > 0) p.left.qty = left; else if (k >= 0) list.splice(k, 1); } }
       if (p.id === "spear") { G.data.spearAt = null; G.say("You pull your spear out of the ground."); }
       else if (p.lm !== undefined) {
@@ -5425,7 +5427,7 @@ class FarmScene extends PlayScene {
       const dem = G.boon("Demeter"); // Demeter's favor (or anger) at the harvest
       const extra = dem !== 0 && Math.random() < 0.15 * Math.abs(dem) ? Math.sign(dem) : 0;
       const blessed = G.blessed("crop") ? 1 : 0; // the Crop Blessing
-      const got = give(d.id, Math.max(1, d.yield + mastery(d.id) + extra + reap + blessed), q);
+      const got = give(d.id, Math.max(1, d.yield + mastery(d.id) + extra + reap + blessed), q, "grab");
       if (blessed) G.say("The blessed field gives a measure more. Share the surplus.");
       G.markFresh(d.id);
       if (extra > 0) G.say("Demeter is generous: an extra measure.");
