@@ -119,6 +119,9 @@ export interface SaveData {
   market: MarketData;
   /** The message history (L): the last 200 things said, with the day and hour, repeats counted. */
   history?: { text: string; day: number; when: string; n: number }[];
+  /** The errand in hand (errands.ts), and when each person last asked one of you. */
+  errand?: import("./errands").Errand | null;
+  errandAsked?: Record<string, number>;
   /** Things set down from your pack, by place (a screen key or a scene), till you pick them up. */
   dropped?: Record<string, DroppedThing[]>;
   /** The day each scrying glass (BlackMirror, SeerCrystal) was last used. */
