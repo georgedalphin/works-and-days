@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { GameState, rng, CHEST_SIZE, type Placed, type Slot, type SaveData } from "./state";
+import { GameState, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
@@ -39,6 +39,7 @@ import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
 import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
+import { STONES_OF, KEPT_STONES, WONDER_STONE } from "./stones";
 import { makeRelief, layCliffs, cliffDir, heightAt, tileH, computeFaces, STEP, type Relief } from "./relief";
 import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
@@ -57,7 +58,7 @@ let inDark = false;
 const darkPen = () => (!inDark || G.warded("Hecate") || G.data.divine.day.hecateLight === G.dayNumber ? 0 : Math.max(0, Math.min(6, 3 - G.boon("Hecate"))));
 
 /** Things that fill a tile: arrows and dropped things are lost in them. */
-const BLOCKING = [T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.ORE, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF];
+const BLOCKING = [T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF];
 /** Water: 1 for shallows (wade), 2 for deep (swim), 0 for none. */
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
@@ -69,7 +70,7 @@ const BUSHES: Record<number, number> = { [T.BRUSH]: 0.55, [T.REEDS]: 0.6, [T.THO
 const TRUNKS: Record<number, number> = { [T.TREE]: 3, [T.OLIVE]: 3, [T.PINE]: 3, [T.SAPLING]: 2.5 };
 /** Small rocks block only their own footprint, [width, height, centre y in the tile], not the whole tile:
  *  the stone is drawn 8 px wide in the middle of its tile, so there is room to step round its edges. */
-const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5] };
+const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5], [T.STALAG]: [6, 4, 12] };
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
@@ -92,30 +93,32 @@ const TAME = new Set<string>(["goat", "sheep"]);
  *  so you are drawn behind it only when your feet are level with its foot or above (further back). */
 const FOOT = 8;
 function footDepth(bottom: number) { return bottom - FOOT + 0.01; }
+/** How far home prayer can raise a god's favor: one more with the altar faced in marble. */
+const homeCap = () => HOME_CAP + (G.data.marbleAltar ? 1 : 0);
 const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
 // ---- Hearsay: what people talk about teaches you about the world
 /** What each kind of person tends to talk about (lore ids; those missing in this build are skipped). */
 const FLOWERLORE = ["anemone", "hyacinth", "narcissus", "violets", "iris", "lily", "krokos"];
 const HERBALS = ["sage", "yarrow", "willow", "dittany", "wormwood", "squill", "laurel", "asphodel", "cyclamen", "wildrose", "mandrake", "hellebore", "henbane", "hemlock", "mint", "fennel", "thyme", "poppy", "mushrooms"];
 const HUNTERS = ["deer", "boar", "hare", "wolf", "bear", "ibex", "ram", "horse", "bustard", "eagle", "fox", "jackal", "lion"];
-const SEAFOLK = ["murex", "crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil"];
+const SEAFOLK = ["murex", "crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil", "coral", "salt"];
 const TALK_TOPICS: Record<string, string[]> = {
   // the village's four
   theron: ["Millet", "Chickpeas", "Melon", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "swallow", "bees", "vine", "olive", "cicada", "vintage"],
   eudora: ["centaur", "siren", "sphinx", "naiad", "satyr", "empousa", "lion", "cave", "oldcoin", "wolf", "bear", "strix", "stymphalian", "myrtle"],
   myrrhine: [...FLOWERLORE, "augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
-  lykos: ["alum", "clay", "ochre", "stone", "obsidian", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
+  lykos: ["alum", "clay", "ochre", "stone", "obsidian", "lead", "silver", "marble", "electrum", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
   // village households, by trade
   potter: ["clay", "ochre", "figurine", "stone"], weaver: ["sheep", "goat", "thistle", "mountaintea", "caper", "poplar", "madder", "weld", "woad", "krokos", "murex", "alum"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
   carpenter: ["oak", "pine", "olive", "bramble", "reed", "poplar"], beekeeper: ["bees", "thyme", "poppy", "bear", "mountaintea", "wildrose"],
   basketmaker: ["reed", "bramble", "oats", "heron", "duck", "ivy"], oldsoldier: ["centaur", "lion", "skeleton", "eidolon", "arrowhead", "fibula", "oldcoin", "scorpion", "jackal"],
-  midwife: HERBALS, baker: ["Millet", "oats", "Chickpeas", "cranes", "pleiadesSet", "olive"], charcoal: ["oak", "pine", "cave", "bat", "myrmex", "thornscrub"],
+  midwife: HERBALS, baker: ["Millet", "oats", "Chickpeas", "cranes", "pleiadesSet", "olive"], charcoal: ["oak", "pine", "cave", "bat", "myrmex", "thornscrub", "sulphur", "lead"],
   // people of the road
-  traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
+  traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "coral", "electrum", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
   rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
   hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
-  herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "heliadtear", "thunderstone", "sphinx", "scorpion"],
+  herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "salt", "electrum", "coral", "heliadtear", "thunderstone", "sphinx", "scorpion"],
   procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
   // the huts in the wild
   shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather"],
@@ -881,11 +884,11 @@ abstract class PlayScene extends Phaser.Scene {
     const subject = this.paused ? null : ahead ? ahead.kind : spot ? spot.def.id : this.subjectAt();
     if (this.current) { fx = this.current.x; fy = this.current.y; on = true; }
     else if (ahead) { fx = ahead.sprite.x; fy = ahead.sprite.y; on = true; big = ahead.kind === "centaur"; }
-    else if (spot || (obj >= 0 && obj !== T.EDGE && obj !== T.CAVEWALL) || (subject && !/^t\d+$/.test(subject))) {
+    else if (spot || (obj >= 0 && obj !== T.EDGE && obj !== T.CAVEWALL && obj !== T.CAVEFACE && obj !== T.STALAG) || (subject && subject !== "cave" && !/^t\d+$/.test(subject))) {
       const tile = obj >= 0 ? objs!.getTileAt(tx, ty) : null; // sits a little off its square's centre
       fx = tile ? tile.pixelX + 8 : spot ? spot.base.x : tx * TILE + 8; fy = tile ? tile.pixelY + 8 : spot ? spot.base.y : ty * TILE + 8; on = true;
     }
-    if (on && subject && LORE[subject] && !/^t\d+$/.test(subject)) tag = loreName(subject);
+    if (on && subject && subject !== "cave" && LORE[subject] && !/^t\d+$/.test(subject)) tag = loreName(subject); // the cave you're in needs no marker
     const show = on && !this.paused && !this.aiming;
     this.focusGlow.setVisible(show);
     if (show) this.focusGlow.setPosition(fx, fy - 2).setAlpha(pulse).setScale(big ? 1.3 : 0.75);
@@ -1220,6 +1223,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (ti >= 0) {
           dv.troubles.splice(ti, 1);
           if (G.songOn("ward")) { G.data.songBuff.ward = -1; G.data.songBuff.ward2 = -1; G.say(`${god} is displeased with you, and something meant for you turns aside. The cord of your amulet snaps: it has done its work.`); }
+          else if (G.count("CoralAmulet") > 0 && Math.random() < 0.5) G.say(`${god} is displeased with you, but the red coral at your throat turns the evil eye aside. This time.`);
           else this.trouble(god);
         }
         if (dv.wrathDay[god] !== today && f <= -8) { dv.wrathDay[god] = today; if (Math.random() < wrathChance(f)) this.wrath(god); }
@@ -1409,7 +1413,7 @@ abstract class PlayScene extends Phaser.Scene {
   useNow() {
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
     if (self && WEAR[self]) { this.wearHeld(); return; }
-    if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar"].includes(self) && this.useGear(self)) return;
+    if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
     if (this.cursorMode && !this.cursorInReach()) { this.tooFar(); return; }
@@ -1440,6 +1444,27 @@ abstract class PlayScene extends Phaser.Scene {
   useGear(id: string): boolean {
     const u = ui(this);
     switch (id) {
+      case "BlackMirror": case "SeerCrystal": { this.scry(id); return true; }
+      case "Sulphur": {
+        // Burned, the stinking smoke purifies you for a rite, and the restless dead nearby can't abide it.
+        G.removeItem("Sulphur", 1); this.gesture("act");
+        const buff = G.data.songBuff as Record<string, number>; buff.pure = Math.max(buff.pure ?? -1, G.absHour + 6);
+        let fled = 0;
+        for (const a of this.animals) if ((isDead(a.kind) || isShade(a.kind)) && !a.bound && a.state !== "dead" && a.state !== "gone" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 160) { a.appeased = true; a.bolt({ x: this.player.x, y: this.player.y }); fled++; }
+        const smoke = this.add.image(this.player.x, this.player.y - 6, "puff").setTint(0xe8e070).setAlpha(0.6).setDepth(this.player.y + 30);
+        this.tweens.add({ targets: smoke, y: smoke.y - 24, alpha: 0, scale: 2, duration: 2200, onComplete: () => smoke.destroy() });
+        G.say(`You burn a lump of sulphur. The blue flame stinks of Zeus' lightning, and the smoke clings to you: purified, for six hours (rites −2 on every check).${fled ? ` The dead here shrink from the smoke and flee.` : ""}`);
+        return true;
+      }
+      case "CurseTablet": {
+        // Buried where the dead lie, it binds the robbers of the roads (a katadesmos).
+        const w = this.wildRec, dead = !!w?.graveyard || !!w?.crossroads || !!this.nearShade(80);
+        if (!dead) { G.say("A curse tablet must go to the dead, who carry it below: bury it in a graveyard or at a crossroads, or give it to a shade."); return true; }
+        G.removeItem("CurseTablet", 1); this.gesture("act");
+        G.bless("curse", 10); G.data.currencies.Hubris += 2; const v = G.addFavor("Hecate", 1, 4);
+        G.say(`You pierce the lead with a nail and give it to the dead, with the names of the robbers of the roads. For ten days brigands will seldom find you. (+2 Hubris: a curse is no small thing. Hecate hears it, favor now ${v}.)`);
+        return true;
+      }
       case "HealerKit": {
         if (G.data.kitDay === G.dayNumber) { G.say("You've already dressed your wounds today. Let them be until tomorrow."); return true; }
         if (G.data.vitality >= G.vitalityMax) { G.say("You have no wounds that need binding."); return true; }
@@ -1502,6 +1527,33 @@ abstract class PlayScene extends Phaser.Scene {
     return false;
   }
   /** Space with a remedy in hand: use it, as its kind is used. */
+  /** A black mirror by night, or a seer's crystal by day: once each a day, a Gnosis check (d12 ≤ Gnosis + 2 + the god's boon). */
+  scry(id: "BlackMirror" | "SeerCrystal") {
+    const mirror = id === "BlackMirror", god = mirror ? "Hecate" : "Apollo";
+    const done = (G.data.scried ??= {});
+    if (mirror && G.isDay) { G.say("By daylight the black mirror shows only your own face, darkly. Gaze into it at night."); return; }
+    if (!mirror && (!G.isDay || !this.outdoors)) { G.say("The crystal wants the sun in it: use it outdoors, by day."); return; }
+    if (done[id] === G.dayNumber) { G.say(mirror ? "You have gazed into the mirror tonight. It will show nothing more till tomorrow night." : "You have read the crystal today. Tomorrow."); return; }
+    done[id] = G.dayNumber; this.gesture("act");
+    const need = (G.data.aretai.Gnosis ?? 3) + 2 + G.boon(god), roll = d12(), ok = roll <= need;
+    const shown = `(Gnosis: d12 ${roll}, needed ${need} or less)`;
+    if (!ok) { G.addFatigue(mirror ? 10 : 5); G.say(mirror ? `You gaze into the black glass until your own eyes look back at you strangely, and you look away, shaken. (Energy −10) ${shown}` : `The light in the crystal swims and breaks into colors, and tells you nothing. ${shown}`); return; }
+    const w = G.data.nextWeather, weather = w ? ({ clear: "a clear sky", rain: "rain", cloudy: "grey cloud", wind: "wind", mist: "mist", storm: "a storm" } as Record<string, string>)[w] ?? "weather" : "";
+    const told: string[] = [];
+    if (mirror) {
+      const b = G.data.birth;
+      if (b) told.push(`In the black glass, behind your face, you see ${(MOROS_DREAMS[b.moros[0]] ?? "a road").replace(/^You dream of /, "").replace(/\.$/, "")}.`);
+      const shades = this.animals.filter((a) => isShade(a.kind) && a.state !== "dead" && a.state !== "gone" && !a.bound).length;
+      told.push(shades ? `The dead are near: ${shades === 1 ? "a shade" : `${shades} shades`} here, about you in the dark.` : "No dead walk near you tonight.");
+      if (b && Math.random() < 0.5) told.push(`And a warning, in your own voice: ${b.hamartia[1].charAt(0).toLowerCase() + b.hamartia[1].slice(1)}`);
+    } else {
+      if (weather) told.push(`In the crystal's heart the sky turns over: tomorrow brings ${weather}.`);
+      const r = UIScene.makeRumor("road", SLICE_TERRAINS);
+      if (r) { r.from = "the crystal"; const [x, y] = r.key.split(",").map(Number); told.push(`Then the land, small and bright, as an eagle sees it: there are ${RUMOR_WORDS[r.terrain]}, ${directions(x, y)}. (Your journal, J, notes the way.)`); }
+    }
+    G.say(`${told.join(" ")} ${shown}`);
+  }
+
   useRemedy() {
     const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
     const r = remedyOf(s.id); if (!r) return;
@@ -1788,6 +1840,8 @@ abstract class PlayScene extends Phaser.Scene {
       this.spearChecked = true;
       const s = G.data.spearAt;
       if (s && s.k === this.groundKey()) this.dropItem("spear", 1, s.x, s.y, "spearStuck");
+      // whatever you set down here before, still lying where you left it
+      for (const d of G.data.dropped?.[this.groundKey()] ?? []) { this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); this.pickups[this.pickups.length - 1].left = d; }
     }
     this.movePlayer(dt);
     this.petTick(dt);
@@ -2514,7 +2568,7 @@ abstract class PlayScene extends Phaser.Scene {
   aimGfx!: Phaser.GameObjects.Graphics;
   cooldown = 0;
   arrows: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Rectangle; sx: number; sy: number; lx: number; ly: number; t: number; T: number; h: number; from?: Animal; spear?: boolean; ammo?: string }[] = [];
-  pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; from?: string; lm?: number }[] = [];
+  pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; from?: string; lm?: number; /** set down from your pack: remembered in the save */ left?: DroppedThing; /** don't pick it up again until you've stepped away */ hold?: boolean }[] = [];
   get canHunt() { return true; }
 
   /** Where the pointer is in the world, pulled in to the bow's range (or the spear's). */
@@ -2658,7 +2712,7 @@ abstract class PlayScene extends Phaser.Scene {
     const id = G.selectedItem?.id;
     if (id === "bow") return { ammo: "Arrow", sling: false };
     if (id === "FireArrow" && G.count("bow") > 0) return { ammo: "FireArrow", sling: false };
-    if (id === "Sling") return { ammo: "Stone", sling: true };
+    if (id === "Sling") return { ammo: G.count("LeadShot") > 0 ? "LeadShot" : "Stone", sling: true }; // lead shot first, then stones
     return null;
   }
   loose(tx0: number, ty0: number) {
@@ -3751,7 +3805,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** An arrow strikes only where it falls. */
   land(x: number, y: number, ammo = "Arrow") {
     if (this.mythHit(x, y)) return;
-    const fire = ammo === "FireArrow", stone = ammo === "Stone", what = stone ? "stone" : fire ? "fire arrow" : "arrow";
+    const fire = ammo === "FireArrow", lead = ammo === "LeadShot", stone = ammo === "Stone" || lead, what = lead ? "lead shot" : stone ? "stone" : fire ? "fire arrow" : "arrow";
     const hit = this.animals.find((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !TAME.has(a.kind) && !a.bound
       && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= QUARRY[a.kind].size + 2);
     const goat = this.animals.find((a) => TAME.has(a.kind) && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= 10);
@@ -3761,7 +3815,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (hit) {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
-      hit.hp -= fire ? 2 : 1; broke = Math.random() < 0.3;
+      hit.hp -= fire || lead ? 2 : 1; broke = Math.random() < 0.3;
       if (!stone) this.poisonHit(hit);
       if (fire) { const f = this.add.image(x, y - 4, "focusGlow").setTint(0xff8030).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setDepth(y + 20); this.tweens.add({ targets: f, alpha: 0, scale: 1.2, duration: 500, onComplete: () => f.destroy() }); }
       if (!stone) { const before = G.archery; G.data.archeryXp += ARCHERY.perHit; if (G.archery > before) G.say(`Your archery improves to ${G.archery}: your arrows fly truer.`); }
@@ -3780,7 +3834,7 @@ abstract class PlayScene extends Phaser.Scene {
       for (const a of this.animals) if (!TAME.has(a.kind) && a.state !== "dead" && a.state !== "gone" && Math.hypot(a.sprite.x - x, a.sprite.y - y) < 40) a.bolt({ x, y });
     }
     if (fire) return; // burned away
-    if (stone) { if (this.openGround(x, y) && Math.random() < 0.6) this.dropItem("Stone", 1, x, y); return; }
+    if (stone) { if (this.openGround(x, y) && Math.random() < 0.6) this.dropItem(lead ? "LeadShot" : "Stone", 1, x, y); return; }
     if (broke) return;
     if (!this.openGround(x, y)) return; // lost in the brush
     this.dropItem("Arrow", 1, x, y, "arrowStuck");
@@ -3812,6 +3866,26 @@ abstract class PlayScene extends Phaser.Scene {
     });
   }
 
+  /** Set something down from your pack (slot i): one, or the whole stack. It lies at your feet, remembered here till you take it up. */
+  dropFromPack(i: number, all: boolean) {
+    const sl = G.data.slots[i]; if (!sl) return false;
+    if (this.boat) { G.say("Not over the side of a boat: it would sink."); return false; }
+    const n = all ? sl.qty : 1, f = ([[0, 1], [-1, 0], [1, 0], [0, -1]] as const)[this.facing]; // down, left, right, up
+    let x = this.player.x + f[0] * 10, y = this.player.y + 6 + f[1] * 8;
+    if (!this.openGround(x, y)) { x = this.player.x; y = this.player.y + 6; }
+    sl.qty -= n; if (sl.qty <= 0) G.data.slots[i] = null;
+    const key = this.groundKey(), list = ((G.data.dropped ??= {})[key] ??= []);
+    const same = list.find((d) => d.id === sl.id && d.q === sl.q && Math.hypot(d.x - x, d.y - y) < 6);
+    if (same) { same.qty += n; const p = this.pickups.find((pp) => pp.left === same); if (p) { p.qty = same.qty; p.hold = true; } }
+    else {
+      const d: DroppedThing = { id: sl.id, qty: n, q: sl.q, x: Math.round(x), y: Math.round(y) };
+      if (list.length >= 60) { const old = list.shift()!; const p = this.pickups.find((pp) => pp.left === old); if (p) { p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1); } }
+      list.push(d); this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); const p = this.pickups[this.pickups.length - 1]; p.left = d; p.hold = true;
+    }
+    G.say(`You set down ${n > 1 ? `${n} × ` : ""}${ITEMS[sl.id].name.toLowerCase()}. It will lie here till you pick it up (walk over it).`);
+    return true;
+  }
+
   dropItem(id: string, qty: number, x: number, y: number, tex?: string, q?: number, from?: string) {
     const img = tex ? this.add.image(x, y - 3, tex) : this.add.image(x, y, "items", id).setScale(0.75);
     img.setDepth(y);
@@ -3821,9 +3895,12 @@ abstract class PlayScene extends Phaser.Scene {
   /** Walk over what lies on the ground to pick it up. */
   updatePickups() {
     for (const p of [...this.pickups]) {
-      if (Math.hypot(p.img.x - this.player.x, p.img.y - (this.player.y + 4)) > 12) continue;
+      const dist = Math.hypot(p.img.x - this.player.x, p.img.y - (this.player.y + 4));
+      if (p.hold) { if (dist > 20) p.hold = false; continue; } // just set down: step away first
+      if (dist > 12) continue;
       const left = G.addItem(p.id, p.qty, p.q);
       if (left === p.qty) continue; // no room
+      if (p.left) { const list = G.data.dropped?.[this.groundKey()]; if (list) { const k = list.indexOf(p.left); if (left > 0) p.left.qty = left; else if (k >= 0) list.splice(k, 1); } }
       if (p.id === "spear") { G.data.spearAt = null; G.say("You pull your spear out of the ground."); }
       else if (p.lm !== undefined) {
         const w = this as unknown as { rec: ScreenRec; lmDangers?: (on: "gather") => void };
@@ -4171,7 +4248,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -8238,7 +8315,7 @@ class WildScene extends PlayScene {
   /** How likely a band of brigands is cutthroats rather than robbers: one in eight near the settled lands, more farther out and by night. */
   get cutthroatChance() { return Math.min(0.5, 0.12 + 0.06 * Math.max(0, this.depth - 2)) * (G.isDay ? 1 : 1.5); }
   /** How likely brigands are waiting on this screen's road: more the farther it is from home. */
-  get ambushChance() { return brigandChance(this.nearHome, this.rec.roads?.length ?? 0, G.isDay); }
+  get ambushChance() { return brigandChance(this.nearHome, this.rec.roads?.length ?? 0, G.isDay) * (G.blessed("curse") ? 0.25 : 1); } // a curse tablet binds them
   /** On arrival: perhaps someone is here, on the road or at their work. */
   setupWayfarers() {
     this.ways = []; this.chase = new Map(); this.wayT = 50 + Math.random() * 60;
@@ -10298,6 +10375,34 @@ class LabyrinthScene extends PlayScene {
 // ------------------------------------------------------------------ the cave
 const CW = 40, CH = 30;
 
+/** The kinds of cave: the tint of their rock, the litter on their floors, and the veins in their walls. */
+const CAVE_TINT: Record<CaveType, number> = { common: 0xf2dcbc, sacred: 0xffffff, chthonic: 0x9ca4c4 };
+const CAVE_LITTER: Record<CaveType, { stalag: number; floor: [number, number][] }> = {
+  common: { stalag: 0.02, floor: [[T.BONES, 0.025], [T.PEBBLES, 0.05], [T.CRACKS, 0.03], [T.PUDDLE, 0.015]] },
+  sacred: { stalag: 0.045, floor: [[T.GLINT, 0.05], [T.PUDDLE, 0.04], [T.PEBBLES, 0.03]] },
+  chthonic: { stalag: 0.025, floor: [[T.BONES, 0.04], [T.SKULL, 0.012], [T.CRACKS, 0.05], [T.PUDDLE, 0.02]] },
+};
+const CAVE_VEINS: Record<CaveType, [number, number, number][]> = { // [tile, weight, from level]
+  common: [[T.ORE, 6, 1], [T.VEIN_LEAD, 3, 1], [T.VEIN_SILVER, 1.5, 2]],
+  sacred: [[T.ORE, 2, 1], [T.VEIN_CRYSTAL, 4, 1], [T.VEIN_SILVER, 1, 2], [T.VEIN_ELECTRUM, 1.2, 2]],
+  chthonic: [[T.VEIN_LEAD, 3, 1], [T.VEIN_SULPHUR, 3, 1], [T.VEIN_OBSIDIAN, 2, 1], [T.VEIN_SILVER, 1.2, 2]],
+};
+function pickVein(type: CaveType, level: number, r: () => number) {
+  const list = CAVE_VEINS[type].filter(([, , from]) => level >= from), total = list.reduce((n, [, w]) => n + w, 0);
+  let k = r() * total; for (const [t, w] of list) if ((k -= w) <= 0) return t; return list[0][0];
+}
+/** What each vein gives to the mattock. */
+const VEINS: Record<number, { item: string; lore: string; what: string; got: string; qty: () => number }> = {
+  [T.VEIN_LEAD]: { item: "Lead", lore: "lead", what: "Heavy grey cubes shine in the rock: lead ore.", got: "You break out the galena", qty: () => 1 + (Math.random() < 0.5 ? 1 : 0) },
+  [T.VEIN_SILVER]: { item: "NativeSilver", lore: "silver", what: "Bright wires of metal thread the rock: native silver.", got: "You pry the silver threads out of the rock", qty: () => 1 },
+  [T.VEIN_CRYSTAL]: { item: "RockCrystal", lore: "crystal", what: "Clear six-sided points stand out of the stone: rock crystal.", got: "You lever the crystals free, carefully", qty: () => 1 + (Math.random() < 0.3 ? 1 : 0) },
+  [T.VEIN_SULPHUR]: { item: "Sulphur", lore: "sulphur", what: "A yellow crust, and a stink of bad eggs: sulphur.", got: "You scrape the sulphur into a cloth, coughing", qty: () => 2 },
+  [T.VEIN_ELECTRUM]: { item: "Electrum", lore: "electrum", what: "A pale gold seam in the rock: electrum.", got: "You chip out a nugget of electrum", qty: () => 1 },
+  [T.VEIN_OBSIDIAN]: { item: "Obsidian", lore: "obsidian", what: "Black glass in the rock: obsidian.", got: "You break the obsidian out in sharp flakes", qty: () => 1 + (Math.random() < 0.5 ? 1 : 0) },
+};
+/** A color as it looks under a tile tint (both 0xRRGGBB). */
+function mulTint(c: number, t: number) { const ch = (s: number) => Math.round((((c >> s) & 255) * ((t >> s) & 255)) / 255); return (ch(16) << 16) | (ch(8) << 8) | ch(0); }
+
 class CaveScene extends PlayScene {
   objects!: Phaser.Tilemaps.TilemapLayer;
   dark!: Phaser.GameObjects.Image;
@@ -10350,6 +10455,7 @@ class CaveScene extends PlayScene {
     else grid[end.y + 1][end.x] = 0;
     // Ore in the walls' edges, mined once and gone for good.
     const mined = (this.rec.mined[level] ??= []);
+    const veinGen = rng(screenSeed(cwx, cwy) ^ (0x7e1 + level * 131)), deco = rng(screenSeed(cwx, cwy) ^ (0xdec0 + level * 977));
     const objs: number[][] = [], ground: number[][] = [];
     for (let y = 0; y < CH; y++) {
       objs.push([]); ground.push([]);
@@ -10358,18 +10464,55 @@ class CaveScene extends PlayScene {
         let o = grid[y][x] ? T.CAVEWALL : -1;
         if (o === -1 && Math.abs(x - start.x) + Math.abs(y - start.y) > 4) {
           let walls = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) walls += grid[y + dy]?.[x + dx] ?? 1;
-          if (walls >= 2 && gen() < 0.07 && !path.some(([a, b]) => a === x && b === y)) o = T.ORE;
+          if (walls >= 2 && gen() < 0.07 && !path.some(([a, b]) => a === x && b === y)) o = pickVein(this.rec.type, level, veinGen);
         }
         if (mined.includes(`${x},${y}`)) o = -1;
         objs[y].push(o);
       }
     }
+    // The look of the place: lit faces where rock meets floor to the south, the floor in a wall's shadow, worn variety,
+    // and the litter of the kind of cave it is (puddles, bones, crystals in the floor), and stalagmites standing up.
+    const decor: number[][] = [];
+    const isWall = (x: number, y: number) => (grid[y]?.[x] ?? 1) === 1;
+    const exits = [[start.x, start.y], [this.exitDown.x, this.exitDown.y], [this.hoardAt.x, this.hoardAt.y]];
+    const nearExit = (x: number, y: number) => exits.some(([ex, ey]) => Math.abs(ex - x) <= 2 && Math.abs(ey - y) <= 2);
+    const litter = CAVE_LITTER[this.rec.type];
+    for (let y = 0; y < CH; y++) {
+      decor.push([]);
+      for (let x = 0; x < CW; x++) {
+        let d = -1;
+        if (objs[y][x] === T.CAVEWALL && !isWall(x, y + 1)) objs[y][x] = T.CAVEFACE;
+        if (!isWall(x, y)) {
+          ground[y][x] = isWall(x, y - 1) ? T.CAVESHADE : deco() < 0.25 ? T.CAVEFLOOR2 : T.CAVEFLOOR;
+          const k = deco();
+          if (objs[y][x] === -1 && !nearExit(x, y)) {
+            if (k < litter.stalag && !path.some(([a, b]) => a === x && b === y)) objs[y][x] = T.STALAG;
+            else { let acc = 0; for (const [t, p] of litter.floor) { acc += p; if (k < acc) { d = t; break; } } }
+          }
+        }
+        decor[y].push(d);
+      }
+    }
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: CW, height: CH });
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
-    map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
+    const groundL = map.createBlankLayer("ground", ts)!; groundL.putTilesAt(ground, 0, 0);
+    const decorL = map.createBlankLayer("decor", ts)!; decorL.putTilesAt(decor, 0, 0); decorL.setDepth(0.6);
     this.objects = map.createBlankLayer("objects", ts)!;
     this.objects.putTilesAt(objs, 0, 0);
     this.objects.setCollision(SOLID).setDepth(1);
+    // Each kind of cave has its own rock: warm and earthy, pale and clean, or cold.
+    const tint = CAVE_TINT[this.rec.type];
+    const rockTiles = new Set<number>([T.CAVEWALL, T.CAVEFACE, T.CAVEFLOOR, T.CAVEFLOOR2, T.CAVESHADE, T.STALAG]);
+    for (const L of [groundL, this.objects]) L.forEachTile((t) => { if (rockTiles.has(t.index)) t.tint = tint; });
+    // A crisp edge where the rock mass meets the floor on its other sides.
+    const rim = this.add.graphics().setDepth(1.5);
+    rim.fillStyle(mulTint(0x5a5146, tint), 1);
+    for (let y = 1; y < CH - 1; y++) for (let x = 1; x < CW - 1; x++) {
+      if (objs[y][x] !== T.CAVEWALL) continue;
+      if (!isWall(x, y - 1)) rim.fillRect(x * TILE, y * TILE, TILE, 1);
+      if (!isWall(x - 1, y)) rim.fillRect(x * TILE, y * TILE, 1, TILE);
+      if (!isWall(x + 1, y)) rim.fillRect(x * TILE + TILE - 1, y * TILE, 1, TILE);
+    }
     this.cameras.main.setBackgroundColor("#0e0c0a");
 
     this.physics.world.setBounds(0, 0, CW * TILE, CH * TILE);
@@ -10467,8 +10610,8 @@ class CaveScene extends PlayScene {
   subjectAt(): string | null {
     const [x, y] = this.facingTile();
     const obj = this.objects.getTileAt(x, y)?.index ?? -1;
-    if (obj === T.ORE) return null;
-    return obj === T.CAVEWALL || obj === -1 ? "cave" : null;
+    if (obj === T.ORE || VEINS[obj] || obj === T.STALAG) return null;
+    return obj === T.CAVEWALL || obj === T.CAVEFACE || obj === -1 ? "cave" : null;
   }
 
   openGround(x: number, y: number) { const o = this.objects.getTileAt(Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1; return !BLOCKING.includes(o); }
@@ -10493,7 +10636,18 @@ class CaveScene extends PlayScene {
       G.say(`You break out the ore: ${give("Copper", Math.max(1, 1 + (Math.random() < 0.4 ? 1 : 0) + Math.trunc(G.boon("Hades") / 2) + (G.grace("Hades") >= 7 ? 1 : 0)))}${lode ? `, and a dark stone that tugs at your knife: ${give("Loadstone", 1)}` : ""}${inDark ? " (by feel, in the dark)" : ""}${b}`);
       return;
     }
-    if (obj === T.CAVEWALL) { G.say("Solid rock."); return; }
+    const v = VEINS[obj];
+    if (v) {
+      if (tool !== "mattock") { G.say(`${v.what} You'll need the mattock.`); return; }
+      const b = labor(EFFORT.mine, 5 + darkPen(), "Kratos"); if (b === null) return;
+      this.clearObject(x, y);
+      const n = v.qty() + Math.trunc(G.boon("Hades") / 3) + (G.grace("Hades") >= 7 ? 1 : 0);
+      const first = G.lore(v.lore) < 1; if (first) G.data.lore.tier[v.lore] = 1;
+      G.say(`${v.got}: ${give(v.item, n)}${inDark ? " (by feel, in the dark)" : ""}${first ? ` (You know ${LORE[v.lore].name.toLowerCase()} now: K to read of it.)` : ""}${b}`);
+      return;
+    }
+    if (obj === T.STALAG) { G.say("A stalagmite: stone grown up from the floor, drip by drip, over an age. Leave it be."); return; }
+    if (obj === T.CAVEWALL || obj === T.CAVEFACE) { G.say("Solid rock."); return; }
   }
 }
 
@@ -10700,7 +10854,12 @@ class VillageScene extends PlayScene {
     prop("v_cart", 186, 118, 26, 8); prop("v_sacks", 84, 120, 14, 5); prop("v_millstone", 108, 134, 12, 4);
     prop("v_woodpile", 432, 118, 20, 5); prop("v_trough", 528, 122, 18, 5);
     // The households: kitchen gardens, jars, pots of herbs by the doors, a washing line, a woodpile.
-    prop("v_garden", 184, 88, 46, 4); prop("v_garden", 56, 156, 46, 4); prop("v_garden", 584, 156, 46, 4); prop("v_garden", 408, 438, 46, 4);
+    // Kitchen gardens: flat beds seen from above, so you are always drawn over them; a low fence round them, the gate in the bottom.
+    const garden = (x: number, y: number) => {
+      this.add.image(x, y, "v_garden").setOrigin(0.5, 1).setDepth(2);
+      solid(x, y - 31, 48, 4); solid(x - 23, y - 17, 2, 30); solid(x + 23, y - 17, 2, 30); solid(x - 14, y - 3, 20, 4); solid(x + 14, y - 3, 20, 4);
+    };
+    garden(184, 88); garden(56, 156); garden(584, 156); garden(408, 438);
     for (const [x, y] of [[218, 106], [246, 106], [378, 92], [200, 382], [398, 398], [42, 206], [574, 206]] as [number, number][]) prop("v_pot", x, y);
     prop("v_amphorae", 360, 106, 12, 4); prop("v_pithos", 424, 104, 8, 4); prop("v_laundry", 260, 70); prop("v_woodpile", 544, 202, 20, 5);
     prop("v_pithos", 252, 380, 8, 4); prop("v_amphorae", 172, 374, 12, 4);
@@ -11150,7 +11309,7 @@ class UIScene extends Phaser.Scene {
   craft?: Phaser.GameObjects.Container;
   loreSel = "";
   hotbarGfx!: Phaser.GameObjects.Graphics;
-  inv?: { root: Phaser.GameObjects.Container; cells: Cell[]; info: Phaser.GameObjects.Text; worn: { slot: WearSlot; bg: Phaser.GameObjects.Rectangle; icon: Phaser.GameObjects.Image }[]; stats: Phaser.GameObjects.Text };
+  inv?: { root: Phaser.GameObjects.Container; cells: Cell[]; info: Phaser.GameObjects.Text; worn: { slot: WearSlot; bg: Phaser.GameObjects.Rectangle; icon: Phaser.GameObjects.Image }[]; stats: Phaser.GameObjects.Text; drops: Phaser.GameObjects.Text[] };
   held: number | null = null;
 
   constructor() { super("UI"); }
@@ -11561,7 +11720,7 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(22);
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 14, "Belongings", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 40, "The top row is your hotbar (keys 1–0). Click a slot, then another, to swap them.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 40, "The top row is your hotbar (keys 1–0). Click a slot, then another to swap, or Drop it.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const cells = [];
     for (let i = 0; i < size; i++) {
       const cx = x0 + 20 + (i % 10) * (SLOT + GAP), cy = y0 + 66 + Math.floor(i / 10) * (SLOT + GAP) + (i >= 10 ? 8 : 0);
@@ -11589,10 +11748,21 @@ class UIScene extends Phaser.Scene {
       bg.on("pointerover", () => { if (!this.inv) return; const id = G.data.worn[slot]; this.inv.info.setText(id ? `${ITEMS[id].name}${ITEMS[id].greek ? ` (${ITEMS[id].greek})` : ""}, worn: ${WEAR[id].does} Click to take it off.` : `${SLOT_NAME[slot]}: nothing. Click a thing to wear in your pack, then this slot.`); });
       root.add([bg, icon, lab]); worn.push({ slot, bg, icon });
     });
-    const stats = this.add.text(x0 + 80, wy + SLOT + 20, "", { ...font, fontSize: "13px", color: "#e0d0ac", lineSpacing: 3, wordWrap: { width: w - 100 } });
+    const stats = this.add.text(x0 + 80, wy + SLOT + 20, "", { ...font, fontSize: "13px", color: "#e0d0ac", lineSpacing: 3, wordWrap: { width: w - 290 } });
     root.add(stats);
+    // Setting things down: pick a slot (click it), then drop one or the whole stack where you stand.
+    const dropBtn = (label: string, x: number, all: boolean) => {
+      const t = this.add.text(x, wy + SLOT + 18, label, { ...font, fontSize: "14px", color: "#7a6a52", backgroundColor: "#2a1d14", padding: { x: 6, y: 2 } }).setOrigin(1, 0).setInteractive({ useHandCursor: true });
+      t.on("pointerdown", () => {
+        if (this.held === null) { this.inv?.info.setText("Click a slot first to choose what to set down."); return; }
+        const play = this.playScene() as PlayScene | undefined, i = this.held;
+        if (play?.dropFromPack(i, all)) { this.held = G.data.slots[i] ? i : null; if (this.inv) this.inv.info.setText(G.data.slots[i] ? this.describe(i) : "Set down. Walk over it to pick it up again."); }
+      });
+      root.add(t); return t;
+    };
+    const dropAll = dropBtn("Drop all", x0 + w - 20, true), dropOne = dropBtn("Drop one", x0 + w - 20 - dropAll.width - 8, false);
     root.add(this.add.text(W / 2, y0 + h + 10, "I, Tab or Esc to close", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
-    this.inv = { root, cells, info, worn, stats };
+    this.inv = { root, cells, info, worn, stats, drops: [dropOne, dropAll] };
   }
 
   // ---------------------------------------------------------------- conversation
@@ -12683,10 +12853,14 @@ class UIScene extends Phaser.Scene {
   /** An altar: pray once a day at home, and offer what belongs to a god. The village altar can raise favor further. */
   openAltar(where: "home" | "shrine", said?: string) {
     const today = G.dayNumber;
-    const cap = where === "home" ? HOME_CAP : SHRINE_CAP;
+    const cap = where === "home" ? homeCap() : SHRINE_CAP;
     const opts: { label: string; fn: () => void }[] = [];
     if (where === "home") {
       if (G.data.prayedDay !== today) opts.push({ label: "Pray to one of the Twelve", fn: () => this.chooseGod() });
+      if (!G.data.marbleAltar && G.count("Marble") >= 3) opts.push({ label: "Face the altar with marble (3 marble)", fn: () => {
+        G.removeItem("Marble", 3); G.data.marbleAltar = true; G.addFatigue(15); G.note("marbleAltar");
+        this.openAltar("home", `You dress three slabs of marble and set them round the old altar, and wash them. The lamp's light comes back off the white stone. The gods will think better of a house that honors them so: home prayer can now raise a god's favor to +${homeCap()}. (Energy −15)`);
+      } });
     }
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool") {
@@ -12698,7 +12872,7 @@ class UIScene extends Phaser.Scene {
       if (held.id === "Wine") opts.push({ label: "Pour a libation to another god", fn: () => this.showTalk("A libation to whom?", "Wine poured out is welcome to every god", "", TWELVE.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => this.offer(where, "Wine", g, cap) }))) });
     }
     const text = said ?? (where === "home"
-      ? `The household altar in its niche, a little smoke-dark. Pray here once a day: every ${DEVOTION_STEP} days of prayer to a god earns their notice (+1), up to +${HOME_CAP}. Offerings of what belongs to a god please them too, up to +${HOME_CAP} here.${G.data.prayedDay === today ? "\n\nYou have prayed today." : ""}`
+      ? `The household altar in its niche, a little smoke-dark. Pray here once a day: every ${DEVOTION_STEP} days of prayer to a god earns their notice (+1), up to +${homeCap()}${G.data.marbleAltar ? " (the marble facing adds one)" : ""}. Offerings of what belongs to a god please them too, up to +${HOME_CAP} here.${G.data.prayedDay === today ? "\n\nYou have prayed today." : ""}`
       : `The village altar, black with old offerings. Gifts brought here can make you known by name to a god, up to +${SHRINE_CAP}. Hold what you would offer.`);
     if (!opts.length && !said) opts.push({ label: "(Hold something to offer: grain to Demeter, grapes to Dionysus, wood or meat to Zeus…)", fn: () => this.closeTalk() });
     this.showTalk(where === "home" ? "The household altar" : "The village altar", "Pray, and offer the first of what you have", text, opts);
@@ -12714,10 +12888,9 @@ class UIScene extends Phaser.Scene {
         const n = (G.data.devotion[god] = (G.data.devotion[god] ?? 0) + (sneeze ? 2 : 1));
         let note = `${DEVOTION_STEP - (n % DEVOTION_STEP)} more day${DEVOTION_STEP - (n % DEVOTION_STEP) > 1 ? "s" : ""} of prayer to be noticed further.`;
         if (n % DEVOTION_STEP === 0) {
-          if (G.favor(god) < HOME_CAP) { G.addFavor(god, 1, HOME_CAP); note = `${god} has noticed your devotion: favor +1.`; }
+          if (G.favor(god) < homeCap()) { G.addFavor(god, 1, homeCap()); note = `${god} has noticed your devotion: favor +1.`; }
           else note = `${god} knows your household well. To be known by name, bring offerings to the village altar.`;
         }
-        if (n % DEVOTION_STEP === 0 && G.favor(god) >= HOME_CAP) note = note;
         this.openAltar("home", `You light the lamp, pour a little water, and pray to ${god}.${sneeze ? " As you finish, you sneeze. The god has heard you." : ""}\n\n${note}`);
       },
     }));
@@ -12886,7 +13059,7 @@ class UIScene extends Phaser.Scene {
   }
 
   // ---- rituals: plan, then perform
-  ritual?: { art: Art; use: Set<string>; heart?: boolean; step: number; results: { label: string; roll: number; bonus: number; need: number; ok: boolean }[]; marker?: Phaser.GameObjects.Rectangle; t: number; panel?: Phaser.GameObjects.Container };
+  ritual?: { art: Art; use: Set<string>; heart?: boolean; stone?: string | null; step: number; results: { label: string; roll: number; bonus: number; need: number; ok: boolean }[]; marker?: Phaser.GameObjects.Rectangle; t: number; panel?: Phaser.GameObjects.Container };
 
   ritualConditions(art: Art) {
     const ctx = this.playScene()?.artCtx();
@@ -12915,9 +13088,9 @@ class UIScene extends Phaser.Scene {
     else if (!it.startsWith("@")) G.removeItem(it, 1);
   }
   /** The CR of each check after components, timing, place, and your heart poured in. */
-  ritualCRs(art: Art, use: Set<string>, heart = false) {
+  ritualCRs(art: Art, use: Set<string>, heart = false, stone = false) {
     const timing = this.ritualConditions(art).filter((t) => t.ok).reduce((n, t) => n + t.cr, 0);
-    const reduce = -use.size + timing + art.location.cr + (G.songOn("pure") || G.crownHas("parsley") ? -2 : 0) + (heart ? -2 : 0); // purified for the rite; Pathos spent
+    const reduce = -use.size + timing + art.location.cr + (G.songOn("pure") || G.crownHas("parsley") ? -2 : 0) + (heart ? -2 : 0) + (stone ? -2 : 0); // purified for the rite; Pathos spent; the god's stone laid in
     return art.checks.map((c) => ({ ...c, cr: Math.max(2, c.cr + reduce) }));
   }
 
@@ -12925,10 +13098,12 @@ class UIScene extends Phaser.Scene {
   odds(aretai: number, cr: number) { return Math.max(0, Math.min(1, (13 - (cr - aretai)) / 12)); }
 
   ritualHeart = false;
+  /** The god's stone you've chosen to lay into this rite (stones.ts STONES_OF), if any. */
+  ritualStone: string | null = null;
   planRitual(art: Art, use?: Set<string>) {
     const sel = use ?? new Set(art.components.map((c, i) => (UIScene.compHave(c) ? String(i) : "")).filter(Boolean));
-    if (!use) this.ritualHeart = false;
-    const crs = this.ritualCRs(art, sel, this.ritualHeart);
+    if (!use) { this.ritualHeart = false; this.ritualStone = null; }
+    const crs = this.ritualCRs(art, sel, this.ritualHeart, !!this.ritualStone);
     const ctx = this.playScene()?.artCtx();
     let notHere = ctx ? artWhere(art.where, ctx) : "You can't do that here.";
     if (!notHere && ctx && art.id === "binding" && !ctx.shadeWilling && !ctx.shadeHurt) notHere = "This shade is neither willing nor beaten down. Befriend it first (offerings, speaking with it), or wound it with fire or silver.";
@@ -12949,6 +13124,13 @@ class UIScene extends Phaser.Scene {
     });
     const pathos = G.data.currencies.Pathos ?? 0, need = (art.cost.Pathos ?? 0) + 1;
     opts.push({ label: `${this.ritualHeart ? "[x]" : "[ ]"} Pour your heart in (1 Pathos)  -2 CR`, fn: () => { if (!this.ritualHeart && pathos < need) return; this.ritualHeart = !this.ritualHeart; this.planRitual(art, sel); } });
+    // A stone sacred to the rite's god, laid on the altar or in the fire: one at a time, any of the god's you carry.
+    const stones = (STONES_OF[art.patron] ?? []).filter((id) => G.count(id) > 0);
+    if (this.ritualStone && !stones.includes(this.ritualStone)) this.ritualStone = null;
+    for (const st of stones) {
+      const on = this.ritualStone === st, kept = KEPT_STONES.has(st);
+      opts.push({ label: `${on ? "[x]" : "[ ]"} Lay in ${ITEMS[st].name.toLowerCase()}, ${poss(art.patron)} stone${kept ? " (you keep it)" : ""}  -2 CR`, fn: () => { this.ritualStone = on ? null : st; this.planRitual(art, sel); } });
+    }
     const canPay = Object.entries(art.cost).every(([k, v]) => k === "Hubris" || G.data.currencies[k as keyof typeof G.data.currencies] >= (v ?? 0) + (k === "Pathos" && this.ritualHeart ? 1 : 0));
     opts.push({ label: notHere ? "Perform the rite (not here)" : canPay ? "Perform the rite now" : "Perform the rite (you can't pay its cost)", fn: () => { if (canPay && !notHere) this.performRitual(art, sel); } });
     this.showTalk(art.name, `An Art of ${art.patron} · plan the rite: components, timing and place lower every CR`, lines.join("\n"), opts);
@@ -12958,17 +13140,19 @@ class UIScene extends Phaser.Scene {
     for (const [k, v] of Object.entries(art.cost)) G.data.currencies[k as keyof typeof G.data.currencies] += k === "Hubris" ? (v ?? 0) : -(v ?? 0);
     if (art.cost.Hubris) G.say(`+${art.cost.Hubris} Hubris: ${art.name} is no small thing to ask.`);
     const heart = this.ritualHeart; if (heart) G.data.currencies.Pathos -= 1;
+    const stone = this.ritualStone && G.count(this.ritualStone) > 0 ? this.ritualStone : null;
+    if (stone && !KEPT_STONES.has(stone)) G.removeItem(stone, 1);
     for (const i of use) { const c = art.components[Number(i)]; if (!c || c.keep) continue; const it = UIScene.compHave(c); if (it) UIScene.compTake(it); }
     this.closeTalk();
     this.modal = true;
-    this.ritual = { art, use, step: 0, results: [], t: 0, heart };
+    this.ritual = { art, use, step: 0, results: [], t: 0, heart, stone };
     this.ritualStep();
   }
 
   /** One step of the rite: a short timing test, then the roll. Hitting the gold adds performance bonus. */
   ritualStep() {
     const r = this.ritual!; r.panel?.destroy();
-    const crs = this.ritualCRs(r.art, r.use, r.heart);
+    const crs = this.ritualCRs(r.art, r.use, r.heart, !!r.stone);
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 620, h = 200, x0 = (W - w) / 2, y0 = (H - h) / 2 - 40;
     const root = this.add.container(0, 0).setDepth(26);
@@ -13410,15 +13594,18 @@ class UIScene extends Phaser.Scene {
     return Object.keys(QUARRY).filter((k) => G.lore(k) >= 2 && (G.data.tir.ev[`kill:${k}`] ?? 0) > 0 && !["hare", "bird", "duck", "gull", "pigeon", "crab", "bustard"].includes(k))
       .map((k) => { const d = QUARRY[k].drops.filter(([id]) => id !== "Meat"); return { kind: k, part: d.length ? d[d.length - 1][0] : null }; });
   }
-  static wonderPlan(w: Wonder, ctx: WonderCtx, choice: string) {
+  static wonderPlan(w: Wonder, ctx: WonderCtx, choice: string, laid = false) {
     const comps: [string, number][] = [...w.comps];
+    // A stone that suits the working (stones.ts WONDER_STONE), if you carry one: laid in, +2 to its checks.
+    const st = WONDER_STONE[w.id], stoneIn = !!st && (laid || G.count(st) > (w.comps.some(([id]) => id === st) ? 1 : 0));
+    if (st && stoneIn && !laid && !KEPT_STONES.has(st)) comps.push([st, 1]);
     if (w.id === "bane") { const b = UIScene.baneKinds().find((x) => x.kind === choice); if (b?.part) comps.push([b.part, 1]); }
     if (w.id === "warding") comps.push(choice === "weapon" ? ["Copper", 1] : ["Hide", 1]);
-    const conds = [...w.bonus(ctx), ...(WORKSHOP[ctx.where].n ? [{ label: WORKSHOP[ctx.where].name, n: WORKSHOP[ctx.where].n }] : [])];
+    const conds = [...w.bonus(ctx), ...(WORKSHOP[ctx.where].n ? [{ label: WORKSHOP[ctx.where].name, n: WORKSHOP[ctx.where].n }] : []), ...(st && stoneIn ? [{ label: `${ITEMS[st].name.toLowerCase()} laid in`, n: 2 }] : [])];
     const bonus = conds.reduce((n, c) => n + c.n, 0);
     const haveComps = comps.every(([id, n]) => G.count(id) >= n);
     const canPay = G.data.silver >= w.silver && Object.entries(w.cost).every(([k, v]) => k === "Hubris" || (G.data.currencies[k as Currency] ?? 0) >= (v ?? 0));
-    return { comps, conds, bonus, haveComps, canPay };
+    return { comps, conds, bonus, haveComps, canPay, stone: st && stoneIn ? st : null };
   }
   buildWonders() {
     this.craft?.destroy();
@@ -13509,11 +13696,11 @@ class UIScene extends Phaser.Scene {
     for (const [k, v] of Object.entries(wd.cost)) G.data.currencies[k as Currency] += k === "Hubris" ? v! : -v!;
     G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + hours);
     if (wd.days) {
-      G.data.wonders.work = { wid: wd.id, item, choice: this.wChoice || undefined, done: 1, of: wd.days, last: G.dayNumber };
+      G.data.wonders.work = { wid: wd.id, item, choice: this.wChoice || undefined, done: 1, of: wd.days, last: G.dayNumber, stone: !!plan.stone };
       G.say(`You begin the ${wd.name} on your ${ITEMS[item].name.toLowerCase()}: four hours of forge-work, the first of ${wd.days} days. Come back to a forge each day to go on.${b0}`);
       this.buildWonders(); return;
     }
-    this.finishWonder(wd.id, item, this.wChoice || undefined, b0);
+    this.finishWonder(wd.id, item, this.wChoice || undefined, b0, !!plan.stone);
   }
   continueWonder() {
     const work = G.data.wonders.work; if (!work || work.last === G.dayNumber) return;
@@ -13522,11 +13709,11 @@ class UIScene extends Phaser.Scene {
     work.done++; work.last = G.dayNumber;
     if (work.done < work.of) { G.say(`Another day's work on the ${WONDERS[work.wid].name}: ${work.done} of ${work.of}.${b0}`); this.buildWonders(); return; }
     G.data.wonders.work = null;
-    this.finishWonder(work.wid, work.item, work.choice, b0);
+    this.finishWonder(work.wid, work.item, work.choice, b0, !!work.stone);
   }
   /** The checks, and what comes of them. */
-  finishWonder(wid: WonderId, item: string, choice: string | undefined, b0: string) {
-    const ctx = this.wonderAt!, wd = WONDERS[wid], plan = UIScene.wonderPlan(wd, ctx, choice ?? "");
+  finishWonder(wid: WonderId, item: string, choice: string | undefined, b0: string, laid = false) {
+    const ctx = this.wonderAt!, wd = WONDERS[wid], plan = UIScene.wonderPlan(wd, ctx, choice ?? "", laid);
     const rolls = wd.checks.map((c) => { const a = G.data.aretai[c.aretai] ?? 3, roll = d12(); return { c, a, roll, total: roll + a + plan.bonus, cr: c.cr }; });
     const succ = successes(rolls), nm = ITEMS[item].name.toLowerCase();
     const shown = rolls.map((r) => `${r.c.aretai}: d12 ${r.roll} + ${r.a}${plan.bonus ? ` + ${plan.bonus}` : ""} vs ${r.cr} ${r.total >= r.cr ? "✓" : "✗"}`).join("; ");
@@ -13990,6 +14177,7 @@ class UIScene extends Phaser.Scene {
   }
 
   drawInventory() {
+    for (const t of this.inv!.drops) t.setColor(this.held !== null && G.data.slots[this.held] ? "#f2c14e" : "#7a6a52"); // lit when something is picked
     this.inv!.cells.forEach((c, i) => {
       this.fillSlot(c, i);
       const sel = i === this.held ? 0xf2c14e : i === G.data.selected ? 0xc4703f : 0x6b4a2b;

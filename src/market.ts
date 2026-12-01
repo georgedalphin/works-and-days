@@ -81,7 +81,7 @@ export const STALLS: Record<StallId, StallDef> = {
     greet: ["\"From Corinth, and before that Tyre. Things you won't see again this year.\"", "\"Copper from Cyprus, amber from the far north. For the right price.\""],
     cries: ["Goods from over the sea!", "Copper from Cyprus!", "Amber! Pearls! Rare things!"],
     wares: (_s, r) => pick(r, MERCHANT, 5).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number]),
-    buys: (id) => ITEMS[id]?.kind === "find" || ["Horn", "PurpleCloth", "SaffronCloth", "Saffron", "Murex"].includes(id), pays: 1.25,
+    buys: (id) => ITEMS[id]?.kind === "find" || ["Horn", "PurpleCloth", "SaffronCloth", "Saffron", "Murex", "Marble", "Sulphur", "Lead", "Salt", "Copper", "GoldDust"].includes(id), pays: 1.25,
   },
 };
 export const DAILY_STALLS: StallId[] = ["pots", "fruit", "cloth"];

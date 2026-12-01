@@ -4,7 +4,7 @@ async def run(b, ctype):
     pg = await b.new_page(viewport={"width":960,"height":640})
     errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
     await pg.goto("file:///home/claude/works-and-days/dist/index.html"); await pg.wait_for_timeout(1200)
-    await pg.mouse.click(480,320); await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1800)
+    await pg.mouse.click(480,320); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1800)
     if await pg.evaluate("game.scene.isActive('Creation')"): await pg.evaluate("(()=>{const c=game.scene.getScene('Creation');for(const a of Object.keys(c.aretai))c.aretai[a]=3;c.finish();})()"); await pg.wait_for_timeout(1800)
     U="game.scene.getScene('UI')"; Wd="game.scene.getScene('Wild')"; C="game.scene.getScene('Cave')"
     msg = lambda: pg.evaluate("G.messages.map(m=>m.text).slice(-2).join(' | ')")
@@ -40,6 +40,6 @@ async def run(b, ctype):
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader","--enable-unsafe-swiftshader"])
-        for t in ["common","sacred","chthonic"]: await run(b, t)
+        for t in (sys.argv[1:] or ["common","sacred","chthonic"]): await run(b, t)
         await b.close()
 asyncio.run(main())

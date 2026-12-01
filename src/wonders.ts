@@ -103,7 +103,7 @@ export interface Ench {
   /** Living armor: the day and how many blows it has turned today. */
   usedDay?: number; used?: number;
 }
-export interface WonderWork { wid: WonderId; item: string; choice?: string; done: number; of: number; last: number }
+export interface WonderWork { wid: WonderId; item: string; choice?: string; done: number; of: number; last: number; /** a stone was laid in at the start (stones.ts) */ stone?: boolean }
 export interface WonderData { known: WonderId[]; on: Record<string, Ench[]>; work?: WonderWork | null }
 
 /** Which things a working can go into. */

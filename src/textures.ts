@@ -4,6 +4,7 @@ import { DISH_IDS, COOKED_ITEMS, recipeByOut } from "./cooking";
 import { FORAGE } from "./forage";
 import { ASPECTS, PHARM_ICON_IDS, type Aspect } from "./pharmakeia";
 import { DYE_ICON_IDS, DYE_FORAGE_ICON, DYES, DYE_IDS } from "./dyes";
+import { STONE_ICON_IDS } from "./stones";
 import { CIRCLET_ICON_IDS } from "./circlets";
 import { HERD_ICON_IDS } from "./herd";
 import { VILLAGERS } from "./village";
@@ -26,9 +27,13 @@ export const T = {
   CYCLO: 43, FLAGS: 44, COLUMN: 45,
   // The rock face of a cliff that drops away to the south (seen face-on).
   CLIFF: 46,
+  // Caves: the lit face of a wall seen from the south, floor details, the veins of the rarer stones, a second floor and its shaded edge.
+  CAVEFACE: 47, PUDDLE: 48, STALAG: 49, GLINT: 50,
+  VEIN_LEAD: 51, VEIN_SILVER: 52, VEIN_CRYSTAL: 53, VEIN_SULPHUR: 54, VEIN_ELECTRUM: 55, VEIN_OBSIDIAN: 56,
+  CAVESHADE: 57, BONES: 58, CAVEFLOOR2: 59,
 };
 export const TILE = 16;
-const COUNT = 47;
+const COUNT = 60;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -166,8 +171,43 @@ function drawTile(c: Ctx, i: number) {
     case T.COLUMN: // a palace column, red, on a stone base, its dark cushion capital
       px(c, o + 3, 13, 10, 3, "#8e846e"); px(c, o + 5, 3, 6, 10, "#9c3a2a"); px(c, o + 5, 3, 2, 10, "#b8523e"); px(c, o + 10, 3, 1, 10, "#6e2a1e");
       px(c, o + 3, 0, 10, 3, "#2e2a24"); px(c, o + 4, 0, 8, 1, "#4a443a"); break;
-    case T.CAVEWALL: speckle(c, o, "#3a332c", ["#4a4238", "#2a241e", "#524a40"], 26, 61); px(c, o, 13, 16, 3, "#2a241e"); break;
-    case T.CAVEFLOOR: speckle(c, o, "#5a5046", ["#4a4238", "#6a6054", "#544a40"], 16, 67); break;
+    // Cave rock is drawn in neutral browns; each kind of cave tints it (warm, pale or cold).
+    case T.CAVEWALL: // the top of the rock mass, seen from above: dark, with a few faint specks
+      speckle(c, o, "#2c2722", ["#332d27", "#26221d"], 14, 61); px(c, o + 9, 6, 3, 1, "#342e28"); break;
+    case T.CAVEFACE: { // a wall's lit face, seen from the south: the mass above, a rim, the face with its seams, dark at the foot
+      speckle(c, o, "#2c2722", ["#36302a", "#231f1b"], 8, 71);
+      px(c, o, 3, 16, 1, "#6e6456"); px(c, o, 4, 16, 10, "#504840");
+      for (const [x, y, h, col] of [[1, 5, 6, "#5c5348"], [6, 4, 8, "#5c5348"], [12, 6, 5, "#5c5348"], [4, 6, 7, "#3e372f"], [10, 5, 8, "#3e372f"], [14, 4, 4, "#3e372f"]] as [number, number, number, string][]) px(c, o + x, y, 1, h, col);
+      for (const [x, y] of [[2, 9], [8, 7], [13, 10]]) px(c, o + x, y, 2, 1, "#665c4e");
+      px(c, o, 13, 16, 1, "#3a332b"); px(c, o, 14, 16, 2, "#26211c"); break;
+    }
+    case T.CAVEFLOOR: speckle(c, o, "#5e554a", ["#575046", "#655b50"], 12, 67); break;
+    case T.CAVEFLOOR2: speckle(c, o, "#5b5247", ["#544b41", "#62594d"], 12, 89); px(c, o + 5, 9, 3, 1, "#51483e"); break;
+    case T.CAVESHADE: // floor at the foot of a wall: in its shadow
+      speckle(c, o, "#5e554a", ["#575046", "#655b50"], 10, 93); px(c, o, 0, 16, 2, "#2e2924"); px(c, o, 2, 16, 2, "#3e372f"); px(c, o, 4, 16, 1, "#4a4238"); break;
+    case T.PUDDLE: // still water on the cave floor
+      px(c, o + 3, 7, 10, 5, "#2e3a40"); px(c, o + 5, 6, 6, 1, "#2e3a40"); px(c, o + 4, 12, 7, 1, "#2e3a40"); px(c, o + 2, 8, 1, 3, "#2e3a40");
+      px(c, o + 5, 8, 4, 1, "#5a7a88"); px(c, o + 10, 10, 2, 1, "#46606c"); px(c, o + 3, 12, 1, 1, "#3e372f"); break;
+    case T.STALAG: // a stalagmite: a stone cone from the floor
+      px(c, o + 3, 14, 10, 2, "rgba(0,0,0,0.3)");
+      for (let y = 3; y < 15; y++) { const w = 1 + Math.floor((y - 3) / 2); px(c, o + 8 - w, y, w, 1, "#8a8070"); px(c, o + 8, y, w, 1, "#5e564a"); }
+      px(c, o + 7, 2, 2, 1, "#a89c88"); px(c, o + 6, 6, 1, 3, "#a89c88"); px(c, o + 4, 11, 1, 2, "#a89c88"); break;
+    case T.GLINT: // little crystals in the floor, catching the light
+      for (const [x, y] of [[4, 9], [9, 6], [12, 11], [6, 12]]) { px(c, o + x, y, 1, 2, "#e8f4fc"); px(c, o + x + 1, y + 1, 1, 1, "#a8c8e0"); px(c, o + x, y + 2, 2, 1, "#4a4238"); } break;
+    case T.BONES: // old bones, gnawed
+      px(c, o + 3, 10, 7, 1, "#d8d0b8"); px(c, o + 2, 9, 1, 3, "#e4dcc4"); px(c, o + 10, 9, 1, 3, "#e4dcc4");
+      px(c, o + 9, 5, 1, 4, "#cfc6ac"); px(c, o + 8, 5, 3, 1, "#e4dcc4"); px(c, o + 12, 12, 2, 2, "#c8bfa6"); break;
+    case T.VEIN_LEAD: case T.VEIN_SILVER: case T.VEIN_CRYSTAL: case T.VEIN_SULPHUR: case T.VEIN_ELECTRUM: case T.VEIN_OBSIDIAN: {
+      // A lump of rock standing from the floor (like copper ore), with the stone showing in it.
+      px(c, o + 2, 5, 12, 9, "#6c675e"); px(c, o + 3, 4, 10, 2, "#8d877b"); px(c, o + 2, 13, 12, 2, "rgba(0,0,0,0.3)"); px(c, o + 13, 6, 1, 7, "#56524a");
+      if (i === T.VEIN_LEAD) for (const [x, y] of [[4, 7], [9, 6], [7, 10], [11, 10]]) { px(c, o + x, y, 2, 2, "#8a9098"); px(c, o + x, y, 1, 1, "#e0e4ea"); px(c, o + x + 1, y + 1, 1, 1, "#5a6068"); }
+      if (i === T.VEIN_SILVER) { for (const [x, y, l] of [[3, 7, 4], [8, 6, 3], [6, 10, 5], [10, 11, 2]]) px(c, o + x, y, l, 1, "#e8ecf0"); px(c, o + 5, 8, 1, 2, "#c8ccd4"); px(c, o + 11, 7, 1, 3, "#c8ccd4"); }
+      if (i === T.VEIN_CRYSTAL) for (const [x, h] of [[4, 6], [7, 8], [10, 5]] as [number, number][]) { px(c, o + x, 12 - h, 2, h, "#d8ecf8"); px(c, o + x, 12 - h, 1, h, "#f4fbff"); px(c, o + x, 11 - h, 1, 1, "#ffffff"); px(c, o + x + 2, 13 - h, 1, h - 1, "#8ab0c8"); }
+      if (i === T.VEIN_SULPHUR) { px(c, o + 3, 6, 6, 2, "#e8d040"); px(c, o + 6, 9, 6, 3, "#d8bc30"); px(c, o + 4, 7, 2, 1, "#f8ec80"); px(c, o + 8, 9, 2, 1, "#f8ec80"); px(c, o + 10, 6, 2, 2, "#c8a830"); }
+      if (i === T.VEIN_ELECTRUM) for (const [x, y] of [[4, 8], [8, 6], [10, 10], [6, 11]]) { px(c, o + x, y, 2, 1, "#e8d890"); px(c, o + x, y + 1, 1, 1, "#c8b060"); }
+      if (i === T.VEIN_OBSIDIAN) { px(c, o + 4, 6, 4, 5, "#1a1820"); px(c, o + 8, 8, 4, 4, "#22202a"); px(c, o + 5, 7, 1, 2, "#6a6a80"); px(c, o + 9, 9, 1, 1, "#8a8aa0"); }
+      break;
+    }
     case T.ORE:
       px(c, o + 2, 5, 12, 9, "#6c675e"); px(c, o + 3, 4, 10, 2, "#8d877b"); px(c, o + 2, 13, 12, 2, "rgba(0,0,0,0.3)");
       for (const [x, y] of [[4, 7], [9, 6], [7, 10], [11, 11]]) { px(c, o + x, y, 2, 2, "#3a9a7a"); px(c, o + x, y, 1, 1, "#7ad0a8"); }
@@ -1069,7 +1109,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
   "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
-  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS];
+  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
   Millet: ["#d9b25e", "#b38f48"], Chickpeas: ["#d8c48e", "#9aa04a"], Melon: ["#7aa04a", "#e8c86a"], Mint: ["#5e9f5a", "#3f7a3f"],
@@ -1165,6 +1205,12 @@ function drawForage(c: Ctx, o: number, id: string, fruit: boolean) {
     case "krokos": for (const x of [4, 7, 10, 12]) px(c, o + x, 8, 1, 6, "#5e8a3a"); px(c, o + 3, 13, 10, 1, "#4a6629"); break;
     case "murex": px(c, o + 2, 10, 12, 4, "#7a7468"); px(c, o + 3, 9, 4, 2, "#8a8478"); px(c, o + 9, 9, 3, 1, "#8a8478"); px(c, o + 4, 12, 3, 1, "#3a6a8a"); px(c, o + 10, 12, 2, 1, "#3a6a8a"); break;
     case "alum": px(c, o + 3, 8, 10, 6, "#8a8478"); px(c, o + 4, 7, 6, 1, "#9a948a"); px(c, o + 3, 13, 10, 1, "#6a6458"); break;
+    // The stone outcrops (stones.ts): a rock, and what shows in it.
+    case "obsidian": px(c, o + 2, 8, 12, 6, "#5e5850"); px(c, o + 3, 7, 9, 1, "#6e685e"); px(c, o + 2, 13, 12, 1, "#3e3a34"); break;
+    case "marble": px(c, o + 2, 7, 12, 7, "#d8d4c8"); px(c, o + 3, 6, 9, 1, "#e8e4d8"); px(c, o + 2, 13, 12, 1, "#a8a498"); px(c, o + 5, 9, 4, 1, "#b8b4a8"); px(c, o + 9, 11, 3, 1, "#b8b4a8"); break;
+    case "sulphur": px(c, o + 1, 11, 14, 3, "#8a7a5a"); px(c, o + 7, 10, 2, 1, "#3a3028"); break;
+    case "salt": px(c, o + 1, 10, 14, 4, "#c8c0a8"); px(c, o + 2, 9, 12, 1, "#d8d0b8"); break;
+    case "crystal": px(c, o + 2, 9, 12, 5, "#6c675e"); px(c, o + 3, 8, 10, 1, "#8d877b"); px(c, o + 2, 13, 12, 1, "#4a4640"); break;
   } else switch (id) {
     case "anemone": for (const [x, y] of [[4, 8], [8, 9], [11, 8]]) { px(c, o + x - 1, y, 3, 1, "#d8302a"); px(c, o + x, y - 1, 1, 3, "#d8302a"); px(c, o + x, y, 1, 1, "#2a1d24"); } break;
     case "violets": for (const [x, y] of [[3, 9], [6, 8], [10, 9], [12, 8]]) { px(c, o + x, y, 2, 1, "#7a4aa8"); px(c, o + x, y + 1, 1, 1, "#9a6ac8"); } break;
@@ -1178,6 +1224,11 @@ function drawForage(c: Ctx, o: number, id: string, fruit: boolean) {
     case "krokos": for (const x of [5, 10]) { px(c, o + x - 1, 6, 3, 2, "#b090d0"); px(c, o + x, 5, 1, 1, "#c8a8e0"); px(c, o + x, 7, 1, 2, "#d83a1a"); } break;
     case "murex": px(c, o + 6, 7, 4, 3, "#c8a888"); px(c, o + 5, 8, 1, 1, "#a88868"); px(c, o + 10, 8, 2, 1, "#a88868"); px(c, o + 7, 6, 1, 1, "#e8d0b8"); px(c, o + 8, 10, 1, 1, "#7a3a6a"); break;
     case "alum": for (const [x, y] of [[4, 8], [7, 7], [10, 9], [6, 10]]) { px(c, o + x, y, 2, 1, "#f4f4ee"); px(c, o + x, y + 1, 1, 1, "#dcdcd4"); } break;
+    case "obsidian": px(c, o + 4, 8, 4, 4, "#1a1820"); px(c, o + 8, 9, 3, 3, "#22202a"); px(c, o + 5, 9, 1, 2, "#7a7a92"); px(c, o + 9, 10, 1, 1, "#9a9ab0"); break;
+    case "marble": px(c, o + 4, 8, 1, 1, "#ffffff"); px(c, o + 10, 10, 1, 1, "#ffffff"); px(c, o + 7, 12, 1, 1, "#f8f8ff"); break;
+    case "sulphur": px(c, o + 3, 9, 4, 2, "#e8d040"); px(c, o + 9, 10, 4, 2, "#d8bc30"); px(c, o + 4, 9, 2, 1, "#f8ec80"); px(c, o + 6, 7, 1, 2, "rgba(220,220,200,0.5)"); px(c, o + 7, 5, 1, 2, "rgba(220,220,200,0.35)"); break;
+    case "salt": for (const [x, y] of [[3, 10], [6, 11], [9, 10], [12, 11], [5, 12], [10, 12]]) px(c, o + x, y, 2, 1, "#f8f6f0"); break;
+    case "crystal": for (const [x, h] of [[5, 5], [8, 7], [10, 4]] as [number, number][]) { px(c, o + x, 10 - h, 2, h, "#d8ecf8"); px(c, o + x, 10 - h, 1, h, "#f4fbff"); px(c, o + x + 2, 11 - h, 1, h - 1, "#8ab0c8"); } break;
     case "plum": for (const [x, y] of [[4, 6], [8, 5], [10, 8], [6, 9], [9, 11]]) { px(c, o + x, y, 2, 2, "#6a3a7a"); px(c, o + x, y, 1, 1, "#9a6aaa"); } break;
     case "cornel": for (const [x, y] of [[5, 4], [8, 6], [6, 8], [9, 10], [6, 11]]) { px(c, o + x, y, 2, 2, "#c0302a"); px(c, o + x, y, 1, 1, "#e06050"); } break;
     case "wildgrape": for (const x of [4, 9]) { px(c, o + x, 10, 3, 2, "#5a2d5e"); px(c, o + x + 1, 12, 1, 1, "#5a2d5e"); px(c, o + x, 10, 1, 1, "#8a5a8e"); } break;
@@ -1325,6 +1376,19 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "OldCoin": px(c, o + 4, 4, 8, 8, "#c8ccd0"); px(c, o + 3, 6, 1, 4, "#c8ccd0"); px(c, o + 12, 6, 1, 4, "#c8ccd0"); px(c, o + 6, 3, 4, 1, "#c8ccd0"); px(c, o + 6, 12, 4, 1, "#a8acb0"); px(c, o + 6, 6, 4, 4, "#9a9ea4"); px(c, o + 7, 7, 1, 1, "#e8ecf0"); px(c, o + 9, 7, 1, 1, "#e8ecf0"); break;
     case "Nest": px(c, o + 2, 8, 12, 5, "#8a6a3a"); px(c, o + 4, 7, 8, 2, "#6b4a2b"); px(c, o + 5, 8, 6, 2, "#4a3420"); for (const [x, y] of [[3, 9], [7, 11], [11, 10], [5, 12], [12, 12]]) px(c, o + x, y, 2, 1, "#b0905a"); break;
     case "Fossil": px(c, o + 3, 5, 10, 7, "#b8b0a0"); for (let i = 0; i < 5; i++) px(c, o + 4 + i * 2, 5, 1, 7, "#9a9282"); px(c, o + 6, 12, 4, 2, "#a8a090"); break;
+    case "RockCrystal": for (const [x, y, h] of [[4, 6, 8], [7, 3, 11], [10, 7, 7]]) { px(c, o + x, y, 3, h, "#d8ecf8"); px(c, o + x, y, 1, h, "#ffffff"); px(c, o + x + 2, y + 1, 1, h - 1, "#8ab0c8"); px(c, o + x + 1, y - 1, 1, 1, "#f4fbff"); } px(c, o + 3, 14, 11, 1, "#8ab0c8"); break;
+    case "Sulphur": px(c, o + 3, 7, 10, 6, "#d8bc30"); px(c, o + 4, 6, 7, 1, "#e8d040"); px(c, o + 4, 8, 3, 2, "#f8ec80"); px(c, o + 9, 10, 2, 2, "#b89a20"); px(c, o + 3, 12, 10, 1, "#a88a18"); break;
+    case "Lead": px(c, o + 3, 6, 10, 7, "#6a7078"); px(c, o + 4, 5, 8, 1, "#8a9098"); px(c, o + 4, 7, 3, 2, "#b0b8c0"); px(c, o + 9, 9, 3, 3, "#5a6068"); px(c, o + 3, 12, 10, 1, "#4a5058"); break;
+    case "NativeSilver": for (const [x, y, l] of [[3, 5, 6], [5, 8, 8], [4, 11, 5], [9, 4, 3]]) { px(c, o + x, y, l, 1, "#e8ecf0"); px(c, o + x, y + 1, l, 1, "#9aa0a8"); } px(c, o + 7, 5, 1, 3, "#c8ccd4"); break;
+    case "Electrum": px(c, o + 4, 6, 8, 6, "#d8c878"); px(c, o + 5, 5, 6, 1, "#e8d890"); px(c, o + 5, 7, 2, 2, "#f8f0c0"); px(c, o + 4, 11, 8, 1, "#a89850"); px(c, o + 11, 7, 1, 4, "#b8a860"); break;
+    case "Marble": px(c, o + 2, 5, 12, 8, "#e8e4d8"); px(c, o + 2, 5, 12, 1, "#f8f6f0"); px(c, o + 2, 12, 12, 1, "#b8b4a8"); px(c, o + 13, 6, 1, 6, "#c8c4b8"); px(c, o + 4, 7, 5, 1, "#c0bcb0"); px(c, o + 7, 8, 1, 2, "#c0bcb0"); px(c, o + 9, 10, 3, 1, "#c0bcb0"); break;
+    case "Coral": px(c, o + 7, 8, 2, 7, "#c8382c"); px(c, o + 4, 4, 1, 5, "#d84a3a"); px(c, o + 5, 8, 2, 1, "#d84a3a"); px(c, o + 10, 3, 1, 6, "#d84a3a"); px(c, o + 9, 8, 1, 1, "#d84a3a"); px(c, o + 7, 2, 1, 6, "#e86a58"); px(c, o + 3, 3, 1, 1, "#f08a78"); px(c, o + 11, 2, 1, 1, "#f08a78"); break;
+    case "Salt": px(c, o + 3, 8, 10, 5, "#8a6440"); px(c, o + 2, 7, 12, 1, "#a8804e"); px(c, o + 4, 5, 8, 3, "#f4f2ea"); px(c, o + 5, 4, 6, 1, "#ffffff"); px(c, o + 6, 6, 1, 1, "#d8d4c8"); break;
+    case "BlackMirror": px(c, o + 4, 1, 8, 10, "#6b4a2b"); px(c, o + 3, 2, 10, 8, "#6b4a2b"); px(c, o + 5, 2, 6, 8, "#1a1820"); px(c, o + 4, 3, 8, 6, "#1a1820"); px(c, o + 6, 3, 2, 2, "#5a5a70"); px(c, o + 7, 11, 2, 4, "#6b4a2b"); break;
+    case "SeerCrystal": px(c, o + 4, 3, 8, 8, "#b0412f"); px(c, o + 5, 2, 6, 10, "#b0412f"); px(c, o + 5, 4, 6, 6, "#d8ecf8"); px(c, o + 6, 3, 4, 8, "#d8ecf8"); px(c, o + 6, 4, 2, 2, "#ffffff"); px(c, o + 9, 8, 1, 2, "#8ab0c8"); px(c, o + 7, 12, 2, 3, "#8a5a2a"); break;
+    case "LeadShot": for (const [x, y] of [[3, 6], [8, 4], [6, 10], [11, 9]]) { px(c, o + x, y, 3, 2, "#6a7078"); px(c, o + x + 1, y - 1, 1, 1, "#6a7078"); px(c, o + x, y, 1, 1, "#a8b0b8"); px(c, o + x + 1, y + 2, 1, 1, "#4a5058"); } break;
+    case "CurseTablet": px(c, o + 3, 3, 10, 11, "#7a8088"); px(c, o + 3, 3, 10, 1, "#9aa0a8"); for (const y of [5, 7, 9, 11]) px(c, o + 4, y, 6 + (y % 3), 1, "#4a5058"); px(c, o + 11, 2, 1, 6, "#4a3a2a"); px(c, o + 10, 2, 3, 1, "#4a3a2a"); break;
+    case "CoralAmulet": for (let i = 0; i < 9; i++) px(c, o + 3 + i, 2 + Math.abs(4 - i), 1, 1, "#c9b48f"); px(c, o + 7, 7, 2, 6, "#c8382c"); px(c, o + 5, 9, 2, 1, "#d84a3a"); px(c, o + 9, 8, 1, 3, "#d84a3a"); px(c, o + 7, 7, 1, 2, "#e86a58"); break;
     case "Obsidian": px(c, o + 5, 3, 3, 10, "#1e1a24"); px(c, o + 8, 5, 3, 7, "#2a2632"); px(c, o + 6, 4, 1, 6, "#5a5468"); px(c, o + 9, 6, 1, 3, "#6a6478"); break;
     case "Pearl": px(c, o + 5, 5, 6, 6, "#e8e4dc"); px(c, o + 4, 6, 1, 4, "#cfc8bc"); px(c, o + 11, 6, 1, 4, "#cfc8bc"); px(c, o + 5, 11, 6, 1, "#b8b0a4"); px(c, o + 6, 6, 2, 2, "#ffffff"); break;
     case "Moly": px(c, o + 7, 3, 2, 8, "#5a8a3a"); px(c, o + 4, 5, 3, 2, "#6a9a4a"); px(c, o + 9, 6, 3, 2, "#6a9a4a"); px(c, o + 6, 1, 4, 3, "#f4f2ea"); px(c, o + 7, 2, 2, 1, "#e8d870"); px(c, o + 6, 11, 4, 4, "#1e1a18"); px(c, o + 5, 13, 1, 2, "#1e1a18"); px(c, o + 10, 13, 1, 2, "#1e1a18"); break;

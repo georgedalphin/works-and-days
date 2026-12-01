@@ -50,6 +50,9 @@ export interface Essence { Earth: number; Water: number; Air: number; Fire: numb
 export interface Placed { id: string; where: string; x: number; y: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number }
 export const CHEST_SIZE = 20;
 
+/** Something you set down and left lying (PlayScene.dropFromPack). */
+export interface DroppedThing { id: string; qty: number; q?: number; x: number; y: number }
+
 export interface SaveData {
   seed: number;
   year: number;
@@ -116,6 +119,12 @@ export interface SaveData {
   market: MarketData;
   /** The message history (L): the last 200 things said, with the day and hour, repeats counted. */
   history?: { text: string; day: number; when: string; n: number }[];
+  /** Things set down from your pack, by place (a screen key or a scene), till you pick them up. */
+  dropped?: Record<string, DroppedThing[]>;
+  /** The day each scrying glass (BlackMirror, SeerCrystal) was last used. */
+  scried?: Record<string, number>;
+  /** The household altar is faced with marble: home prayer earns one more step of favor. */
+  marbleAltar?: boolean;
   /** Where you have found the scarcer plants: lore id → screen keys ("x,y"). */
   grows: Record<string, string[]>;
   /** Clothes you have dyed (item id → color). */

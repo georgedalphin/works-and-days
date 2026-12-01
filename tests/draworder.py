@@ -1,4 +1,5 @@
-# Draw order in the village (you go behind a thing only when your feet are level with its foot or higher),
+# Draw order in the village (you go behind a thing only when your feet are level with its foot or higher;
+# the kitchen gardens are flat beds, so you are always drawn over them),
 # and the message history (L).
 import asyncio, sys
 sys.path.insert(0, "tests")
