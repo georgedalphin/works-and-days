@@ -102,3 +102,43 @@ export const NAMES = ["Lykaon", "Ianthe", "Damon", "Kleio", "Phaedra", "Thrasyll
 export const TUNICS = ["#e9e1cf", "#b0412f", "#3a6a7a", "#6f8a3a", "#7a3a6a", "#c9a35a", "#5a4a3a"];
 export const HAIRS = ["#4a3324", "#2a1d14", "#8a4a2a", "#c9a35a", "#d8d8d0"];
 export const SKINS = ["#c98e62", "#e0b08a", "#a8744a", "#7a5034"];
+
+// ---- the guided creation: plain words for a new player ----
+/** What each Aretai does in play, in plain words, and the Essence it feeds. */
+export const ARETAI_PLAIN: Record<string, string> = {
+  Phoenix: "Charm: people warm to you sooner, gifts please more, friendships grow. (Fire)",
+  Kardia: "The hunter's heart: foraging, tracking, hunting, handling animals. (Earth)",
+  Oikos: "The household: farming, clearing land, cooking, the farm's daily work. (Earth)",
+  Techne: "Skilled hands: making things at the workbench, kiln and forge. (Earth)",
+  Metis: "Cunning: fishing and the sea, creeping unseen, slipping out of trouble. (Water)",
+  Gnosis: "Knowing: studying the plants, beasts and signs of the world. (Water)",
+  Logos: "Reason and speech: persuading, bargaining, learning from what people say. (Water)",
+  Ourania: "Heaven's gifts: healing, herbs and remedies, music. (Air)",
+  Pneuma: "Spirit: wine, rites and festivals, the wonders bound into things. (Air)",
+  Aiolos: "The wind: running, long roads, staying the course. (Air)",
+  Thymos: "Courage: fighting beasts and brigands, and standing your ground. (Fire)",
+  Kratos: "Strength: heavy labor, chopping, digging, quarrying. (Fire)",
+};
+export const ESSENCE_PLAIN = "Every kind of work spends one of four Essences, which refill as you rest: Earth (farm and craft), Water (mind and cunning), Air (spirit and the road) and Fire (strength and fighting). Your Aretai set how deep each one runs.";
+/** A few words on each upbringing and training, for the guide. */
+export const BIRTH_FLAVOR: Record<string, string> = {
+  "The Gutter": "Born with nothing, on the streets. You learned to charm, and to go unseen.",
+  "Wild Shepherd/Hunter": "Raised in the hills with the flocks, far from any town.",
+  "Farmstead": "Born to a farming family, to the plough and the seasons.",
+  "Craftsman's Workshop": "Raised among tools, kilns and wood shavings.",
+  "Sailing Merchants": "Born to traders who sailed from port to port.",
+  "Library": "Raised among scrolls and learned talk.",
+  "City Streets": "A child of the agora, quick of tongue.",
+  "Poets": "Raised among singers and makers of verse.",
+  "Temple Sanctuary": "Raised in a temple's service, close to the gods.",
+  "Travelers": "Born on the road, never long in one place.",
+  "Barracks": "Raised among soldiers and their arms.",
+  "Noble House": "Born to a great house: rich, and noticed wherever you go.",
+};
+export const TRAIN_FLAVOR: Record<string, string> = {
+  Acting: "the stage and the chorus", Hunting: "the bow and the trail", Farming: "the land and its seasons", Crafting: "a trade with your hands",
+  Marketplace: "buying and selling", Scrolls: "letters and learning", Politics: "the assembly and the courts", Nature: "herbs, stars and wild places",
+  Temple: "rites and prayers", Athletics: "the gymnasion and the race", Warfare: "arms and the battle line", Rulership: "command",
+};
+/** The god each Cosmic Sign belongs to (the sign gives +1 favor with them). */
+export const SIGN_GOD = ["Aphrodite", "Artemis", "Demeter", "Hephaestus", "Poseidon", "Hera", "Athena", "Apollo", "Hecate", "Hermes", "Ares", "Zeus"];

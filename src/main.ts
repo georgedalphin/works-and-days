@@ -23,7 +23,7 @@ import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_
 import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
-import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, YOUNG_ADULT, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, type TableEntry } from "./creation";
+import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, YOUNG_ADULT, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, ESSENCE_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, START_LIFE_THREAD, SLICE_TERRAINS } from "./data";
 import type { CropRec } from "./state";
@@ -3867,28 +3867,41 @@ class CreationScene extends Phaser.Scene {
   naming = false;
   note = "";
   done = false;
+  /** Which page: the opening choice, a page of the guide, the review, or the whole Wheel (for those who know AEGIS). */
+  page = "intro";
+  /** On the flaws page: which list is open for choosing ("h" hamartia, "a" astheneia). */
+  flawList = "";
 
   constructor() { super("Creation"); }
 
   create() {
-    this.done = false; this.naming = false; this.note = ""; this.sel = 0; this.mode = "four"; this.bg = undefined; this.bgKey = "";
+    this.done = false; this.naming = false; this.note = ""; this.sel = 0; this.mode = "four"; this.bg = undefined; this.bgKey = ""; this.page = "intro"; this.flawList = "";
     this.name = NAMES[d12i() % NAMES.length];
     this.rollAll();
     this.cameras.main.setBackgroundColor("#1f2a3a");
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      if (this.naming) return;
+      if (this.naming || (this.page !== "wheel" && this.page !== "review")) return;
       const dx = p.x - WC.x, dy = p.y - WC.y, r = Math.hypot(dx, dy);
       if (r < WC.r0 || r > WC.r1) return;
       let a = (Math.atan2(dy, dx) * 180) / Math.PI + 90 + 15; if (a < 0) a += 360;
-      this.sel = Math.floor(a / 30) % 12; this.note = ""; this.draw();
+      const seg = Math.floor(a / 30) % 12;
+      if (this.page === "review") { const g = GUIDE.find((x) => x.steps.includes(seg)); if (g) { this.page = g.id; this.note = ""; this.draw(); } else { this.note = seg === 11 ? "Your doom, Moros, is the Fates' to keep: it will show itself in omens and dreams." : `${STEPS[seg]}: ${STEP_HELP[seg]}`; this.draw(); } return; }
+      this.sel = seg; this.note = ""; this.draw();
     });
     this.input.keyboard!.on("keydown", (e: KeyboardEvent) => {
-      if (!this.naming) return;
-      if (e.key === "Backspace") this.name = this.name.slice(0, -1);
-      else if (e.key === "Enter" || e.key === "Escape") this.naming = false;
-      else if (e.key.length === 1 && /[\p{L} '-]/u.test(e.key) && this.name.length < 16) this.name += e.key;
-      this.draw();
+      // Typing a name: in the naming box on the Wheel, or on the guide's first page.
+      const typing = this.naming || this.page === "name";
+      if (typing && (e.key === "Backspace" || (e.key.length === 1 && /[\p{L} '-]/u.test(e.key)))) {
+        if (e.key === "Backspace") this.name = this.name.slice(0, -1);
+        else if (this.name.length < 16) this.name += e.key;
+        this.draw(); return;
+      }
+      if (this.naming) { if (e.key === "Enter" || e.key === "Escape") { this.naming = false; this.draw(); } return; }
+      const gi = GUIDE.findIndex((g) => g.id === this.page);
+      if (e.key === "Enter") { if (this.page === "review") this.finish(); else if (gi >= 0) this.next(); else if (this.page === "intro") this.startGuide(); }
+      else if (e.key === "Escape" && (gi > 0 || this.page === "review")) this.back();
     });
+    this.time.addEvent({ delay: 520, loop: true, callback: () => { if (this.page === "name" && !this.naming && !this.done) this.draw(); } }); // the name's blinking cursor
     this.draw();
   }
 
@@ -3950,7 +3963,7 @@ class CreationScene extends Phaser.Scene {
       const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 15 + 720) % 360, i = Math.floor(deg / 30);
       const off = deg - i * 30, seam = (Math.min(off, 30 - off) * Math.PI / 180) * r; // pixels from the nearest seam
       const near = (a: number) => Math.abs(r - a);
-      const sel = i === this.sel, rimW = sel ? 1.4 : 0.6;
+      const sel = i === this.sel && this.page !== "review", rimW = sel ? 1.4 : 0.6;
       let rgba = cols[i];
       if (seam < rimW || near(r0) < rimW || near(r1) < rimW) rgba = sel ? [242, 193, 78, 255] : [31, 42, 58, 255];
       if (!sel && (r < r0 || r > r1)) continue;
@@ -3975,15 +3988,17 @@ class CreationScene extends Phaser.Scene {
     if (!this.bg) {
       this.bg = this.add.image(0, 0, "creationBg").setOrigin(0, 0).setScale(3).setDepth(-10);
       this.add.rectangle(0, 0, W, H, 0x0d1018, 0.12).setOrigin(0, 0).setDepth(-9); // a veil, so the words stand out
-      this.add.rectangle(484, 44, W - 500, H - 150, 0x0d1018, 0.55).setOrigin(0, 0).setDepth(-9); // behind the step's text
-      this.add.rectangle(24, H - 104, W - 48, 92, 0x0d1018, 0.55).setOrigin(0, 0).setDepth(-9); // behind the modes and the way forward
     } else this.bg.setTexture("creationBg");
   }
 
   draw() {
+    if (this.page !== "wheel" && this.page !== "review") { this.drawGuide(); return; }
     this.root?.destroy();
     this.drawBackdrop();
     const root = this.add.container(0, 0); this.root = root;
+    const review = this.page === "review";
+    root.add(this.add.rectangle(484, 44, W - 500, H - 150, 0x0d1018, 0.55).setOrigin(0, 0)); // behind the step's text
+    root.add(this.add.rectangle(24, H - 104, W - 48, 92, 0x0d1018, 0.55).setOrigin(0, 0)); // behind the way forward
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const txt = (x: number, y: number, t: string, size = 14, color = "#f2e6c9", extra: object = {}) => { const o = this.add.text(x, y, t, { ...font, fontSize: `${size}px`, color, ...extra }); root.add(o); return o; };
     const button = (x: number, y: number, t: string, fn: () => void, on = true, size = 14) => {
@@ -3991,7 +4006,7 @@ class CreationScene extends Phaser.Scene {
       if (on) o.setInteractive({ useHandCursor: true }).on("pointerover", () => o.setColor("#f2c14e")).on("pointerout", () => o.setColor("#f2e6c9")).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); fn(); });
       return o;
     };
-    txt(W / 2, 14, "The Moirai spin a new Life Thread", 22).setOrigin(0.5, 0);
+    txt(W / 2, 14, review ? "Your Life Thread, on the Wheel" : "The Moirai spin a new Life Thread", 22).setOrigin(0.5, 0);
     // The wheel, drawn in whole pixels (three screen pixels to one, like the world) rather than smooth arcs.
     root.add(this.add.image(WC.x, WC.y, this.paintWheel()).setScale(3));
     for (let i = 0; i < 12; i++) {
@@ -4004,7 +4019,8 @@ class CreationScene extends Phaser.Scene {
     const pi = this.add.image(WC.x, WC.y - 24, "player", 0).setScale(3); root.add(pi);
     txt(WC.x, WC.y + 6, this.name || "(unnamed)", 16).setOrigin(0.5, 0);
     txt(WC.x, WC.y + 26, `${YOUNG_ADULT.name} · Life Thread ${YOUNG_ADULT.thread}`, 11, "#c9b48f").setOrigin(0.5, 0);
-    button(WC.x - 34, WC.y + 44, "Name & look", () => { this.naming = true; this.draw(); }, true, 12);
+    if (!review) button(WC.x - 34, WC.y + 44, "Name & look", () => { this.naming = true; this.draw(); }, true, 12);
+    if (review) { this.drawReview(root, txt, button); return; }
 
     // The selected step.
     const px0 = 500, pw = 440;
@@ -4074,6 +4090,7 @@ class CreationScene extends Phaser.Scene {
     // Modes and the way forward.
     const by = H - 70;
     txt(40, by - 24, "How shall this life be made?", 13, "#c9b48f");
+    button(W - 220, by - 24, "‹ Back to the guide", () => { this.page = "review"; this.mode = "free"; this.draw(); }, true, 12);
     ([["four", "Choose four, roll the rest"], ["fates", "Let the Fates decide"], ["free", "Choose freely"]] as const).forEach(([m, label], i) => {
       const b = button(40 + i * 205, by, `${this.mode === m ? "● " : "○ "}${label}`, () => { this.mode = m; if (m === "fates") this.rollAll(); if (m === "four") { while (this.chosen.size > 4) this.chosen.delete([...this.chosen][this.chosen.size - 1]); } this.note = ""; this.draw(); }, true, 13);
       if (this.mode === m) b.setColor("#f2c14e");
@@ -4084,6 +4101,287 @@ class CreationScene extends Phaser.Scene {
     if (!ready) begin.setColor("#8d877b");
     if (!ready) txt(W - 220, by + 40, this.pointsLeft() ? `Spend all your Aretai points (${this.pointsLeft()} left).` : this.resLeft() ? `Spend all your Resources (${this.resLeft()} left).` : "Give yourself a name.", 11, "#e09080");
 
+    if (this.naming) this.drawNaming(root, txt, button);
+  }
+
+  // ---------------------------------------------------------------- the guide
+  /** Into the guide: every choice open to you, the Fates' rolls as the starting point. */
+  startGuide() { this.mode = "free"; this.page = "name"; this.note = ""; this.draw(); }
+  /** Whether the guide's page is done, and if not, why not. */
+  pageBlock(id: string): string {
+    if (id === "name" && !this.name.trim()) return "Give yourself a name first.";
+    if (id === "aretai" && this.pointsLeft()) return this.pointsLeft() > 0 ? `Spend all your points first (${this.pointsLeft()} left).` : `Take ${-this.pointsLeft()} points back first.`;
+    if (id === "means" && this.resLeft()) return `Spend all your points first (${this.resLeft()} left).`;
+    return "";
+  }
+  next() {
+    const gi = GUIDE.findIndex((g) => g.id === this.page); if (gi < 0) return;
+    const why = this.pageBlock(this.page); if (why) { this.note = why; this.draw(); return; }
+    this.page = gi + 1 < GUIDE.length ? GUIDE[gi + 1].id : "review"; this.note = ""; this.flawList = ""; this.draw();
+  }
+  back() {
+    if (this.page === "review") { this.page = GUIDE[GUIDE.length - 1].id; this.note = ""; this.draw(); return; }
+    const gi = GUIDE.findIndex((g) => g.id === this.page);
+    this.page = gi > 0 ? GUIDE[gi - 1].id : "intro"; this.note = ""; this.flawList = ""; this.draw();
+  }
+  /** Spread the Aretai to suit your upbringing and training: their Aretai high, the rest a little lower. */
+  suggestAretai() {
+    const tr = TRAININGS[this.picks[3]], br = BIRTHRIGHTS[this.picks[1]];
+    const want: Record<string, number> = {};
+    for (const [a, n] of Object.entries(tr.aretai ?? {})) want[a] = (want[a] ?? 0) + n;
+    for (const [a, n] of Object.entries(br.aretai ?? {})) want[a] = (want[a] ?? 0) + n * 2;
+    this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 3]));
+    const top = Object.entries(want).sort((x, y) => y[1] - x[1]).map(([a]) => a);
+    const give = [2, 2, 1, 1]; let spare = 0;
+    top.slice(0, 4).forEach((a, i) => { this.aretai[a] += give[i]; spare += give[i]; });
+    const rest = ARETAI_ORDER.filter((a) => !top.slice(0, 4).includes(a));
+    for (let i = 0; spare > 0; i = (i + 1) % rest.length) { if (this.aretai[rest[i]] > 2) { this.aretai[rest[i]]--; spare--; } }
+  }
+  /** An entry's effects in plain words. */
+  effectWords(e: TableEntry): string {
+    const out: string[] = [];
+    for (const [a, n] of Object.entries(e.aretai ?? {})) out.push(`${n > 0 ? "+" : ""}${n} ${a}`);
+    if (e.wealth) out.push(`${e.wealth > 0 ? "+" : ""}${e.wealth * SILVER_PER_WEALTH} silver`);
+    if (e.health) out.push(`${e.health > 0 ? "+" : ""}${e.health * 6} Vitality`);
+    if (e.stealth) out.push(e.stealth > 0 ? `creatures notice you later` : `creatures notice you sooner`);
+    if (e.favorPoints) out.push(`+${e.favorPoints} favor to give the gods`);
+    if (e.rel) out.push(`${e.rel > 0 ? "+" : ""}${e.rel} standing with ${e.relWith ? "the priestess" : "the villagers"}`);
+    return out.join(", ");
+  }
+  drawGuide() {
+    this.root?.destroy();
+    const g = GUIDE.find((x) => x.id === this.page);
+    this.sel = g ? g.steps[0] : 0;
+    this.drawBackdrop();
+    const root = this.add.container(0, 0); this.root = root;
+    const font = { fontFamily: FONT, color: "#f2e6c9" };
+    const txt = (x: number, y: number, t: string, size = 14, color = "#f2e6c9", extra: object = {}) => { const o = this.add.text(x, y, t, { ...font, fontSize: `${size}px`, color, ...extra }); root.add(o); return o; };
+    const button = (x: number, y: number, t: string, fn: () => void, on = true, size = 14) => {
+      const o = txt(x, y, t, size, on ? "#f2e6c9" : "#6d675b");
+      if (on) o.setInteractive({ useHandCursor: true }).on("pointerover", () => o.setColor("#f2c14e")).on("pointerout", () => o.setColor("#f2e6c9")).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); fn(); });
+      return o;
+    };
+    const veil = (x: number, y: number, w: number, h: number, a = 0.86) => root.add(this.add.rectangle(x, y, w, h, 0x0d1018, a).setOrigin(0, 0));
+    txt(W / 2, 12, "The Moirai spin a new Life Thread", 22).setOrigin(0.5, 0);
+
+    if (this.page === "intro") {
+      veil(150, 70, W - 300, 480);
+      txt(W / 2, 92, "A life is about to begin.", 20, "#fbe39a").setOrigin(0.5, 0);
+      txt(W / 2, 126, "The three Fates spin every mortal's thread. Before yours is spun, you may shape it: who you are, where you come from, what you're good at, and which gods have an eye on you. Whatever you leave alone, the Fates decide.\n\nIt takes a few minutes, and nothing here is wrong: every life can farm, fish, fight and make friends. Your choices only make some things come easier.", 14, "#e0d2b4", { wordWrap: { width: W - 360 }, align: "center", lineSpacing: 3 }).setOrigin(0.5, 0);
+      root.add(this.add.image(W / 2, 326, "player", 0).setScale(4));
+      const big = (y: number, t: string, sub: string, fn: () => void) => {
+        const b = button(W / 2, y, t, fn, true, 19).setOrigin(0.5, 0);
+        txt(W / 2, y + 26, sub, 12, "#c9b48f").setOrigin(0.5, 0);
+        return b;
+      };
+      big(392, "Guide me through it  ›", "Recommended: one choice at a time, with what each one means.", () => this.startGuide()).setColor("#f2c14e");
+      big(448, "Let the Fates decide", "A whole life drawn at random. You can still name yourself and look it over.", () => { this.rollAll(); this.mode = "free"; this.page = "review"; this.draw(); });
+      big(504, "Show me the whole Wheel", "For those who know AEGIS: all twelve steps at once.", () => { this.page = "wheel"; this.mode = "four"; this.draw(); });
+      return;
+    }
+
+    // The progress strip: every page, the current one lit; pages you've passed can be clicked.
+    const gi = GUIDE.findIndex((x) => x.id === this.page);
+    const all = [...GUIDE.map((x) => x.label), "Review"];
+    let sx = 40;
+    all.forEach((label, i) => {
+      const cur = i === gi, past = i < gi;
+      const t = button(sx, 46, `${i + 1}. ${label}`, () => { this.page = i < GUIDE.length ? GUIDE[i].id : "review"; this.note = ""; this.draw(); }, past, 12);
+      t.setColor(cur ? "#f2c14e" : past ? "#e0d2b4" : "#8d877b");
+      if (past) t.on("pointerout", () => t.setColor("#e0d2b4"));
+      sx += t.width + 18;
+    });
+    // The one being made, and what's settled so far.
+    veil(24, 72, 236, 486); veil(272, 72, W - 296, 486);
+    const pi = this.add.image(142, 160, "player", 0).setScale(5); root.add(pi);
+    txt(142, 210, this.name || "(no name yet)", 18, this.name ? "#fbe39a" : "#8d877b").setOrigin(0.5, 0);
+    const sofar = [
+      `Born under ${SIGNS[this.picks[0]].name.replace(/^The /, "the ")}`,
+      `${BIRTHRIGHTS[this.picks[1]].name.replace(/^The /, "")} upbringing`,
+      `Trained in ${TRAININGS[this.picks[3]].name.toLowerCase()}`,
+    ];
+    const strong = ARETAI_ORDER.map((a) => [a, Math.min(12, this.aretai[a] + this.bonus(a))] as [string, number]).sort((x, y) => y[1] - x[1]).slice(0, 3);
+    sofar.push(`Best at: ${strong.map(([a, v]) => `${a} ${v}`).join(", ")}`);
+    txt(40, 244, sofar.join("\n"), 12, "#c9b48f", { wordWrap: { width: 204 }, lineSpacing: 4 });
+    txt(40, 340, "Whatever you don't choose, the Fates have already drawn for you: you can keep it.", 11, "#8d877b", { wordWrap: { width: 204 } });
+
+    const X = 290, PW = W - 330;
+    const head = (title: string, body: string) => { txt(X, 84, title, 20, "#fbe39a"); return txt(X, 114, body, 12, "#e0d2b4", { wordWrap: { width: PW }, lineSpacing: 2 }); };
+    // A grid of the table's twelve, two columns of six.
+    const cards = (step: number, y0: number, line: (e: TableEntry, i: number) => [string, string]) => {
+      const table = TABLES[step], cw = (PW - 12) / 2, ch = Math.min(52, (536 - y0) / 6);
+      table.forEach((e, i) => {
+        const x = X + (i % 2) * (cw + 12), y = y0 + Math.floor(i / 2) * ch, on = this.picks[step] === i;
+        const box = this.add.rectangle(x, y, cw, ch - 6, on ? 0x3a2c1a : 0x1a1a24, on ? 0.95 : 0.7).setOrigin(0, 0).setStrokeStyle(on ? 2 : 1, on ? 0xf2c14e : 0x4a4a5a);
+        root.add(box);
+        const [a, b] = line(e, i);
+        txt(x + 10, y + 5, a, 13, on ? "#f2c14e" : "#f2e6c9");
+        txt(x + 10, y + 24, b, 11, "#c9b48f", { wordWrap: { width: cw - 20 } });
+        box.setInteractive({ useHandCursor: true }).on("pointerover", () => { if (!on) box.setStrokeStyle(1, 0xc9b48f); }).on("pointerout", () => { if (!on) box.setStrokeStyle(1, 0x4a4a5a); })
+          .on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.choose(step, i); });
+      });
+    };
+    const who = (step: number) => this.chosen.has(step) ? "You chose this." : "The Fates drew this for you; choose another if you like.";
+    const fates = (label: string, fn: () => void) => button(W / 2 - 60, H - 46, label, fn, true, 13);
+
+    switch (this.page) {
+      case "name": {
+        head("Who are you?", "Type a name (or take another of the old names), and choose how you look. You can't change these later.");
+        txt(X, 172, "Name:", 14, "#c9b48f");
+        txt(X + 60, 166, `${this.name}${Math.floor(this.time.now / 500) % 2 ? "_" : " "}`, 24, "#fbe39a");
+        button(X + 400, 172, "Another name", () => { this.name = NAMES[Math.floor(Math.random() * NAMES.length)]; this.draw(); }, true, 13);
+        const row = (label: string, y: number, list: string[], key: "tunic" | "hair" | "skin") => {
+          txt(X, y, label, 14, "#c9b48f");
+          list.forEach((c, i) => {
+            const on = this.look[key] === c;
+            const sw = this.add.rectangle(X + 90 + i * 40, y + 9, 30, 22, Phaser.Display.Color.HexStringToColor(c).color).setStrokeStyle(on ? 3 : 1, on ? 0xf2c14e : 0x6b4a2b)
+              .setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.look[key] = c; makePlayerTexture(this, this.look); this.draw(); });
+            root.add(sw);
+          });
+        };
+        row("Chiton", 240, TUNICS, "tunic"); row("Hair", 290, HAIRS, "hair"); row("Skin", 340, SKINS, "skin");
+        break;
+      }
+      case "sign": {
+        const god = SIGN_GOD[this.picks[0]], wp = WHEEL.find((w) => w.god === god);
+        head("Your sign: which god noticed you at birth?", `Every child is born under one of the twelve signs of the Wheel. That sign's god starts a little warmer toward you (+1 favor), and favor with a god brings blessings in what they watch over.\n${god}${wp ? ` watches over ${wp.benefit.toLowerCase()}` : ", the hidden goddess of crossroads and the night, watches over magic and the dark"}. ${who(0)}`);
+        cards(0, 196, (e, i) => { const gd = SIGN_GOD[i], w = WHEEL.find((x) => x.god === gd); return [`${e.name}  ·  ${gd}`, w ? w.benefit : "Magic, crossroads, the night"]; });
+        fates("Let the Fates choose", () => { this.chosen.delete(0); this.rollTable(0); this.draw(); });
+        break;
+      }
+      case "birth": {
+        const e = BIRTHRIGHTS[this.picks[1]];
+        head("Where were you born?", `Your family and the world you grew up in. It gives you a little of one Aretai, and can change how much silver you start with, how tough you are, and how easily you're noticed.\n${e.name}: ${BIRTH_FLAVOR[e.name] ?? ""} ${who(1)}`);
+        cards(1, 196, (x) => [x.name, this.effectWords(x)]);
+        fates("Let the Fates choose", () => { this.chosen.delete(1); this.rollTable(1); this.draw(); });
+        break;
+      }
+      case "training": {
+        const e = TRAININGS[this.picks[3]];
+        head("What were you raised to do?", `Your education and trade. It gives the biggest head start of all: +3, +2 and +1 to three Aretai.\n${e.name}: you were brought up in ${TRAIN_FLAVOR[e.name] ?? "it"}. ${who(3)}`);
+        cards(3, 196, (x) => [x.name, `${this.effectWords(x)}: ${TRAIN_FLAVOR[x.name] ?? ""}`]);
+        fates("Let the Fates choose", () => { this.chosen.delete(3); this.rollTable(3); this.draw(); });
+        break;
+      }
+      case "aretai": {
+        const left = this.pointsLeft();
+        head("What are you good at?", `Your twelve Aretai, the excellences. Spread ${YOUNG_ADULT.aretaiPoints} points among them: 3 is ordinary, ${ARETAI_MAX_AT_CREATION} the most you can start with (before what your upbringing and training add, shown in gold). Higher means that kind of work goes better and costs you less.`);
+        txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
+        button(X + 160, 169, "Suggest for me", () => { this.suggestAretai(); this.note = ""; this.draw(); }, true, 12);
+        button(X + 290, 169, "Even (3 each)", () => { this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 3])); this.draw(); }, true, 12);
+        button(X + 410, 169, "Let the Fates roll", () => { const keep = { ...this.picks }; const ch = new Set(this.chosen), f = { ...this.favor }, r = { ...this.res }; this.rollAll(); this.picks = keep; this.chosen = ch; this.favor = f; this.res = r; this.draw(); }, true, 12);
+        ARETAI_ORDER.forEach((a, i) => {
+          const y = 196 + i * 28, v = this.aretai[a], b = this.bonus(a);
+          txt(X, y, a, 14, lighten(WHEEL[i].color, 0.45));
+          button(X + 78, y - 1, "−", () => { if (this.aretai[a] > 1) { this.aretai[a]--; this.note = ""; this.draw(); } }, v > 1, 16);
+          txt(X + 102, y, `${v}`, 14).setOrigin(0.5, 0);
+          button(X + 114, y - 1, "+", () => { if (this.pointsLeft() > 0 && this.aretai[a] < ARETAI_MAX_AT_CREATION) { this.aretai[a]++; this.note = ""; this.draw(); } }, left > 0 && v < ARETAI_MAX_AT_CREATION, 16);
+          txt(X + 134, y, b ? `+${b} = ${Math.min(12, v + b)}` : "", 12, "#fbe39a");
+          txt(X + 196, y + 1, ARETAI_PLAIN[a], 11, "#c9b48f", { wordWrap: { width: PW - 200 } });
+        });
+        txt(X, 534, ESSENCE_PLAIN, 10, "#8d877b", { wordWrap: { width: PW } });
+        break;
+      }
+      case "gods": {
+        const pos = Object.values(this.favor).filter((v) => v > 0).reduce((n, v) => n + v, 0), neg = Object.values(this.favor).filter((v) => v < 0).reduce((n, v) => n + v, 0);
+        head("Which gods favor you, and which don't?", `Give +${this.favorPool()} favor among the gods and take ${FAVOR_MINUS} away: no life is loved by all of them. Favor grows (or sours) as you play, by offerings, prayers and deeds; this is only where you start. Your sign adds +1 with ${SIGN_GOD[this.picks[0]]}.`);
+        txt(X, 168, `Favor left to give: ${this.favorPool() - pos}    Disfavor left to take: ${FAVOR_MINUS + neg}`, 13, this.favorPool() - pos || FAVOR_MINUS + neg ? "#fbe39a" : "#9ad07a");
+        WHEEL.forEach((w, i) => {
+          const y = 196 + i * 27, v = this.favor[w.god] ?? 0;
+          txt(X, y, w.god, 14);
+          button(X + 108, y - 1, "−", () => { if (v > 0 || neg > -FAVOR_MINUS) { this.favor[w.god] = v - 1; this.draw(); } }, v > 0 || neg > -FAVOR_MINUS, 16);
+          txt(X + 134, y, `${v > 0 ? "+" : ""}${v}`, 14, v > 0 ? "#fbe39a" : v < 0 ? "#e09080" : "#f2e6c9").setOrigin(0.5, 0);
+          button(X + 148, y - 1, "+", () => { if (v < 0 || pos < this.favorPool()) { this.favor[w.god] = v + 1; this.draw(); } }, v < 0 || pos < this.favorPool(), 16);
+          txt(X + 180, y + 1, w.benefit, 11, "#c9b48f");
+        });
+        fates("Let the Fates choose", () => { this.favor = {}; const plus = this.favorPool(); for (let i = 0; i < plus; i++) { const gd = WHEEL[d12i()].god; this.favor[gd] = (this.favor[gd] ?? 0) + 1; } for (let i = 0; i < FAVOR_MINUS; i++) { const gd = WHEEL[d12i()].god; this.favor[gd] = (this.favor[gd] ?? 0) - 1; } this.draw(); });
+        break;
+      }
+      case "means": {
+        const left = this.resLeft();
+        head("What do you start with?", `Spread ${RESOURCE_POINTS} points across three things (at least 1 each). Your upbringing adds to or takes from these, shown in gold.`);
+        txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
+        const br = BIRTHRIGHTS[this.picks[1]], as = ASTHENEIAI[this.picks[10]];
+        const extra = { Wealth: (br.wealth ?? 0) + (as.wealth ?? 0), Health: (br.health ?? 0) + (as.health ?? 0), Stealth: br.stealth ?? 0 };
+        const what = { Wealth: (n: number) => `${Math.max(0, n) * SILVER_PER_WEALTH} silver in your purse to start: seeds, tools, a first animal.`, Health: (n: number) => `${6 * Math.max(2, n)} Vitality: how many blows and falls you can take.`, Stealth: (n: number) => `Creatures notice you ${Math.abs((n - 4) * 4)}% ${n >= 4 ? "later" : "sooner"} than most: easier hunting, fewer fights.` };
+        (["Wealth", "Health", "Stealth"] as const).forEach((k, i) => {
+          const y = 210 + i * 70, v = this.res[k], total = v + extra[k];
+          txt(X, y, k, 18);
+          button(X + 100, y, "−", () => { if (this.res[k] > 1) { this.res[k]--; this.note = ""; this.draw(); } }, v > 1, 18);
+          txt(X + 128, y + 1, `${v}`, 18).setOrigin(0.5, 0);
+          button(X + 144, y, "+", () => { if (this.resLeft() > 0 && this.res[k] < RESOURCE_MAX[k]) { this.res[k]++; this.note = ""; this.draw(); } }, left > 0 && v < RESOURCE_MAX[k], 18);
+          if (extra[k]) txt(X + 176, y + 3, `${extra[k] > 0 ? "+" : ""}${extra[k]} = ${total}`, 14, "#fbe39a");
+          txt(X, y + 28, what[k](total), 12, "#c9b48f", { wordWrap: { width: PW } });
+        });
+        break;
+      }
+      case "flaws": {
+        head("Every hero has a flaw.", "The Fates have drawn yours: a fatal flaw (Hamartia), the dark mirror of your greatness, and a weakness (Astheneia) no effort quite cures. Keep them, or choose your own. Your doom, Moros, they keep hidden: it will show itself over a lifetime, in omens and dreams.");
+        const block = (step: number, key: string, title: string, y: number) => {
+          const e = TABLES[step][this.picks[step]];
+          txt(X, y, title, 13, "#c9b48f");
+          txt(X, y + 20, `${e.name}: ${e.text}${this.effectWords(e) && step === 10 ? "" : ""}`, 14, "#fbe39a", { wordWrap: { width: PW - 10 } });
+          button(X, y + 62, this.flawList === key ? "Close the list" : "Choose a different one", () => { this.flawList = this.flawList === key ? "" : key; this.draw(); }, true, 12);
+          button(X + 190, y + 62, "Let the Fates draw again", () => { this.chosen.delete(step); this.rollTable(step); this.draw(); }, true, 12);
+        };
+        if (!this.flawList) { block(4, "h", "Your fatal flaw (Hamartia)", 196); block(10, "a", "Your weakness (Astheneia)", 330); }
+        else {
+          const step = this.flawList === "h" ? 4 : 10;
+          txt(X, 168, `Choose your ${step === 4 ? "fatal flaw" : "weakness"}:`, 13, "#c9b48f");
+          button(X + 300, 168, "‹ Back to both", () => { this.flawList = ""; this.draw(); }, true, 12);
+          TABLES[step].forEach((e, i) => {
+            const on = this.picks[step] === i;
+            const t = button(X, 194 + i * 28, `${on ? "› " : "  "}${e.name}: ${e.text}`, () => { this.choose(step, i); this.flawList = ""; this.draw(); }, true, 12);
+            t.setWordWrapWidth(PW - 10); if (on) t.setColor("#f2c14e");
+          });
+        }
+        break;
+      }
+    }
+    // The way on.
+    if (this.note) txt(W - 40, H - 76, this.note, 12, "#e09080").setOrigin(1, 0);
+    button(40, H - 46, "‹ Back", () => this.back(), true, 16);
+    const why = this.pageBlock(this.page);
+    const nx = button(W - 40, H - 48, gi === GUIDE.length - 1 ? "Look it over  ›" : "Next  ›", () => this.next(), true, 18).setOrigin(1, 0);
+    if (why) nx.setColor("#8d877b").on("pointerout", () => nx.setColor("#8d877b"));
+    else nx.setColor("#f2c14e").on("pointerout", () => nx.setColor("#f2c14e"));
+  }
+  /** The review: the life in plain words beside the Wheel; click any part of either to change it. */
+  drawReview(root: Phaser.GameObjects.Container, txt: (x: number, y: number, t: string, size?: number, color?: string, extra?: object) => Phaser.GameObjects.Text, button: (x: number, y: number, t: string, fn: () => void, on?: boolean, size?: number) => Phaser.GameObjects.Text) {
+    const px0 = 500, pw = 430;
+    txt(px0, 56, this.name || "(no name yet)", 22, "#fbe39a");
+    const sign = SIGNS[this.picks[0]], br = BIRTHRIGHTS[this.picks[1]], tr = TRAININGS[this.picks[3]];
+    const total = (a: string) => Math.min(12, this.aretai[a] + this.bonus(a));
+    const best = [...ARETAI_ORDER].sort((x, y) => total(y) - total(x)).slice(0, 4);
+    const fav = Object.entries(this.favor).filter(([, v]) => v).map(([g, v]) => `${g} ${v > 0 ? "+" : ""}${v}`);
+    const br2 = BIRTHRIGHTS[this.picks[1]], as = ASTHENEIAI[this.picks[10]];
+    const silver = Math.max(0, this.res.Wealth + (br2.wealth ?? 0) + (as.wealth ?? 0)) * SILVER_PER_WEALTH, hp = 6 * Math.max(2, this.res.Health + (br2.health ?? 0) + (as.health ?? 0));
+    const lines: [string, string, string][] = [
+      ["sign", "Born", `under ${sign.name.replace(/^The /, "the ")} (+1 favor with ${SIGN_GOD[this.picks[0]]})`],
+      ["birth", "Raised", `${br.name.replace(/^The /, "in the ")}: ${(BIRTH_FLAVOR[br.name] ?? "").replace(/^./, (c) => c.toLowerCase())}`],
+      ["training", "Trained", `in ${tr.name.toLowerCase()}, ${TRAIN_FLAVOR[tr.name] ?? ""}`],
+      ["aretai", "Best at", best.map((a) => `${a} ${total(a)}`).join(", ")],
+      ["gods", "The gods", fav.length ? fav.join(", ") : "none in particular"],
+      ["means", "Means", `${silver} silver, ${hp} Vitality, Stealth ${this.res.Stealth + (br2.stealth ?? 0)}`],
+      ["flaws", "Flaws", `${HAMARTIAI[this.picks[4]].name}; ${ASTHENEIAI[this.picks[10]].name.toLowerCase()}`],
+    ];
+    let y = 96;
+    for (const [id, label, body] of lines) {
+      txt(px0, y, label, 12, "#c9b48f");
+      const b = button(px0 + 70, y, body, () => { this.page = id; this.note = ""; this.draw(); }, true, 13);
+      b.setWordWrapWidth(pw - 70);
+      y += Math.max(22, b.height + 8);
+    }
+    txt(px0, y + 6, "Click a line, or a part of the Wheel, to change it. Your doom (Moros) stays hidden.", 11, "#8d877b", { wordWrap: { width: pw } });
+    if (this.note) txt(px0, y + 40, this.note, 12, "#e09080", { wordWrap: { width: pw } });
+    const by = H - 70;
+    button(40, by + 10, "‹ Back", () => this.back(), true, 16);
+    button(150, by + 12, "Name & look", () => { this.naming = true; this.draw(); }, true, 13);
+    button(290, by + 12, "The whole Wheel (advanced)", () => { this.page = "wheel"; this.draw(); }, true, 13);
+    const ready = this.pointsLeft() === 0 && this.resLeft() === 0 && this.name.trim().length > 0;
+    const begin = button(W - 40, by + 8, "Begin this life  ›", () => this.finish(), true, 22).setOrigin(1, 0);
+    begin.setColor(ready ? "#f2c14e" : "#8d877b");
+    if (!ready) txt(W - 40, by + 40, this.pointsLeft() ? `Spend all your Aretai points first (${this.pointsLeft()} left).` : this.resLeft() ? `Spend all your starting points first (${this.resLeft()} left).` : "Give yourself a name first.", 11, "#e09080").setOrigin(1, 0);
     if (this.naming) this.drawNaming(root, txt, button);
   }
 
@@ -4143,6 +4441,13 @@ class CreationScene extends Phaser.Scene {
   }
 }
 const WC = { x: 250, y: 330, r0: 95, r1: 205 };
+/** A color mixed toward white, for names that must read on a dark panel. */
+const lighten = (hex: string, t: number) => { const c = Phaser.Display.Color.HexStringToColor(hex); const m = (v: number) => Math.round(v + (255 - v) * t); return `rgb(${m(c.red)},${m(c.green)},${m(c.blue)})`; };
+/** The guide's pages, in order, and the Wheel's steps each one covers (Life Stage, Expertises, Thaumatai and Moros have no page). */
+const GUIDE: { id: string; label: string; steps: number[] }[] = [
+  { id: "name", label: "Name", steps: [2] }, { id: "sign", label: "Sign", steps: [0] }, { id: "birth", label: "Birth", steps: [1] }, { id: "training", label: "Training", steps: [3] },
+  { id: "aretai", label: "Aretai", steps: [5] }, { id: "gods", label: "Gods", steps: [8] }, { id: "means", label: "Means", steps: [9] }, { id: "flaws", label: "Flaws", steps: [4, 10] },
+];
 
 // ------------------------------------------------------------------ the homestead
 const MW = 48, MH = 36;
