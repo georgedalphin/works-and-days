@@ -320,7 +320,8 @@ export class Animal {
         go(this.lungeAng, d.charge * st.lunge);
         if (dist < 11 + d.charge * st.lunge * dt * 0.6) { // (a fast lunge can't skip past you between frames)
           this.strikes?.(this);
-          this.state = "recoil"; this.timer = 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60);
+          // (unless the blow ended the fight: you're down, and it has been called off or sent on its way)
+          if (this.state === "charge") { this.state = "recoil"; this.timer = 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60); }
         } else if (this.fightT <= 0) { this.fightPhase = "back"; this.fightT = 0.35; } // missed
         break;
       case "back": // gives ground, then begins again

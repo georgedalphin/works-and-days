@@ -93,6 +93,18 @@ const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && !(t in 
 const TREE_HITS = 3;
 /** Boulders and ore take several blows too, like a great tree: three with bronze (two with better). */
 const ROCK_HITS = 3;
+/**
+ * Keys held down, as the page sees them. Each screen's scene makes fresh key objects that start "up" until the key is
+ * pressed again, so a movement key held while walking off one screen onto the next would be dropped: this keeps it.
+ */
+const HELD = new Set<string>();
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => HELD.add(e.code));
+  window.addEventListener("keyup", (e) => HELD.delete(e.code));
+  window.addEventListener("blur", () => HELD.clear());
+}
+const HELD_CODES = { left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"], up: ["KeyW", "ArrowUp"], down: ["KeyS", "ArrowDown"] } as const;
+const heldDir = (d: keyof typeof HELD_CODES) => HELD_CODES[d].some((c) => HELD.has(c));
 /** Where Pegasus may keep his spring: the Sacred Mountains or the Dominating Heights, at least this many stadia out. */
 const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
@@ -849,10 +861,10 @@ abstract class PlayScene extends Phaser.Scene {
     const k = this.keys, c = this.cursors;
     let vx = 0, vy = 0;
     if (!this.paused && !this.hold) {
-      if (k.A.isDown || c.left.isDown) vx -= 1;
-      if (k.D.isDown || c.right.isDown) vx += 1;
-      if (k.W.isDown || c.up.isDown) vy -= 1;
-      if (k.S.isDown || c.down.isDown) vy += 1;
+      if (k.A.isDown || c.left.isDown || heldDir("left")) vx -= 1;
+      if (k.D.isDown || c.right.isDown || heldDir("right")) vx += 1;
+      if (k.W.isDown || c.up.isDown || heldDir("up")) vy -= 1;
+      if (k.S.isDown || c.down.isDown || heldDir("down")) vy += 1;
     }
     let speed = 70;
     const moving = vx !== 0 || vy !== 0;
@@ -3184,17 +3196,12 @@ abstract class PlayScene extends Phaser.Scene {
     // A way out it already chose.
     if (a.unstickT > 0) { a.unstickT -= dt; set(a.unstickAng); return; }
     const head = Math.atan2(a.gBase.y, a.gBase.x);
-    const clear = (ang: number) => { for (const d of [6, 11, 16]) if (this.blockedAt(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, pad)) return false; return true; };
+    const clear = (ang: number) => this.headingClear(a, ang);
     if ((a.avoidT -= dt) <= 0) a.avoidSide = 0;
     if (!clear(head)) {
       if (a.state === "charge" && a.fightPhase === "lunge") { a.fightPhase = "back"; a.fightT = 0.35; a.gBase.x = 0; a.gBase.y = 0; return; } // it pulls up short of the tree
-      const sides = a.avoidSide ? [a.avoidSide, -a.avoidSide] : Math.random() < 0.5 ? [1, -1] : [-1, 1];
-      let found = false;
-      for (const off of [0.5, 0.9, 1.3, 1.7, 2.2]) {
-        for (const side of sides) if (clear(head + off * side)) { set(head + off * side); a.avoidSide = side; a.avoidT = 0.7; found = true; break; }
-        if (found) break;
-      }
-      if (!found) { a.gBase.x = 0; a.gBase.y = 0; }
+      const ang = this.aroundHeading(a, head);
+      if (ang === null) { a.gBase.x = 0; a.gBase.y = 0; } else set(ang);
     }
     // No headway (pressed into a corner, or against something it can't see, like a hut's wall).
     const want = sp * dt;
@@ -3207,6 +3214,18 @@ abstract class PlayScene extends Phaser.Scene {
       a.unstickAng = best; a.unstickT = 0.5; set(best);
       if (a.state === "charge" && a.fightPhase === "lunge") { a.fightPhase = "back"; a.fightT = 0.35; }
     }
+  }
+  /** Is the way clear a little ahead of this creature, along this heading? */
+  headingClear(a: Animal, ang: number) {
+    const body = a.sprite.body as Phaser.Physics.Arcade.Body, cx = body.center.x, cy = body.center.y, pad = Math.max(2, body.halfHeight);
+    for (const d of [6, 11, 16]) if (this.blockedAt(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, pad)) return false;
+    return true;
+  }
+  /** The nearest clear heading to one side of this one (keeping to the side it chose a moment ago), or null if boxed in. */
+  aroundHeading(a: Animal, head: number): number | null {
+    const sides = a.avoidSide ? [a.avoidSide, -a.avoidSide] : Math.random() < 0.5 ? [1, -1] : [-1, 1];
+    for (const off of [0.5, 0.9, 1.3, 1.7, 2.2]) for (const side of sides) if (this.headingClear(a, head + off * side)) { a.avoidSide = side; a.avoidT = 0.7; return head + off * side; }
+    return null;
   }
   /** A defending beast lets you go once you back away. */
   brokeOff(a: Animal) {
@@ -5882,7 +5901,7 @@ class FarmScene extends PlayScene {
     else if (this.player.y > MH * TILE - 12) this.toVillage();
     // Walking up into the doorway enters the hut.
     const pty = Math.floor((this.player.y + 4) / TILE);
-    if (Math.abs(this.player.x - DOOR_X) < 10 && pty <= DOOR.ty + 1 && this.facing === 3 && (this.keys.W.isDown || this.cursors.up.isDown) && this.player.y < (DOOR.ty + 1) * TILE + 6) {
+    if (Math.abs(this.player.x - DOOR_X) < 10 && pty <= DOOR.ty + 1 && this.facing === 3 && (this.keys.W.isDown || this.cursors.up.isDown || heldDir("up")) && this.player.y < (DOOR.ty + 1) * TILE + 6) {
       this.enterHouse();
     }
   }
@@ -9910,7 +9929,7 @@ class WildScene extends PlayScene {
     }
     // At the top of a south-facing face: the rock below is solid, so the push is read from the keys.
     const px = Math.floor(this.player.x / TILE), py = Math.floor((this.player.y + 5) / TILE);
-    if (!pushing && this.facing === 0 && (this.keys?.S?.isDown || this.cursors?.down?.isDown) && py + 2 < WH && r.face[(py + 1) * WW + px] && cliffDir(r, px, py, px, py + 1) > 0) {
+    if (!pushing && this.facing === 0 && (this.keys?.S?.isDown || this.cursors?.down?.isDown || heldDir("down")) && py + 2 < WH && r.face[(py + 1) * WW + px] && cliffDir(r, px, py, px, py + 1) > 0) {
       pushing = true;
       if (this.dropOver(dt, 0, 2, r.lvl[py * WW + px] - r.lvl[(py + 2) * WW + px])) {
         this.player.y = (py + 2) * TILE + 6; this.cliffPrev.set(this.player, [this.player.x, this.player.y]);
@@ -10474,7 +10493,11 @@ class WildScene extends PlayScene {
       if (this.paused) continue;
       const dx = tgt.x - a.sprite.x, dy = tgt.y - a.sprite.y, d = Math.hypot(dx, dy) || 1;
       a.state = "walk"; a.tx = tgt.x; a.ty = tgt.y; a.timer = 1;
-      a.sprite.setVelocity((dx / d) * c.speed, (dy / d) * c.speed);
+      // Round whatever stands in the way (and out of a corner, if avoid() found it stuck), not into it.
+      let ang = Math.atan2(dy, dx);
+      if (a.unstickT > 0) ang = a.unstickAng;
+      else if (!a.def.flies && !this.headingClear(a, ang)) { const r = this.aroundHeading(a, ang); if (r !== null) ang = r; }
+      a.sprite.setVelocity(Math.cos(ang) * c.speed, Math.sin(ang) * c.speed);
       if (d < 9) { this.chase.delete(a); c.reach(); }
     }
     for (const g of [...this.ways]) this.tickWay(g, dt);
@@ -10721,14 +10744,26 @@ class WildScene extends PlayScene {
   /** A creature (or a man) makes for the nearest edge and is gone. */
   runOff(a: Animal, speed = 80) {
     const x = a.sprite.x, y = a.sprite.y;
-    const ex = [[-30, y], [WW * TILE + 30, y], [x, -30], [x, WH * TILE + 30]].sort((p, q) => Math.hypot(p[0] - x, p[1] - y) - Math.hypot(q[0] - x, q[1] - y))[0];
+    let ex = [[-30, y], [WW * TILE + 30, y], [x, -30], [x, WH * TILE + 30]].sort((p, q) => Math.hypot(p[0] - x, p[1] - y) - Math.hypot(q[0] - x, q[1] - y))[0];
     a.appeased = true; a.rolled = true;
-    this.chase.set(a, { to: () => ({ x: ex[0], y: ex[1] }), speed, reach: () => {}, leave: true });
+    // A way out: a route to the nearest gap in the screen's edge (not straight at a wall of rock or the border's brush), then off.
+    let route: [number, number][] = [];
+    for (const g of this.wayGates().sort((p, q) => Math.hypot(p.off[0] - x, p.off[1] - y) - Math.hypot(q.off[0] - x, q.off[1] - y)).slice(0, 3)) {
+      const r = this.wayRoute(x, y, g.tile[0], g.tile[1]);
+      if (r && (!route.length || r.length < route.length - 1)) { route = [...r, g.off]; ex = g.off; }
+    }
+    let leg = 0;
+    const to = () => {
+      if (!route.length) return { x: ex[0], y: ex[1] };
+      while (leg < route.length - 1 && Math.hypot(route[leg][0] - a.sprite.x, route[leg][1] - a.sprite.y) < 10) leg++;
+      return { x: route[leg][0], y: route[leg][1] };
+    };
+    this.chase.set(a, { to, speed, reach: () => {}, leave: true });
     this.time.delayedCall(9000, () => { if (a.sprite.active && this.offScreen(a.sprite)) { a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); } });
     const check = this.time.addEvent({ delay: 300, loop: true, callback: () => {
       if (!a.sprite.active) { check.remove(); return; }
       if (this.offScreen(a.sprite)) { check.remove(); this.chase.delete(a); a.state = "gone"; a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); }
-      else if (!this.chase.has(a) && a.state !== "charge" && a.state !== "recoil" && a.state !== "dead") this.chase.set(a, { to: () => ({ x: ex[0], y: ex[1] }), speed, reach: () => {}, leave: true });
+      else if (!this.chase.has(a) && a.state !== "charge" && a.state !== "recoil" && a.state !== "dead") this.chase.set(a, { to, speed, reach: () => {}, leave: true });
     } });
   }
 
@@ -10829,7 +10864,10 @@ class WildScene extends PlayScene {
       return;
     }
     // Strike first, and it's a fight whatever was said.
-    if (g.phase === "paid") return; // they have what they came for, and are going
+    if (g.phase === "paid") { // they have what they came for, and are going (even one caught mid-blow)
+      for (const a of live) if (a.state === "charge" || a.state === "recoil") { a.appeased = true; a.state = "idle"; a.sprite.setVelocity(0, 0); }
+      return;
+    }
     const bloodied = g.phase !== "quarter" && g.phase !== "gaveup" ? (a: Animal) => a.hp >= 0 && a.hp < QUARRY.brigand.hp : () => false; // wounds from the fight before don't restart it
     if (g.phase !== "fight" && live.some((a) => a.state === "charge" || a.state === "recoil" || bloodied(a))) { if (g.phase === "parley") ui(this).closeTalk(); for (const a of live) a.appeased = false; this.brigandsAttack(g, "Blood is drawn, and that settles it."); return; }
     if (g.phase === "") {
@@ -10991,7 +11029,7 @@ class WildScene extends PlayScene {
   kill(a: Animal) {
     if (a.kind !== "brigand") { super.kill(a); return; }
     G.note("kill"); G.note("kill:brigand");
-    a.state = "dead"; a.sprite.setVelocity(0, 0).setAngle(90).setTint(0xc8b8a8);
+    a.state = "dead"; a.sprite.setVelocity(0, 0).setAngle(90).setTint(0xc8b8a8); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false; this.chase.delete(a);
     G.say("The brigand goes down, and does not get up.");
     const g = this.ways.find((x) => x.foes.includes(a as FigureFoe));
     if (g) for (const b of g.foes) if (b !== a && b.sprite.active && b.state !== "dead" && !b.routed && Math.random() < 0.5) this.rout(g, b);
@@ -11005,10 +11043,14 @@ class WildScene extends PlayScene {
       G.data.lifeThread = Math.max(0, G.data.lifeThread - 1);
       G.say(`They leave you for dead in the road${lost ? `, and take every coin (−${lost} silver)` : ""}${best ? ` and your ${ITEMS[best.id].name.toLowerCase()}` : ""}. You live, but only just. (Life Thread −1 more)`);
       band.phase = "paid"; for (const b of band.foes) if (b.sprite.active && b.state !== "dead") { b.appeased = true; this.runOff(b, 40); }
-    } else if (typeof a !== "string" && a.kind === "brigand" && G.data.silver > 0 && !G.warded("Hades") && !G.data.divine.charges.Hades) {
-      const lost = Math.ceil(G.data.silver / 2); G.data.silver -= lost;
-      G.say(`While you lie senseless, they go through your things: −${lost} silver.`);
-      const g = this.ways.find((x) => x.foes.includes(a as FigureFoe)); if (g) { g.phase = "paid"; for (const b of g.foes) if (b.sprite.active && b.state !== "dead") { b.appeased = true; this.runOff(b, 40); } }
+    } else if (typeof a !== "string" && a.kind === "brigand") {
+      // Robbers: once you're down, they take what they came for and go. (With the purse empty, the best thing in your pack.)
+      const g = this.ways.find((x) => x.foes.includes(a as FigureFoe));
+      if (!G.warded("Hades") && !G.data.divine.charges.Hades) {
+        if (G.data.silver > 0) { const lost = Math.ceil(G.data.silver / 2); G.data.silver -= lost; G.say(`While you lie senseless, they go through your things: −${lost} silver.`); }
+        else { const best = this.bestThing(); if (best) { G.removeItem(best.id, best.qty); G.say(`Your purse is empty, so they take your ${ITEMS[best.id].name.toLowerCase()} instead.`); } else G.say("They go through your things, find nothing worth taking, and leave you lying in the road."); }
+      }
+      if (g) { g.phase = "paid"; for (const b of g.foes) if (b.sprite.active && b.state !== "dead") { b.appeased = true; this.runOff(b, 40); } }
     }
     super.struckDown(a);
   }
