@@ -502,9 +502,9 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "Vase", qty: 1, needs: [["Clay", 3], ["Flowers", 2]], desc: "A painted jug, filled with wildflowers.", at: "kiln" },
   { out: "Figurine", qty: 1, needs: [["Clay", 3], ["Ochre", 1]], desc: "A votive, painted with ochre: an excellent offering.", at: "kiln", quality: true },
   // At the loom.
-  { out: "Cloth", qty: 1, needs: [["Fiber", 3]], desc: "A bolt of linen.", at: "loom", quality: true },
+  { out: "Cloth", qty: 1, needs: [["Fiber", 7]], desc: "A bolt of linen.", at: "loom", quality: true },
   { out: "Crook", qty: 1, needs: [["Wood", 3]], desc: "A shepherd's crook: lead the flock out to graze, and turn a butting ram aside.", at: "workbench" },
-  { out: "Cloth", qty: 1, needs: [["Wool", 2]], desc: "A bolt of woolen cloth: wool spins quicker than flax.", at: "loom", quality: true },
+  { out: "Cloth", qty: 1, needs: [["Wool", 3]], desc: "A bolt of woolen cloth: wool spins quicker than flax.", at: "loom", quality: true },
   { out: "Cloak", qty: 1, needs: [["Cloth", 3], ["Hide", 1]], desc: "A traveler's cloak: keeps off the weather, and a blanket at night.", at: "loom" },
   { out: "Chiton", qty: 1, needs: [["Cloth", 2], ["Fiber", 1]], desc: "A plain tunic.", at: "loom" },
   { out: "Exomis", qty: 1, needs: [["Cloth", 1]], desc: "A working tunic: labor tires you less.", at: "loom" },

@@ -109,7 +109,7 @@ export const ARETAI_PLAIN: Record<string, string> = {
   Phoenix: "Charm: chats warm people (or fall flat), gifts land better, prices are kinder, strangers share. (Fire)",
   Kardia: "The hunter's heart: foraging, tracking, dressing a kill, a way with animals, holding your breath. (Earth)",
   Oikos: "The household: farming, clearing land, cooking, the farm's daily work. (Earth)",
-  Techne: "Skilled hands: making things at the workbench, kiln and forge. (Earth)",
+  Techne: "Skilled hands: making things at the workbench, kiln and forge, and how much stuff it takes (twice as much at 2 as at 6). (Earth)",
   Metis: "Cunning: fishing and the sea, creeping unseen, slipping out of trouble. (Water)",
   Gnosis: "Knowing: studying the plants, beasts and signs of the world, and binding wounds. (Water)",
   Logos: "Reason and speech: persuading, bargaining, learning from what people say. (Water)",

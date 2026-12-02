@@ -4794,9 +4794,24 @@ class TitleScene extends Phaser.Scene {
   }
 }
 
-/** What a recipe needs from you: the Smith's Apprentice (Hephaestus' grace at +7) saves a copper at the forge. */
-const needsOf = (r: { needs: [string, number][]; at?: Station }): [string, number][] =>
-  r.at === "forge" && G.grace("Hephaestus") >= 7 ? r.needs.map(([id, n]) => [id, id === "Copper" ? Math.max(1, n - 1) : n] as [string, number]) : r.needs;
+/**
+ * How much stuff your hands waste or save, from Techne: the listed costs are what Techne 6 pays; each point under that
+ * a quarter more (Techne 3 ×1.75, Techne 2 ×2), each point over a twentieth less (Techne 12 ×0.7, never under 0.6).
+ */
+const techneCost = () => { const t = G.data.aretai.Techne ?? 3; return t <= 6 ? 1 + 0.25 * (6 - t) : Math.max(0.6, 1 - 0.05 * (t - 6)); };
+/** Things made already that go into a recipe one for one (arrows tipped with fire, a jar filled, a lamp set on a stand, your forge rebuilt): not scaled. */
+const AS_IS = new Set(["Arrow", "Amphora", "Lamp", "Forge"]);
+/**
+ * What a recipe needs from you: its listed costs scaled by your Techne (techneCost), and the Smith's Apprentice
+ * (Hephaestus' grace at +7) saves a copper at the forge. Dyeing takes the one piece of cloth it dyes.
+ */
+const needsOf = (r: { needs: [string, number][]; at?: Station }): [string, number][] => {
+  const m = techneCost(), smith = r.at === "forge" && G.grace("Hephaestus") >= 7;
+  return r.needs.map(([id, n]) => {
+    const k = AS_IS.has(id) || (r.at === "dyevat" && id === "Cloth") ? n : Math.max(1, Math.round(n * m));
+    return [id, smith && id === "Copper" ? Math.max(1, k - 1) : k] as [string, number];
+  });
+};
 const him = (w: { folk: { female: boolean } }) => (w.folk.female ? "her" : "him");
 /** What Lykos the smith will make in bronze: [item, silver, copper ore]. */
 const SMITH_ARMOR: [string, number, number][] = [["Kopis", 60, 2], ["Greaves", 40, 1], ["Corinthian", 70, 2], ["ScaleCuirass", 110, 2], ["Aspis", 60, 1], ["Cuirass", 170, 4]];
@@ -4825,7 +4840,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -13403,7 +13418,7 @@ class UIScene extends Phaser.Scene {
       "Sword (forged by Lykos): short reach, hardest blow. Axe, mattock and sickle serve at a pinch.",
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
-      "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
+      "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [
@@ -15480,8 +15495,9 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 12, STATION_NAME[at], { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     const nc = this.nearChests().length, chests = nc ? ` Also from ${nc === 1 ? "the chest" : `the ${nc} chests`} close by.` : "";
     const sub = at === "hand" ? `Click a recipe to make it from what you carry.${chests} Larger work needs a workbench.`
-      : `Click a recipe to make it.${chests} Fine work is a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
-    root.add(this.add.text(W / 2, y0 + 40, sub, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+      : `Click a recipe to make it.${chests} Fine work: a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
+    const tm = techneCost(), costNote = tm === 1 ? "" : ` Costs ×${tm.toFixed(2).replace(/0$/, "")} (Techne).`;
+    root.add(this.add.text(W / 2, y0 + 40, sub + costNote, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
     const sc = this.makeScroll(root, x0, y0 + 68, w - 14, rowsH + 4, keep), rows = sc.content;
     list.forEach((r, i) => {
       const y = i * row;
