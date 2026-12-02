@@ -72,6 +72,6 @@ export const HUT_SONGS: Record<string, string> = { shepherd: "shepherd", goather
 /** Instruments you can make: reed pipes by hand, the lyre and the aulos at a workbench. (A wandering singer may sell a lyre; Eudora has an aulos.) */
 RECIPES.push(
   { out: "Syrinx", qty: 1, needs: [["Fiber", 6], ["Wax", 1]], desc: "Reeds of graded lengths, bound and sealed with wax: Pan's pipes." },
-  { out: "Lyre", qty: 1, needs: [["Wood", 3], ["Hide", 1], ["Antler", 1]], desc: "A sounding box, horns of antler, hide stretched taut and strings of gut, as Hermes made the first.", at: "workbench" },
-  { out: "Aulos", qty: 1, needs: [["Wood", 2], ["Fiber", 2], ["Wax", 1]], desc: "Two bored pipes with reed mouthpieces, played together.", at: "workbench" },
+  { out: "Lyre", qty: 1, needs: [["Wood", 4], ["Hide", 1], ["Antler", 1], ["Fiber", 1]], desc: "A sounding box, horns of antler, hide stretched taut and strings of gut, as Hermes made the first.", at: "workbench" },
+  { out: "Aulos", qty: 1, needs: [["Wood", 3], ["Fiber", 2], ["Wax", 1]], desc: "Two bored pipes with reed mouthpieces, played together.", at: "workbench" },
 );

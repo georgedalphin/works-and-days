@@ -17,7 +17,7 @@ async def main():
         await pg.evaluate("window._log=[]; 0")
         # a chest beside you holding stone; copper in your pack; no stone in your pack
         await pg.evaluate(f"""(()=>{{ const s={F}; const [tx,ty]=[Math.floor(s.player.x/16)+2, Math.floor(s.player.y/16)];
-          G.data.slots=G.data.slots.map(sl=>sl && sl.id==='Stone' ? null : sl); G.addItem('Copper',1);
+          G.data.slots=G.data.slots.map(sl=>sl && sl.id==='Stone' ? null : sl); G.addItem('Copper',2);
           const st=Array(12).fill(null); st[0]={{id:'Stone',qty:5}}; st[3]={{id:'Stone',qty:4}};
           const p={{id:'Chest', where:'farm', x:tx, y:ty, store:st}}; G.data.placed.push(p); s.spawnPlaced(p); }})()""")
         await pg.evaluate(f"{U}.openCraft('workbench')"); await pg.wait_for_timeout(300)

@@ -209,7 +209,7 @@ export const remedyOf = (id: string) => Object.values(REMEDIES).find((r) => r.id
 for (const r of Object.values(REMEDIES)) ITEMS[r.id] = { id: r.id, name: r.name, greek: r.greek, value: r.aspect === "venom" ? 18 : r.aspect === "warding" || r.aspect === "love" ? 14 : 10, kind: "remedy", desc: `${r.desc} ${r.verb} (Space).` };
 
 ITEMS.Mortar = { id: "Mortar", value: 12, name: "Mortar and pestle", greek: "igdis", kind: "tool", desc: "A stone bowl and a pestle, for herbs. Hold it and press Space to work the herb-Art, Pharmakeia, wherever you are: the hour, the moon and the place all matter." };
-RECIPES.push({ out: "Mortar", qty: 1, needs: [["Stone", 2], ["Wood", 1]], desc: "A hollowed stone and a pestle of olive wood: for grinding herbs." });
+RECIPES.push({ out: "Mortar", qty: 1, needs: [["Stone", 3], ["Wood", 1]], desc: "A hollowed stone and a pestle of olive wood: for grinding herbs." });
 
 // ---- the conditions (Thaumas: timing and location bonuses, component quality and preparation) ----
 export interface BrewCtx {

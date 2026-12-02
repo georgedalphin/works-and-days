@@ -99,11 +99,11 @@ Object.assign(HERBS, {
 });
 
 RECIPES.push(
-  { out: "BlackMirror", qty: 1, needs: [["Obsidian", 2], ["Wood", 1]], desc: "Grind obsidian flat with sand and water, polish it, and set it in wood: a black mirror for scrying.", at: "workbench" },
-  { out: "SeerCrystal", qty: 1, needs: [["RockCrystal", 1], ["Copper", 1]], desc: "A crystal ground to a lens and ringed in copper: a seer's glass.", at: "forge" },
+  { out: "BlackMirror", qty: 1, needs: [["Obsidian", 2], ["Wood", 1], ["Stone", 1]], desc: "Grind obsidian flat with sand and water, polish it, and set it in wood: a black mirror for scrying.", at: "workbench" },
+  { out: "SeerCrystal", qty: 1, needs: [["RockCrystal", 1], ["Copper", 2]], desc: "A crystal ground to a lens and ringed in copper: a seer's glass.", at: "forge" },
   { out: "LeadShot", qty: 8, needs: [["Lead", 1]], desc: "Melt lead and pour it into clay moulds: a bag of sling bullets.", at: "kiln" },
   { out: "CurseTablet", qty: 1, needs: [["Lead", 1]], desc: "Beat a sheet of lead thin and scratch the names of your enemies into it." },
-  { out: "SilverDagger", qty: 1, needs: [["NativeSilver", 2], ["Wood", 1]], desc: "A blade of native silver that wounds the dead.", at: "forge" },
+  { out: "SilverDagger", qty: 1, needs: [["NativeSilver", 2], ["Wood", 1], ["Hide", 1]], desc: "A blade of native silver that wounds the dead.", at: "forge" },
   { out: "CoralAmulet", qty: 1, needs: [["Coral", 1], ["Fiber", 1]], desc: "A branch of coral on a cord, against the evil eye." },
 );
 

@@ -89,7 +89,7 @@ for (const id of DYE_IDS) {
 
 /** The dye vat itself, and what it makes. */
 ITEMS.DyeVat = { id: "DyeVat", value: 20, name: "Dye vat", greek: "bapheion", kind: "place", desc: "A great clay vat over a hearth, for dyeing cloth and clothes. Place it on your homestead." };
-RECIPES.push({ out: "DyeVat", qty: 1, needs: [["Clay", 8], ["Stone", 4], ["Wood", 2]], desc: "A clay vat over a fire, for dyeing.", at: "workbench" });
+RECIPES.push({ out: "DyeVat", qty: 1, needs: [["Clay", 10], ["Stone", 5], ["Wood", 3]], desc: "A clay vat over a fire, for dyeing.", at: "workbench" });
 for (const id of DYE_IDS) {
   const d = DYES[id];
   RECIPES.push({ out: d.cloth, qty: 1, needs: [["Cloth", 1], ...d.needs], desc: id === "green" ? "Woad first, then weld over it." : id === "blue" || id === "purple" ? "A vat dye: no alum needed." : `Alum first, to fix it; then the ${d.name} bath.`, at: "dyevat", quality: true });
