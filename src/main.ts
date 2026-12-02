@@ -6842,14 +6842,21 @@ class WildScene extends PlayScene {
     { const ca = G.data.anchors.cyclops, c = G.data.cyclops; if (ca && !cycHere0() && ca.split(",").map(Number).reduce((t, v) => t + Math.abs(v), 0) < CYCLOPS_DEPTH && (!c || (c.state === "whole" && !c.named && !c.trapped && !c.friend && c.calmDay < 0 && !c.hoard))) { G.data.anchors.cyclops = undefined; if (c) c.met = false; } }
     // The Cyclops: the first screen of the high rough lands ten or more stadia from home (CYCLOPS_HERE forces it in tests).
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
-    if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    // The one-of-a-kind dwellers each keep a screen of their own: none of them shares another's.
+    const taken = (but: keyof typeof G.data.anchors) => ((["spring", "satyrs", "cave", "cyclops", "gorgon", "hydra", "pegasus"] as const).filter((k) => k !== but).map((k) => G.data.anchors[k])).includes(this.key);
+    if ((cycHere || !G.data.anchors.cyclops) && plain && !taken("cyclops") && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
     // The Gorgon keeps one far ruin.
-    if (!G.data.anchors.gorgon && plain && GORGON_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= GORGON_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops, G.data.anchors.pegasus, G.data.anchors.hydra].includes(this.key)) G.data.anchors.gorgon = this.key;
+    if (!G.data.anchors.gorgon && plain && GORGON_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= GORGON_DEPTH && !taken("gorgon")) G.data.anchors.gorgon = this.key;
     // The Hydra lies in one far pool of the marshes.
-    if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops, G.data.anchors.pegasus].includes(this.key)) G.data.anchors.hydra = this.key;
+    if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && !taken("hydra")) G.data.anchors.hydra = this.key;
     // Pegasus drinks at one far spring of the high lands, the same for the whole world.
-    if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops].includes(this.key)) G.data.anchors.pegasus = this.key;
-    this.hasCyclops = this.key === G.data.anchors.cyclops && plain;
+    if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && !taken("pegasus")) G.data.anchors.pegasus = this.key;
+    // (An older world may have put two of them on one screen: the Gorgon and the Hydra keep it, and the other goes, to settle elsewhere if nothing has happened with it yet.)
+    { const A = G.data.anchors, c = G.data.cyclops, mine = [A.gorgon, A.hydra].filter(Boolean);
+      if (A.cyclops && mine.includes(A.cyclops) && (!c || (c.state === "whole" && !c.named && !c.friend && !c.hoard))) { A.cyclops = undefined; if (c) c.met = false; }
+      if (A.pegasus && mine.includes(A.pegasus) && G.data.pegasus?.state !== "tamed") A.pegasus = undefined; }
+    const H1 = globalThis as { GORGON_HERE?: boolean; HYDRA_HERE?: boolean }, ownScreen = !!H1.GORGON_HERE || !!H1.HYDRA_HERE; // (tests: a forced lair keeps its screen too)
+    this.hasCyclops = this.key === G.data.anchors.cyclops && plain && !ownScreen;
     if (this.hasCyclops) ring0(CYC.x, CYC.y + 3, 6, (x, y) => { objs[y][x] = -1; });
     if (this.hasCave) ring0(CAVE_AT.x, CAVE_AT.y + 1, 3, (x, y) => { objs[y][x] = -1; });
     this.hasSpring = this.key === G.data.anchors.spring;
@@ -6945,7 +6952,7 @@ class WildScene extends PlayScene {
     this.memory = mem && Date.now() - mem.at < MEMORY_MS && plain ? mem : undefined;
     SCREEN_MEMORY.delete(this.key);
     if (!this.isSea) { this.spawnCreatures(p, gen); this.packUp(); } else { this.animals = []; this.chase = new Map(); }
-    this.pegasus = undefined; if (!this.isSea && plain && this.key === G.data.anchors.pegasus) this.setupPegasus();
+    this.pegasus = undefined; if (!this.isSea && plain && this.key === G.data.anchors.pegasus && !this.uniqueHere) this.setupPegasus();
     this.gorgon = undefined; this.stoneT = 0; if (!this.isSea && plain && (this.key === G.data.anchors.gorgon || (globalThis as { GORGON_HERE?: boolean }).GORGON_HERE)) this.setupGorgon();
     this.hydra = undefined; if (!this.isSea && plain && (this.key === G.data.anchors.hydra || (globalThis as { HYDRA_HERE?: boolean }).HYDRA_HERE)) this.setupHydra();
     if (this.memory) this.recallCreatures(this.memory);
