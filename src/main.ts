@@ -108,6 +108,8 @@ const heldDir = (d: keyof typeof HELD_CODES) => HELD_CODES[d].some((c) => HELD.h
 /** Where Pegasus may keep his spring: the Sacred Mountains or the Dominating Heights, at least this many stadia out. */
 const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** The Hydra's pool: one far marsh, at least this many stadia out; where its body lies on that screen; its five heads, and how long a stump takes to grow a head again. */
+/** The Gorgon's ruined fortress: a far screen of the badlands, heights or desert; the walls' square on that screen. */
+const GORGON_LANDS = [11, 12, 8], GORGON_DEPTH = 10, RUIN = { x0: 9, y0: 5, x1: 30, y1: 22 };
 const HYDRA_DEPTH = 9, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
 const CRAG_TILES = new Set<number>([T.BOULDER, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN]);
@@ -271,7 +273,7 @@ const TALK_TOPICS: Record<string, string[]> = {
   // people of the road
   traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "coral", "electrum", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
-  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton", "pegasus", "bull", "hydra"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
+  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton", "pegasus", "bull", "hydra", "gorgon"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
   hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle", "bull"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
   herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "salt", "electrum", "coral", "heliadtear", "thunderstone", "sphinx", "scorpion"],
   procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
@@ -902,6 +904,7 @@ abstract class PlayScene extends Phaser.Scene {
     const gear = G.gear; speed *= Math.max(0.7, 1 + 0.06 * gear.aiolos) * (gear.feet >= 2 && !w ? 1.04 : 1); // bronze weighs you down; good boots carry you
     if (G.grace("Hermes") >= 4 && this.onRoad()) speed *= 1.25; // Road-Blessed
     if (this.scene.key === "Wild") speed *= aiolosPace(); // a traveler's legs (Aiolos)
+    if (this.stoneT > 0) speed *= 1 - Math.min(0.6, this.stoneT * 0.3); // turning to stone under the Gorgon's eyes
     if (this.pet?.riding || this.riding) speed *= this.flying() ? 2.3 : this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75; // on horseback (a hungry horse flags); on Pegasus, flying
     if (this.yoked) speed *= 0.55; // walking the plough at the ox's pace
     if (moving && G.grace("Aphrodite") >= 4 && this.outdoors && Math.random() < dt * 1.2) this.bloom(); // flowers in your wake
@@ -1609,7 +1612,7 @@ abstract class PlayScene extends Phaser.Scene {
   useNow() {
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
     if (self && WEAR[self]) { this.wearHeld(); return; }
-    if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet"].includes(self) && this.useGear(self)) return;
+    if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
     if (this.cursorMode && !this.cursorInReach()) { this.tooFar(); return; }
@@ -1696,6 +1699,24 @@ abstract class PlayScene extends Phaser.Scene {
         return true;
       }
       case "Map": u.openMap(); return true;
+      case "GorgonHead": {
+        const r = (G.data.gorgon ??= { state: "slain" });
+        if (r.used === G.dayNumber) { G.say("You lift the bag, but the head is spent for today: its eyes stay shut."); return true; }
+        const foes = this.animals.filter((a) => a.sprite.active && a.state !== "dead" && a.state !== "gone" && !TAME.has(a.kind) && !a.bound && !["hydrahead", "cyclops", "pegasus", "gorgon"].includes(a.kind)
+          && (a.state === "charge" || a.state === "recoil" || isMonster(a.kind) || a.kind === "brigand" || a.def.temper === "hunter") && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 150);
+        if (!foes.length) { G.say("Nothing here that means you harm. You keep the bag shut."); return true; }
+        r.used = G.dayNumber;
+        for (const a of foes) {
+          a.state = "dead"; a.sprite.setVelocity(0, 0).setTint(0x9c968a); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
+          (this as unknown as { chase?: Map<Animal, unknown> }).chase?.delete(a); (this as unknown as { hunts?: Map<Animal, unknown> }).hunts?.delete(a);
+          G.note(`kill:${a.kind}`);
+        }
+        this.cameras.main.flash(300, 200, 200, 190);
+        G.earn("Hubris", 1, "you raised the Gorgon's head");
+        G.say(`You draw the Gorgon's head out of its bag and hold it high, your own eyes shut tight. When you open them, ${foes.length === 1 ? `the ${beast(foes[0].kind)} is` : `${foes.length} of them are`} stone.`);
+        return true;
+      }
+
       case "Mortar": u.openBrew(this.brewCtx()); return true;
       case "Pack": {
         const was = G.data.worn.back, why = G.wear("Pack");
@@ -2119,7 +2140,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "empousa") a.sprite.setTexture("empousaTrue", 0);
     const name = loreName(a.kind);
     const how: Record<string, string> = { boar: "lowers its tusks and charges", wolf: "bares its teeth and comes for you", fox: "snarls and darts at you", deer: "lowers its antlers and charges",
-      centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", bull: "paws the earth, lowers his horns and charges", snake: "rears back and strikes", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
+      centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", gorgon: "turns her terrible face toward you, and her hair hisses", bull: "paws the earth, lowers his horns and charges", snake: "rears back and strikes", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
       lion: "flattens its ears and charges", stymphalian: "screams, bronze feathers rattling, and stoops at you", strix: "shrieks and drops out of the dark at you", sphinx: "springs from the rock", skeleton: "lifts its corroded blade and marches at you", empousa: "shows her true face, a grin too wide for any mouth, and springs at you" };
     const what = a.kind === "skeleton" ? "Run, or break it." : a.kind === "empousa" ? `Run, fight, or ${G.lore("empousa") >= 1 ? "mock her" : "do something"} (E).` : isMonster(a.kind) && !MONSTERS[a.kind].calm ? "Run, or fight." : d.temper === "defender" ? "Back away and it may let you go; or fight, or calm it (E)." : "Run, fight, or calm it (E).";
     G.say(`${name[0].toUpperCase() + name.slice(1)} ${how[a.kind] ?? "comes at you"}!${mates.length ? ` The rest of the pack ${mates.length > 1 ? "come" : "comes"} with it.` : ""} (d12 ${roll}${G.lore(a.kind) >= 2 ? `, Aggression ${agg}` : ""}) ${what}`);
@@ -2151,7 +2172,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setVelocity(Math.cos(ang) * throwV, Math.sin(ang) * throwV); if (a.kind === "centaur") this.knock = 0.35;
     this.cameras.main.shake(140, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
-    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
+    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", gorgon: "lashes you with her serpent hair", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
     if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + 1); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
@@ -3290,6 +3311,8 @@ abstract class PlayScene extends Phaser.Scene {
     this.tweens.add({ targets: a.sprite, alpha: 0, y: a.sprite.y + 4, duration: 1400, onComplete: () => { a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); } });
   }
   swimming = false; drownT = 0;
+  /** How far you've turned to stone under the Gorgon's gaze (0 none; at 2.2 you're struck down). */
+  stoneT = 0;
   /** Seconds you've stood still; the clock-hour of your last splash in the shallows; whether you've been told about resting. */
   stillT = 0; splashHour = -99; restTold = false;
   /**
@@ -6731,9 +6754,12 @@ class WildScene extends PlayScene {
     // The village road runs south from the farm.
     if (wx === 0 && wy >= 2) for (let y = 0; y < WH; y++) { ground[y][cx] = T.PATH; for (let x = cx - 1; x <= cx + 1; x++) if (y > 0 && y < WH - 1 || x === cx || objs[y][x] !== T.EDGE) objs[y][x] = -1; objs[y][cx] = -1; }
     // The screen's landmark (or small feature), somewhere away from the middle.
-    const lmDef = plain ? LANDMARKS[this.rec.feature] : undefined;
+    // The Gorgon's ruin and the Hydra's pool fill their screens: no landmark, hut, farm, shrine or other monster there.
+    const H0 = globalThis as { GORGON_HERE?: boolean; HYDRA_HERE?: boolean };
+    this.uniqueHere = plain && (this.key === G.data.anchors.gorgon || this.key === G.data.anchors.hydra || !!H0.GORGON_HERE || !!H0.HYDRA_HERE);
+    const lmDef = plain && !this.uniqueHere ? LANDMARKS[this.rec.feature] : undefined;
     this.lm = null;
-    if (!plain) { /* a site has its own features */ }
+    if (!plain || this.uniqueHere) { /* a site has its own features (and so do those two) */ }
     else if (lmDef) {
       const r = lmDef.r, west = gen() < 0.5;
       const lx = west ? r + 2 + Math.floor(gen() * Math.max(1, 12 - r)) : WW - r - 3 - Math.floor(gen() * Math.max(1, 12 - r));
@@ -6817,6 +6843,8 @@ class WildScene extends PlayScene {
     // The Cyclops: the first screen of the high rough lands ten or more stadia from home (CYCLOPS_HERE forces it in tests).
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
     if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    // The Gorgon keeps one far ruin.
+    if (!G.data.anchors.gorgon && plain && GORGON_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= GORGON_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops, G.data.anchors.pegasus, G.data.anchors.hydra].includes(this.key)) G.data.anchors.gorgon = this.key;
     // The Hydra lies in one far pool of the marshes.
     if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops, G.data.anchors.pegasus].includes(this.key)) G.data.anchors.hydra = this.key;
     // Pegasus drinks at one far spring of the high lands, the same for the whole world.
@@ -6866,9 +6894,11 @@ class WildScene extends PlayScene {
     this.groundLayer = map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
     this.groundData = ground;
     this.drawRelief();
-    if (p.ground2 !== p.ground) softenPatches(map, this.groundLayer, ground, p.ground2, p.ground, seasonGroundTint(G));
-    if (this.rec.roads?.length) softenPatches(map, this.groundLayer, ground, T.PATH, p.ground, seasonGroundTint(G), "softRoad");
-    jitterLayer(map.createBlankLayer("details", ts)!.putTilesAt(scatterDetails(this.landTerrain, screenSeed(wx, wy) ^ 0xdec0, objs, () => false), 0, 0), true);
+    this.overlays = [];
+    if (p.ground2 !== p.ground) this.overlays.push(softenPatches(map, this.groundLayer, ground, p.ground2, p.ground, seasonGroundTint(G)));
+    if (this.rec.roads?.length) this.overlays.push(softenPatches(map, this.groundLayer, ground, T.PATH, p.ground, seasonGroundTint(G), "softRoad"));
+    const det = map.createBlankLayer("details", ts)!; this.overlays.push(det);
+    jitterLayer(det.putTilesAt(scatterDetails(this.landTerrain, screenSeed(wx, wy) ^ 0xdec0, objs, () => false), 0, 0), true);
     this.objects = map.createBlankLayer("objects", ts)!;
     this.objects.putTilesAt(objs, 0, 0);
     this.objects.setCollision(SOLID).setDepth(1);
@@ -6916,6 +6946,7 @@ class WildScene extends PlayScene {
     SCREEN_MEMORY.delete(this.key);
     if (!this.isSea) { this.spawnCreatures(p, gen); this.packUp(); } else { this.animals = []; this.chase = new Map(); }
     this.pegasus = undefined; if (!this.isSea && plain && this.key === G.data.anchors.pegasus) this.setupPegasus();
+    this.gorgon = undefined; this.stoneT = 0; if (!this.isSea && plain && (this.key === G.data.anchors.gorgon || (globalThis as { GORGON_HERE?: boolean }).GORGON_HERE)) this.setupGorgon();
     this.hydra = undefined; if (!this.isSea && plain && (this.key === G.data.anchors.hydra || (globalThis as { HYDRA_HERE?: boolean }).HYDRA_HERE)) this.setupHydra();
     if (this.memory) this.recallCreatures(this.memory);
     if (plain) this.spawnMythborn();
@@ -6923,7 +6954,7 @@ class WildScene extends PlayScene {
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
-    if (plain) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); } else { this.folkMeet = undefined; this.lairFolk = []; }
+    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); } else { this.folkMeet = undefined; this.lairFolk = []; }
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
@@ -9063,6 +9094,112 @@ class WildScene extends PlayScene {
   cycT = 0; cycComing = false; cycHomeT = 0; cycRockT = 0; cycZzz?: Phaser.GameObjects.Text;
   /** Is he out with the flock now (by day), or shut in the cave (dusk and night)? */
   get cycOut() { return G.isDay && G.data.clock < G.daylight - 1; }
+  gorgon?: Animal; stoneWarnT = 0; reflectSaid = false;
+  /** This screen is the Gorgon's or the Hydra's, and nothing else is laid out on it. */
+  uniqueHere = false;
+  /** The ground's soft edges and scattered details, laid over the ground (so a paved court can clear them). */
+  overlays: (Phaser.Tilemaps.TilemapLayer | null | undefined)[] = [];
+  /**
+   * The Gorgon's ruin: a fortress of the old giants' masonry, broken, its court paved and strewn with fallen columns and
+   * statues that were men and beasts. She is there by day and night. Looking toward her turns you to stone (gorgonTick);
+   * the Mirror in hand, or a shield with Athena's favor, lets you watch her by reflection. One stone hoplite still holds his
+   * polished shield. When she's dead, her head is yours, and her hoard.
+   */
+  setupGorgon() {
+    const r = (G.data.gorgon ??= { state: "alive" });
+    const L = this.objects, gl = this.groundLayer!, { x0, y0, x1, y1 } = RUIN, mid = Math.floor((x0 + x1) / 2);
+    const gr = rng((screenSeed(G.data.wx, G.data.wy) ^ 0x6046) >>> 0);
+    this.unCliff(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const t = L.getTileAt(x, y); if (t && waterKind(t.index)) continue;
+      const edge = x === x0 || x === x1 || y === y0 || y === y1, out = x < x0 || x > x1 || y < y0 || y > y1, gate = y === y1 && Math.abs(x - mid - 0.5) < 1.5;
+      L.removeTileAt(x, y); this.removeTrunk(x, y);
+      if (out) continue; // a clear strip round the walls
+      if (edge && !gate && gr() < 0.78) L.putTileAt(T.CYCLO, x, y); // broken walls, gaps where they fell
+      else if (edge && !gate && gr() < 0.5) L.putTileAt(T.STONE, x, y); // and their rubble
+      else if (!edge) {
+        gl.putTileAt(T.FLAGS, x, y); for (const o of this.overlays) o?.removeTileAt(x, y); // the paving covers the grass edges and the litter
+        if (y === y0 + 3 && (x - x0) % 3 === 1 && x > x0 + 1 && x < x1 - 1) { if (gr() < 0.7) L.putTileAt(T.COLUMN, x, y); else L.putTileAt(T.STONE, x, y + 1); } // the portico, some of it fallen
+        else if (gr() < 0.03) L.putTileAt(gr() < 0.5 ? T.COLUMN : T.STONE, x, y); // fallen drums and rubble about the court
+      }
+    }
+    this.dressCrags();
+    // The statues: the same each visit. The first is the hoplite with the shield.
+    const sc = this, spots: [number, number][] = [];
+    for (let k = 0; k < 160 && spots.length < 9; k++) {
+      const x = x0 + 2 + Math.floor(gr() * (x1 - x0 - 3)), y = y0 + 5 + Math.floor(gr() * (y1 - y0 - 6));
+      if (L.getTileAt(x, y) || spots.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) < 3) || (Math.abs(x - mid) < 2 && y > y1 - 4)) continue;
+      spots.push([x, y]);
+    }
+    const LINES = [
+      "A hoplite of stone, crouched behind his shield, his spear still raised. The shield's bronze is real, and polished bright as a mirror: he tried to fight her by its light, and turned his head at the end.",
+      "A man with his arm across his eyes, too late. Lichen has grown in the folds of his cloak.",
+      "A crouching man, one hand out as if to steady himself. His mouth is open.",
+      "A boar in mid-charge, every bristle stone.", "A deer, its head turned to look back.", "A hound, low to the ground, its lips drawn back.",
+      "A young man in a traveler's hat, a sword half-drawn. There's a coin purse at his belt, stone too, and a few real coins fallen out of it on the paving.",
+      "A woman with a water jar on her shoulder. She must have come to the spring, long ago.",
+      "A man with a lyre, his hand on the strings. A rhapsode, come to make a song about her.",
+    ];
+    const FRAMES = [0, 1, 2, 3, 4, 5, 0, 1, 2];
+    spots.forEach(([tx, ty], i) => {
+      const x = tx * TILE + 8, y = ty * TILE + 15;
+      this.add.image(x, y, "gstatue", FRAMES[i]).setOrigin(0.5, 1).setDepth(footDepth(y));
+      this.solidAt(x, y - 4, 10, 6);
+      this.targets.push({ x, y: y - 2, get label() { return i === 0 && !G.data.gorgon?.shield ? "The stone hoplite's shield" : "Look at the statue"; }, act: () => sc.statueLook(i, LINES[i]) });
+    });
+    // Her hoard, at the back of the court.
+    const hx = mid * TILE + 8, hy = (y0 + 2) * TILE + 12;
+    this.add.image(hx, hy, "hoard").setDepth(footDepth(hy));
+    this.targets.push({ x: hx, y: hy, get label() { return G.data.gorgon?.hoard ? "The emptied hoard" : G.data.gorgon?.state === "slain" ? "Search the Gorgon's hoard" : "A heap of things, at the back of the court"; }, act: () => sc.gorgonHoard() });
+    if (r.state === "slain") { this.time.delayedCall(1000, () => G.say("The Gorgon's ruin is quiet. Only the statues keep watch now.")); return; }
+    this.gorgon = this.makeCreature("gorgon", mid * TILE + 8, (y0 + 6) * TILE + 8);
+    this.gorgon.home = new Phaser.Geom.Rectangle((x0 + 2) * TILE, (y0 + 4) * TILE, (x1 - x0 - 4) * TILE, (y1 - y0 - 6) * TILE);
+    this.time.delayedCall(1000, () => {
+      if (!r.met) { r.met = true; loreTo("gorgon", 1); G.say("Broken walls of the old giants' masonry, and inside, statues: men and beasts, every one turned to stone in fear. Something moves among them, and its hair moves too. The Gorgon. Don't look at her face. (K to read of her.)"); }
+      else G.say("The Gorgon's ruin. Somewhere among the statues, she is waiting. Don't look at her.");
+    });
+  }
+  statueLook(i: number, line: string) {
+    const r = G.data.gorgon!; r.searched ??= [];
+    if (i === 0 && !r.shield) { r.shield = true; G.addOrDrop("Aspis", 1, 3); G.say(`${line} You work the shield free of his stone fingers: a hoplite's aspis, polished like a mirror. (Excellent. With Athena's favor, +4, you can fight her by its reflection.)`); return; }
+    if (i === 6 && !r.searched.includes(6)) { r.searched.push(6); const n = 8 + Math.floor(Math.random() * 8); G.data.silver += n; G.say(`${line} You gather them up: +${n} silver.`); return; }
+    G.say(line);
+  }
+  gorgonHoard() {
+    const r = G.data.gorgon!;
+    if (r.hoard) { G.say("You've taken what was worth taking. The rest is bones."); return; }
+    if (r.state !== "slain") { G.say("A heap of armor, bones and old offerings at the back of the court. Not while she's here."); return; }
+    r.hoard = true; G.data.silver += 70;
+    G.say(`Under the bones of those who came for her: ${give("GoldDust", 3)}, ${give("Amber", 2)}, ${give("OldCoin", 3)}, and 70 silver.`);
+  }
+  /** Each frame near her: looking her way turns you to stone, slowly; looking away, it passes. */
+  gorgonTick(dt: number) {
+    const g = this.gorgon;
+    if (!g || g.state === "dead" || !g.sprite.active || this.paused) { if (this.stoneT > 0) { this.stoneT = Math.max(0, this.stoneT - dt * 0.7); this.stoneShow(); } return; }
+    const dx = g.sprite.x - this.player.x, dy = g.sprite.y - 6 - this.player.y, d = Math.hypot(dx, dy) || 1;
+    const fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.facing] ?? [0, 1];
+    const looking = d < 150 && (fv[0] * dx + fv[1] * dy) / d > 0.3;
+    const reflect = G.selectedItem?.id === "Mirror" || (!!G.data.worn.shield && G.grace("Athena") >= 4);
+    if (looking) this.stoneT += dt * (reflect ? 0.25 : 1); else this.stoneT = Math.max(0, this.stoneT - dt * 0.7);
+    this.stoneWarnT -= dt;
+    if (looking && reflect && !this.reflectSaid) { this.reflectSaid = true; G.say(G.selectedItem?.id === "Mirror" ? "You watch her in the bronze mirror, not in the flesh: her gaze slides off the reflection, and the stone comes on only slowly." : "You keep her in the polished bronze of your shield, as Perseus did: the stone comes on only slowly."); }
+    if (looking && this.stoneT > 0.35 && this.stoneWarnT <= 0) { this.stoneWarnT = 6; G.say("Where her eyes touch you, your limbs go grey and heavy. Look away from her!"); }
+    if (this.stoneT >= 2.2) { this.stoneT = 0; this.stoneShow(); G.say("You meet the Gorgon's eyes, and the world goes still and grey."); this.struckDown("the Gorgon's gaze"); return; }
+    this.stoneShow();
+  }
+  stoneShow() {
+    if (this.stoneT > 0.05) { const k = Math.min(1, this.stoneT / 2.2), c = Math.round(255 - k * 100); this.player.setTint(Phaser.Display.Color.GetColor(c, c, Math.round(c * 0.96))); }
+    else if (this.player.isTinted && this.player.tintTopLeft !== 0xff7070) this.player.clearTint();
+  }
+  gorgonSlain() {
+    const r = G.data.gorgon!; r.state = "slain"; this.stoneT = 0; this.stoneShow();
+    loreTo("gorgon", 3);
+    this.time.delayedCall(700, () => {
+      G.addOrDrop("GorgonHead", 1);
+      const v = G.addFavor("Athena", 2); G.earn("Kleos", 6, "you slew the Gorgon");
+      G.say(`Without looking, you cut off her head and bag it, as Perseus did. Even dead, its eyes can turn the living to stone: raise it (Space) when something comes at you, once in a day. (Athena ${v})`);
+    });
+  }
   hydra?: { body: Phaser.GameObjects.Image; bx: number; by: number; awake: boolean; heads: { a?: Animal; i: number; x: number; y: number; stump: Phaser.GameObjects.Image; cutAt: number; cool: number; wind: number }[] };
   /**
    * The Hydra in its pool: a coiled body that can't be hurt and never leaves the water, and five heads on long necks
@@ -11145,6 +11282,7 @@ class WildScene extends PlayScene {
   }
   kill(a: Animal) {
     if (a.kind === "hydrahead") { this.severHead(a); return; }
+    if (a.kind === "gorgon") { super.kill(a); this.gorgonSlain(); return; }
     if (a.kind !== "brigand") { super.kill(a); return; }
     G.note("kill"); G.note("kill:brigand");
     a.state = "dead"; a.sprite.setVelocity(0, 0).setAngle(90).setTint(0xc8b8a8); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false; this.chase.delete(a);
@@ -11456,7 +11594,7 @@ class WildScene extends PlayScene {
     this.updateMythborn(dt);
     this.wildfolkTick(dt);
     this.cycTick(dt);
-    this.pegasusTick(); this.hydraTick(dt);
+    this.pegasusTick(); this.hydraTick(dt); this.gorgonTick(dt);
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);
@@ -11528,7 +11666,7 @@ class WildScene extends PlayScene {
     if (this.isSea || this.site) return;
     const owned = this.owned(), mem: ScreenMemory = { at: Date.now(), creatures: [], ways: [] };
     for (const a of this.animals) {
-      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || a.kind === "gorgon" || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
       mem.creatures.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, hp: a.hp, chasing: a.state === "charge" || a.state === "recoil" || (a === this.monster && this.meeting === "coming"), monster: a === this.monster, appeased: a.appeased && !this.ruts.some((r) => r.a === a || r.b === a) });
     }
     for (const g of this.ways) {
