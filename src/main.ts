@@ -12106,8 +12106,7 @@ class VillageScene extends PlayScene {
     // The households: kitchen gardens, jars, pots of herbs by the doors, a washing line, a woodpile.
     // Kitchen gardens: flat beds seen from above, so you are always drawn over them; a low fence round them, the gate in the bottom.
     const garden = (x: number, y: number) => {
-      this.add.image(x, y, "v_garden").setOrigin(0.5, 1).setDepth(2);
-      solid(x, y - 31, 48, 4); solid(x - 23, y - 17, 2, 30); solid(x + 23, y - 17, 2, 30); solid(x - 14, y - 3, 20, 4); solid(x + 14, y - 3, 20, 4);
+      this.add.image(x, y, "v_garden").setOrigin(0.5, 1).setDepth(2); // an open kitchen garden, no fence: you can walk in among the rows
     };
     garden(184, 88); garden(56, 156); garden(584, 156); garden(408, 438);
     for (const [x, y] of [[218, 106], [246, 106], [378, 92], [200, 382], [398, 398], [42, 206], [574, 206]] as [number, number][]) prop("v_pot", x, y);

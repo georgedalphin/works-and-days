@@ -98,9 +98,7 @@ export function makeVillageProps(scene: Phaser.Scene) {
     px(c, 2, 4, 44, 28, "#7a5a36"); for (let y = 7; y < 30; y += 5) px(c, 4, y, 40, 2, "#6a4c2c");
     for (let y = 6; y < 30; y += 5) for (let x = 6; x < 26; x += 5) { px(c, x, y, 4, 3, "#5a8a2a"); px(c, x + 1, y, 2, 1, "#7aa83a"); }
     for (let x = 30; x < 44; x += 4) { px(c, x, 6, 1, 22, "#a8884a"); for (let y = 8; y < 26; y += 3) px(c, x - 1 + (y % 2), y, 2, 2, "#4a7a2a"); }
-    px(c, 0, 2, 48, 2, "#8a6a42"); px(c, 0, 31, 48, 2, "#8a6a42"); px(c, 0, 2, 2, 31, "#8a6a42"); px(c, 46, 2, 2, 31, "#8a6a42");
-    for (let x = 0; x < 48; x += 4) { px(c, x, 0, 2, 4, "#6b4a2b"); px(c, x, 29, 2, 4, "#6b4a2b"); }
-    px(c, 20, 30, 8, 3, "#7a5a36"); // the gap of the gate
+    // (no fence: an open bed you can walk among)
   });
   // A washing line between two poles.
   tex(scene, "v_laundry", 36, 20, (c) => {
