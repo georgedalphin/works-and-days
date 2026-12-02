@@ -11,6 +11,7 @@ import { HERD_ICON_IDS } from "./herd";
 import { VILLAGERS } from "./village";
 import { drawFurnIcon, makeHomeTextures } from "./home";
 import { WEAR, type Worn } from "./gear";
+import type { StageLook } from "./creation";
 
 // Placeholder pixel art, drawn in code. Warm Mediterranean palette.
 export const T = {
@@ -1879,7 +1880,9 @@ export const POSE = { stand: 0, walk1: 1, walk2: 2, raise: 3, strike: 4, lookA: 
  * The player in 4 facings (down, left, right, up) x 7 poses: standing, two walking steps,
  * raising and striking with a tool, and a hand over the brow looking one way, then the other.
  */
-export function makePlayerTexture(scene: Phaser.Scene, look: { tunic: string; hair: string; skin: string }, worn?: Worn, crown?: string[], dyed?: Record<string, string>) { makeFigureTexture(scene, "player", look, { ...(worn ? { gear: worn } : {}), ...(crown?.length ? { crown } : {}), ...(dyed ? { dyed } : {}) }); }
+export function makePlayerTexture(scene: Phaser.Scene, look: { tunic: string; hair: string; skin: string }, worn?: Worn, crown?: string[], dyed?: Record<string, string>, stage: StageLook = "adult") { makeFigureTexture(scene, "player", look, { stage, ...(worn ? { gear: worn } : {}), ...(crown?.length ? { crown } : {}), ...(dyed ? { dyed } : {}) }); }
+/** Hair gone grey with age: the color drawn most of the way to ash. */
+export function greyHair(hex: string) { const c = Phaser.Display.Color.HexStringToColor(hex), m = (v: number, g: number) => Math.round(v + (g - v) * 0.7); return Phaser.Display.Color.RGBToString(m(c.red, 206), m(c.green, 204), m(c.blue, 196)); }
 
 export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
   /** A traveler's broad-brimmed hat (petasos), in this color. */ hat?: string;
@@ -1887,10 +1890,12 @@ export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
   /** A bundle on the back, in this color. */ pack?: string;
   /** What they wear (gear.ts): drawn over the figure. */ gear?: Worn;
   /** A crown of leaves (Wreaths and Crowns): its colors, leaf first, then any flowers. */ crown?: string[];
-  /** Clothes dyed at the dye vat: item id → color. */ dyed?: Record<string, string> }
+  /** Clothes dyed at the dye vat: item id → color. */ dyed?: Record<string, string>;
+  /** The build of their age (Life Stage): an adult's broad shoulders; a youth a head shorter in the body; a child shorter still; an elder grey and stooped. Unset: the plain figure. */ stage?: StageLook }
 /** Any walking person: the player, villagers, the folk of the wild huts. Same 28 frames as the player. */
 export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
+  if (ex.stage === "elder") look = { ...look, hair: greyHair(look.hair) };
   const belt = look.tunic === "#b0412f" ? "#e9e1cf" : "#b0412f";
   const eye = "#2a1d14", tool = "#7a5a33", toolHead = "#9c968a";
   const gw = (slot: keyof Worn) => { const id = ex.gear?.[slot]; return id ? WEAR[id] : undefined; };
@@ -1924,6 +1929,7 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
       if (bk === "peplos" || bk === "robes") { p(5, 6, 6, 8, bcol); p(5, 8, 6, 1, "rgba(255,255,255,0.18)"); if (bk === "robes") p(5, 13, 6, 1, gBody!.look.col2!); }
       else if (bk === "exomis") { p(5, 6, 6, 6, bcol); if (!side && f !== 3) p(9, 6, 2, 1, look.skin); else if (side) p(7, 6, 2, 1, look.skin); }
       else p(5, 6, 6, 7, bcol);
+      if (ex.stage === "adult" && !side) { p(4, 6, 1, 1, bcol); p(11, 6, 1, 1, bcol); } // a grown body's broad shoulders
       if (gArmor) {
         const ak = gArmor.look.kind, a1 = gArmor.look.col!, a2 = gArmor.look.col2!;
         p(5, 6, 6, 4, a1);
@@ -2010,8 +2016,36 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
         }
       }
     }
+    // The build of one's age, made by taking rows out of the drawn figure (feet stay put).
+    if (ex.stage === "youth" || ex.stage === "child" || ex.stage === "elder") ageFigure(c, ex.stage);
   });
   for (let i = 0; i < 4 * POSES; i++) player.add(i, 0, i * 16, 0, 16, 16);
+}
+/**
+ * Re-stack each frame's rows. A youth loses one row of the skirt, so stands a row shorter; a child, a row
+ * of the shoulders and a column of the body too (the youth, slightly smaller); an elder's head sinks into the shoulders and, side on,
+ * juts forward: a stoop.
+ */
+function ageFigure(c: Ctx, stage: "youth" | "child" | "elder") {
+  const Wd = 16 * 4 * POSES, tmp = document.createElement("canvas"); tmp.width = Wd; tmp.height = 16;
+  tmp.getContext("2d")!.drawImage(c.canvas, 0, 0);
+  c.clearRect(0, 0, Wd, 16);
+  // For each destination row from the top: the source row (or -1, empty), and whether it is part of the head.
+  const map: [number, boolean][] = stage === "youth" ? [[-1, false], [0, true], [1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [7, false], [8, false], [9, false], [10, false], [12, false]]
+    : stage === "child" ? [[-1, false], [-1, false], [0, true], [1, true], [2, true], [3, true], [4, true], [5, true], [7, false], [8, false], [9, false], [10, false], [12, false]]
+    : [[-1, false], [0, true], [1, true], [2, true], [3, true], [4, true], [5, true], [7, false], [8, false], [9, false], [10, false], [11, false], [12, false]];
+  for (let f = 0; f < 4; f++) for (let pose = 0; pose < POSES; pose++) {
+    const o = (f * POSES + pose) * 16, lean = stage === "elder" ? (f === 2 ? 1 : f === 1 ? -1 : 0) : 0; // left frames are mirrored
+    map.forEach(([sy, head], dy) => {
+      if (sy < 0) return;
+      const sh = head ? lean : 0;
+      if (sh > 0) c.drawImage(tmp, o, sy, 15, 1, o + 1, dy, 15, 1);
+      else if (sh < 0) c.drawImage(tmp, o + 1, sy, 15, 1, o, dy, 15, 1);
+      else if (stage === "child" && !head) { c.drawImage(tmp, o, sy, 10, 1, o, dy, 10, 1); c.drawImage(tmp, o + 11, sy, 5, 1, o + 10, dy, 5, 1); } // a child's narrower body
+      else c.drawImage(tmp, o, sy, 16, 1, o, dy, 16, 1);
+    });
+    c.drawImage(tmp, o, 13, 16, 3, o, 13, 16, 3); // legs, feet and shadow
+  }
 }
 
 /**

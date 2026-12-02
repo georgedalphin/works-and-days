@@ -1,6 +1,6 @@
 /**
  * Character creation: the Core Rules' twelve steps, laid out on the Cosmic Wheel (Character Systems doc).
- * The vertical slice starts every life as a Young Adult. Tables are the Core Rules' own.
+ * Tables are the Core Rules' own.
  */
 export interface TableEntry { name: string; text: string; aretai?: Record<string, number>; wealth?: number; health?: number; stealth?: number; favor?: Record<string, number>; favorPoints?: number; rel?: number; relWith?: string }
 
@@ -8,10 +8,10 @@ export const STEPS = ["Cosmic Sign", "Birthright", "Life Stage", "Training", "Ha
 export const STEP_HELP: string[] = [
   "Your birth sign: the first flash of divine attention, and an affinity with one position on the Wheel.",
   "The circumstances into which you were born: your family, your class, your first connections.",
-  "Your age and stage of life. This slice begins every life as a Young Adult: 8 Life Thread, 36 Aretai points.",
+  "Your age and stage of life: twelve stages of about six years each. The younger you are, the more Life Thread you have and the fewer Aretai points; each stage has its own god watching over you.",
   "Your education and trade, which shapes the Aretai you begin with.",
   "Your fatal flaw, the dark mirror of your heroism, drawing you toward your doom. It stays visible, so you can plan around it.",
-  "Your twelve excellences. Spend 36 points; 3 is basic competence, 10 the human peak. Birthright and Training add to these.",
+  "Your twelve excellences. Spend your Life Stage's points; 3 is basic competence, 10 the human peak. Birthright and Training add to these.",
   "Specialized skills that add dice to particular actions. (Expertises come in a later build.)",
   "The supernatural quality that makes a mortal heroic. (Natural Thaumatai come in a later build.)",
   "Spread +4 and -2 favor among the gods, on top of your sign's gift.",
@@ -92,7 +92,30 @@ export const MOROI: TableEntry[] = [
   ["Heavy Crown", "You are fated to be crushed by the weight of your own power."],
 ].map(([name, text]) => ({ name, text }));
 
-export const YOUNG_ADULT = { name: "Young Adult", gift: "Poseidon's Wanderlust", thread: 8, aretaiPoints: 36, expertise: 4 };
+/** How a Life Stage looks: four builds for twelve stages. */
+export type StageLook = "child" | "youth" | "adult" | "elder";
+export interface LifeStage { name: string; gift: string; giftText: string; live?: boolean; thread: number; vit: number; aretaiPoints: number; expertise: number; heal: string; look: StageLook; age: number }
+/** The Core Rules' twelve Life Stages (about six years each). age: how old you are when a life begins in it. live: the gift works in this build. */
+export const LIFE_STAGES: LifeStage[] = [
+  { name: "Child", gift: "Aphrodite's Guard", giftText: "No mortal may harm a child without the gods' swift wrath: brigands will not strike you.", live: true, thread: 12, vit: 4, aretaiPoints: 20, expertise: 1, heal: "1 damage every day", look: "child", age: 5 },
+  { name: "Youth", gift: "Artemis' Oversight", giftText: "Artemis leaves subtle signs in the wild to guide you, and warnings for those who would harm you.", thread: 11, vit: 3, aretaiPoints: 24, expertise: 2, heal: "1 damage every 4 days", look: "youth", age: 7 },
+  { name: "Adolescent", gift: "Apollo's Feet", giftText: "Apollo gives your feet little wings: you walk and run a little faster.", live: true, thread: 10, vit: 2, aretaiPoints: 28, expertise: 2, heal: "1 damage every 6 days", look: "youth", age: 13 },
+  { name: "Apprentice", gift: "Athena's Counsel", giftText: "Athena whispers to anyone who studies: learning and improving come easier.", thread: 9, vit: 1, aretaiPoints: 32, expertise: 3, heal: "1 damage every 12 days", look: "youth", age: 19 },
+  { name: "Young Adult", gift: "Poseidon's Wanderlust", giftText: "Poseidon favors those who explore the sea: Water actions come easier on a day you've been out on it.", thread: 8, vit: 0, aretaiPoints: 36, expertise: 4, heal: "2 damage every month", look: "adult", age: 25 },
+  { name: "Adult", gift: "Ares' Avarice", giftText: "Ares whispers of Hubris: more of it for every deed that earns it, and such deeds come easier.", thread: 7, vit: 0, aretaiPoints: 40, expertise: 4, heal: "1 damage every month", look: "adult", age: 31 },
+  { name: "Householder", gift: "Hera's Homemaking", giftText: "Hera's guidance: Earth actions for your own family come easier.", thread: 6, vit: 0, aretaiPoints: 40, expertise: 5, heal: "1 damage every 2 months", look: "adult", age: 37 },
+  { name: "Sage", gift: "Demeter's Bounty", giftText: "The late summer of life: work you've given years to comes easier, and yields 10% more.", thread: 5, vit: -1, aretaiPoints: 40, expertise: 6, heal: "1 damage every 3 months", look: "adult", age: 43 },
+  { name: "Elder", gift: "Zeus' Voice", giftText: "Your community hears Zeus in your voice: anything done by speaking comes easier.", thread: 4, vit: -2, aretaiPoints: 38, expertise: 7, heal: "1 damage every 4 months", look: "elder", age: 49 },
+  { name: "Silenus", gift: "Hephaestus' Hand", giftText: "Though your hands may shake, Hephaestus steadies them in anything you have Expertise in.", thread: 3, vit: -3, aretaiPoints: 36, expertise: 8, heal: "1 damage every 6 months", look: "elder", age: 55 },
+  { name: "Grey-One", gift: "Hermes' Tongue", giftText: "Among the eldest alive, you stand near the gods: prayer and magic come much easier.", thread: 2, vit: -4, aretaiPoints: 34, expertise: 10, heal: "1 damage every year", look: "elder", age: 61 },
+  { name: "Ancient", gift: "Hades' Xenia", giftText: "With a foot in the grave, you see and speak with ghosts, and find what is hidden.", thread: 1, vit: -4, aretaiPoints: 32, expertise: 12, heal: "no natural healing", look: "elder", age: 67 },
+];
+/** The stage a life begins in unless you choose another. */
+export const DEFAULT_STAGE = 4;
+/** "a Youth", "an Elder". */
+export const aStage = (n: string) => `${/^[AEIOU]/.test(n) ? "an" : "a"} ${n}`;
+/** Training before you are grown: none for children; an Apprentice is still 3 points short (one off each). */
+export const trainingShare = (stage: number, n: number) => stage < 3 ? 0 : stage === 3 ? Math.max(0, n - 1) : n;
 export const ARETAI_MAX_AT_CREATION = 7; // before Birthright and Training bonuses
 export const FAVOR_PLUS = 4, FAVOR_MINUS = 2;
 export const RESOURCE_POINTS = 12, RESOURCE_MAX = { Wealth: 10, Health: 10, Stealth: 6 };

@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { GameState, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
-import { makeTextures, makePlayerTexture, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
+import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
@@ -23,9 +23,9 @@ import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_
 import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
-import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, YOUNG_ADULT, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, ESSENCE_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, type TableEntry } from "./creation";
+import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, ESSENCE_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
-  CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, START_LIFE_THREAD, SLICE_TERRAINS } from "./data";
+  CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
 import type { CropRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
@@ -517,7 +517,7 @@ const SNEAK_COST = { move: 1.5, still: 0.5 };
  * Your own pace, from Aiolos, everywhere: the old walking speed is what Aiolos 6 gives; Aiolos 1 is a slow walker (0.6 of
  * it), Aiolos 3 about three quarters; past 6 each point adds less (Aiolos 12: about 1.2).
  */
-const aiolosPace = () => { const a = G.data.aretai.Aiolos ?? 3; return a <= 6 ? 0.6 + 0.08 * (a - 1) : 1 + 0.035 * (a - 6); };
+const aiolosPace = () => { const a = G.data.aretai.Aiolos ?? 3; return (a <= 6 ? 0.6 + 0.08 * (a - 1) : 1 + 0.035 * (a - 6)) * (G.data.lifeStage === 2 ? 1.1 : 1); }; // Apollo's Feet: an Adolescent's winged heels
 /** How much a full sprint adds to your pace, from Aiolos too: +60% at 1, +85% at 6 (as it was), +115% at 12. */
 const aiolosDash = () => 0.6 + 0.05 * ((G.data.aretai.Aiolos ?? 3) - 1);
 /** Energy a stadion walked costs (each new stretch of the wild on foot): 3 at Aiolos 3, nothing by Aiolos 10. */
@@ -2163,8 +2163,14 @@ abstract class PlayScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: t.y - 8, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
 
+  guardSaid = -1e9;
   /** A creature lands a blow: Energy lost, a knock back, and if you were already spent, you fall. */
   struck(a: Animal) {
+    // Aphrodite's Guard: no mortal raises a hand against a child and escapes the gods.
+    if (a.kind === "brigand" && G.data.lifeStage === 0) {
+      if (this.time.now - this.guardSaid > 6000) { this.guardSaid = this.time.now; G.say(pick(["The brigand raises his club over you, and stops. No one strikes a child under Aphrodite's eye.", "The robber's blow checks in the air. He spits, and will not touch you: the gods avenge children.", "\"Leave the child,\" one of them growls. \"I want no god's wrath on me.\""])); }
+      this.invuln = 1; return;
+    }
     SOUND.sfx("hurt");
     if (this.invuln > 0 || this.leaving) return;
     this.hurtAt = this.time.now;
@@ -2389,10 +2395,10 @@ abstract class PlayScene extends Phaser.Scene {
     for (const b of this.animals) if (b.state === "charge" || b.state === "recoil") { b.state = "idle"; b.sprite.setVelocity(0, 0); }
     if (typeof a === "string") {
       if (G.data.lifeThread <= 0) { ui(this).death(a); return; }
-      ui(this).sleep(this, true, `You are struck down by ${a}. Someone finds you and carries you home.\nYour Life Thread frays: ${G.data.lifeThread} of ${START_LIFE_THREAD} remain.`); return;
+      ui(this).sleep(this, true, `You are struck down by ${a}. Someone finds you and carries you home.\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`); return;
     }
     if (G.data.lifeThread <= 0) { ui(this).death(`${LORE[a.kind]?.name ?? a.kind}`); return; }
-    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. A shepherd finds you and carries you home.\nYour Life Thread frays: ${G.data.lifeThread} of ${START_LIFE_THREAD} remain.`);
+    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. A shepherd finds you and carries you home.\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`);
   }
 
   /** Space with a tool (or bare hands) at a creature right in front of you: a Thymos check to land a blow. */
@@ -4832,7 +4838,7 @@ function crownColors(): string[] | undefined {
   const ms = c.mats.map(material); return [ms[0].leaf, ...ms.map((m) => m.flower ?? (m.leaf !== ms[0].leaf ? m.leaf : "")).filter(Boolean)].slice(0, 3);
 }
 function dressPlayer(scene: Phaser.Scene) {
-  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
+  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   for (const s of scene.game.scene.getScenes(true)) { const p = (s as PlayScene).player; if (p?.active && p.texture) p.setTexture(SNEAK.on ? "player_c" : "player", Number(p.frame.name) || 0); }
 }
 /** Begin (or resume) a life: dress the player in their colors and open the world. */
@@ -4841,7 +4847,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost }); // for the tests
-  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
+  makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
   if (scene.scene.isActive("UI")) scene.scene.stop("UI");
@@ -4868,6 +4874,21 @@ class CreationScene extends Phaser.Scene {
   res = { Wealth: 4, Health: 4, Stealth: 4 };
   name = "";
   look = { tunic: TUNICS[0], hair: HAIRS[0], skin: SKINS[0] };
+  /** The Life Stage (index into LIFE_STAGES): chosen, never rolled. */
+  stage = DEFAULT_STAGE;
+  get ls() { return LIFE_STAGES[this.stage]; }
+  /** Redraw the one being made, in their colors and at their age. */
+  redress() { makePlayerTexture(this, this.look, undefined, undefined, undefined, this.ls.look); }
+  /** Choose a Life Stage: the Aretai are refitted to its points, keeping their shape. */
+  setStage(i: number) { this.stage = i; this.fitAretai(); this.redress(); this.note = ""; this.draw(); }
+  /** Bring the Aretai to exactly this stage's points: take from the highest, or give to the lowest. */
+  fitAretai() {
+    for (let guard = 0; guard < 200 && this.pointsLeft() !== 0; guard++) {
+      const by = [...ARETAI_ORDER].sort((a, b) => this.aretai[a] - this.aretai[b]);
+      if (this.pointsLeft() < 0) { const a = by[by.length - 1]; if (this.aretai[a] <= 1) break; this.aretai[a]--; }
+      else { const a = by.find((x) => this.aretai[x] < ARETAI_MAX_AT_CREATION); if (!a) break; this.aretai[a]++; }
+    }
+  }
   root?: Phaser.GameObjects.Container;
   naming = false;
   note = "";
@@ -4880,7 +4901,7 @@ class CreationScene extends Phaser.Scene {
   constructor() { super("Creation"); }
 
   create() {
-    this.done = false; this.naming = false; this.note = ""; this.sel = 0; this.mode = "four"; this.bg = undefined; this.bgKey = ""; this.page = "intro"; this.flawList = "";
+    this.done = false; this.naming = false; this.note = ""; this.sel = 0; this.mode = "four"; this.bg = undefined; this.bgKey = ""; this.page = "intro"; this.flawList = ""; this.stage = DEFAULT_STAGE;
     this.name = NAMES[d12i() % NAMES.length];
     this.rollAll();
     this.cameras.main.setBackgroundColor("#1f2a3a");
@@ -4921,6 +4942,7 @@ class CreationScene extends Phaser.Scene {
       const from = ARETAI_ORDER[d12i()], to = ARETAI_ORDER[d12i()];
       if (from !== to && this.aretai[from] > 1 && this.aretai[to] < ARETAI_MAX_AT_CREATION) { this.aretai[from]--; this.aretai[to]++; }
     }
+    this.fitAretai();
     this.favor = {};
     const plus = this.favorPool();
     for (let i = 0; i < plus; i++) { const g = WHEEL[d12i()].god; this.favor[g] = (this.favor[g] ?? 0) + 1; }
@@ -4933,9 +4955,9 @@ class CreationScene extends Phaser.Scene {
   }
 
   favorPool() { return FAVOR_PLUS + (BIRTHRIGHTS[this.picks[1] ?? 0].favorPoints ?? 0); }
-  pointsLeft() { return YOUNG_ADULT.aretaiPoints - ARETAI_ORDER.reduce((n, a) => n + this.aretai[a], 0); }
+  pointsLeft() { return this.ls.aretaiPoints - ARETAI_ORDER.reduce((n, a) => n + this.aretai[a], 0); }
   resLeft() { return RESOURCE_POINTS - this.res.Wealth - this.res.Health - this.res.Stealth; }
-  bonus(a: string) { return (BIRTHRIGHTS[this.picks[1]].aretai?.[a] ?? 0) + (TRAININGS[this.picks[3]].aretai?.[a] ?? 0); }
+  bonus(a: string) { return (BIRTHRIGHTS[this.picks[1]].aretai?.[a] ?? 0) + trainingShare(this.stage, TRAININGS[this.picks[3]].aretai?.[a] ?? 0); }
 
   canChoose(step: number) {
     if (step === 11) return false; // Moros stays hidden
@@ -4957,7 +4979,7 @@ class CreationScene extends Phaser.Scene {
     if (this.textures.exists(key)) this.textures.remove(key);
     const t = this.textures.createCanvas(key, N, N)!, c = t.getContext(), img = c.createImageData(N, N), d = img.data;
     const cols = WHEEL.map((w, i) => {
-      const fixed = i === 2 || i === 6 || i === 7, chosen = this.chosen.has(i) || (this.mode === "free" && TABLES[i] !== undefined) || [5, 8, 9].includes(i);
+      const fixed = i === 6 || i === 7, chosen = this.chosen.has(i) || (this.mode === "free" && TABLES[i] !== undefined) || [2, 5, 8, 9].includes(i);
       const k = Phaser.Display.Color.HexStringToColor(fixed ? "#3a3a46" : w.color);
       return [k.red, k.green, k.blue, Math.round(255 * (fixed ? 1 : chosen ? 0.85 : 0.4))];
     });
@@ -5023,7 +5045,7 @@ class CreationScene extends Phaser.Scene {
     // At the center: the one being made.
     const pi = this.add.image(WC.x, WC.y - 24, "player", 0).setScale(3); root.add(pi);
     txt(WC.x, WC.y + 6, this.name || "(unnamed)", 16).setOrigin(0.5, 0);
-    txt(WC.x, WC.y + 26, `${YOUNG_ADULT.name} · Life Thread ${YOUNG_ADULT.thread}`, 11, "#c9b48f").setOrigin(0.5, 0);
+    txt(WC.x, WC.y + 26, `${this.ls.name}, age ${this.ls.age} · Life Thread ${this.ls.thread}`, 11, "#c9b48f").setOrigin(0.5, 0);
     if (!review) button(WC.x - 34, WC.y + 44, "Name & look", () => { this.naming = true; this.draw(); }, true, 12);
     if (review) { this.drawReview(root, txt, button); return; }
 
@@ -5034,7 +5056,16 @@ class CreationScene extends Phaser.Scene {
     txt(px0, 100, STEP_HELP[this.sel], 12, "#e0d2b4", { wordWrap: { width: pw } });
     let y = 148;
     const table = TABLES[this.sel];
-    if (this.sel === 11) txt(px0, y, "Hidden. The Fates have already drawn it.\nIt will show itself in omens, dreams and oracles.", 14, "#a8a0c0");
+    if (this.sel === 2) {
+      LIFE_STAGES.forEach((e, i) => {
+        const on = this.stage === i;
+        const t = button(px0, y, `${on ? "›" : " "} ${i + 1}. ${e.name} (${e.age})  ·  ${e.gift}: ${e.thread} Life Thread${e.vit ? `, ${e.vit > 0 ? "+" : ""}${e.vit} Vitality` : ""}, ${e.aretaiPoints} Aretai, ${e.expertise} Expertise`, () => this.setStage(i), true, 11);
+        if (on) t.setColor("#f2c14e");
+        t.setWordWrapWidth(pw);
+        y += Math.max(16, t.height + 2);
+      });
+      txt(px0, y + 4, `${this.ls.gift}: ${this.ls.giftText}${this.ls.live ? "" : " (Its effect comes in a later build.)"}`, 11, "#c9b48f", { wordWrap: { width: pw } });
+    } else if (this.sel === 11) txt(px0, y, "Hidden. The Fates have already drawn it.\nIt will show itself in omens, dreams and oracles.", 14, "#a8a0c0");
     else if (table) {
       table.forEach((e, i) => {
         const on = this.picks[this.sel] === i;
@@ -5047,7 +5078,7 @@ class CreationScene extends Phaser.Scene {
       txt(px0, y + 4, tag, 11, "#c9b48f");
       if (this.mode !== "fates") button(px0 + 150, y + 4, this.chosen.has(this.sel) ? "Give it back to the Fates (roll)" : "Roll again", () => { this.chosen.delete(this.sel); this.rollTable(this.sel); this.draw(); }, true, 11);
     } else if (this.sel === 5) {
-      txt(px0, y, `Points left: ${this.pointsLeft()} of ${YOUNG_ADULT.aretaiPoints}`, 14, this.pointsLeft() ? "#fbe39a" : "#9ad07a"); y += 24;
+      txt(px0, y, `Points left: ${this.pointsLeft()} of ${this.ls.aretaiPoints}`, 14, this.pointsLeft() ? "#fbe39a" : "#9ad07a"); y += 24;
       ARETAI_ORDER.forEach((a, i) => {
         const v = this.aretai[a], b = this.bonus(a);
         txt(px0, y, `${a}`, 13); txt(px0 + 90, y, `${WHEEL[i].god}`, 10, "#c9b48f");
@@ -5072,7 +5103,7 @@ class CreationScene extends Phaser.Scene {
       txt(px0, y, `Points left: ${this.resLeft()} of ${RESOURCE_POINTS}`, 14, this.resLeft() ? "#fbe39a" : "#9ad07a"); y += 26;
       const br = BIRTHRIGHTS[this.picks[1]], as = ASTHENEIAI[this.picks[10]];
       const extra = { Wealth: (br.wealth ?? 0) + (as.wealth ?? 0), Health: (br.health ?? 0) + (as.health ?? 0), Stealth: br.stealth ?? 0 };
-      const what = { Wealth: (n: number) => `${Math.max(0, n) * SILVER_PER_WEALTH} silver to start`, Health: (n: number) => `${6 * Math.max(2, n)} Vitality`, Stealth: (n: number) => `creatures notice you ${Math.abs((n - 4) * 4)}% ${n >= 4 ? "later" : "sooner"}` };
+      const what = { Wealth: (n: number) => `${Math.max(0, n) * SILVER_PER_WEALTH} silver to start`, Health: (n: number) => `${6 * Math.max(2, n) + this.ls.vit} Vitality`, Stealth: (n: number) => `creatures notice you ${Math.abs((n - 4) * 4)}% ${n >= 4 ? "later" : "sooner"}` };
       for (const k of ["Wealth", "Health", "Stealth"] as const) {
         const v = this.res[k], total = v + extra[k];
         txt(px0, y, k, 14);
@@ -5084,8 +5115,7 @@ class CreationScene extends Phaser.Scene {
       }
     } else {
       const info: Record<number, string> = {
-        2: `${YOUNG_ADULT.name} (${YOUNG_ADULT.gift}): ${YOUNG_ADULT.thread} Life Thread, ${YOUNG_ADULT.aretaiPoints} Aretai points, ${YOUNG_ADULT.expertise} Expertise points.\nOther life stages come with childhood starts, aging and heirs.`,
-        6: `${YOUNG_ADULT.expertise} Expertise points are waiting. Expertises arrive in a later build.`,
+        6: `${this.ls.expertise} Expertise points are waiting. Expertises arrive in a later build.`,
         7: "One Natural Thaumata, matching one of your two highest Aretai, arrives in a later build.",
       };
       txt(px0, y, info[this.sel] ?? "", 13, "#e0d2b4", { wordWrap: { width: pw } });
@@ -5141,6 +5171,7 @@ class CreationScene extends Phaser.Scene {
     top.slice(0, 4).forEach((a, i) => { this.aretai[a] += give[i]; spare += give[i]; });
     const rest = ARETAI_ORDER.filter((a) => !top.slice(0, 4).includes(a));
     for (let i = 0; spare > 0; i = (i + 1) % rest.length) { if (this.aretai[rest[i]] > 2) { this.aretai[rest[i]]--; spare--; } }
+    this.fitAretai(); // the points of your Life Stage
   }
   /** An entry's effects in plain words. */
   effectWords(e: TableEntry): string {
@@ -5156,7 +5187,7 @@ class CreationScene extends Phaser.Scene {
   drawGuide() {
     this.root?.destroy();
     const g = GUIDE.find((x) => x.id === this.page);
-    this.sel = g ? g.steps[0] : 0;
+    this.sel = g ? g.steps[0] ?? 6 : 0; // the name page borrows Logos' backdrop
     this.drawBackdrop();
     const root = this.add.container(0, 0); this.root = root;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
@@ -5201,9 +5232,10 @@ class CreationScene extends Phaser.Scene {
     const pi = this.add.image(142, 160, "player", 0).setScale(5); root.add(pi);
     txt(142, 210, this.name || "(no name yet)", 18, this.name ? "#fbe39a" : "#8d877b").setOrigin(0.5, 0);
     const sofar = [
+      `${this.ls.name}, age ${this.ls.age}`,
       `Born under ${SIGNS[this.picks[0]].name.replace(/^The /, "the ")}`,
       `${BIRTHRIGHTS[this.picks[1]].name.replace(/^The /, "")} upbringing`,
-      `Trained in ${TRAININGS[this.picks[3]].name.toLowerCase()}`,
+      `${this.stage < 3 ? "Raised toward" : "Trained in"} ${TRAININGS[this.picks[3]].name.toLowerCase()}`,
     ];
     const strong = ARETAI_ORDER.map((a) => [a, Math.min(12, this.aretai[a] + this.bonus(a))] as [string, number]).sort((x, y) => y[1] - x[1]).slice(0, 3);
     sofar.push(`Best at: ${strong.map(([a, v]) => `${a} ${v}`).join(", ")}`);
@@ -5240,11 +5272,27 @@ class CreationScene extends Phaser.Scene {
           list.forEach((c, i) => {
             const on = this.look[key] === c;
             const sw = this.add.rectangle(X + 90 + i * 40, y + 9, 30, 22, Phaser.Display.Color.HexStringToColor(c).color).setStrokeStyle(on ? 3 : 1, on ? 0xf2c14e : 0x6b4a2b)
-              .setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.look[key] = c; makePlayerTexture(this, this.look); this.draw(); });
+              .setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.look[key] = c; this.redress(); this.draw(); });
             root.add(sw);
           });
         };
         row("Chiton", 240, TUNICS, "tunic"); row("Hair", 290, HAIRS, "hair"); row("Skin", 340, SKINS, "skin");
+        break;
+      }
+      case "stage": {
+        const ls = this.ls;
+        const young = this.stage < 3 ? " Children aren't trained in a trade yet: your Training gives nothing until you're grown." : this.stage === 3 ? " An Apprentice is still learning: your Training gives 3 points less." : "";
+        head("How old are you?", `A life can begin at any of twelve stages, about six years each. The young have more Life Thread and toughness but fewer Aretai points; the old know more but have little thread left. Each stage has a god watching over it.\n${ls.name}, age ${ls.age}: ${ls.thread} Life Thread${ls.vit ? `, ${ls.vit > 0 ? "+" : ""}${ls.vit} Vitality` : ""}, ${ls.aretaiPoints} Aretai points, ${ls.expertise} Expertise. ${ls.gift}: ${ls.giftText}${ls.live ? "" : " (Its effect comes in a later build.)"}${young}`);
+        const cw = (PW - 12) / 2, ch = 52, y0 = 222;
+        LIFE_STAGES.forEach((e, i) => {
+          const x = X + (i % 2) * (cw + 12), y = y0 + Math.floor(i / 2) * ch, on = this.stage === i;
+          const box = this.add.rectangle(x, y, cw, ch - 6, on ? 0x3a2c1a : 0x1a1a24, on ? 0.95 : 0.7).setOrigin(0, 0).setStrokeStyle(on ? 2 : 1, on ? 0xf2c14e : 0x4a4a5a);
+          root.add(box);
+          txt(x + 10, y + 5, `${e.name}  ·  from age ${e.age}`, 13, on ? "#f2c14e" : "#f2e6c9");
+          txt(x + 10, y + 24, `${e.thread} Life Thread · ${e.aretaiPoints} Aretai · ${e.gift}`, 11, "#c9b48f", { wordWrap: { width: cw - 20 } });
+          box.setInteractive({ useHandCursor: true }).on("pointerover", () => { if (!on) box.setStrokeStyle(1, 0xc9b48f); }).on("pointerout", () => { if (!on) box.setStrokeStyle(1, 0x4a4a5a); })
+            .on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.setStage(i); });
+        });
         break;
       }
       case "sign": {
@@ -5263,17 +5311,17 @@ class CreationScene extends Phaser.Scene {
       }
       case "training": {
         const e = TRAININGS[this.picks[3]];
-        head("What were you raised to do?", `Your education and trade. It gives the biggest head start of all: +3, +2 and +1 to three Aretai.\n${e.name}: you were brought up in ${TRAIN_FLAVOR[e.name] ?? "it"}. ${who(3)}`);
+        head("What were you raised to do?", `Your education and trade. It gives the biggest head start of all: +3, +2 and +1 to three Aretai.${this.stage < 3 ? ` As ${aStage(this.ls.name)} you're too young to be trained yet: this is only what you're being raised toward, and gives nothing until you're grown.` : this.stage === 3 ? " As an Apprentice you're still learning it: one less to each (+2, +1, +0)." : ""}\n${e.name}: you were brought up in ${TRAIN_FLAVOR[e.name] ?? "it"}. ${who(3)}`);
         cards(3, 196, (x) => [x.name, `${this.effectWords(x)}: ${TRAIN_FLAVOR[x.name] ?? ""}`]);
         fates("Let the Fates choose", () => { this.chosen.delete(3); this.rollTable(3); this.draw(); });
         break;
       }
       case "aretai": {
         const left = this.pointsLeft();
-        head("What are you good at?", `Your twelve Aretai, the excellences. Spread ${YOUNG_ADULT.aretaiPoints} points among them: 3 is ordinary, ${ARETAI_MAX_AT_CREATION} the most you can start with (before what your upbringing and training add, shown in gold). Higher means that kind of work goes better and costs you less.`);
+        head("What are you good at?", `Your twelve Aretai, the excellences. As ${aStage(this.ls.name)}, spread ${this.ls.aretaiPoints} points among them: 3 is ordinary, ${ARETAI_MAX_AT_CREATION} the most you can start with (before what your upbringing and training add, shown in gold). Higher means that kind of work goes better and costs you less.`);
         txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
         button(X + 160, 169, "Suggest for me", () => { this.suggestAretai(); this.note = ""; this.draw(); }, true, 12);
-        button(X + 290, 169, "Even (3 each)", () => { this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 3])); this.draw(); }, true, 12);
+        button(X + 290, 169, "Even", () => { this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 1])); this.fitAretai(); this.draw(); }, true, 12);
         button(X + 410, 169, "Let the Fates roll", () => { const keep = { ...this.picks }; const ch = new Set(this.chosen), f = { ...this.favor }, r = { ...this.res }; this.rollAll(); this.picks = keep; this.chosen = ch; this.favor = f; this.res = r; this.draw(); }, true, 12);
         ARETAI_ORDER.forEach((a, i) => {
           const y = 196 + i * 28, v = this.aretai[a], b = this.bonus(a);
@@ -5308,7 +5356,7 @@ class CreationScene extends Phaser.Scene {
         txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
         const br = BIRTHRIGHTS[this.picks[1]], as = ASTHENEIAI[this.picks[10]];
         const extra = { Wealth: (br.wealth ?? 0) + (as.wealth ?? 0), Health: (br.health ?? 0) + (as.health ?? 0), Stealth: br.stealth ?? 0 };
-        const what = { Wealth: (n: number) => `${Math.max(0, n) * SILVER_PER_WEALTH} silver in your purse to start: seeds, tools, a first animal.`, Health: (n: number) => `${6 * Math.max(2, n)} Vitality: how many blows and falls you can take.`, Stealth: (n: number) => `Creatures notice you ${Math.abs((n - 4) * 4)}% ${n >= 4 ? "later" : "sooner"} than most: easier hunting, fewer fights.` };
+        const what = { Wealth: (n: number) => `${Math.max(0, n) * SILVER_PER_WEALTH} silver in your purse to start: seeds, tools, a first animal.`, Health: (n: number) => `${6 * Math.max(2, n) + this.ls.vit} Vitality${this.ls.vit ? ` (${this.ls.vit > 0 ? "+" : ""}${this.ls.vit} for your age)` : ""}: how many blows and falls you can take.`, Stealth: (n: number) => `Creatures notice you ${Math.abs((n - 4) * 4)}% ${n >= 4 ? "later" : "sooner"} than most: easier hunting, fewer fights.` };
         (["Wealth", "Health", "Stealth"] as const).forEach((k, i) => {
           const y = 210 + i * 70, v = this.res[k], total = v + extra[k];
           txt(X, y, k, 18);
@@ -5360,8 +5408,9 @@ class CreationScene extends Phaser.Scene {
     const best = [...ARETAI_ORDER].sort((x, y) => total(y) - total(x)).slice(0, 4);
     const fav = Object.entries(this.favor).filter(([, v]) => v).map(([g, v]) => `${g} ${v > 0 ? "+" : ""}${v}`);
     const br2 = BIRTHRIGHTS[this.picks[1]], as = ASTHENEIAI[this.picks[10]];
-    const silver = Math.max(0, this.res.Wealth + (br2.wealth ?? 0) + (as.wealth ?? 0)) * SILVER_PER_WEALTH, hp = 6 * Math.max(2, this.res.Health + (br2.health ?? 0) + (as.health ?? 0));
+    const silver = Math.max(0, this.res.Wealth + (br2.wealth ?? 0) + (as.wealth ?? 0)) * SILVER_PER_WEALTH, hp = 6 * Math.max(2, this.res.Health + (br2.health ?? 0) + (as.health ?? 0)) + this.ls.vit;
     const lines: [string, string, string][] = [
+      ["stage", "Age", `${this.ls.age}, ${aStage(this.ls.name)} (${this.ls.gift}): ${this.ls.thread} Life Thread`],
       ["sign", "Born", `under ${sign.name.replace(/^The /, "the ")} (+1 favor with ${SIGN_GOD[this.picks[0]]})`],
       ["birth", "Raised", `${br.name.replace(/^The /, "in the ")}: ${(BIRTH_FLAVOR[br.name] ?? "").replace(/^./, (c) => c.toLowerCase())}`],
       ["training", "Trained", `in ${tr.name.toLowerCase()}, ${TRAIN_FLAVOR[tr.name] ?? ""}`],
@@ -5392,7 +5441,7 @@ class CreationScene extends Phaser.Scene {
 
   stepValue(i: number): string {
     if (TABLES[i]) return i === 11 ? "hidden" : TABLES[i][this.picks[i]].name;
-    if (i === 2) return YOUNG_ADULT.name;
+    if (i === 2) return this.ls.name;
     if (i === 5) return this.pointsLeft() ? `${this.pointsLeft()} to spend` : "spent";
     if (i === 8) { const best = Object.entries(this.favor).sort((a, b) => b[1] - a[1])[0]; return best && best[1] > 0 ? `${best[0]} +${best[1]}` : "—"; }
     if (i === 9) return `W${this.res.Wealth} H${this.res.Health} S${this.res.Stealth}`;
@@ -5410,7 +5459,7 @@ class CreationScene extends Phaser.Scene {
       txt(x0, y, label, 13, "#c9b48f");
       list.forEach((c, i) => {
         const sw = this.add.rectangle(x0 + 90 + i * 34, y + 8, 26, 18, Phaser.Display.Color.HexStringToColor(c).color).setStrokeStyle(this.look[key] === c ? 3 : 1, this.look[key] === c ? 0xf2c14e : 0x6b4a2b)
-          .setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.look[key] = c; makePlayerTexture(this, this.look); this.draw(); });
+          .setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.look[key] = c; this.redress(); this.draw(); });
         root.add(sw);
       });
     };
@@ -5439,7 +5488,8 @@ class CreationScene extends Phaser.Scene {
     d.vitality = 6 * Math.max(2, d.health);
     d.stealth = Math.max(0, this.res.Stealth + (br.stealth ?? 0));
     if (ast.rel) { for (const id of Object.keys(VILLAGERS)) if (!ast.relWith || ast.relWith === id) st.npcRec(id).rel = ast.rel; }
-    d.lifeThread = YOUNG_ADULT.thread;
+    d.lifeStage = this.stage; d.startAge = this.ls.age; d.lifeThread = d.threadMax = this.ls.thread;
+    d.vitality = st.vitalityMax;
     d.birth = { sign: sign.name, birthright: br.name, training: tr.name, hamartia: [ham.name, ham.text], astheneia: [ast.name, ast.text], moros: [mor.name, mor.text] };
     st.say(`${d.name}, ${sign.name.replace(/^The /, "born under the ")}, of the ${br.name.replace(/^The /, "")}, trained in ${tr.name.toLowerCase()}.`);
     startLife(this, st);
@@ -5448,9 +5498,9 @@ class CreationScene extends Phaser.Scene {
 const WC = { x: 250, y: 330, r0: 95, r1: 205 };
 /** A color mixed toward white, for names that must read on a dark panel. */
 const lighten = (hex: string, t: number) => { const c = Phaser.Display.Color.HexStringToColor(hex); const m = (v: number) => Math.round(v + (255 - v) * t); return `rgb(${m(c.red)},${m(c.green)},${m(c.blue)})`; };
-/** The guide's pages, in order, and the Wheel's steps each one covers (Life Stage, Expertises, Thaumatai and Moros have no page). */
+/** The guide's pages, in order, and the Wheel's steps each one covers (Expertises, Thaumatai and Moros have no page; the name page borrows Logos' backdrop). */
 const GUIDE: { id: string; label: string; steps: number[] }[] = [
-  { id: "name", label: "Name", steps: [2] }, { id: "sign", label: "Sign", steps: [0] }, { id: "birth", label: "Birth", steps: [1] }, { id: "training", label: "Training", steps: [3] },
+  { id: "name", label: "Name", steps: [] }, { id: "stage", label: "Age", steps: [2] }, { id: "sign", label: "Sign", steps: [0] }, { id: "birth", label: "Birth", steps: [1] }, { id: "training", label: "Training", steps: [3] },
   { id: "aretai", label: "Aretai", steps: [5] }, { id: "gods", label: "Gods", steps: [8] }, { id: "means", label: "Means", steps: [9] }, { id: "flaws", label: "Flaws", steps: [4, 10] },
 ];
 
@@ -13639,7 +13689,7 @@ class UIScene extends Phaser.Scene {
     this.purse.setText(`Purse: ${money(G.data.silver)}`);
     const ml = G.data.meal, hrs = (u: number) => Math.max(1, Math.ceil(u - G.absHour));
     const fed = [ml.aretai && ml.aretai.until > G.absHour ? `${ml.aretai.ar} +${ml.aretai.n} (${hrs(ml.aretai.until)}h)` : "", ml.favor && ml.favor.until > G.absHour ? `${ml.favor.god} near (${hrs(ml.favor.until)}h)` : ""].filter(Boolean).join(" · ");
-    const lt = `Life Thread ${"●".repeat(G.data.lifeThread)}${"○".repeat(Math.max(0, START_LIFE_THREAD - G.data.lifeThread))}${fed ? `\nFed: ${fed}` : ""}`;
+    const lt = `Life Thread ${"●".repeat(G.data.lifeThread)}${"○".repeat(Math.max(0, G.data.threadMax - G.data.lifeThread))}${fed ? `\nFed: ${fed}` : ""}`;
     if (this.thread.text !== lt) this.thread.setText(lt);
     const p = G.patron;
     if (p) {
@@ -14976,7 +15026,7 @@ class UIScene extends Phaser.Scene {
     G.addFatigue(-30); for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = G.essenceMax[k];
     const boons: Record<string, () => string> = {
       Demeter: () => { G.addOrDrop(seedId("Millet"), 5); G.addOrDrop(seedId("Chickpeas"), 5); return "Your fields will remember this day. She leaves seed grain in your hands."; },
-      Hera: () => { G.data.lifeThread = Math.min(START_LIFE_THREAD, G.data.lifeThread + 1); return "Hera, queen of heaven. She touches your brow, and a frayed strand of your Life Thread is mended."; },
+      Hera: () => { G.data.lifeThread = Math.min(G.data.threadMax, G.data.lifeThread + 1); return "Hera, queen of heaven. She touches your brow, and a frayed strand of your Life Thread is mended."; },
       Athena: () => { for (const id of Object.keys(G.data.lore.tier)) if (G.data.lore.tier[id] === 0) G.data.lore.tier[id] = 1; return "Grey-eyed Athena. Things you had only glimpsed come suddenly clear."; },
       Hermes: () => { G.data.silver += 40; return "Quick Hermes, laughing. 2 gold glints in your palm, where you don't remember any."; },
       Zeus: () => { favor("Zeus", 1); return "The sky darkens, then clears. Zeus, father of gods and men, who keeps the law of guests. He is pleased."; },
@@ -15244,11 +15294,11 @@ class UIScene extends Phaser.Scene {
     const best = favors.filter(([, f]) => f >= 1).sort((x, y) => y[1] - x[1])[0] ?? null;
     const worst = favors.filter(([, f]) => f <= -4).sort((x, y) => x[1] - y[1])[0] ?? null;
     const tier = best ? (best[1] >= 10 ? 4 : best[1] >= 8 ? 3 : best[1] >= 4 ? 2 : 1) : 0;
-    makePortrait(this, "portrait", G.data.look, first, second, best?.[0] ?? null, tier, worst?.[0] ?? null);
+    makePortrait(this, "portrait", G.stage.look === "elder" ? { ...G.data.look, hair: greyHair(G.data.look.hair) } : G.data.look, first, second, best?.[0] ?? null, tier, worst?.[0] ?? null);
     const EPITHET: Record<string, string> = { Phoenix: "the Charming", Kardia: "the Hunter", Oikos: "of the Hearth", Techne: "the Skilled", Metis: "the Cunning", Gnosis: "the Knowing", Logos: "the Well-spoken", Ourania: "the Sweet-voiced", Pneuma: "the Inspired", Aiolos: "the Swift-footed", Thymos: "the Bold", Kratos: "the Strong" };
     const favorWord = best ? `${best[1] >= 10 ? "chosen of" : best[1] >= 8 ? "dear to" : best[1] >= 4 ? "beloved of" : "noticed by"} ${best[0]}` : "";
     const title = `${G.data.name || "You"} ${EPITHET[first]}${favorWord ? `, ${favorWord}` : ""}`;
-    const { root, font, x0, y0, h } = this.sheetFrame(title, b ? `${b.sign} · born to ${b.birthright} · trained in ${b.training} · Young Adult` : "Young Adult", 586);
+    const { root, font, x0, y0, h } = this.sheetFrame(title, `${b ? `${b.sign} · born to ${b.birthright} · ${G.data.lifeStage < 3 ? "raised toward" : "trained in"} ${b.training} · ` : ""}${G.stage.name}, age ${G.age}`, 586);
     // The portrait and the body.
     root.add(this.add.rectangle(x0 + 22, y0 + 62, 198, 198, 0x0d0a08).setOrigin(0, 0).setStrokeStyle(2, 0x8a6a4a));
     root.add(this.add.image(x0 + 25, y0 + 65, "portrait").setOrigin(0, 0).setScale(3));
@@ -15256,7 +15306,7 @@ class UIScene extends Phaser.Scene {
     let sy = y0 + 270;
     stat(sy, "Vitality", `${Math.ceil(G.data.vitality)} / ${G.vitalityMax}`, "#e8a090"); sy += 18;
     stat(sy, "Energy", `${Math.round(100 - G.data.fatigue)} / 100`); sy += 18;
-    stat(sy, "Life Thread", `${G.data.lifeThread} of ${START_LIFE_THREAD}`, "#e8c0b0"); sy += 18;
+    stat(sy, "Life Thread", `${G.data.lifeThread} of ${G.data.threadMax}`, "#e8c0b0"); sy += 18;
     stat(sy, "Health · Stealth", `${G.data.health} · ${G.data.stealth}${G.gear.stealth ? ` (${G.stealthNow(false)} in your gear)` : ""}`); sy += 18;
     stat(sy, "Essence (E W A F)", (["Earth", "Water", "Air", "Fire"] as const).map((k) => Math.round(G.essenceMax[k])).join(" · ")); sy += 18;
     stat(sy, "Purse", money(G.data.silver), "#fbe39a"); sy += 18;
