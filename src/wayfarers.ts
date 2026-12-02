@@ -160,17 +160,17 @@ export const theTitle = (t: string) => (/^an? /i.test(t) ? t.replace(/^an? /i, "
 export function wayChance(near: number, roads: number): number {
   const prox = near <= 1 ? 1 : near === 2 ? 0.6 : near === 3 ? 0.3 : 0.12;
   const road = roads <= 0 ? 0.35 : roads === 1 ? 0.8 : roads === 2 ? 1.1 : 1.3;
-  return 0.45 * prox * road;
+  return 0.3 * prox * road; // (0.45 until Dec 2: George found people on the road a little too common)
 }
 /**
  * How likely brigands are lying in wait on a road: they keep away from the farms and the village, where they'd be
  * known and hunted, and work the long empty roads where travelers are alone. None next to home; about one road in
- * six out past the fourth ring, more where roads meet, more at night. Off the roads they are only the rare chance
+ * nine out past the fourth ring, more where roads meet, more at night. Off the roads they are only the rare chance
  * meeting of the ordinary roll.
  */
 export function brigandChance(near: number, roads: number, day: boolean): number {
   if (roads <= 0 || near <= 1) return 0;
-  const far = near === 2 ? 0.03 : near === 3 ? 0.07 : near === 4 ? 0.12 : 0.16;
+  const far = near === 2 ? 0.02 : near === 3 ? 0.047 : near === 4 ? 0.08 : 0.107; // (two thirds of what they were till Dec 2)
   return far * (roads === 1 ? 1 : roads === 2 ? 1.2 : 1.4) * (day ? 1 : 1.5);
 }
 export function rollWayfarers(r: () => number, o: { terrain: number; road: boolean; depth: number; day: boolean; water: boolean; monster: boolean; hutHere: boolean; only?: (w: WayDef) => boolean; chance?: number; ambush?: number }): WayDef | null {
