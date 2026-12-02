@@ -139,6 +139,8 @@ export const ITEMS: Record<string, ItemDef> = {
   Feather: { id: "Feather", value: 1, name: "Feathers", kind: "material", desc: "For fletching and small charms." },
   WildGrapes: { id: "WildGrapes", value: 2, name: "Wild grapes", kind: "material", desc: "Small and sour, but good for the vat, and cuttings for a vineyard." },
   Plum: { id: "Plum", value: 3, name: "Wild plums", kind: "material", desc: "Sweet fruit for eating fresh or drying." },
+  Figs: { id: "Figs", value: 3, name: "Figs", greek: "syka", kind: "material", desc: "Soft purple figs from a wild fig tree, ripe at the end of summer. Dionysus' fruit, and Demeter's gift." },
+  Dates: { id: "Dates", value: 4, name: "Dates", greek: "phoinikes", kind: "material", desc: "Sweet dates from a palm, ripe in autumn: they keep well on a long road. Leto clung to a palm on Delos when she bore Apollo." },
   Cornel: { id: "Cornel", value: 3, name: "Cornelian cherries", kind: "material", desc: "Tart red fruit. The wood makes the best javelins." },
   Purslane: { id: "Purslane", value: 1, name: "Purslane", kind: "material", desc: "Fleshy wild greens from the field edges." },
   Oats: { id: "Oats", value: 1, name: "Wild oats", kind: "material", desc: "Fodder: the goats will eat it from the manger." },

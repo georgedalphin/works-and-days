@@ -62,7 +62,7 @@ let inDark = false;
 const darkPen = () => (!inDark || G.warded("Hecate") || G.data.divine.day.hecateLight === G.dayNumber ? 0 : Math.max(0, Math.min(6, 3 - G.boon("Hecate"))));
 
 /** Things that fill a tile: arrows and dropped things are lost in them. */
-const BLOCKING = [T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF];
+const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF];
 /** Water: 1 for shallows (wade), 2 for deep (swim), 0 for none. */
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
@@ -71,7 +71,18 @@ const BUSHES: Record<number, number> = { [T.BRUSH]: 0.55, [T.REEDS]: 0.6, [T.THO
  * Trees block only at the trunk, and the trunk is narrow: you (and the beasts) can squeeze between two trees standing side by
  * side, but slowly (treeFactor). Folk on the road walk through a stand of trees where it's quicker than going round.
  */
-const TRUNKS: Record<number, number> = { [T.TREE]: 3, [T.OLIVE]: 3, [T.PINE]: 3, [T.SAPLING]: 2.5 };
+const TRUNKS: Record<number, number> = { [T.TREE]: 3, [T.OLIVE]: 3, [T.PINE]: 3, [T.SAPLING]: 2.5, [T.HOLM]: 3, [T.FIG]: 3, [T.CYPRESS]: 2.5, [T.PLANE]: 3.5, [T.WILLOW]: 3, [T.PALM]: 2.5 };
+/** The trees drawn standing taller than their square (the image and its frames), over a hidden tile (PlayScene.dressTall). */
+const TALL_TREES: Record<number, [string, number]> = { [T.CYPRESS]: ["tree_cypress", 2], [T.PLANE]: ["tree_plane", 1], [T.WILLOW]: ["tree_willow", 1], [T.PALM]: ["palm", 1] };
+/** Trees the axe fells: what they're called, the wood they give, and their lore. (The olive is never cut; the pine has its own way.) */
+const FELLED: Record<number, { name: string; wood: number; lore: string }> = {
+  [T.TREE]: { name: "oak", wood: 6, lore: "oak" }, [T.HOLM]: { name: "holm oak", wood: 6, lore: "holm" }, [T.FIG]: { name: "fig tree", wood: 3, lore: "fig" },
+  [T.CYPRESS]: { name: "cypress", wood: 5, lore: "cypress" }, [T.PLANE]: { name: "plane tree", wood: 7, lore: "plane" }, [T.WILLOW]: { name: "willow", wood: 4, lore: "willow" }, [T.PALM]: { name: "date palm", wood: 3, lore: "palm" },
+};
+/** Fruit picked by hand from a tree in its months (the fig at summer's end, the palm in autumn), every few days. */
+const TREE_FRUIT: Record<number, { item: string; n: number; months: number[]; every: number; tree: string }> = {
+  [T.FIG]: { item: "Figs", n: 3, months: [1, 2, 3], every: 3, tree: "fig tree" }, [T.PALM]: { item: "Dates", n: 3, months: [3, 4, 5], every: 4, tree: "palm" },
+};
 /** Small rocks block only their own footprint, [width, height, centre y in the tile], not the whole tile:
  *  the stone is drawn 8 px wide in the middle of its tile, so there is room to step round its edges. */
 const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5], [T.STALAG]: [6, 4, 12] };
@@ -543,7 +554,7 @@ const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 3));
 /** Extra yield for things you understand fully. */
 const mastery = (id: string, n = 1) => (G.lore(id) >= 3 ? n : 0);
 const OBJ_SUBJECT: Record<number, string> = {
-  [T.TREE]: "oak", [T.SAPLING]: "oak", [T.BRUSH]: "bramble", [T.STONE]: "stone", [T.BOULDER]: "stone", [T.FLOWERS]: "poppy", [T.OLIVE]: "olive",
+  [T.TREE]: "oak", [T.SAPLING]: "oak", [T.HOLM]: "holm", [T.FIG]: "fig", [T.CYPRESS]: "cypress", [T.PLANE]: "plane", [T.WILLOW]: "willow", [T.PALM]: "palm", [T.BRUSH]: "bramble", [T.STONE]: "stone", [T.BOULDER]: "stone", [T.FLOWERS]: "poppy", [T.OLIVE]: "olive",
   [T.PINE]: "pine", [T.REEDS]: "reed", [T.THORN]: "thornscrub",
 };
 const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vague);
@@ -689,16 +700,22 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
           sp[hitKey] = G.dayNumber; G.markFresh(item);
           G.say(`You cut a leafy spray from the ${tree}, with a word of thanks: ${give(item, 2)}. Weave it today, while it's fresh.`);
         }
+        else if (obj === T.WILLOW) { // a strip of bark, once a day from each willow
+          const sp = (G.data.sprigs ??= {});
+          if (sp[hitKey] === G.dayNumber) { G.say("You've taken what bark this willow can spare today."); return true; }
+          sp[hitKey] = G.dayNumber; G.markFresh("WillowBark");
+          G.say(`You cut a strip of bark from the willow: ${give("WillowBark", 2)}.`);
+        }
         else G.say("The sickle is for brush, flowers, and sprigs from trees.");
         return true;
       case "axe":
         if (obj === T.SAPLING) { const b = labor(EFFORT.sapling, 4, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.say(`You fell the sapling: ${give("Wood", 2)}${b}`); }
-        else if (obj === T.TREE) {
-          const b = labor(EFFORT.chop, 4, "Kratos"); if (b === null) return true;
+        else if (FELLED[obj]) {
+          const f = FELLED[obj], b = labor(EFFORT.chop, 4, "Kratos"); if (b === null) return true;
           const k = hitKey; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
           const hits = G.toolLevel("axe") >= 2 ? 2 : TREE_HITS;
-          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`The oak comes down: ${give("Wood", 6 + mastery("oak", 2))}${b}`); rollFind("tree", FIND_CHANCE.tree * (["Spring", "Summer"].includes(G.month.season) ? 1 : 0.5)); }
-          else { G.say(`You swing the axe into the oak (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, T.TREE, 4); }
+          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`The ${f.name} comes down: ${give("Wood", f.wood + mastery(f.lore === "holm" ? "oak" : f.lore, 2))}${b}`); rollFind("tree", FIND_CHANCE.tree * (["Spring", "Summer"].includes(G.month.season) ? 1 : 0.5)); }
+          else { G.say(`You swing the axe into the ${f.name} (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, obj, 4); }
         }
         else if (obj === T.OLIVE) G.say("You would never cut an olive tree. Athena would not forgive it.");
         else if (obj === T.FENCE) G.say("That's the goats' fence.");
@@ -726,8 +743,14 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
       default:
         // Bare hands, or a material in hand.
         if (obj === T.FLOWERS) { sc.clearObject(x, y); G.say(`You pick wildflowers: ${give("Flowers", 1)}`); }
+        else if (TREE_FRUIT[obj]) {
+          const fr = TREE_FRUIT[obj], sp = (G.data.sprigs ??= {}), fk = `fruit:${hitKey}`;
+          if (!fr.months.includes(G.data.month)) G.say(`A ${fr.tree}. ${fr.item === "Figs" ? "Its figs ripen at the end of summer." : "Its dates ripen in autumn."}`);
+          else if (sp[fk] !== undefined && G.dayNumber - sp[fk] < fr.every) G.say(`You've picked this ${fr.tree} over. More will ripen in a few days.`);
+          else { sp[fk] = G.dayNumber; G.markFresh(fr.item); G.say(`You pick ${fr.item.toLowerCase()} from the ${fr.tree}: ${give(fr.item, fr.n + mastery(fr.item === "Figs" ? "fig" : "palm"), undefined, "grab")}`); }
+        }
         else if (obj === T.BRUSH) { const b = labor(EFFORT.pull, 3, "Oikos"); if (b === null) return true; sc.clearObject(x, y); G.say(`You pull up the brush by hand: ${give("Fiber", 1 + mastery("bramble"))}${b}`); }
-        else if (obj === T.TREE || obj === T.SAPLING || obj === T.STONE || obj === T.BOULDER) G.say("You need a tool for that. Choose one with the number keys 1–0.");
+        else if (FELLED[obj] || obj === T.SAPLING || obj === T.STONE || obj === T.BOULDER) G.say("You need a tool for that. Choose one with the number keys 1–0.");
     }
   return true;
 }
@@ -2706,6 +2729,8 @@ abstract class PlayScene extends Phaser.Scene {
       [T.TREE]: [0x8a5f35, 0x5e7f34, 0x71953f], [T.SAPLING]: [0x8a5f35, 0x71953f], [T.OLIVE]: [0x8a9a6a],
       [T.STONE]: [0x9c968a, 0xc4bdae, 0x6c675e], [T.BOULDER]: [0x9c968a, 0x6c675e],
       [T.BRUSH]: [0x6f8a3a, 0x8fa04a, 0x5a6b2c], [T.FLOWERS]: [0xe85f7a, 0xf2c14e, 0xe8e2f0, 0x5e7f34],
+      [T.HOLM]: [0x5a5048, 0x34492a, 0x4a6434], [T.FIG]: [0x9a9080, 0x6a8a3a, 0x8aaa52], [T.CYPRESS]: [0x5a3d22, 0x2e5a2a, 0x3e6e34], [T.PLANE]: [0xb8ad94, 0x4a7a2a, 0x6f9a3a],
+      [T.WILLOW]: [0x6b5a45, 0x7a9a4a, 0xa8c070], [T.PALM]: [0x8a6038, 0x3f6b34, 0x5a8a48],
       [T.PINE]: [0x8a5f35, 0x2f4a2a, 0x4a6a3a], [T.REEDS]: [0x8a9a4a, 0x7a5a33], [T.THORN]: [0x7a6a3a, 0xe0d8b8],
     };
     const c = cols[tile] ?? [0x8d877b];
@@ -2725,7 +2750,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (tile < 0) return;
     const x = tx * TILE + 8, y = ty * TILE + 16;
     const ghost = this.add.image(x, y, "tiles", `t${tile}`).setOrigin(0.5, 1).setDepth(y + 1);
-    if (tile === T.TREE || tile === T.SAPLING || tile === T.PINE) {
+    if (tile === T.SAPLING || tile === T.PINE || FELLED[tile]) {
       // Topples away from the player and fades.
       const dir = this.player.x < x ? 1 : -1;
       this.tweens.add({ targets: ghost, angle: 85 * dir, duration: 420, ease: "Quad.easeIn",
@@ -2990,6 +3015,29 @@ abstract class PlayScene extends Phaser.Scene {
     this.crags = new Map(); this.cragVeins = new Map();
     const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (!L) return;
     L.forEachTile((t) => { if (CRAG_TILES.has(t.index)) this.placeCrag(t.x, t.y); });
+    this.dressTall();
+  }
+  talls = new Map<number, Phaser.GameObjects.Image>();
+  /** The tall trees: an image standing over each one's hidden square, the foot of the trunk on its lower edge. */
+  dressTall() {
+    for (const img of this.talls.values()) img.destroy();
+    this.talls = new Map();
+    const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (!L) return;
+    L.forEachTile((t) => {
+      const tt = TALL_TREES[t.index]; if (!tt) return;
+      t.setAlpha(0);
+      const bottom = (t.y + 1) * TILE + 1, frame = tt[1] > 1 ? (t.x * 7 + t.y * 3) % tt[1] : undefined;
+      const img = this.add.image(t.x * TILE + 8, bottom, tt[0], frame).setOrigin(0.5, 1).setDepth(footDepth(bottom));
+      if (t.tint !== 0xffffff) img.setTint(t.tint);
+      this.talls.set(t.y * 1000 + t.x, img);
+    });
+  }
+  tallGone(x: number, y: number) { const k = y * 1000 + x; this.talls.get(k)?.destroy(); this.talls.delete(k); }
+  /** A tree planted after the trunks were built (a shrine's cypresses): its trunk too. */
+  addTrunk(tx: number, ty: number) {
+    const r = TRUNKS[(this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects.getTileAt(tx, ty)?.index ?? -1]; if (!r || !this.trunks) return;
+    const z = this.add.zone(tx * TILE + 8, ty * TILE + 10, r * 2, r * 2); this.physics.add.existing(z, true); (z.body as Phaser.Physics.Arcade.StaticBody).setCircle(r);
+    this.trunks.add(z); this.trunkAt.set(`${tx},${ty}`, z);
   }
   isCrag(x: number, y: number) { return CRAG_TILES.has((this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects.getTileAt(x, y)?.index ?? -1); }
   /** The streak in a crag piece, if any: ore and veins by their tile; a gathered deposit by its spot, bright or dull. */
@@ -5992,6 +6040,7 @@ class FarmScene extends PlayScene {
     this.breakFx(x, y, tile);
     this.objects.putTileAt(-1, x, y);
     if (CRAG_TILES.has(tile)) this.rockGone(x, y);
+    if (TALL_TREES[tile]) this.tallGone(x, y);
     G.data.cleared.push(`${x},${y}`);
   }
 
@@ -6243,30 +6292,30 @@ type Side = "N" | "S" | "E" | "W";
 
 interface Profile { ground: number; ground2: number; objects: [number, number][]; density: number; creatures: [Species, number][]; features: string[] }
 const PROFILES: Record<number, Profile> = {
-  1: { ground: T.MEADOW, ground2: T.GRASS2, objects: [[T.FLOWERS, 6], [T.BRUSH, 3], [T.TREE, 1], [T.SAPLING, 1], [T.STONE, 1]], density: 0.22,
+  1: { ground: T.MEADOW, ground2: T.GRASS2, objects: [[T.FLOWERS, 6], [T.BRUSH, 3], [T.TREE, 0.6], [T.FIG, 0.3], [T.CYPRESS, 0.3], [T.SAPLING, 1], [T.STONE, 1]], density: 0.22,
        creatures: [["hare", 3], ["bird", 2], ["deer", 1], ["bull", 0.3], ["snake", 0.4]], features: ["Herb patch", "Bee tree", "Animal den", "Flower meadow"] },
-  2: { ground: T.FOREST, ground2: T.GRASS2, objects: [[T.TREE, 7], [T.SAPLING, 3], [T.BRUSH, 3], [T.FLOWERS, 0.6], [T.STONE, 0.5], [T.BOULDER, 0.3]], density: 0.5,
+  2: { ground: T.FOREST, ground2: T.GRASS2, objects: [[T.TREE, 6], [T.HOLM, 1.5], [T.PLANE, 0.3], [T.SAPLING, 3], [T.BRUSH, 3], [T.FLOWERS, 0.6], [T.STONE, 0.5], [T.BOULDER, 0.3]], density: 0.5,
        creatures: [["deer", 2], ["boar", 1], ["bird", 1], ["hare", 1], ["fox", 1], ["snake", 0.4]], features: ["Old oak", "Animal den", "Fallen giant", "Mossy hollow"] },
-  3: { ground: T.GRASS, ground2: T.GRASS2, objects: [[T.BRUSH, 3], [T.OLIVE, 2], [T.STONE, 1.5], [T.FLOWERS, 1], [T.TREE, 1]], density: 0.16,
+  3: { ground: T.GRASS, ground2: T.GRASS2, objects: [[T.BRUSH, 3], [T.OLIVE, 2], [T.STONE, 1.5], [T.FLOWERS, 1], [T.TREE, 0.5], [T.FIG, 0.5], [T.CYPRESS, 0.5]], density: 0.16,
        creatures: [["hare", 2], ["bird", 2]], features: ["Abandoned field", "Boundary stones", "Olive grove"] },
   4: { ground: T.ROCKY, ground2: T.DIRT, objects: [[T.STONE, 5], [T.BOULDER, 3], [T.BRUSH, 2], [T.SAPLING, 1]], density: 0.32,
        creatures: [["hare", 1], ["bird", 1], ["boar", 1], ["ram", 1], ["snake", 0.6]], features: ["Stone outcrop", "Ore seam", "Scree slope"] },
 };
 // The rest of the wheel, from the Flora & Fauna sheet's "Found in" column.
 Object.assign(PROFILES, {
-  5: { ground: T.MUD, ground2: T.GRASS2, objects: [[T.REEDS, 7], [T.TREE, 1], [T.BRUSH, 1], [T.FLOWERS, 0.5]], density: 0.36,
+  5: { ground: T.MUD, ground2: T.GRASS2, objects: [[T.REEDS, 7], [T.WILLOW, 1.2], [T.PLANE, 0.3], [T.BRUSH, 1], [T.FLOWERS, 0.5]], density: 0.36,
        creatures: [["duck", 2], ["heron", 1], ["boar", 1], ["bird", 1], ["bull", 0.3], ["snake", 0.6]], features: ["Reed bed", "Still pool", "Willow stand"] },
-  7: { ground: T.SAND, ground2: T.GRASS2, objects: [[T.STONE, 3], [T.BOULDER, 2], [T.BRUSH, 2], [T.FLOWERS, 0.5]], density: 0.14,
+  7: { ground: T.SAND, ground2: T.GRASS2, objects: [[T.STONE, 3], [T.BOULDER, 2], [T.BRUSH, 2], [T.FLOWERS, 0.5], [T.PINE, 0.3], [T.PALM, 0.12]], density: 0.14,
        creatures: [["gull", 3], ["crab", 2]], features: ["Tide pools", "Driftwood beach", "Headland"] },
   8: { ground: T.SAND, ground2: T.REDROCK, objects: [[T.THORN, 4], [T.STONE, 2], [T.BOULDER, 2]], density: 0.12,
        creatures: [["jackal", 1], ["scorpion", 2], ["hare", 1], ["snake", 1.2]], features: ["Dry wadi", "Oasis", "Sun-bleached bones"] },
-  9: { ground: T.ALPINE, ground2: T.ROCKY, objects: [[T.PINE, 6], [T.STONE, 3], [T.BOULDER, 3], [T.FLOWERS, 1]], density: 0.36,
+  9: { ground: T.ALPINE, ground2: T.ROCKY, objects: [[T.PINE, 6], [T.HOLM, 0.6], [T.STONE, 3], [T.BOULDER, 3], [T.FLOWERS, 1]], density: 0.36,
        creatures: [["ibex", 2], ["ram", 1], ["eagle", 1], ["deer", 1], ["bear", 0.6]], features: ["Mountain spring", "Shrine stones", "Eagle crag"] },
-  10: { ground: T.DRYGRASS, ground2: T.GRASS, objects: [[T.BRUSH, 2], [T.FLOWERS, 2], [T.STONE, 1], [T.THORN, 1], [T.TREE, 0.3]], density: 0.1,
+  10: { ground: T.DRYGRASS, ground2: T.GRASS, objects: [[T.BRUSH, 2], [T.FLOWERS, 2], [T.STONE, 1], [T.THORN, 1], [T.TREE, 0.2], [T.HOLM, 0.15]], density: 0.1,
        creatures: [["horse", 3], ["hare", 2], ["bustard", 2], ["bird", 1], ["bull", 0.6]], features: ["Wild herd grounds", "Lone oak", "Burial mound"] },
-  11: { ground: T.REDROCK, ground2: T.DIRT, objects: [[T.BOULDER, 4], [T.STONE, 3], [T.THORN, 3]], density: 0.34,
+  11: { ground: T.REDROCK, ground2: T.DIRT, objects: [[T.BOULDER, 4], [T.STONE, 3], [T.THORN, 3], [T.HOLM, 0.5], [T.FIG, 0.25]], density: 0.34,
        creatures: [["jackal", 1], ["scorpion", 1], ["ibex", 1], ["boar", 1], ["snake", 1]], features: ["Gully", "Old battlefield", "Thorn thicket"] },
-  12: { ground: T.LIMESTONE, ground2: T.GRASS2, objects: [[T.BOULDER, 3], [T.STONE, 3], [T.OLIVE, 1], [T.FLOWERS, 1], [T.PINE, 1]], density: 0.24,
+  12: { ground: T.LIMESTONE, ground2: T.GRASS2, objects: [[T.BOULDER, 3], [T.STONE, 3], [T.OLIVE, 1], [T.FLOWERS, 1], [T.PINE, 1], [T.CYPRESS, 1]], density: 0.24,
        creatures: [["pigeon", 2], ["eagle", 1], ["hare", 1], ["ibex", 1], ["ram", 1], ["snake", 0.4]], features: ["Ruined watchtower", "Eagle crag", "Acropolis ruins"] },
 } as Record<number, Profile>);
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
@@ -7459,6 +7508,15 @@ class WildScene extends PlayScene {
     }
     if (ends.length === 1) { const R = 2.5 + g() * 2; for (let yy = hy - 6; yy <= hy + 6; yy++) for (let xx = hx - 8; xx <= hx + 8; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1 && Math.hypot((xx - hx) * 0.8, yy - hy) <= R + 2) { objs[yy][xx] = T.WATER; ground[yy][xx] = T.SAND; } }
     else stamp(hx + 0.5, hy + 0.5, widest + 1);
+    // Trees that want their roots in water: plane trees and willows along the banks (willows in the marsh and valleys, planes elsewhere).
+    {
+      const t = this.rec.terrain, kinds = t === 5 ? [T.WILLOW, T.WILLOW, T.PLANE] : t === 1 ? [T.WILLOW, T.PLANE] : [8, 11, 9].includes(t) ? [] : [T.PLANE, T.PLANE, T.WILLOW];
+      if (kinds.length) for (let yy = 2; yy < WH - 2; yy++) for (let xx = 2; xx < WW - 2; xx++) {
+        if (objs[yy][xx] !== -1 || ground[yy][xx] === T.PATH) continue;
+        const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => objs[yy + dy][xx + dx] === T.WATER);
+        if (wet && g() < 0.07) objs[yy][xx] = kinds[Math.floor(g() * kinds.length)];
+      }
+    }
     // A ford across the deep river: all shallows, wide enough to wade.
     if (fordAt && g() < 0.85) {
       const [fx, fy, w] = fordAt;
@@ -7488,7 +7546,7 @@ class WildScene extends PlayScene {
         case "thicket": t = roll < d.density ? (this.rec.terrain === 11 ? T.THORN : T.BRUSH) : -1; break;
         case "field": t = roll < d.density ? T.BRUSH : -1; break;
         case "reeds": t = roll < d.density ? T.REEDS : roll < d.density + 0.08 ? T.WATER : -1; break;
-        case "pool": t = dist <= r * 0.38 ? T.WATER : roll < d.density ? (this.rec.terrain === 8 ? -1 : gen() < 0.5 ? T.REEDS : T.FLOWERS) : -1; break;
+        case "pool": t = dist <= r * 0.38 ? T.WATER : roll < d.density ? (this.rec.terrain === 8 ? (gen() < 0.45 ? T.PALM : gen() < 0.2 ? T.FIG : -1) : gen() < 0.5 ? T.REEDS : T.FLOWERS) : -1; break;
         case "ruin": t = ring === r - 1 && roll < d.density ? (gen() < 0.6 ? T.BOULDER : T.STONE) : ring < r - 1 && roll < 0.06 ? T.STONE : -1; break;
         case "mound": t = edge && roll < d.density ? T.STONE : -1; break;
         case "beach": ground[y][x] = T.SAND; t = roll < d.density ? T.STONE : -1; break;
@@ -7674,8 +7732,8 @@ class WildScene extends PlayScene {
       case "Reed bed": ring(3, (x, y) => (objs[y][x] = gen() < 0.7 ? T.REEDS : -1)); break;
       case "Still pool": case "Mountain spring": case "Tide pools":
         ring(name === "Tide pools" ? 2 : 2.6, (x, y, d) => (objs[y][x] = d <= (name === "Tide pools" ? 0.8 : 1.4) ? T.WATER : name === "Still pool" && gen() < 0.5 ? T.REEDS : name === "Mountain spring" && gen() < 0.4 ? T.FLOWERS : name === "Tide pools" && gen() < 0.4 ? T.STONE : -1)); break;
-      case "Oasis": ring(3.5, (x, y, d) => (objs[y][x] = d <= 1.6 ? T.WATER : d > 2.4 && gen() < 0.45 ? T.TREE : -1)); break;
-      case "Willow stand": ring(3, (x, y) => (objs[y][x] = gen() < 0.35 ? T.TREE : -1)); break;
+      case "Oasis": ring(3.5, (x, y, d) => (objs[y][x] = d <= 1.6 ? T.WATER : d > 2.4 && gen() < 0.45 ? (gen() < 0.8 ? T.PALM : T.FIG) : -1)); break;
+      case "Willow stand": ring(3, (x, y) => (objs[y][x] = gen() < 0.35 ? T.WILLOW : -1)); break;
       case "Driftwood beach": case "Wild herd grounds": case "Dry wadi": case "Sun-bleached bones": ring(name === "Wild herd grounds" ? 4 : 3, (x, y) => (objs[y][x] = name === "Dry wadi" && gen() < 0.15 ? T.STONE : -1)); break;
       case "Lone oak": ring(3, (x, y) => (objs[y][x] = -1)); objs[fy][fx] = T.TREE; break;
       case "Headland": case "Eagle crag": case "Gully": ring(2.5, (x, y) => (objs[y][x] = gen() < 0.55 ? T.BOULDER : -1)); break;
@@ -7969,6 +8027,14 @@ class WildScene extends PlayScene {
       if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); }
     }
   }
+  /** Two cypresses flanking a holy place, as by the village shrine (unless the axe has been at them). */
+  plantCypresses(ax: number, ay: number, bx: number, by: number) {
+    for (const [x, y] of [[ax, ay], [bx, by]]) {
+      if (this.rec.cleared.includes(`${x},${y}`) || this.objects.getTileAt(x, y)) continue;
+      this.objects.putTileAt(T.CYPRESS, x, y); this.addTrunk(x, y);
+    }
+    this.dressTall();
+  }
   solidAt(x: number, y: number, w: number, h: number) {
     const z = this.add.zone(x, y, w, h); this.physics.add.existing(z, true); this.physics.add.collider(this.player, z);
   }
@@ -8148,6 +8214,7 @@ class WildScene extends PlayScene {
     }
     if (rec.shrine) {
       const s = rec.shrine; this.clearSite(s.tx, s.ty, 3, 3);
+      this.plantCypresses(s.tx - 1, s.ty + 1, s.tx + 3, s.ty + 1);
       const x = s.tx * TILE + 24, y = s.ty * TILE + 30;
       this.add.image(x, y, "wshrine").setOrigin(0.5, 1).setDepth(footDepth(y));
       this.add.rectangle(x, y - 26, 4, 4, Phaser.Display.Color.HexStringToColor(WHEEL.find((w) => w.god === s.god)!.color).color).setDepth(y + 1);
@@ -8166,6 +8233,7 @@ class WildScene extends PlayScene {
     }
     if (rec.graveyard) {
       const [tx, ty] = rec.graveyard; this.clearSite(tx, ty, 3, 3);
+      this.plantCypresses(tx - 1, ty, tx + 3, ty);
       const x = tx * TILE + 24, y = ty * TILE + 30;
       this.add.image(x, y, "graves").setOrigin(0.5, 1).setDepth(footDepth(y));
       this.solidAt(x + 12, y - 8, 20, 10);
@@ -9577,7 +9645,7 @@ class WildScene extends PlayScene {
       if (def.activity === "chop") {
         for (let i = 0; i < 260 && !at; i++) {
           const x = 3 + Math.floor(Math.random() * (WW - 6)), y = 3 + Math.floor(Math.random() * (WH - 6)), t = this.objects.getTileAt(x, y)?.index ?? -1;
-          if (!(t === T.TREE || t === T.PINE || t === T.OLIVE)) continue;
+          if (!(FELLED[t] || t === T.PINE || t === T.OLIVE)) continue;
           for (const dx of [-1, 1]) if (!at && this.dryAt(x + dx, y) && Math.hypot((x + dx) * TILE - this.player.x, y * TILE - this.player.y) > far) { at = [x + dx, y]; g.tree = [x, y]; }
         }
       } else if (def.activity === "fish") {
@@ -11336,6 +11404,7 @@ class WildScene extends PlayScene {
     this.breakFx(x, y, tile);
     this.objects.putTileAt(-1, x, y);
     if (CRAG_TILES.has(tile)) this.rockGone(x, y);
+    if (TALL_TREES[tile]) this.tallGone(x, y);
     this.rec.cleared.push(`${x},${y}`);
     // Artemis keeps count of the wild oaks you fell (Demeter vs Artemis: field against forest).
     if (tile === T.TREE && ++G.data.wildOaks % 4 === 0) { G.addFavor("Artemis", -1); G.say("The forest is thinner for your axe. Artemis notices."); }

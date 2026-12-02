@@ -32,9 +32,11 @@ export const T = {
   CAVEFACE: 47, PUDDLE: 48, STALAG: 49, GLINT: 50,
   VEIN_LEAD: 51, VEIN_SILVER: 52, VEIN_CRYSTAL: 53, VEIN_SULPHUR: 54, VEIN_ELECTRUM: 55, VEIN_OBSIDIAN: 56,
   CAVESHADE: 57, BONES: 58, CAVEFLOOR2: 59,
+  // More trees: the holm oak and the fig on their squares; the cypress, plane, willow and date palm stand taller (main.ts dressTall draws them over their squares).
+  HOLM: 60, FIG: 61, CYPRESS: 62, PLANE: 63, WILLOW: 64, PALM: 65,
 };
 export const TILE = 16;
-const COUNT = 60;
+const COUNT = 66;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -131,6 +133,17 @@ function drawTile(c: Ctx, i: number) {
     case T.WALL: px(c, o, 0, TILE, TILE, "#e8dcc2"); px(c, o, 12, 16, 4, "#c9b48f"); px(c, o + 3, 4, 2, 2, "#d8c9a8"); break;
     case T.FLOWERS:
       px(c, o + 3, 4, 2, 2, "#e85f7a"); px(c, o + 10, 6, 2, 2, "#f2c14e"); px(c, o + 6, 11, 2, 2, "#e8e2f0"); px(c, o + 12, 12, 2, 2, "#e85f7a"); break;
+    case T.HOLM: // holm oak: evergreen, dark and dense, a grey trunk
+      px(c, o + 7, 10, 2, 6, "#5a5048"); px(c, o + 2, 2, 12, 9, "#34492a"); px(c, o + 1, 4, 14, 5, "#34492a"); px(c, o + 4, 1, 8, 2, "#40582e");
+      px(c, o + 3, 3, 3, 2, "#4a6434"); px(c, o + 9, 2, 2, 2, "#4a6434"); px(c, o + 10, 7, 3, 2, "#263a1e"); px(c, o + 5, 8, 2, 2, "#263a1e"); break;
+    case T.FIG: // a wild fig: low and spreading, big pale leaves, a forked grey trunk, figs among the leaves
+      px(c, o + 7, 10, 2, 6, "#9a9080"); px(c, o + 5, 9, 2, 2, "#9a9080"); px(c, o + 9, 9, 2, 2, "#9a9080");
+      px(c, o + 1, 4, 14, 6, "#6a8a3a"); px(c, o + 3, 2, 10, 3, "#7a9a44"); px(c, o + 2, 3, 3, 2, "#8aaa52"); px(c, o + 10, 4, 3, 2, "#8aaa52"); px(c, o + 4, 8, 8, 2, "#566f2e");
+      px(c, o + 5, 5, 1, 1, "#6a3a5a"); px(c, o + 11, 7, 1, 1, "#6a3a5a"); px(c, o + 8, 3, 1, 1, "#6a3a5a"); break;
+    case T.CYPRESS: px(c, o + 7, 13, 2, 3, "#5a3d22"); px(c, o + 6, 1, 4, 4, "#2e5a2a"); px(c, o + 5, 4, 6, 10, "#2e5a2a"); px(c, o + 6, 5, 2, 7, "#3e6e34"); break;
+    case T.PLANE: px(c, o + 7, 10, 3, 6, "#b8ad94"); px(c, o + 8, 12, 1, 2, "#8a8270"); px(c, o + 1, 1, 14, 10, "#4a7a2a"); px(c, o + 3, 0, 10, 2, "#5a8a2a"); px(c, o + 3, 3, 4, 2, "#6f9a3a"); break;
+    case T.WILLOW: px(c, o + 7, 9, 2, 7, "#6b5a45"); px(c, o + 2, 2, 12, 6, "#7a9a4a"); for (const x of [2, 4, 6, 9, 11, 13]) px(c, o + x, 7, 1, 5 + (x % 3), "#8aaa5a"); break;
+    case T.PALM: px(c, o + 7, 6, 2, 10, "#8a6038"); px(c, o + 2, 3, 12, 2, "#3f6b34"); px(c, o + 4, 1, 8, 2, "#5a8a48"); px(c, o + 1, 5, 3, 2, "#3f6b34"); px(c, o + 12, 5, 3, 2, "#3f6b34"); break;
     case T.OLIVE:
       px(c, o + 7, 9, 2, 7, "#6b5a45"); px(c, o + 1, 2, 14, 8, "#8a9a6a"); px(c, o + 3, 1, 9, 2, "#9aab78"); px(c, o + 4, 4, 2, 2, "#5a6a45"); break;
     case T.TILLED:
@@ -895,6 +908,32 @@ export function makeTextures(scene: Phaser.Scene) {
       else { px(c, o + 3, 1, 2, 4, "#c98e62"); px(c, o + 11, 1, 2, 4, "#c98e62"); }
     }
   });
+  // The tall trees (main.ts dressTall): drawn standing over their squares, the foot of the trunk on the square's lower edge.
+  // The cypress, as by the village shrine, in two heights.
+  const cyp = canvasTex(scene, "tree_cypress", 24, 40, (c) => {
+    for (const [o, h] of [[0, 38], [12, 31]] as [number, number][]) {
+      const t = 40 - h;
+      px(c, o + 1, 37, 10, 3, "rgba(0,0,0,0.22)"); px(c, o + 5, 34, 2, 4, "#5a3d22");
+      px(c, o + 5, t, 2, 3, "#2e5a2a"); px(c, o + 4, t + 2, 4, 6, "#2e5a2a"); px(c, o + 3, t + 6, 6, Math.round(h * 0.38), "#2e5a2a"); px(c, o + 2, t + Math.round(h * 0.42), 8, 35 - t - Math.round(h * 0.42), "#2e5a2a");
+      px(c, o + 4, t + 6, 2, Math.round(h * 0.5), "#3e6e34"); px(c, o + 7, t + Math.round(h * 0.5), 1, Math.round(h * 0.25), "#244a22"); px(c, o + 6, t + 3, 1, 3, "#3e6e34");
+    }
+  });
+  cyp.add(0, 0, 0, 0, 12, 40); cyp.add(1, 0, 12, 0, 12, 40);
+  // A plane tree by the water: a broad crown, a pale mottled trunk.
+  canvasTex(scene, "tree_plane", 32, 36, (c) => {
+    px(c, 5, 32, 22, 4, "rgba(0,0,0,0.22)");
+    px(c, 14, 18, 5, 16, "#b8ad94"); px(c, 15, 22, 2, 3, "#8a8270"); px(c, 16, 27, 2, 2, "#d4ccb8"); px(c, 12, 31, 9, 3, "#a89e86");
+    const blob = (x: number, y: number, w: number, h: number, col: string) => { px(c, x + 2, y, w - 4, h, col); px(c, x, y + 2, w, h - 4, col); };
+    blob(1, 5, 30, 16, "#4a7a2a"); blob(5, 1, 22, 10, "#5a8a2a"); blob(2, 14, 12, 8, "#4a7a2a"); blob(18, 14, 12, 8, "#4a7a2a");
+    blob(6, 3, 8, 5, "#6f9a3a"); blob(18, 6, 9, 5, "#6f9a3a"); px(c, 4, 12, 3, 2, "#3a6a22"); px(c, 24, 16, 3, 2, "#3a6a22"); px(c, 14, 8, 3, 2, "#3a6a22");
+  });
+  // A willow at the water's edge: a short trunk, and long trailing fronds, silver-green.
+  canvasTex(scene, "tree_willow", 28, 28, (c) => {
+    px(c, 4, 25, 20, 3, "rgba(0,0,0,0.22)"); px(c, 12, 12, 4, 14, "#6b5a45"); px(c, 13, 16, 1, 4, "#4e4232");
+    px(c, 5, 2, 18, 8, "#6f8f44"); px(c, 3, 4, 22, 5, "#6f8f44"); px(c, 8, 0, 12, 3, "#7f9f4c");
+    for (const [x, len] of [[3, 14], [5, 18], [7, 12], [9, 19], [11, 15], [16, 16], [18, 20], [20, 13], [22, 17], [24, 12]] as [number, number][]) { px(c, x, 6, 1, len, "#8aaa5a"); px(c, x, 6 + len - 2, 1, 2, "#a8c070"); }
+    px(c, 6, 3, 4, 2, "#9ab868"); px(c, 16, 2, 4, 2, "#9ab868");
+  });
   // A dancer's shadow, left on the grass when he leaps.
   canvasTex(scene, "danceshadow", 8, 2, (c) => { px(c, 1, 0, 6, 2, "rgba(0,0,0,0.2)"); px(c, 0, 0, 8, 1, "rgba(0,0,0,0.12)"); });
   sat.add(0, 0, 0, 0, 16, 16); sat.add(1, 0, 16, 0, 16, 16); sat.add(2, 0, 32, 0, 16, 16); sat.add(3, 0, 48, 0, 16, 16);
@@ -1378,7 +1417,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
-  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -1702,6 +1741,8 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Crook": for (let y = 5; y < 16; y++) px(c, o + 6 + (y < 10 ? 0 : y < 13 ? -1 : -2), y, 2, 1, y % 4 === 0 ? "#6e5232" : "#8a6a40");
       for (const [x, y] of [[6, 4], [6, 3], [7, 2], [8, 1], [9, 1], [10, 2], [11, 3], [11, 4], [11, 5], [10, 6]]) px(c, o + x, y, 1, 1, "#8a6a40");
       px(c, o + 7, 3, 1, 1, "#b08a58"); px(c, o + 9, 2, 1, 1, "#b08a58"); break;
+    case "Figs": for (const [x, y] of [[4, 8], [9, 7], [6, 11]] as [number, number][]) { px(c, o + x, y, 4, 4, "#6a3a5a"); px(c, o + x + 1, y - 1, 2, 1, "#6a3a5a"); px(c, o + x + 1, y + 1, 1, 1, "#9a6a8a"); px(c, o + x + 2, y - 2, 1, 1, "#5a6a2a"); } break;
+    case "Dates": for (const [x, y] of [[3, 9], [6, 7], [9, 9], [12, 7], [7, 11], [10, 12]] as [number, number][]) { px(c, o + x, y, 2, 3, "#8a4a22"); px(c, o + x, y, 1, 1, "#c87a3a"); } px(c, o + 7, 3, 1, 4, "#c8a050"); px(c, o + 4, 6, 8, 1, "#c8a050"); break;
     case "SnakeSkin": for (let i = 0; i < 6; i++) { const x = 2 + i * 2, y = 10 - (i % 2 ? 2 : 0) - Math.floor(i / 2); px(c, o + x, y, 3, 2, "#a8946a"); px(c, o + x + 1, y, 1, 1, "#4a3a28"); } px(c, o + 13, 4, 2, 2, "#a8946a"); break;
     case "Horn": for (let i = 0; i < 9; i++) { const a = i * 0.62; px(c, o + 8 + Math.round(Math.cos(a) * (5 - i * 0.35)), 8 + Math.round(Math.sin(a) * (5 - i * 0.35)), 2, 2, i < 5 ? "#c8b48a" : "#a8946a"); } px(c, o + 12, 6, 2, 3, "#d8c8a0"); break;
     case "Wool": px(c, o + 3, 6, 10, 7, "#ece4d0"); px(c, o + 2, 8, 12, 4, "#ece4d0"); for (const [x, y] of [[4, 7], [8, 6], [11, 9], [5, 10], [8, 11]]) px(c, o + x, y, 2, 1, "#cfc6b0"); px(c, o + 4, 13, 8, 1, "#b8ae98"); break;

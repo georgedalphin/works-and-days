@@ -18,6 +18,8 @@ export const INGREDIENTS: Record<string, { rarity: number; kind: IngKind; aretai
   Purslane: { rarity: 1, kind: "veg", aretai: "Oikos" },
   Melon: { rarity: 2, kind: "fruit", aretai: "Phoenix" },
   Plum: { rarity: 1, kind: "fruit", aretai: "Phoenix" },
+  Figs: { rarity: 1, kind: "fruit", aretai: "Oikos" },
+  Dates: { rarity: 2, kind: "fruit", aretai: "Aiolos" },
   Cornel: { rarity: 1, kind: "fruit", aretai: "Kardia" },
   Mushrooms: { rarity: 2, kind: "veg", aretai: "Kardia" },
   Grapes: { rarity: 1, kind: "fruit", aretai: "Pneuma" },
