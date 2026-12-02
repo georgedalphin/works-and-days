@@ -12590,6 +12590,16 @@ class UIScene extends Phaser.Scene {
     this.sheetPanel = undefined; this.sheet = ""; this.ritual = undefined; this.dialog = undefined; this.held = null;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     this.shade = this.add.rectangle(0, 0, W, H, 0x000000, 0).setOrigin(0, 0);
+    // The night with holes of firelight in it (see update): a render texture over the world, and the stamp that cuts it.
+    if (!this.textures.exists("lightHole")) {
+      // 64×64: stepped rings, clear at the middle and fading out in four steps (whole pixels at a coarse grid, so it
+      // stays pixel-y when scaled up).
+      const t = this.textures.createCanvas("lightHole", 64, 64)!, c = t.getContext();
+      for (const [r, al] of [[32, 0.2], [27, 0.4], [22, 0.6], [16, 0.75], [11, 0.85]] as [number, number][]) disc(c, 32, 32, r, r, `rgba(255,255,255,${al})`);
+      t.refresh();
+    }
+    this.nightRT = this.add.renderTexture(0, 0, W, H).setOrigin(0, 0).setVisible(false);
+    this.lightHole = this.make.image({ key: "lightHole" }, false).setOrigin(0.5, 0.5);
     if (!this.textures.exists("helmView")) { // the world through the eye-holes of a Corinthian helmet
       const t = this.textures.createCanvas("helmView", W, H)!, c = t.getContext();
       const g = c.createRadialGradient(W / 2, H / 2 - 10, 170, W / 2, H / 2 - 10, 560);
@@ -12935,12 +12945,30 @@ class UIScene extends Phaser.Scene {
       const t = 1 - (day - c) / 2, from = Phaser.Display.Color.ValueToColor(0xe0a050), to = Phaser.Display.Color.ValueToColor(0xc8402a);
       const m = Phaser.Display.Color.Interpolate.ColorWithColor(from, to, 100, Math.round(t * 100)); col = Phaser.Display.Color.GetColor(m.r, m.g, m.b); a = 0.06 + 0.26 * t;
     }
-    else if (c >= day) { col = 0x0b1630; a = Math.min(0.62, 0.3 + (c - day) * 0.12); if (G.grace("Hecate") >= 4) a *= 0.5; else if (G.grace("Artemis") >= 7 && !/new/i.test(G.moon)) a *= 0.6; } // Torch-Kin; Moon-Blessed
+    else if (c >= day) {
+      // Night: the dusk hour is a deep blue you can still see by; then it darkens further over the next hour, to how
+      // dark the moon allows (full 0.6, half 0.7, new 0.77). Torch-Kin and Moon-Blessed see better.
+      const moon = /full/i.test(G.moon) ? 0.6 : /new/i.test(G.moon) ? 0.77 : 0.7, h = c - day;
+      col = 0x0b1630; a = h < 1 ? 0.3 + 0.2 * h : Math.min(moon, 0.5 + (moon - 0.5) * (h - 1));
+      if (G.grace("Hecate") >= 4) a *= 0.5; else if (G.grace("Artemis") >= 7 && !/new/i.test(G.moon)) a *= 0.6;
+    }
     // A grey day: overcast and rain dim the daylight a little.
     const outdoor = ["Farm", "Wild", "Village", "Gym"].includes(G.data.scene);
     if (outdoor && c < day && (G.data.weather === "rain" || G.data.weather === "cloudy")) { const g = G.data.weather === "rain" ? 0.2 : 0.08; if (a < g) { col = 0x3a4250; a = g; } }
     if (G.data.scene === "House") a = 0; // the house has its own light (HouseScene.light)
-    this.shade.setFillStyle(col, a);
+    // At night outdoors, firelight cuts through the dark: your torch or lamp, campfires, travelers' fires.
+    const ps = this.playScene() as PlayScene | undefined, lights = outdoor && c >= day && a > 0.25 && ps ? ps.fireLights() : [];
+    if (lights.length) {
+      this.shade.setFillStyle(col, 0);
+      this.nightRT.setVisible(true).clear().fill(col, a);
+      const cam = ps!.cameras.main;
+      for (const L of lights) {
+        const sx = (L.x - cam.worldView.x) * cam.zoom, sy = (L.y - cam.worldView.y) * cam.zoom, r = L.r * cam.zoom * 1.25;
+        if (sx < -r || sy < -r || sx > W + r || sy > H + r) continue;
+        this.lightHole.setPosition(sx, sy).setScale(r / 32); this.nightRT.erase(this.lightHole);
+        this.lightHole.setTint(0xff9a40).setAlpha(0.16); this.nightRT.draw(this.lightHole); this.lightHole.clearTint().setAlpha(1); // the warmth of firelight
+      }
+    } else { this.nightRT.setVisible(false); this.shade.setFillStyle(col, a); }
     this.helmView.setVisible(G.gear.ourania < 0);
 
     this.placeHud();
@@ -12983,6 +13011,7 @@ class UIScene extends Phaser.Scene {
   }
 
   dial!: Phaser.GameObjects.Graphics; dialAt = -1;
+  nightRT!: Phaser.GameObjects.RenderTexture; lightHole!: Phaser.GameObjects.Image;
   /**
    * The day's arc, beside the hour: a dotted arc from dawn (left) to sunset (right), the sun riding along it (the
    * last two hours red), and the moon along a lower, darker arc at night. Square pixels, like everything else.
