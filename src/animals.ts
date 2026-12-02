@@ -174,6 +174,8 @@ export class Animal {
   /** Held at bay by a hound (seconds left), and how long before it can be held again. */
   held = 0; heldCool = 0;
   gBase = { x: 0, y: 0 }; gApplied = { x: 0, y: 0 }; breath = 0; drownT = 0; wet = 0; steerSide = 0; steerT = 0;
+  /** Going round things in the way (main.ts avoid): which side it chose and for how long; how long it has made no headway, and a way out it is taking. */
+  avoidSide = 0; avoidT = 0; stuckT = 0; lastX = 0; lastY = 0; unstickT = 0; unstickAng = 0;
   timer: number;
   tx = 0; ty = 0;
   animT = 0;

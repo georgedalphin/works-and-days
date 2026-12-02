@@ -3125,6 +3125,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (Math.abs(v.x - a.gApplied.x) > 0.01 || Math.abs(v.y - a.gApplied.y) > 0.01) { a.gBase.x = v.x; a.gBase.y = v.y; }
     const w = this.depthAt(s.x, s.y + 5);
     if (!BREATHLESS.has(a.kind)) this.steer(a, w, dt);
+    this.avoid(a, dt);
     const f = this.groundFactorAt(s.x, s.y + 4) * this.slopeFactor(s.x, s.y + 4, a.gBase.x, a.gBase.y);
     s.setVelocity(a.gBase.x * f, a.gBase.y * f); a.gApplied.x = v.x; a.gApplied.y = v.y;
     if (w !== a.wet) { a.wet = w; if (w) s.setCrop(0, 0, s.width, s.height - (w === 2 ? 7 : 3)); else s.setCrop(); }
@@ -3151,6 +3152,61 @@ abstract class PlayScene extends Phaser.Scene {
     const w = this.depthAt(s.x, s.y + 5), wet = (s as unknown as { wet?: number }).wet ?? 0;
     if (w !== wet) { (s as unknown as { wet?: number }).wet = w; if (w) s.setCrop(0, 0, s.width, s.height - (w === 2 ? 7 : 3)); else s.setCrop(); }
     return [vx, vy];
+  }
+  /** Is this point inside something solid: a wall or boulder square, a tree's trunk, a rock's base? (Creatures' eyes, for going round.) */
+  blockedAt(px: number, py: number, pad = 3): boolean {
+    const L = this.objLayer(); if (!L) return false;
+    const W = L.tilemap.widthInPixels, H = L.tilemap.heightInPixels;
+    if (px < 2 || py < 2 || px > W - 2 || py > H - 2) return false; // the map's edge is a way out, not a wall
+    const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+    const t = L.getTileAt(tx, ty); if (t?.collides) return true;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const n = L.getTileAt(tx + dx, ty + dy); if (!n) continue;
+      const r = TRUNKS[n.index], rock = ROCKS[n.index], cx = (tx + dx) * TILE + 8;
+      if (r && Math.hypot(px - cx, py - ((ty + dy) * TILE + 10)) < r + pad) return true;
+      if (rock && Math.abs(px - cx) < rock[0] / 2 + pad && Math.abs(py - ((ty + dy) * TILE + rock[2])) < rock[1] / 2 + pad) return true;
+    }
+    return false;
+  }
+  /**
+   * Going round what's in the way, instead of grinding against it: a creature looks a little ahead along its way, and if
+   * a trunk, rock or wall is there it turns aside (keeping to the side it chose for a moment, so it doesn't dither) until
+   * the way is clear. A lunge that would end in a tree is cut short. Making no headway for a while, it takes a short way
+   * out to one side; a defender that stays stuck gives up the fight.
+   */
+  avoid(a: Animal, dt: number) {
+    if (a.state === "idle" || a.state === "dead" || a.state === "gone" || a.bound) { a.stuckT = 0; return; }
+    const s = a.sprite, body = s.body as Phaser.Physics.Arcade.Body, sp = Math.hypot(a.gBase.x, a.gBase.y);
+    const moved = Math.hypot(s.x - a.lastX, s.y - a.lastY); a.lastX = s.x; a.lastY = s.y;
+    if (sp < 8) { a.stuckT = 0; return; }
+    const cx = body.center.x, cy = body.center.y, pad = Math.max(2, body.halfHeight);
+    const set = (ang: number) => { a.gBase.x = Math.cos(ang) * sp; a.gBase.y = Math.sin(ang) * sp; };
+    // A way out it already chose.
+    if (a.unstickT > 0) { a.unstickT -= dt; set(a.unstickAng); return; }
+    const head = Math.atan2(a.gBase.y, a.gBase.x);
+    const clear = (ang: number) => { for (const d of [6, 11, 16]) if (this.blockedAt(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, pad)) return false; return true; };
+    if ((a.avoidT -= dt) <= 0) a.avoidSide = 0;
+    if (!clear(head)) {
+      if (a.state === "charge" && a.fightPhase === "lunge") { a.fightPhase = "back"; a.fightT = 0.35; a.gBase.x = 0; a.gBase.y = 0; return; } // it pulls up short of the tree
+      const sides = a.avoidSide ? [a.avoidSide, -a.avoidSide] : Math.random() < 0.5 ? [1, -1] : [-1, 1];
+      let found = false;
+      for (const off of [0.5, 0.9, 1.3, 1.7, 2.2]) {
+        for (const side of sides) if (clear(head + off * side)) { set(head + off * side); a.avoidSide = side; a.avoidT = 0.7; found = true; break; }
+        if (found) break;
+      }
+      if (!found) { a.gBase.x = 0; a.gBase.y = 0; }
+    }
+    // No headway (pressed into a corner, or against something it can't see, like a hut's wall).
+    const want = sp * dt;
+    if (moved < want * 0.25 && (body.blocked.left || body.blocked.right || body.blocked.up || body.blocked.down || moved < 0.2)) a.stuckT += dt; else a.stuckT = Math.max(0, a.stuckT - dt);
+    if (a.stuckT > 0.45) {
+      a.stuckT = 0;
+      if (a.state === "charge" && a.def.temper === "defender" && Math.random() < 0.5) { a.retreat(this.player); return; }
+      let best = head + Math.PI;
+      for (let i = 0; i < 8; i++) { const ang = head + (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2 + Math.random() * 1.2); if (clear(ang)) { best = ang; break; } }
+      a.unstickAng = best; a.unstickT = 0.5; set(best);
+      if (a.state === "charge" && a.fightPhase === "lunge") { a.fightPhase = "back"; a.fightT = 0.35; }
+    }
   }
   /** A defending beast lets you go once you back away. */
   brokeOff(a: Animal) {
