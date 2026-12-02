@@ -101,3 +101,5 @@ export const DYE_ICON_IDS = [...FLOWERS.map((f) => f.item), ...DYESTUFFS.map((f)
 export const DYE_FORAGE_ICON: Record<string, string> = Object.fromEntries([...FLOWERS, ...DYESTUFFS].map((h) => [h.item, h.forage.id]));
 /** The new flowers, by item id. */
 export const FLOWER_IDS = FLOWERS.map((f) => f.item);
+// The wild poppy: the scarlet field poppy among the grain, scarcer than the common flowers. It gives the same poppy heads as the garden's.
+FORAGE.poppy = { id: "poppy", item: "Poppy", qty: 2, regrow: 5, months: [10, 11, 0], terrains: [1, 3, 10], bearsWhen: "late spring and early summer", weight: 1 };

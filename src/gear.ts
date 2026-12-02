@@ -4,9 +4,9 @@
  * Cosmic Wheel of the body: 1 left shoulder ... 12 head), and only what covers that place turns it. Heavy bronze
  * costs Aiolos (you move and sprint worse) and Stealth; a Corinthian helmet narrows your sight (Ourania -1).
  */
-export type WearSlot = "head" | "body" | "armor" | "cloak" | "shield" | "legs" | "feet";
-export const WEAR_SLOTS: WearSlot[] = ["head", "body", "armor", "cloak", "shield", "legs", "feet"];
-export const SLOT_NAME: Record<WearSlot, string> = { head: "Head", body: "Body", armor: "Armor", cloak: "Cloak", shield: "Shield", legs: "Legs", feet: "Feet" };
+export type WearSlot = "head" | "body" | "armor" | "back" | "shield" | "legs" | "feet";
+export const WEAR_SLOTS: WearSlot[] = ["head", "body", "armor", "back", "shield", "legs", "feet"];
+export const SLOT_NAME: Record<WearSlot, string> = { head: "Head", body: "Body", armor: "Armor", back: "Back", shield: "Shield", legs: "Legs", feet: "Feet" };
 
 /** The Hit Location roll (Core Rules): the body around the wheel. */
 export const LOC_NAME = ["", "left shoulder", "left arm", "chest", "hip", "left leg", "groin", "right leg", "gut", "chest", "right arm", "right shoulder", "head"];
@@ -55,10 +55,11 @@ export const WEAR: Record<string, WearDef> = {
   Linothorax: { slot: "armor", cover: [["torso", 2], ["shoulders", 1]], look: { kind: "armor", col: "#e8dcc0", col2: "#b0412f" }, does: "Torso armor 2, shoulders 1; no burden. The common soldier's armor." },
   ScaleCuirass: { slot: "armor", cover: [["torso", 3], ["shoulders", 1]], stealth: -1, look: { kind: "scale", col: "#b8903a", col2: "#8a6a2a" }, does: "Torso armor 3, shoulders 1; Stealth -1." },
   Cuirass: { slot: "armor", cover: [["torso", 4], ["shoulders", 2], ["hips", 1]], aiolos: -1, stealth: -2, intim: 1, look: { kind: "bronze", col: "#d0a848", col2: "#a8803a" }, does: "Torso armor 4, shoulders 2, hips 1; +1 Intimidation; Aiolos -1, Stealth -2." },
-  // Cloak
-  Cloak: { slot: "cloak", cover: [["shoulders", 1]], weather: 2, wildStealth: 1, blanket: true, look: { kind: "cloak", col: "#8f4a36" }, does: "Keeps off rain and cold; shoulders 1; +1 Stealth in the wild; a blanket when you sleep out." },
-  Himation: { slot: "cloak", weather: 2, blanket: true, look: { kind: "himation", col: "#c8bc9e" }, does: "A great mantle: keeps off rain and cold, and doubles as a blanket." },
-  LionPelt: { slot: "cloak", cover: [["all", 1]], weather: 2, intim: 2, look: { kind: "lion", col: "#c8964a", col2: "#7a4a22" }, does: "Worn as Heracles wore it: armor 1 everywhere, +2 Intimidation, and warm." },
+  // On your back: a cloak or mantle, or the traveler's pack (one or the other)
+  Pack: { slot: "back", look: { kind: "pack", col: "#7a5a3a" }, does: "Ten more places to carry things while you wear it. Take it off and what's in those places stays in the pack, for when you put it on again." },
+  Cloak: { slot: "back", cover: [["shoulders", 1]], weather: 2, wildStealth: 1, blanket: true, look: { kind: "cloak", col: "#8f4a36" }, does: "Keeps off rain and cold; shoulders 1; +1 Stealth in the wild; a blanket when you sleep out." },
+  Himation: { slot: "back", weather: 2, blanket: true, look: { kind: "himation", col: "#c8bc9e" }, does: "A great mantle: keeps off rain and cold, and doubles as a blanket." },
+  LionPelt: { slot: "back", cover: [["all", 1]], weather: 2, intim: 2, look: { kind: "lion", col: "#c8964a", col2: "#7a4a22" }, does: "Worn as Heracles wore it: armor 1 everywhere, +2 Intimidation, and warm." },
   // Shield
   Pelte: { slot: "shield", cover: [["shieldSide", 1], ["torso", 1]], look: { kind: "pelte", col: "#8a6440", col2: "#c8a050" }, does: "A light crescent shield: +1 on your shield side and chest. No burden." },
   Aspis: { slot: "shield", cover: [["shieldSide", 2], ["torso", 2], ["hips", 1]], aiolos: -1, stealth: -1, look: { kind: "aspis", col: "#c8a050", col2: "#b0412f" }, does: "The great round hoplite shield: +2 on your shield side and torso, hips +1; Aiolos -1, Stealth -1." },

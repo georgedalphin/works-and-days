@@ -65,7 +65,7 @@ export const HERBS: Record<string, HerbDef> = {
   Saltbush: { aspects: { cleansing: 1 }, lore: "saltbush" },
   Mushrooms: { aspects: { sight: 2, venom: 1 }, lore: "mushrooms", toxic: true },
   Ivy: { aspects: { sight: 1, courage: 1 } },
-  Flowers: { aspects: { love: 1, sleep: 1 }, lore: "poppy" },
+  Flowers: { aspects: { love: 1, sleep: 1 }, lore: "wildflowers" },
   Garland: { aspects: { love: 2 } },
   Moly: { aspects: { warding: 4 } },
   Tusk: { aspects: { warding: 2, courage: 1 } },

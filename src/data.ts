@@ -180,7 +180,7 @@ export const ITEMS: Record<string, ItemDef> = {
   Loadstone: { id: "Loadstone", value: 40, name: "Loadstone", greek: "magnetis lithos", kind: "find", desc: "A dark stone that turns to the north when floated on water. Carried, you always know which way home lies." },
   Scale: { id: "Scale", value: 15, name: "Merchant's scale", greek: "stathmos", kind: "material", desc: "A beam scale with bronze weights. Carried, nobody cheats you: the miller pays you a sixth more." },
   Knife: { id: "Knife", value: 5, name: "Bronze knife", greek: "encheiridion", kind: "material", desc: "A short blade for every small job. Carried, you skin what you hunt cleanly: an extra hide from any beast that gives one." },
-  Pack: { id: "Pack", value: 12, name: "Traveler's pack", greek: "pera", kind: "material", desc: "A weatherproofed leather pack on a frame. Use it (Space) to sling it on: ten more places in your pack, for good." },
+  Pack: { id: "Pack", value: 12, name: "Traveler's pack", greek: "pera", kind: "wear", desc: "A weatherproofed leather pack on a frame, worn on your back (in place of a cloak): ten more places to carry things. Take it off and what's in them stays in the pack." },
   // Things to wear (gear.ts says what each does).
   Chiton: { id: "Chiton", value: 5, name: "Chiton", greek: "chiton", kind: "wear", desc: "A plain linen tunic, belted." },
   Exomis: { id: "Exomis", value: 6, name: "Exomis", greek: "exomis", kind: "wear", desc: "A short tunic fastened on one shoulder, for working in." },

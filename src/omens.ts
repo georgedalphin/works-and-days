@@ -113,7 +113,7 @@ export const FIND_TABLES: Record<string, [string, number][]> = {
   shore: [["Amber", 5], ["Fossil", 1], ["OldCoin", 1], ["HeliadTear", 0.4]],
 };
 /** Chance per action of a find. */
-export const FIND_CHANCE = { hoe: 1 / 35, stone: 1 / 20, tree: 1 / 14, glint: 1 };
+export const FIND_CHANCE = { hoe: 1 / 45, stone: 1 / 28, tree: 1 / 20, glint: 1 };
 /** The very rare magic finds: carried, they lift a god's boon by one. */
 export const MAGIC_FINDS: Record<string, string> = { Thunderstone: "Zeus", HeliadTear: "Apollo" };
 export const pickFrom = (table: [string, number][]) => {

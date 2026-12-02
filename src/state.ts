@@ -126,6 +126,8 @@ export interface SaveData {
   errandAsked?: Record<string, number>;
   /** The Cyclops (cyclops.ts). */
   cyclops?: import("./cyclops").CyclopsRec;
+  /** What's left in the traveler's pack's ten places while it's off your back. */
+  packStore?: (Slot | null)[];
   /** Pegasus at his far spring: wild (there to be won), tamed (your companion) or slain. */
   pegasus?: { state: "wild" | "tamed" | "slain"; met?: boolean; hint?: number };
   /** What satyr thieves got away with (found again in a satyrs' den). */
@@ -359,6 +361,17 @@ export class GameState {
     d.weather ??= "clear"; d.signs ??= {};
     if (!d.bowGiven) { d.bowGiven = true; if (!d.slots.some((s) => s?.id === "bow")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("bow", 1); g.addItem("Arrow", STARTING_ARROWS); } }
     d.lore ??= { tier: { ...START_LORE }, fails: {}, studied: {} };
+    // The cloak's place became "back", shared with the traveler's pack; a pack slung on in the old way is worn there now.
+    { const w = d.worn as Record<string, string | null | undefined>, wq = (d.wornQ ??= {}) as Record<string, number | undefined>;
+      if (w.cloak !== undefined) { if (!w.back) w.back = w.cloak; delete w.cloak; }
+      if (wq.cloak !== undefined) { wq.back ??= wq.cloak; delete wq.cloak; }
+      if (d.slots.length > INVENTORY_SIZE && w.back !== "Pack") {
+        const cloak = w.back, free = d.slots.findIndex((x, i) => !x && i < INVENTORY_SIZE + 10);
+        if (!cloak) w.back = "Pack";
+        else if (free >= 0) { d.slots[free] = { id: cloak, qty: 1 }; w.back = "Pack"; delete wq.back; }
+      } }
+    // The common flowers were once studied as "wild poppy": that knowledge is of wildflowers now, and the poppy is its own, scarcer flower.
+    if (d.lore.tier.poppy !== undefined && d.lore.tier.wildflowers === undefined) { d.lore.tier.wildflowers = d.lore.tier.poppy; delete d.lore.tier.poppy; }
     d.wx ??= 0; d.wy ??= 0; d.entry ??= ""; d.lastTerrain ??= HOME_TERRAIN; d.screens ??= {};
     return d;
   }
@@ -377,16 +390,32 @@ export class GameState {
     const i = this.data.slots[this.data.selected]?.id === id ? this.data.selected : this.data.slots.findIndex((s) => s?.id === id);
     const sl = this.data.slots[i]!, q = sl.q, oldQ = wq[d.slot];
     sl.qty -= 1; if (sl.qty <= 0) this.data.slots[i] = null;
-    if (old && this.addItem(old, 1, oldQ) > 0) { this.addItem(id, 1, q); return "Your pack is too full to take off what you're wearing."; }
+    if (old === "Pack") { const why = this.packOff(); if (why) { this.addItem(id, 1, q); return why; } }
+    if (old && this.addItem(old, 1, oldQ) > 0) { this.addItem(id, 1, q); if (old === "Pack") this.packOn(); return "Your pack is too full to take off what you're wearing."; }
     this.data.worn[d.slot] = id; if (q) wq[d.slot] = q; else delete wq[d.slot];
+    if (id === "Pack") this.packOn();
     return null;
   }
   /** Take something off, into your pack. */
   unwear(slot: WearSlot): string | null {
     const id = this.data.worn[slot]; if (!id) return null;
     const wq = (this.data.wornQ ??= {});
-    if (this.addItem(id, 1, wq[slot]) > 0) return "Your pack is full.";
+    if (id === "Pack") { const why = this.packOff(); if (why) return why; }
+    if (this.addItem(id, 1, wq[slot]) > 0) { if (id === "Pack") this.packOn(); return "Your pack is full."; }
     this.data.worn[slot] = null; delete wq[slot];
+    return null;
+  }
+  /** The traveler's pack on your back: its ten places join yours, with whatever was left in them. */
+  packOn() {
+    const extra = this.data.packStore ?? Array(10).fill(null);
+    this.data.slots.length = INVENTORY_SIZE; this.data.slots.push(...extra); this.data.packStore = undefined;
+  }
+  /** Taking it off: what's in its ten places stays in it. (Something you hold in hand from there is moved into your own places if it can be.) */
+  packOff(): string | null {
+    const extra = this.data.slots.slice(INVENTORY_SIZE);
+    this.data.packStore = extra.concat(Array(Math.max(0, 10 - extra.length)).fill(null)).slice(0, 10);
+    this.data.slots.length = INVENTORY_SIZE;
+    if (this.data.selected >= INVENTORY_SIZE) this.data.selected = 0;
     return null;
   }
   get selectedItem(): Slot | null { return this.data.slots[this.data.selected]; }

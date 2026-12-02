@@ -1512,6 +1512,7 @@ function drawForage(c: Ctx, o: number, id: string, fruit: boolean) {
     case "weld": for (const x of [6, 10]) { px(c, o + x, 3, 1, 11, "#7a9a4a"); px(c, o + x - 1, 12, 3, 2, "#5e7f34"); } break;
     case "woad": px(c, o + 4, 10, 8, 4, "#6a8a8a"); px(c, o + 5, 9, 6, 1, "#7a9a9a"); px(c, o + 7, 4, 1, 6, "#6a8a7a"); px(c, o + 5, 5, 1, 3, "#6a8a7a"); px(c, o + 10, 5, 1, 3, "#6a8a7a"); break;
     case "krokos": for (const x of [4, 7, 10, 12]) px(c, o + x, 8, 1, 6, "#5e8a3a"); px(c, o + 3, 13, 10, 1, "#4a6629"); break;
+    case "poppy": for (const [x, h] of [[4, 6], [8, 8], [11, 5]] as [number, number][]) px(c, o + x, 14 - h, 1, h, "#6a8a3a"); px(c, o + 3, 13, 3, 1, "#5e7f34"); px(c, o + 9, 13, 3, 1, "#5e7f34"); break;
     case "murex": px(c, o + 2, 10, 12, 4, "#7a7468"); px(c, o + 3, 9, 4, 2, "#8a8478"); px(c, o + 9, 9, 3, 1, "#8a8478"); px(c, o + 4, 12, 3, 1, "#3a6a8a"); px(c, o + 10, 12, 2, 1, "#3a6a8a"); break;
     case "alum": px(c, o + 3, 8, 10, 6, "#8a8478"); px(c, o + 4, 7, 6, 1, "#9a948a"); px(c, o + 3, 13, 10, 1, "#6a6458"); break;
     // The stone outcrops (stones.ts): a rock, and what shows in it.
@@ -1521,6 +1522,7 @@ function drawForage(c: Ctx, o: number, id: string, fruit: boolean) {
     case "salt": px(c, o + 1, 10, 14, 4, "#c8c0a8"); px(c, o + 2, 9, 12, 1, "#d8d0b8"); break;
     case "crystal": px(c, o + 2, 9, 12, 5, "#6c675e"); px(c, o + 3, 8, 10, 1, "#8d877b"); px(c, o + 2, 13, 12, 1, "#4a4640"); break;
   } else switch (id) {
+    case "poppy": for (const [x, y] of [[4, 7], [8, 5], [11, 8]] as [number, number][]) { px(c, o + x - 1, y, 3, 2, "#e8302a"); px(c, o + x, y - 1, 1, 1, "#f04a3a"); px(c, o + x, y, 1, 1, "#1a1210"); } break;
     case "anemone": for (const [x, y] of [[4, 8], [8, 9], [11, 8]]) { px(c, o + x - 1, y, 3, 1, "#d8302a"); px(c, o + x, y - 1, 1, 3, "#d8302a"); px(c, o + x, y, 1, 1, "#2a1d24"); } break;
     case "violets": for (const [x, y] of [[3, 9], [6, 8], [10, 9], [12, 8]]) { px(c, o + x, y, 2, 1, "#7a4aa8"); px(c, o + x, y + 1, 1, 1, "#9a6ac8"); } break;
     case "hyacinth": for (const x of [5, 10]) for (const y of [3, 5, 7]) { px(c, o + x - 1, y, 3, 1, "#3a4aa8"); px(c, o + x, y + 1, 1, 1, "#5a6ac8"); } break;
@@ -1823,9 +1825,10 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
   const belt = look.tunic === "#b0412f" ? "#e9e1cf" : "#b0412f";
   const eye = "#2a1d14", tool = "#7a5a33", toolHead = "#9c968a";
   const gw = (slot: keyof Worn) => { const id = ex.gear?.[slot]; return id ? WEAR[id] : undefined; };
-  const gBody = gw("body"), gArmor = gw("armor"), gCloak = gw("cloak"), gShield = gw("shield"), gHead = gw("head"), gLegs = gw("legs"), gFeet = gw("feet");
+  const gBack = gw("back"), gCloak = gBack?.look.kind === "pack" ? undefined : gBack; if (gBack?.look.kind === "pack" && !ex.pack) ex = { ...ex, pack: gBack.look.col! };
+  const gBody = gw("body"), gArmor = gw("armor"), gShield = gw("shield"), gHead = gw("head"), gLegs = gw("legs"), gFeet = gw("feet");
   const dyeOf = (slot: keyof Worn) => { const id = ex.gear?.[slot]; return id ? ex.dyed?.[id] : undefined; };
-  const bodyDye = dyeOf("body"), cloakDye = dyeOf("cloak");
+  const bodyDye = dyeOf("body"), cloakDye = gCloak ? dyeOf("back") : undefined;
   // Legs: bare, or in greaves, boots, sandals.
   const leg = gLegs ? gLegs.look.col! : gFeet?.look.kind === "boots" ? gFeet.look.col! : "#6b4a2b";
   const foot = gFeet?.look.kind === "boots" ? gFeet.look.col! : gFeet?.look.kind === "sandals" ? "#4a3220" : leg;

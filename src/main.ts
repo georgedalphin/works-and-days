@@ -566,7 +566,7 @@ const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 3));
 /** Extra yield for things you understand fully. */
 const mastery = (id: string, n = 1) => (G.lore(id) >= 3 ? n : 0);
 const OBJ_SUBJECT: Record<number, string> = {
-  [T.TREE]: "oak", [T.SAPLING]: "oak", [T.HOLM]: "holm", [T.FIG]: "fig", [T.CYPRESS]: "cypress", [T.PLANE]: "plane", [T.WILLOW]: "willow", [T.PALM]: "palm", [T.BRUSH]: "bramble", [T.STONE]: "stone", [T.BOULDER]: "stone", [T.FLOWERS]: "poppy", [T.OLIVE]: "olive",
+  [T.TREE]: "oak", [T.SAPLING]: "oak", [T.HOLM]: "holm", [T.FIG]: "fig", [T.CYPRESS]: "cypress", [T.PLANE]: "plane", [T.WILLOW]: "willow", [T.PALM]: "palm", [T.BRUSH]: "bramble", [T.STONE]: "stone", [T.BOULDER]: "stone", [T.FLOWERS]: "wildflowers", [T.OLIVE]: "olive",
   [T.PINE]: "pine", [T.REEDS]: "reed", [T.THORN]: "thornscrub",
 };
 const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vague);
@@ -1696,9 +1696,9 @@ abstract class PlayScene extends Phaser.Scene {
       case "Map": u.openMap(); return true;
       case "Mortar": u.openBrew(this.brewCtx()); return true;
       case "Pack": {
-        if (G.data.slots.length >= INVENTORY_SIZE + 10) { G.say("You already carry a traveler's pack."); return true; }
-        G.removeItem("Pack", 1); for (let i = 0; i < 10; i++) G.data.slots.push(null);
-        SOUND.sfx("pickup"); G.say("You sling the traveler's pack on your back and settle the straps: ten more places to carry things (I).");
+        const was = G.data.worn.back, why = G.wear("Pack");
+        if (why) { G.say(why); return true; }
+        SOUND.sfx("pickup"); dressPlayer(this); G.say(`You sling the traveler's pack on your back and settle the straps: ten more places to carry things (I).${was ? ` Your ${ITEMS[was].name.toLowerCase()} goes into it.` : ""}`);
         return true;
       }
     }
@@ -4771,7 +4771,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -6367,7 +6367,7 @@ type Side = "N" | "S" | "E" | "W";
 
 interface Profile { ground: number; ground2: number; objects: [number, number][]; density: number; creatures: [Species, number][]; features: string[] }
 const PROFILES: Record<number, Profile> = {
-  1: { ground: T.MEADOW, ground2: T.GRASS2, objects: [[T.FLOWERS, 6], [T.BRUSH, 3], [T.TREE, 0.6], [T.FIG, 0.3], [T.CYPRESS, 0.3], [T.SAPLING, 1], [T.STONE, 1]], density: 0.22,
+  1: { ground: T.MEADOW, ground2: T.GRASS2, objects: [[T.FLOWERS, 4], [T.BRUSH, 3], [T.TREE, 0.6], [T.FIG, 0.3], [T.CYPRESS, 0.3], [T.SAPLING, 1], [T.STONE, 1]], density: 0.22,
        creatures: [["hare", 3], ["bird", 2], ["deer", 1], ["bull", 0.3], ["snake", 0.4]], features: ["Herb patch", "Bee tree", "Animal den", "Flower meadow"] },
   2: { ground: T.FOREST, ground2: T.GRASS2, objects: [[T.TREE, 6], [T.HOLM, 1.5], [T.PLANE, 0.3], [T.SAPLING, 3], [T.BRUSH, 3], [T.FLOWERS, 0.6], [T.STONE, 0.5], [T.BOULDER, 0.3]], density: 0.5,
        creatures: [["deer", 2], ["boar", 1], ["bird", 1], ["hare", 1], ["fox", 1], ["snake", 0.4]], features: ["Old oak", "Animal den", "Fallen giant", "Mossy hollow"] },
@@ -6395,7 +6395,7 @@ Object.assign(PROFILES, {
 } as Record<number, Profile>);
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 /** How much less often the scarcer plants turn up on a stretch of country. */
-const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.45, Rare: 0.15 };
+const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.2, Rare: 0.05 };
 const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 }, CYC = { x: 26, y: 6 };
 /** The one Cyclops in the world (cyclops.ts). */
 const cycHere0 = () => !!(globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
@@ -6901,7 +6901,7 @@ class WildScene extends PlayScene {
     const fgen = rng(screenSeed(wx, wy) ^ 0x2545f491);
     // Two to six of its land's plants: most stretches hold two or three, a few are very fruitful.
     const kr = fgen(), kinds = kr < 0.3 ? 2 : kr < 0.6 ? 3 : kr < 0.8 ? 4 : kr < 0.92 ? 5 : 6;
-    this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : kinds * 2 + 1 + Math.floor(fgen() * 3), (x, y) =>
+    this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 2 + Math.floor(fgen() * 2) : 0) : kinds + 2 + Math.floor(fgen() * (kinds * 0.6 + 1)), (x, y) => // (fewer than there were: a find should feel like one)
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS, kinds);
     this.cragDeposits();
     this.time.delayedCall(1400, () => this.noteGrowing(true));
@@ -7655,7 +7655,7 @@ class WildScene extends PlayScene {
     }
     // Things lying about: the same spots each visit, gone once taken until the season turns.
     const r = rng((screenSeed(G.data.wx, G.data.wy) ^ 0x1a2d) >>> 0);
-    for (let i = 0; i < d.nFinds; i++) {
+    for (let i = 0; i < Math.max(1, Math.round(d.nFinds * 0.65)); i++) { // (about two in three of what used to lie about)
       const [item, qty] = d.finds[i % d.finds.length];
       let placed = false;
       for (let k = 0; k < 40 && !placed; k++) {
@@ -8710,7 +8710,7 @@ class WildScene extends PlayScene {
   setupGlint() {
     if (this.rec.glint === G.dayNumber) return;
     const r = rng((screenSeed(G.data.wx, G.data.wy) ^ Math.imul(G.dayNumber, 7919)) >>> 0);
-    if (r() >= (this.rec.terrain === 7 ? 0.3 : 0.12)) return;
+    if (r() >= (this.rec.terrain === 7 ? 0.18 : 0.07)) return;
     let at: [number, number] | null = null;
     for (let i = 0; i < 60 && !at; i++) { const tx = 3 + Math.floor(r() * (WW - 6)), ty = 3 + Math.floor(r() * (WH - 6)); if (this.free(tx * TILE + 8, ty * TILE + 8)) at = [tx, ty]; }
     if (!at) return;
@@ -11821,7 +11821,7 @@ class CaveScene extends PlayScene {
         let o = grid[y][x] ? T.CAVEWALL : -1;
         if (o === -1 && Math.abs(x - start.x) + Math.abs(y - start.y) > 4) {
           let walls = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) walls += grid[y + dy]?.[x + dx] ?? 1;
-          if (walls >= 2 && gen() < 0.07 && !path.some(([a, b]) => a === x && b === y)) o = pickVein(this.rec.type, level, veinGen);
+          if (walls >= 2 && gen() < 0.07 && !path.some(([a, b]) => a === x && b === y) && veinGen() < 0.72) o = pickVein(this.rec.type, level, veinGen);
         }
         if (mined.includes(`${x},${y}`)) o = -1;
         objs[y].push(o);
@@ -15209,7 +15209,7 @@ class UIScene extends Phaser.Scene {
   /** At the dye vat: a row for each color, for each thing you wear that takes a dye. */
   static garmentDyes(): (typeof RECIPES)[number][] {
     const out: (typeof RECIPES)[number][] = [];
-    for (const slot of ["body", "cloak"] as WearSlot[]) {
+    for (const slot of ["body", "back"] as WearSlot[]) {
       const id = G.data.worn[slot]; if (!id || !DYEABLE.includes(id)) continue;
       const nm = ITEMS[id].name.toLowerCase();
       for (const d of DYE_IDS) {
