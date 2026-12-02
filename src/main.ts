@@ -6135,6 +6135,7 @@ const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.45, Rare: 0.15 };
 const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 }, CYC = { x: 26, y: 6 };
 /** The one Cyclops in the world (cyclops.ts). */
+const cycHere0 = () => !!(globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
 const cycRec = (): CyclopsRec => (G.data.cyclops ??= newCyclops());
 
 /**
@@ -6496,9 +6497,11 @@ class WildScene extends PlayScene {
     const dist0 = Math.abs(wx) + Math.abs(wy);
     if (!G.data.anchors.cave && plain && this.key !== G.data.anchors.spring && this.key !== G.data.anchors.satyrs && ((this.rec.terrain === 4 && dist0 >= 2) || dist0 >= 3)) G.data.anchors.cave = this.key;
     this.hasCave = this.key === G.data.anchors.cave;
-    // The Cyclops: the first screen of the high rough lands four or more stadia out (CYCLOPS_HERE forces it in tests).
+    // (An older save may have placed him nearer, before he moved out to ten stadia: if nothing has passed between you yet, he goes farther off.)
+    { const ca = G.data.anchors.cyclops, c = G.data.cyclops; if (ca && !cycHere0() && ca.split(",").map(Number).reduce((t, v) => t + Math.abs(v), 0) < CYCLOPS_DEPTH && (!c || (c.state === "whole" && !c.named && !c.trapped && !c.friend && c.calmDay < 0 && !c.hoard))) { G.data.anchors.cyclops = undefined; if (c) c.met = false; } }
+    // The Cyclops: the first screen of the high rough lands ten or more stadia from home (CYCLOPS_HERE forces it in tests).
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
-    if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.max(Math.abs(wx), Math.abs(wy)) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
     this.hasCyclops = this.key === G.data.anchors.cyclops && plain;
     if (this.hasCyclops) ring0(CYC.x, CYC.y + 3, 6, (x, y) => { objs[y][x] = -1; });
     if (this.hasCave) ring0(CAVE_AT.x, CAVE_AT.y + 1, 3, (x, y) => { objs[y][x] = -1; });

@@ -52,8 +52,8 @@ export const MEETINGS: Meeting[] = [
     seen: "Something is thrashing in a fisher's net at the water's edge.",
     greet: "A young triton lies tangled in a fisher's net at the edge of the water, half out of the sea and drying in the sun. He stops struggling when he sees you, and stares." },
 ];
-/** One screen in about twelve, a stadion or more from home, may hold a meeting (not where a lair or a monster is). */
-export const MEET_CHANCE = 0.08;
+/** One screen in about twenty, a stadion or more from home, may hold a meeting (not where a lair or a monster is). */
+export const MEET_CHANCE = 0.05;
 
 /** What a centaur is about when you meet him. "curious" is the old meeting; a band comes three together. */
 export type CentaurMood = "curious" | "wounded" | "hunter" | "sage" | "band";
