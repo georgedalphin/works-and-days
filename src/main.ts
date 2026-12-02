@@ -193,6 +193,8 @@ function makeErrand(g: Giver, herder = false): Errand | null {
   }
   return e;
 }
+/** The sundial's shadow: frames 0–12 across the day (0 dawn, west; 6 noon, north; 12 sunset, east), 13 at night. */
+const sundialFrame = () => (G.isDay ? Math.max(0, Math.min(12, Math.round((G.data.clock / G.daylight) * 12))) : 13);
 /** What a centaur is about (wildfolk.ts): kept on the creature. */
 const moodOf = (a: Animal): CentaurMood => (a as Animal & { mood?: CentaurMood }).mood ?? "curious";
 /** Tomorrow's weather in words (what the sea-folk, the old centaur and the dawn sky can tell). */
@@ -1107,8 +1109,21 @@ abstract class PlayScene extends Phaser.Scene {
     }
     return null;
   }
+  sundials: Phaser.GameObjects.Image[] = []; sundialT = 0;
+  /** The gnomon's shadow tells the hour to the quarter. */
+  readSundial() {
+    const c = G.data.clock, day = G.daylight;
+    if (!G.isDay) { G.say("No shadow falls on the dial: the sun is down. The sundial keeps the day's hours, not the night's."); return; }
+    // Greek hours: the daylight in twelve, long in summer and short in winter, as the HUD counts them.
+    const hrs = (c / day) * 12, qs = Math.min(47, Math.floor(hrs * 4)), h = Math.floor(qs / 4), q = qs % 4, part = ["", "a quarter into", "halfway through", "three quarters through"][q];
+    const hourWord = (n: number) => ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"][n];
+    const left = (day - c) * 12 / day, noon = day / 2;
+    const shadow = c < noon - 0.3 ? "The shadow reaches west and shortens." : c > noon + 0.3 ? "The shadow reaches east and lengthens." : "The shadow is at its shortest: midday.";
+    G.say(`${shadow} It falls ${q ? `${part} the ${hourWord(h)} hour` : `at the start of the ${hourWord(h)} hour`} of twelve. ${left >= 1 ? `About ${Math.round(left * 2) / 2} hour${Math.round(left * 2) === 2 ? "" : "s"} of daylight left` : "Less than an hour of daylight left"}.`);
+  }
   /** Draw everything already set down on this map. Call once the map and its targets exist. */
   drawPlaced() {
+    this.sundials = [];
     const key = this.placeKey(); if (!key) return;
     for (const p of G.data.placed) if (p.where === key) this.spawnPlaced(p);
   }
@@ -1131,6 +1146,7 @@ abstract class PlayScene extends Phaser.Scene {
     const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", DyeVat: "dyevat" };
     if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice() : ui(sc).openCraft(station[p.id])) };
     else if (p.id === "Chest") o.t = { ...o.t, label: "Open the chest", act: () => ui(sc).openChest(p) };
+    else if (p.id === "Sundial") { o.t = { ...o.t, label: "Read the sundial", act: () => sc.readSundial() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
     else if (p.id === "Campfire") {
       o.t = { ...o.t, get label() { return campLit(p) ? `The campfire (about ${Math.max(1, Math.round(p.fuel! - G.absHour))} h of fuel)` : "The campfire (cold)"; }, act: () => sc.campfireMenu(p) };
@@ -1952,6 +1968,7 @@ abstract class PlayScene extends Phaser.Scene {
 
   /** Per-frame upkeep shared by every play scene. Returns false if paused. */
   common(dt: number): boolean {
+    if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
     this.ambience?.update(dt, this.paused);
     if (this.fish) this.fishTick();
     if ((this.mealT -= dt) <= 0) {
@@ -12597,7 +12614,8 @@ class UIScene extends Phaser.Scene {
     this.thread = this.add.text(W - 16, 146, "", { ...font, fontSize: "13px", color: "#e8c0b0", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(1, 0);
     this.purse = this.add.text(W - 16, 126, "", { ...font, fontSize: "14px", color: "#e8e2d0", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(1, 0);
 
-    this.hudL.add([this.date, this.badge, this.timeText, this.patron, this.place]);
+    this.dial = this.add.graphics();
+    this.hudL.add([this.date, this.badge, this.timeText, this.patron, this.place, this.dial]);
     this.hudR.add([this.bars, this.thread, this.purse]);
 
     // Hotbar.
@@ -12890,6 +12908,7 @@ class UIScene extends Phaser.Scene {
     SOUND.update(dt, { scene: G.data.scene, terrain, season: G.month.season, day: G.isDay, dusk: G.data.clock >= G.daylight - 1.2 && G.data.clock < G.daylight + 1, weather: G.data.weather, danger, festival: !!festToday() });
     this.drawRain(dt);
     this.timeText.setText(G.timeLabel());
+    this.drawDial();
     const homeWay = G.data.scene === "Wild" && (G.count("Loadstone") > 0 || G.grace("Hermes") >= 4) && (G.data.wx || G.data.wy) ? `  ·  home lies ${directions(-G.data.wx, -G.data.wy).replace(" of your farm", "")}` : "";
     const placeTxt = G.locationLabel() + homeWay;
     if (this.place.text !== placeTxt) this.place.setText(placeTxt);
@@ -12911,7 +12930,11 @@ class UIScene extends Phaser.Scene {
     const day = G.daylight, c = G.data.clock;
     let col = 0x000000, a = 0;
     if (c < 0.8) { col = 0xf2a6c4; a = 0.22 * (1 - c / 0.8); }
-    else if (c >= day - 1.2 && c < day) { col = 0xd9732e; a = 0.25 * (1 - (day - c) / 1.2); }
+    else if (c >= day - 2 && c < day) {
+      // The waning day: the last two hours warm from gold to a deep red-orange, and stronger, toward sunset.
+      const t = 1 - (day - c) / 2, from = Phaser.Display.Color.ValueToColor(0xe0a050), to = Phaser.Display.Color.ValueToColor(0xc8402a);
+      const m = Phaser.Display.Color.Interpolate.ColorWithColor(from, to, 100, Math.round(t * 100)); col = Phaser.Display.Color.GetColor(m.r, m.g, m.b); a = 0.06 + 0.26 * t;
+    }
     else if (c >= day) { col = 0x0b1630; a = Math.min(0.62, 0.3 + (c - day) * 0.12); if (G.grace("Hecate") >= 4) a *= 0.5; else if (G.grace("Artemis") >= 7 && !/new/i.test(G.moon)) a *= 0.6; } // Torch-Kin; Moon-Blessed
     // A grey day: overcast and rain dim the daylight a little.
     const outdoor = ["Farm", "Wild", "Village", "Gym"].includes(G.data.scene);
@@ -12959,6 +12982,34 @@ class UIScene extends Phaser.Scene {
     }
   }
 
+  dial!: Phaser.GameObjects.Graphics; dialAt = -1;
+  /**
+   * The day's arc, beside the hour: a dotted arc from dawn (left) to sunset (right), the sun riding along it (the
+   * last two hours red), and the moon along a lower, darker arc at night. Square pixels, like everything else.
+   */
+  drawDial() {
+    const c = G.data.clock, day = G.daylight, key = Math.round(c * 20) + (G.isDay ? 0 : 1000) + day * 7;
+    if (key === this.dialAt) return; this.dialAt = key;
+    const g = this.dial.clear(), x0 = 236, x1 = 396, base = 64, hgt = 20;
+    const at = (t: number): [number, number] => [Math.round((x0 + (x1 - x0) * t) / 2) * 2, Math.round((base - Math.sin(Math.PI * t) * hgt) / 2) * 2];
+    g.fillStyle(0x5a4a36, 1).fillRect(x0 - 4, base + 2, x1 - x0 + 8, 2); // the horizon
+    if (G.isDay) {
+      const t = Math.min(1, c / day), dusk = Math.max(0, 1 - 2 / day);
+      for (let k = 0; k <= 32; k++) {
+        const u = k / 32, [x, y] = at(u);
+        g.fillStyle(u > dusk ? (u <= t ? 0xd8603a : 0x7a4430) : u <= t ? 0xe8c070 : 0x6b5a44, 1).fillRect(x, y, 2, 2);
+      }
+      g.fillStyle(0xc9b48f, 1).fillRect(at(0.5)[0], base - hgt - 6, 2, 3); // noon
+      const [sx, sy] = at(t), red = t > dusk;
+      g.fillStyle(red ? 0xe0603a : 0xf2c14e, 1).fillRect(sx - 3, sy - 3, 8, 8);
+      g.fillStyle(red ? 0xffa070 : 0xfff0b0, 1).fillRect(sx - 1, sy - 1, 4, 4);
+    } else {
+      const night = Math.max(1, G.collapseClock - day), t = Math.min(1, (c - day) / night);
+      for (let k = 0; k <= 32; k++) { const u = k / 32, [x, y] = at(u); g.fillStyle(u <= t ? 0x8a9ac0 : 0x3a4460, 1).fillRect(x, y + 4, 2, 2); }
+      const [mx, my] = at(t);
+      g.fillStyle(0xdfe6f2, 1).fillRect(mx - 2, my + 1, 6, 6); g.fillStyle(0x1f1712, 1).fillRect(mx + 2, my + 1, 2, 2); // a little moon
+    }
+  }
   overPanel?: Phaser.GameObjects.Container; overBottom?: number; // (the open work window, and where it ends: messages go under it)
   vitText?: Phaser.GameObjects.Text;
   hudL!: Phaser.GameObjects.Container;
@@ -14673,16 +14724,17 @@ class UIScene extends Phaser.Scene {
     this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 12, STATION_NAME[at], { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    const sub = at === "hand" ? "Click a recipe to make it from what you carry. Larger work needs a workbench."
-      : `Click a recipe to make it. Fine work is a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
+    const nc = this.nearChests().length, chests = nc ? ` Also from ${nc === 1 ? "the chest" : `the ${nc} chests`} close by.` : "";
+    const sub = at === "hand" ? `Click a recipe to make it from what you carry.${chests} Larger work needs a workbench.`
+      : `Click a recipe to make it.${chests} Fine work is a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
     root.add(this.add.text(W / 2, y0 + 40, sub, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const sc = this.makeScroll(root, x0, y0 + 68, w - 14, rowsH + 4, keep), rows = sc.content;
     list.forEach((r, i) => {
       const y = i * row;
-      const ok = needsOf(r).every(([id, n]) => G.count(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
+      const ok = needsOf(r).every(([id, n]) => this.haveNear(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
       rows.add(this.add.image(34, y + 16, "items", r.out).setScale(2));
       if (r.dye) rows.add(this.add.rectangle(46, y + 26, 8, 8, Phaser.Display.Color.HexStringToColor(r.dye).color).setStrokeStyle(1, 0x1f1712));
-      const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
+      const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)}${this.inChests(id) ? ` + ${this.inChests(id)} in chests` : ""})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
       const label = r.label ?? (r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name);
       const t = this.add.text(64, y, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b" });
       rows.add(t);
@@ -14707,6 +14759,23 @@ class UIScene extends Phaser.Scene {
     return out;
   }
 
+  /** Your chests near where you're working: within five paces on the same ground (any in the house, when you're in it). */
+  nearChests(): Placed[] {
+    const ps = this.playScene() as PlayScene | undefined, key = ps?.placeKey(); if (!ps || !key) return [];
+    return G.data.placed.filter((p) => p.id === "Chest" && p.where === key && p.store && (key === "house" || Math.hypot(footAnchor(p.id, p.x, p.y)[0] - ps.player.x, footAnchor(p.id, p.x, p.y)[1] - 6 - ps.player.y) <= 5 * TILE));
+  }
+  inChests(id: string) { return this.nearChests().reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
+  /** What you could work with: in your pack and in the chests close by. */
+  haveNear(id: string) { return G.count(id) + this.inChests(id); }
+  /** Take for the work: from your pack first, then from the chests close by (the plainest first). */
+  takeNear(id: string, n: number) {
+    const fromPack = Math.min(n, G.count(id)); if (fromPack) G.removeItem(id, fromPack); n -= fromPack;
+    for (const p of this.nearChests()) {
+      if (n <= 0) break;
+      const st = p.store!, idx = st.map((sl, i) => [sl, i] as const).filter(([sl]) => sl && sl.id === id).sort((a, b) => (a[0]!.q ?? 1) - (b[0]!.q ?? 1));
+      for (const [sl, i] of idx) { const k = Math.min(n, sl!.qty); sl!.qty -= k; n -= k; if (!sl!.qty) st[i] = null; if (n <= 0) break; }
+    }
+  }
   makeRecipe(r: (typeof RECIPES)[number]) {
     const heavy = r.at && r.at !== "hand";
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
@@ -14715,13 +14784,13 @@ class UIScene extends Phaser.Scene {
     if (!r.dye) {
       if (roll > need && !(globalThis as { CRAFT_SURE?: boolean }).CRAFT_SURE) { // (tests set CRAFT_SURE)
         const lost: string[] = [];
-        for (const [id, n] of needsOf(r)) { const k = Math.floor(n / 2); if (k > 0) { G.removeItem(id, k); lost.push(`${k} ${ITEMS[id].name.toLowerCase()}`); } }
+        for (const [id, n] of needsOf(r)) { const k = Math.floor(n / 2); if (k > 0) { this.takeNear(id, k); lost.push(`${k} ${ITEMS[id].name.toLowerCase()}`); } }
         SOUND.sfx("fumble"); G.note("craft:fail");
         G.say(`${STATION_NAME[r.at ?? "hand"]}: the work goes wrong in your hands and spoils. ${lost.length ? `You've wasted ${lost.join(", ")}, and made nothing.` : "Nothing is lost but the time."} (Techne: d12 ${roll}, needed ${need} or less)`);
         this.buildCraft(); return;
       }
     }
-    for (const [id, n] of needsOf(r)) G.removeItem(id, n);
+    for (const [id, n] of needsOf(r)) this.takeNear(id, n);
     if (r.dye) { // a garment you wear goes into the vat, and comes out another color
       G.data.dyed[r.out] = r.dye; G.note("dye"); SOUND.sfx("pickup");
       const ps = this.playScene(); if (ps) dressPlayer(ps);
