@@ -45,7 +45,7 @@ LORE.cyclops = {
   found: "A great cave in the far mountains, hills or badlands, ten stadia or more from home", patron: "Poseidon", season: "Always; home at dusk",
   mundane: "Giant cheeses, giant flocks", magical: "A son of Poseidon: harm him, and the sea remembers",
   habits: "He scorns Zeus and guest-right, and shuts his cave at night with a boulder no mortal can move. Unwatered wine undoes him in three cups. He pines for the Nereid Galatea; a song for her (Ourania) can soften him for a day.",
-  full: "Sixteen blows to fell, and his own blows cost 8 Vitality. If he dies with the boulder shut, the only way out is the smoke-hole (Kratos). Blinded, he lets the flock out at dawn, feeling their backs: cling under the great ram (Kratos) or slip among them (Metis). Tell him your name is Nobody and his neighbors won't come; shout your true name as you go and Poseidon's favor falls hard.",
+  full: "Twenty blows to fell, and his own blows cost 8 Vitality. If he dies with the boulder shut, the only way out is the smoke-hole (Kratos). Blinded, he lets the flock out at dawn, feeling their backs: cling under the great ram (Kratos) or slip among them (Metis). Tell him your name is Nobody and his neighbors won't come; shout your true name as you go and Poseidon's favor falls hard.",
   perk: "—",
 };
 

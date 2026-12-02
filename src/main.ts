@@ -79,6 +79,8 @@ const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
 const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && !(t in ROCKS) && t !== T.WATER && t !== T.SHALLOW); // water is waded, swum or rowed
 const TREE_HITS = 3;
+/** Boulders and ore take several blows too, like a great tree: three with bronze (two with better). */
+const ROCK_HITS = 3;
 
 type Dir = 0 | 1 | 2 | 3; // down, left, right, up
 const DV: Record<Dir, [number, number]> = { 0: [0, 1], 1: [-1, 0], 2: [1, 0], 3: [0, -1] };
@@ -693,7 +695,13 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
         return true;
       case "mattock":
         if (obj === T.STONE) { const b = labor(EFFORT.stone, 4, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.say(`You break up the stone: ${give("Stone", 2 + mastery("stone"))}${b}`); rollFind("stone", FIND_CHANCE.stone); }
-        else if (obj === T.BOULDER && G.toolLevel("mattock") >= 2) { const b = labor(EFFORT.boulder, 6, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.say(`The bronze-shod mattock splits the boulder: ${give("Stone", 4 + mastery("stone"))}${b}`); }
+        else if (obj === T.BOULDER && G.toolLevel("mattock") >= 2) {
+          const b = labor(EFFORT.boulder, 6, "Kratos"); if (b === null) return true;
+          const k = hitKey; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
+          const hits = G.toolLevel("mattock") >= 3 ? 2 : ROCK_HITS;
+          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`The boulder splits apart: ${give("Stone", 4 + mastery("stone"))}${b}`); rollFind("stone", FIND_CHANCE.stone); }
+          else { G.say(`You drive the bronze-shod mattock into the boulder (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, T.BOULDER, 4); }
+        }
         else if (obj === T.BOULDER) G.say("Too big for this mattock. Lykos the smith in the village can shoe it in bronze.");
         else G.say("Nothing here for the mattock.");
         return true;
@@ -2929,6 +2937,32 @@ abstract class PlayScene extends Phaser.Scene {
     return opts;
   }
   cycCalmNow() { const r = cycRec(); return r.state === "whole" && (r.calmDay === G.dayNumber || r.friend >= 3); }
+  // ---------------------------------------------------------------- crags
+  /** Boulders are drawn as one image each, a little bigger than their square, joined to their neighbors so a run of them
+   *  reads as one formation of rock (the tile underneath is hidden; it still blocks, and breaks, one boulder at a time). */
+  crags = new Map<number, Phaser.GameObjects.Image>();
+  dressCrags() {
+    for (const img of this.crags.values()) img.destroy();
+    this.crags = new Map();
+    const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (!L) return;
+    L.forEachTile((t) => { if (t.index === T.BOULDER) this.placeCrag(t.x, t.y); });
+  }
+  isCrag(x: number, y: number) { return (this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects.getTileAt(x, y)?.index === T.BOULDER; }
+  placeCrag(x: number, y: number) {
+    const L = (this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects, t = L.getTileAt(x, y);
+    if (!t || t.index !== T.BOULDER) return;
+    t.setAlpha(0);
+    const m = (this.isCrag(x, y - 1) ? 1 : 0) | (this.isCrag(x + 1, y) ? 2 : 0) | (this.isCrag(x, y + 1) ? 4 : 0) | (this.isCrag(x - 1, y) ? 8 : 0);
+    const frame = m * 2 + ((x * 7 + y * 13) % 2), k = y * 1000 + x, bottom = (y + 1) * TILE + 3;
+    let img = this.crags.get(k);
+    if (!img) { img = this.add.image(x * TILE + 8, bottom, "crags", frame).setOrigin(0.5, 1); this.crags.set(k, img); }
+    img.setFrame(frame).setDepth(footDepth(bottom));
+  }
+  /** A boulder broken: its image goes, and its neighbors are redrawn without it. */
+  rockGone(x: number, y: number) {
+    const k = y * 1000 + x; this.crags.get(k)?.destroy(); this.crags.delete(k);
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) this.placeCrag(x + dx, y + dy);
+  }
   creatureEvent(_a: Animal, _what: "slain" | "appeased") {}
   /** How the ground underfoot slows you (mud in the marsh, sand on the shore). */
   /** What water is under your feet: 0 none, 1 shallows, 2 deep. */
@@ -5263,7 +5297,7 @@ class FarmScene extends PlayScene {
     this.details.putTilesAt(scatterDetails(3, 0xfa53, objs, (x, y) => ground[y][x] !== this.baseGround[y][x] || ground[y][x] === T.PATH || inPen(x, y), 0.06), 0, 0);
     jitterLayer(this.details, true);
     this.objects.putTilesAt(objs, 0, 0);
-    this.objects.setCollision(SOLID);
+    this.objects.setCollision(SOLID); this.crags = new Map(); this.dressCrags();
     this.objects.setDepth(1);
     varyLayers(G, this.groundLayer, this.objects);
 
@@ -5870,8 +5904,10 @@ class FarmScene extends PlayScene {
   }
 
   clearObject(x: number, y: number) {
-    this.breakFx(x, y, this.objects.getTileAt(x, y)?.index ?? -1);
+    const tile = this.objects.getTileAt(x, y)?.index ?? -1;
+    this.breakFx(x, y, tile);
     this.objects.putTileAt(-1, x, y);
+    if (tile === T.BOULDER) this.rockGone(x, y);
     G.data.cleared.push(`${x},${y}`);
   }
 
@@ -6311,6 +6347,7 @@ class WildScene extends PlayScene {
   hasRevel = false;
   hasCave = false;
   hasCyclops = false;
+  cragAdded = 0; // (boulders the crags added on this screen)
   naiad?: Phaser.GameObjects.Image;
   satyrs: Phaser.GameObjects.Image[] = [];
   danceT = 0;
@@ -6466,6 +6503,23 @@ class WildScene extends PlayScene {
       const fy = 4 + Math.floor(gen() * (WH - 8));
       this.stampFeature(objs, fx, fy, this.rec.feature, gen);
     }
+    // Crags: about a third of the boulders gather one to three more beside them into one formation of rock, each still its own boulder
+    // to break. (Seeded by the screen, so the same each visit; the ways in are cut through afterwards.)
+    if (plain) {
+      const cg = rng((screenSeed(wx, wy) ^ 0xc4a6) >>> 0), seeds: [number, number][] = []; this.cragAdded = 0;
+      for (let y = 3; y < WH - 3; y++) for (let x = 3; x < WW - 3; x++) if (objs[y][x] === T.BOULDER) seeds.push([x, y]);
+      let budget = Math.max(8, 30 - Math.floor(seeds.length / 4)); // (rocky lands already have plenty: fewer added there)
+      for (const [bx, by] of seeds) {
+        if (cg() >= 0.35 || budget <= 0) continue;
+        let n = Math.min(budget, 1 + Math.floor(cg() * 3)), x = bx, y = by; budget -= n; this.cragAdded += n;
+        for (let t = 0; t < 24 && n > 0; t++) {
+          const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(cg() * 4)], nx = x + dx, ny = y + dy;
+          if (nx < 3 || ny < 3 || nx > WW - 4 || ny > WH - 4) continue;
+          if (objs[ny][nx] === -1 && ground[ny][nx] !== T.PATH) { objs[ny][nx] = T.BOULDER; x = nx; y = ny; n--; }
+          else if (objs[ny][nx] === T.BOULDER) { x = nx; y = ny; }
+        }
+      }
+    }
     for (const k of this.rec.cleared) { const [x, y] = k.split(",").map(Number); if (objs[y] && objs[y][x] !== T.EDGE && !waterKind(objs[y][x])) objs[y][x] = -1; }
     // Gaps in the border on each open side (matching the neighbour's), each with a winding clear way to the middle.
     this.gates = { N: [], S: [], E: [], W: [] };
@@ -6572,7 +6626,7 @@ class WildScene extends PlayScene {
     this.objects.putTilesAt(objs, 0, 0);
     this.objects.setCollision(SOLID).setDepth(1);
     varyLayers(G, this.groundLayer, this.objects);
-    this.targets = [];
+    this.crags = new Map(); this.dressCrags(); this.time.delayedCall(1, () => this.dressCrags()); // (again once the screen is built: huts, sites and lairs clear rocks without telling the crags)
     this.water = []; for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) if (waterKind(objs[y][x])) this.water.push([x, y]);
 
     this.physics.world.setBounds(0, 0, WW * TILE, WH * TILE);
@@ -11058,6 +11112,7 @@ class WildScene extends PlayScene {
     const tile = this.objects.getTileAt(x, y)?.index ?? -1;
     this.breakFx(x, y, tile);
     this.objects.putTileAt(-1, x, y);
+    if (tile === T.BOULDER) this.rockGone(x, y);
     this.rec.cleared.push(`${x},${y}`);
     // Artemis keeps count of the wild oaks you fell (Demeter vs Artemis: field against forest).
     if (tile === T.TREE && ++G.data.wildOaks % 4 === 0) { G.addFavor("Artemis", -1); G.say("The forest is thinner for your axe. Artemis notices."); }
@@ -11571,6 +11626,14 @@ class CaveScene extends PlayScene {
     this.rec.mined[this.level].push(`${x},${y}`);
   }
 
+  /** A blow at ore or a vein: it takes several (ROCK_HITS; two with a better mattock); true on the one that breaks it out. */
+  oreBlow(x: number, y: number, tile: number, what: string, b: string) {
+    const k = `${G.data.wx},${G.data.wy}:cave${this.level}:${x},${y}`; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
+    const hits = G.toolLevel("mattock") >= 3 ? 2 : ROCK_HITS;
+    if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; return true; }
+    G.say(`You strike at ${what} (${G.data.treeHits[k]} of ${hits}).${b}`); this.cameras.main.shake(80, 0.002); this.chips(x, y, tile, 4);
+    return false;
+  }
   useItem() {
     const [x, y] = this.facingTile();
     const tool = G.selectedItem && ITEMS[G.selectedItem.id].kind === "tool" ? G.selectedItem.id : null;
@@ -11580,6 +11643,7 @@ class CaveScene extends PlayScene {
     if (obj === T.ORE) {
       if (tool !== "mattock") { G.say("Green-stained stone: copper ore. You'll need the mattock."); return; }
       const b = labor(EFFORT.mine, 5 + darkPen(), "Kratos"); if (b === null) return;
+      if (!this.oreBlow(x, y, obj, "the ore", b)) return;
       this.clearObject(x, y);
       const lode = Math.random() < 0.06 && !G.count("Loadstone");
       G.say(`You break out the ore: ${give("Copper", Math.max(1, 1 + (Math.random() < 0.4 ? 1 : 0) + Math.trunc(G.boon("Hades") / 2) + (G.grace("Hades") >= 7 ? 1 : 0)))}${lode ? `, and a dark stone that tugs at your knife: ${give("Loadstone", 1)}` : ""}${inDark ? " (by feel, in the dark)" : ""}${b}`);
@@ -11589,6 +11653,7 @@ class CaveScene extends PlayScene {
     if (v) {
       if (tool !== "mattock") { G.say(`${v.what} You'll need the mattock.`); return; }
       const b = labor(EFFORT.mine, 5 + darkPen(), "Kratos"); if (b === null) return;
+      if (!this.oreBlow(x, y, obj, "the vein", b)) return;
       this.clearObject(x, y);
       const n = v.qty() + Math.trunc(G.boon("Hades") / 3) + (G.grace("Hades") >= 7 ? 1 : 0);
       const first = G.lore(v.lore) < 1; if (first) G.data.lore.tier[v.lore] = 1;

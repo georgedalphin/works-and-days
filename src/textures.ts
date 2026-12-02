@@ -955,6 +955,32 @@ export function makeTextures(scene: Phaser.Scene) {
     for (let x = 1; x < 48; x += 4) px(c, x, 8, 2, 18, "#8a6a3a"); px(c, 0, 10, 48, 2, "#a8804e"); px(c, 0, 20, 48, 2, "#a8804e"); // wattle
     for (const [x, y, w] of [[6, 13, 7], [18, 14, 6], [29, 12, 7], [38, 15, 6]] as [number, number, number][]) { px(c, x, y, w, 5, "#ece4d0"); px(c, x + w, y, 2, 3, "#3a3028"); px(c, x + 1, y + 5, 1, 2, "#3a3028"); px(c, x + w - 2, y + 5, 1, 2, "#3a3028"); }
   });
+  // Crags (main.ts dressCrags): a boulder drawn 22×22, three pixels past its square on each side, in 16 shapes by which
+  // neighbors it joins (N 1, E 2, S 4, W 8) and two variants: joined sides run flush into the next rock, open sides
+  // get the lit top, the shadowed foot, the dark right flank, the lighter left.
+  const cr = canvasTex(scene, "crags", 22 * 32, 22, (c) => {
+    for (let m = 0; m < 16; m++) for (let v = 0; v < 2; v++) {
+      const o = (m * 2 + v) * 22, N = m & 1, E = m & 2, S = m & 4, Wt = m & 8;
+      const x0 = Wt ? 0 : 2, x1 = E ? 22 : 20, y0 = N ? 0 : v ? 3 : 5, y1 = S ? 22 : 19;
+      if (!S) px(c, o + x0 + 1, y1, x1 - x0 - 1, 2, "rgba(0,0,0,0.22)"); // the shadow at its foot
+      px(c, o + x0, y0, x1 - x0, y1 - y0, "#8d877b");
+      if (!Wt) px(c, o + x0, y0 + 2, 2, y1 - y0 - 4, "#9a948a");
+      if (!E) px(c, o + x1 - 2, y0 + 2, 2, y1 - y0 - 3, "#76706a");
+      if (!N) { px(c, o + x0, y0, x1 - x0, 3, "#a49e91"); px(c, o + x0 + 3 + v * 6, y0 + 1, 5, 2, "#bab3a5"); }
+      if (!S) px(c, o + x0, y1 - 3, x1 - x0, 3, "#6c675e");
+      // the corners where two open sides meet are rounded off by a pixel
+      const cut = (x: number, y: number) => c.clearRect(o + x, y, 1, 1);
+      if (!N && !Wt) { cut(x0, y0); cut(x0 + 1, y0); cut(x0, y0 + 1); }
+      if (!N && !E) { cut(x1 - 1, y0); cut(x1 - 2, y0); cut(x1 - 1, y0 + 1); }
+      if (!S && !Wt) { cut(x0, y1 - 1); }
+      if (!S && !E) { cut(x1 - 1, y1 - 1); }
+      // a crack or two, and a faint seam where it meets the next rock, so each piece can still be told apart
+      px(c, o + 8 + v * 3, y0 + 6, 1, 3, "#6c675e"); px(c, o + 9 + v * 3, y0 + 9, 1, 2, "#6c675e");
+      if (E) px(c, o + 21, Math.max(y0, 5) + 3 + v * 3, 1, 4, "#77716a");
+      if (S) px(c, o + 6 + v * 7, 21, 4, 1, "#77716a");
+    }
+  });
+  for (let f = 0; f < 32; f++) cr.add(f, 0, f * 22, 0, 22, 22);
   // Their lairs.
   canvasTex(scene, "lair_grotto", 40, 32, (c) => {
     px(c, 0, 8, 40, 24, "#8d877b"); px(c, 3, 3, 34, 7, "#9c968a"); px(c, 8, 0, 24, 4, "#a49e91");
