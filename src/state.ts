@@ -49,7 +49,7 @@ const SAVE_KEY = "worksanddays.save.v1";
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
 /** Something you made and set down: a station, a chest, a fence, a snare. */
-export interface Placed { id: string; where: string; x: number; y: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number }
+export interface Placed { id: string; where: string; x: number; y: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean }
 export const CHEST_SIZE = 20;
 
 /** Something you set down and left lying (PlayScene.dropFromPack). */

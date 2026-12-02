@@ -84,7 +84,7 @@ export const ELEMENT_OF: Record<string, "Earth" | "Water" | "Air" | "Fire"> = {
  * Your pool (the sum of the element's three Aretai) holds a few actions; it refills from empty in
  * ESSENCE.refillSeconds, more slowly as Energy runs low.
  */
-export const ESSENCE = { refillSeconds: 12, tiredSlowdown: 0.4, runPerSecond: 2, runPerTap: 0.8 };
+export const ESSENCE = { refillSeconds: 12, tiredSlowdown: 0.4, runPerSecond: 2, runPerTap: 1.2 };
 export const EFFORT = {
   // Fire: Thymos (fighting) and Kratos (heavy labor).
   strike: 2, shove: 1.5, throwSpear: 3, chop: 4, sapling: 3, stone: 4, boulder: 6, mine: 5,
@@ -213,6 +213,7 @@ export const ITEMS: Record<string, ItemDef> = {
   Vase: { id: "Vase", value: 8, name: "Jug of flowers", greek: "olpe", kind: "place", desc: "A painted jug with wildflowers in it, to brighten a room." },
   Tapestry: { id: "Tapestry", value: 26, name: "Wall hanging", greek: "parapetasma", kind: "place", desc: "A woven hanging in red, blue and ochre. Face the back wall of your house to hang it." },
   Forge: { id: "Forge", value: 45, name: "Forge", greek: "eschara", kind: "place", desc: "A clay hearth with leather bellows, for working bronze. Place it on your homestead." },
+  HolyForge: { id: "HolyForge", value: 90, name: "Consecrated forge", greek: "hiera eschara", kind: "place", desc: "A forge rebuilt as Hephaestus' altar: a stone hearth with a bronze-lipped fire-pit and the god's tongs over it. Once consecrated to him (wine poured, a thigh-bone burnt), wonders can be worked at it, as well as bronze." },
   Olives: { id: "Olives", value: 2, name: "Olives", greek: "elaiai", kind: "crop", desc: "Black and bitter from the tree. Pressed, they give oil." },
   OliveOil: { id: "OliveOil", value: 22, name: "Olive oil", greek: "elaion", kind: "material", desc: "Athena's gift, golden-green: for lamps, for the body, for the table and the altar." },
   Parcel: { id: "Parcel", value: 0, name: "Parcel", kind: "material", desc: "Something a villager asked you to carry. Look in your journal (J) for whom it's for." },
@@ -445,6 +446,7 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "Loom", qty: 1, needs: [["Wood", 10], ["Fiber", 4]], desc: "For weaving linen and wool.", at: "workbench" },
   { out: "Press", qty: 1, needs: [["Wood", 12], ["Stone", 8]], desc: "For olive oil, and must without treading.", at: "workbench" },
   { out: "Forge", qty: 1, needs: [["Stone", 10], ["Clay", 6], ["Hide", 1]], desc: "For bronze: arrowheads, pins, and your own tool work.", at: "workbench" },
+  { out: "HolyForge", qty: 1, needs: [["Forge", 1], ["Stone", 6], ["Copper", 2], ["GoldDust", 1]], desc: "Your forge rebuilt as Hephaestus' altar. Consecrate it, and work wonders at home.", at: "workbench" },
   // Furniture, for the house (see home.ts).
   { out: "Table", qty: 1, needs: [["Wood", 6]], desc: "A low table, for meals.", at: "workbench" },
   { out: "Stool", qty: 1, needs: [["Wood", 3]], desc: "A stool to sit and rest on.", at: "workbench" },

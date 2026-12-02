@@ -418,6 +418,16 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 15, 13, 6, 5, "#8a5f35"); px(c, 16, 14, 4, 3, "#a47a52"); px(c, 14, 15, 2, 1, "#6b4a2b");
     px(c, 3, 17, 4, 3, "#5e5a54"); px(c, 2, 16, 6, 1, "#7f7a70");
   });
+  // The consecrated forge: a dressed-stone hearth with a bronze lip, the god's tongs hung over a brighter fire, horns of
+  // consecration at its back corners, a libation bowl at its foot.
+  canvasTex(scene, "pl_HolyForge", 24, 24, (c) => {
+    px(c, 1, 22, 22, 2, "rgba(0,0,0,0.25)");
+    px(c, 2, 10, 18, 12, "#bdb5a3"); px(c, 2, 10, 18, 2, "#d8d0bc"); px(c, 2, 21, 18, 1, "#8a8478"); for (const x of [7, 13]) px(c, x, 12, 1, 9, "#a49c8a");
+    px(c, 4, 12, 14, 5, "#2a1d14"); px(c, 4, 12, 14, 1, "#c8a050"); px(c, 5, 13, 12, 4, "#e8742e"); px(c, 8, 13, 6, 2, "#f6d860"); px(c, 10, 13, 2, 1, "#fff4b0");
+    px(c, 1, 6, 3, 4, "#d8d0bc"); px(c, 1, 5, 1, 2, "#d8d0bc"); px(c, 3, 5, 1, 2, "#d8d0bc"); px(c, 18, 6, 3, 4, "#d8d0bc"); px(c, 18, 5, 1, 2, "#d8d0bc"); px(c, 20, 5, 1, 2, "#d8d0bc"); // horns
+    px(c, 9, 1, 1, 10, "#6b6a64"); px(c, 13, 1, 1, 10, "#6b6a64"); px(c, 9, 1, 5, 1, "#8a8780"); px(c, 8, 10, 2, 1, "#6b6a64"); px(c, 13, 10, 2, 1, "#6b6a64"); // tongs on their hook
+    px(c, 16, 18, 6, 2, "#c8a050"); px(c, 17, 18, 4, 1, "#8a2a2a"); // a libation bowl
+  });
   // A herm: a square pillar with a bearded head, at a crossroads; stones heaped at its foot.
   canvasTex(scene, "herm", 12, 26, (c) => {
     px(c, 1, 23, 10, 3, "rgba(0,0,0,0.25)");
@@ -1474,7 +1484,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
-  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -1771,6 +1781,7 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Sundial": disc(c, o + 8, 8, 6, 4, "#d8d2c2"); px(c, o + 4, 11, 8, 3, "#8d877b"); px(c, o + 7, 3, 2, 6, "#b8823a"); pline(c, o + 8, 8, o + 3, 6, "#6a6458"); break;
     case "Campfire": for (const [x, y] of [[1, 12], [5, 13], [10, 13], [13, 11], [2, 9], [13, 8]] as [number, number][]) px(c, o + x, y, 3, 2, "#8a8780"); px(c, o + 6, 4, 5, 7, "#e0702a"); px(c, o + 7, 2, 3, 5, "#f2a03a"); px(c, o + 8, 6, 1, 3, "#fff3c0"); break;
     case "Press": px(c, o + 1, 10, 14, 5, "#a49e91"); px(c, o + 3, 11, 10, 2, "#7f7a70"); px(c, o + 2, 2, 2, 9, "#6b4a2b"); px(c, o, 4, 16, 2, "#8a5f35"); px(c, o + 6, 6, 4, 4, "#5e4026"); break;
+    case "HolyForge": px(c, o + 1, 7, 14, 8, "#bdb5a3"); px(c, o + 3, 8, 10, 3, "#e8742e"); px(c, o + 6, 8, 4, 2, "#f6d860"); px(c, o + 3, 8, 10, 1, "#c8a050"); px(c, o + 1, 4, 2, 3, "#d8d0bc"); px(c, o + 13, 4, 2, 3, "#d8d0bc"); px(c, o + 6, 1, 1, 6, "#6b6a64"); px(c, o + 9, 1, 1, 6, "#6b6a64"); break;
     case "Forge": px(c, o + 2, 7, 10, 8, "#a8653a"); px(c, o + 4, 9, 6, 3, "#d9732e"); px(c, o + 6, 9, 2, 2, "#f2c14e"); px(c, o + 5, 1, 3, 6, "#8a8780"); px(c, o + 11, 10, 4, 4, "#a47a52"); break;
     case "Olives": for (const [x, y] of [[4, 6], [8, 4], [10, 8], [6, 10], [11, 12]]) { px(c, o + x, y, 3, 3, "#3a3442"); px(c, o + x, y, 1, 1, "#7a7488"); } px(c, o + 6, 2, 5, 1, "#6f8a4a"); px(c, o + 3, 3, 4, 2, "#7a9a52"); break;
     case "OliveOil": px(c, o + 6, 1, 4, 2, "#8a5f35"); px(c, o + 5, 3, 6, 2, "#c4703f"); px(c, o + 4, 5, 8, 8, "#c4703f"); px(c, o + 5, 7, 6, 4, "#b8b04a"); px(c, o + 6, 13, 4, 2, "#a8653a"); px(c, o + 6, 8, 1, 1, "#e8e08a"); break;

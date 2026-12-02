@@ -362,9 +362,14 @@ function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.are
  */
 function chatWarmth(base: number): { gain: number; note: string } {
   const c = charmCheck(4);
+  // A bad miss (three or more over what you needed): you say the wrong thing, and they think a little less of you.
+  // Charming folk never miss so badly; the awkward do, now and then, and a run of them wears a friendship down.
+  if (!c.ok && c.roll >= c.need + 3) return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` };
   if (!c.ok) return { gain: 0, note: `The talk never quite catches. (Phoenix d12 ${c.roll}, needed 1–${c.need}: no warmer.)` };
   return { gain: base + (c.warm ? 1 : 0), note: c.warm ? ` (Phoenix d12 ${c.roll}: a warm talk, +1.)` : "" };
 }
+/** The secret crafts are asked about only by those who are nearly close enough to be taught: within two of the friendship needed. */
+const teachNear = (rel: number, need: number) => rel >= need - 2;
 /** A gift lands better with charm: a liked thing is taken as a loved one; a disliked one, you smooth over. */
 function giftCharm(d: number): { d: number; note: string } {
   if (d !== 2 && d !== -2) return { d, note: "" };
@@ -1199,8 +1204,9 @@ abstract class PlayScene extends Phaser.Scene {
       this.physics.add.collider(this.player, body); o.body = body;
     }
     const sc = this;
-    const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", DyeVat: "dyevat" };
-    if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice() : ui(sc).openCraft(station[p.id])) };
+    const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", HolyForge: "forge", DyeVat: "dyevat" };
+    if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
+    else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (p.id === "Chest") o.t = { ...o.t, label: "Open the chest", act: () => ui(sc).openChest(p) };
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "Read the sundial", act: () => sc.readSundial() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
@@ -3861,13 +3867,31 @@ abstract class PlayScene extends Phaser.Scene {
       terrain: rec?.terrain ?? 3, where, crossroads: (rec?.roads?.length ?? 0) >= 3, graveyard: false };
   }
   /** E at your own forge: plain forge-work, or wonder-making once you know how. */
-  forgeChoice() {
+  /**
+   * At your forge: bronze-work at any forge; wonders only at one consecrated to Hephaestus (the plain one tells you how to
+   * make one, once you know the wonder-craft).
+   */
+  forgeChoice(holy: boolean) {
     const u = ui(this);
     if (!G.data.wonders.known.length) { u.openCraft("forge"); return; }
-    u.showTalk("Your forge", "bronze and fire", "The coals are banked. What will you make?", [
+    if (!holy) {
+      u.showTalk("Your forge", "bronze and fire", "The coals are banked. Bronze can be worked here, but not wonders: the god's work wants a forge that is his. Rebuild this one at the workbench as a consecrated forge (with stone, copper ore and gold dust), and consecrate it to Hephaestus with wine and a burnt offering of meat.", [
+        { label: "Forge-work (make and mend)", fn: () => { u.closeTalk(); u.openCraft("forge"); } },
+      ]);
+      return;
+    }
+    u.showTalk("The consecrated forge", "Hephaestus' fire", "The coals glow brighter than coals should. What will you make?", [
       { label: "Forge-work (make and mend)", fn: () => { u.closeTalk(); u.openCraft("forge"); } },
       { label: "Thaumatapoiia: work a wonder", fn: () => u.openWonders(this.wonderCtx("home")) },
     ]);
+  }
+  /** Consecrating the new forge: wine poured into the fire and a thigh-bone wrapped in fat burnt for the god. */
+  consecrateForge(p: Placed) {
+    if (G.count("Wine") < 1 || G.count("Meat") < 1) { G.say("The forge is built, but not yet his. To consecrate it to Hephaestus you need wine to pour and meat to burn for him."); return; }
+    G.removeItem("Wine", 1); G.removeItem("Meat", 1); p.holy = true;
+    const v = G.addFavor("Hephaestus", 1); SOUND.sfx("hit");
+    this.cameras.main.flash(250, 255, 200, 120);
+    G.say(`You pour the wine into the coals and burn the thigh-bone, wrapped in fat, for the Lame God, and ask him to take the forge as his. The fire leaps up white for a moment. It is his now: wonders can be worked here. (Hephaestus ${v})`);
   }
   /** Which of your animals belong in this scene: all of them on the farm, those walking with you elsewhere outdoors. */
   herdWanted(): Beast[] {
@@ -4796,7 +4820,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -8616,7 +8640,7 @@ class WildScene extends PlayScene {
       again(`${pick(def.help)} At the end of it they press ${money(pay)} on you, and ${got}. (Energy −20; friendship with the household ${f.rel})`);
     } });
     // What they know, told to a friend.
-    if (f.rel >= 3 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
+    if (f.rel >= 5 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
     const head = this.farmFolk[0]?.folk;
     if (head) u.errandOptions({ type: "farm", id: `farm${f.seed}`, name: head.name, female: head.female, farmKey: this.key }, opts, (t) => again(t), 30, f.kind === "flock", this.key);
     u.showTalk(title, `${names} · ${def.patron}'s folk`, said ?? (G.isDay ? pick(def.greeting) : `A dog barks; a shutter opens. "Who's there?" Then: ${pick(def.greeting)}`), opts);
@@ -12934,8 +12958,8 @@ class VillageScene extends PlayScene {
     const opts: { label: string; fn: () => void }[] = [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
     const shop = HOUSE_WARES[h.trade.id];
     if (shop) opts.push({ label: h.trade.id === "weaver" ? "Buy clothes" : "Ask about the old gear on the wall", fn: () => this.houseShop(f.name, h, shop) });
-    if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
-      if (G.rel(f.id) < 2) { again(`"Maybe, when I know you better." (Friendship +2 needed)`); return; }
+    if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught && teachNear(G.rel(f.id), 5)) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
+      if (G.rel(f.id) < 5) { again(`"Maybe, when I know you better." (Friendship +5 needed)`); return; }
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
@@ -14000,7 +14024,7 @@ class UIScene extends Phaser.Scene {
     if (v.id === "theron") opts.push({ label: "Trade at the mill", fn: () => this.openMarket("mill") });
     if (v.id === "theron") opts.push({ label: "Ask about livestock", fn: () => this.livestock(v) });
     if (v.id === "lykos") this.smithOptions(v, opts);
-    if (v.id === "myrrhine" && !G.data.arts.includes("hospitality")) opts.push({ label: "Ask her to teach you an Art", fn: () => {
+    if (v.id === "myrrhine" && !G.data.arts.includes("hospitality") && teachNear(rec.rel, ARTS.hospitality.teachAt)) opts.push({ label: "Ask her to teach you an Art", fn: () => {
       if (rec.rel < ARTS.hospitality.teachAt) { this.talkTo(v, `"The Arts are not for strangers. Come to know me better first." (Friendship +${ARTS.hospitality.teachAt} needed)`); return; }
       G.data.arts.push("hospitality");
       this.talkTo(v, `"Then learn the Hospitality Blessing, Zeus's own. Perform it at your hearth: honey, milk, flowers, grapes and grain make it easier, and his hour and the full moon easier still. Done well, every guest and neighbor will feel welcome at your door."\n\n(You learn the Hospitality Blessing. Perform it at your hearth.)`);
@@ -14012,22 +14036,22 @@ class UIScene extends Phaser.Scene {
       myrrhine: ["solar", "Ask her about Helios' witness", `"Helios sees everything under the sun. If you must know the truth of something done in daylight, go out at noon under an open sky, offer him gold and water and incense, and a drop of your own blood. Do not waste his time."`],
     };
     const rt = RURAL_TEACH[v.id];
-    if (rt && !G.data.arts.includes(rt[0])) { const [id, label, said] = rt, need = ARTS[id].teachAt; opts.push({ label, fn: () => {
+    if (rt && !G.data.arts.includes(rt[0]) && teachNear(rec.rel, ARTS[rt[0]].teachAt)) { const [id, label, said] = rt, need = ARTS[id].teachAt; opts.push({ label, fn: () => {
       if (rec.rel < need) { this.talkTo(v, `"Come to know me a little better first, and I'll tell you." (Friendship +${need} needed)`); return; }
       G.data.arts.push(id); this.talkTo(v, `${said}\n\n(You learn the ${ARTS[id].name}. Press R for the Arts.)`);
     } }); }
-    if (v.id === "myrrhine" && !G.data.arts.includes("ancestors")) opts.push({ label: "Ask her about speaking with the ancestors", fn: () => {
-      if (rec.rel < 4) { this.talkTo(v, `"The dead of your own house? That's not a thing I teach to strangers." (Friendship +4 needed)`); return; }
+    if (v.id === "myrrhine" && !G.data.arts.includes("ancestors") && teachNear(rec.rel, ARTS.ancestors.teachAt)) opts.push({ label: "Ask her about speaking with the ancestors", fn: () => {
+      if (rec.rel < ARTS.ancestors.teachAt) { this.talkTo(v, `"The dead of your own house? That's not a thing I teach to strangers." (Friendship +${ARTS.ancestors.teachAt} needed)`); return; }
       G.data.arts.push("ancestors");
       this.talkTo(v, `"Your own dead are glad to be asked. At your household altar, at dusk or dawn: wine poured, sweet herbs on the coals, a meal set out for them as if they'd come to dinner. Call them by name, the ones you know, and listen. They'll watch over the house a while after." (You learn Ancestral Communion. Press R for the Arts.)`);
     } });
-    if (v.id === "myrrhine" && !G.data.weaveTaught) opts.push({ label: "Ask her how the crowns are woven", fn: () => {
-      if (rec.rel < 3) { this.talkTo(v, `"The god's crowns are not toys. Come to know me better." (Friendship +3 needed)`); return; }
+    if (v.id === "myrrhine" && !G.data.weaveTaught && teachNear(rec.rel, 6)) opts.push({ label: "Ask her how the crowns are woven", fn: () => {
+      if (rec.rel < 6) { this.talkTo(v, `"The god's crowns are not toys. Come to know me better." (Friendship +6 needed)`); return; }
       G.data.weaveTaught = true;
       this.talkTo(v, `"Fresh, always fresh: a plant cut yesterday has lost its god. Laurel for Apollo, olive for Athena, myrtle for Aphrodite. Speak to the plant, thank it, weave tight but don't crush it, and say aloud what it is for when you close the ring."\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (v.id === "myrrhine" && !G.pharm.taught) opts.push({ label: "Ask her about healing herbs", fn: () => {
-      if (rec.rel < 2) { this.talkTo(v, `"Apollo's healing is not for idle curiosity. Come to know me better." (Friendship +2 needed)`); return; }
+    if (v.id === "myrrhine" && !G.pharm.taught && teachNear(rec.rel, 5)) opts.push({ label: "Ask her about healing herbs", fn: () => {
+      if (rec.rel < 5) { this.talkTo(v, `"Apollo's healing is not for idle curiosity. Come to know me better." (Friendship +5 needed)`); return; }
       G.pharm.taught = true;
       this.talkTo(v, `"Every herb has its powers, and its hour. Yarrow and sage for wounds, at dawn or dusk, best of all in the sun; laurel for the god's sight at the full moon. The waxing moon heals; the dark of the moon is for other work, which I do not do. Gather them fresh, steep them slowly, and mean it."\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier now, and you know what the plants you know do. Make a mortar and pestle (C: 2 stone, 1 wood), hold it and press Space to brew.)`);
     } });
@@ -14808,14 +14832,14 @@ class UIScene extends Phaser.Scene {
     // Thaumatapoiia: Lykos knows more than bronze.
     const rel = G.rel(v.id), kn = G.data.wonders.known;
     const basic: WonderId[] = ["keen", "returning", "warding", "masterwork"], deep: WonderId[] = ["bane", "ghost", "divine"];
-    const toLearn = (rel >= 8 ? [...basic, ...deep] : basic).filter((id) => !kn.includes(id));
-    if (toLearn.length || !kn.length) opts.push({ label: kn.length ? "Ask Lykos what more he knows of wonders" : "Ask Lykos about the wonder-craft", fn: () => {
-      if (rel < 4) { this.talkTo(v, `"Wonder-making? Thaumatapoiia?" He snorts. "That's not taught to every farmer who comes by for a nail. Come to know me first." (Friendship +4 needed)`); return; }
-      if (!toLearn.length) { this.talkTo(v, `"I've told you all I'll tell you, for now. The rest is between you and the Lame God." (Friendship +8 for more)`); return; }
+    const toLearn = (rel >= 10 ? [...basic, ...deep] : basic).filter((id) => !kn.includes(id));
+    if ((toLearn.length || !kn.length) && teachNear(rel, kn.length ? 10 : 7)) opts.push({ label: kn.length ? "Ask Lykos what more he knows of wonders" : "Ask Lykos about the wonder-craft", fn: () => {
+      if (rel < 7) { this.talkTo(v, `"Wonder-making? Thaumatapoiia?" He snorts. "That's not taught to every farmer who comes by for a nail. Come to know me first." (Friendship +7 needed)`); return; }
+      if (!toLearn.length) { this.talkTo(v, `"I've told you all I'll tell you, for now. The rest is between you and the Lame God." (Friendship +10 for more)`); return; }
       kn.push(...toLearn);
       const first = toLearn.includes("keen");
       this.talkTo(v, first
-        ? `He looks at you a long while, then shuts the smithy door. "There's bronze-work, and there's the other thing. The god's work. A good blade can be taught to want to cut; a spear to come home; a shield to turn one kind of harm; a hoe to do half the work itself. It takes the right things, the right hour, and more of you than you'd think. Some of it costs you, whether it takes or not." He shows you how.\n\n(You learn Thaumatapoiia: ${toLearn.map((id) => WONDERS[id].name).join(", ")}. Work wonders at your own forge, or here at his for a little coin.${G.favor("Hephaestus") >= 4 ? " Hephaestus favors you: his own secrets, binding fire and waking armor, come to you at the forge." : " When Hephaestus favors you (+4), his own secrets will come to you at the forge."})`
+        ? `He looks at you a long while, then shuts the smithy door. "There's bronze-work, and there's the other thing. The god's work. A good blade can be taught to want to cut; a spear to come home; a shield to turn one kind of harm; a hoe to do half the work itself. It takes the right things, the right hour, and more of you than you'd think. Some of it costs you, whether it takes or not." He shows you how.\n\n(You learn Thaumatapoiia: ${toLearn.map((id) => WONDERS[id].name).join(", ")}. Work wonders here at his forge for a little coin, or at home at a forge consecrated to Hephaestus.${G.favor("Hephaestus") >= 4 ? " Hephaestus favors you: his own secrets, binding fire and waking armor, come to you at the forge." : " When Hephaestus favors you (+4), his own secrets will come to you at the forge."})`
         : `"You've earned the old tricks." He tells you how to forge a creature's death into a blade, how to make bronze cut a ghost, and how to work the signs that turn the gods' own anger.\n\n(You learn ${toLearn.map((id) => WONDERS[id].name).join(", ")}.)`);
     } });
     if (kn.length) opts.push({ label: "Work a wonder at Lykos' forge (5 silver for fire and charcoal)", fn: () => {

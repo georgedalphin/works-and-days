@@ -6,7 +6,7 @@
  *
  * The CRs are Thaumas' own, eased a little as the Rural Arts are, since every component and condition lowers them.
  * Who teaches them: the keepers of graves (Speak with the Dead, then Spirit Guidance), Myrrhine (Ancestral
- * Communion, at friendship 4), and Melinoe at the mountain crossroads (Soul Binding, and Raise Corpse).
+ * Communion, at friendship 7), and Melinoe at the mountain crossroads (Soul Binding, and Raise Corpse).
  */
 import { ARTS } from "./gods";
 
@@ -65,7 +65,7 @@ ARTS.guide = {
 };
 
 ARTS.ancestors = {
-  id: "ancestors", name: "Ancestral Communion", patron: "Hades", teacher: "myrrhine", teachAt: 4, where: "altar",
+  id: "ancestors", name: "Ancestral Communion", patron: "Hades", teacher: "myrrhine", teachAt: 7, where: "altar",
   requirement: "At your household altar, with offerings your forebears would know. You ask; they are glad to be asked.",
   cost: { Pathos: 1 },
   checks: [
@@ -144,7 +144,7 @@ ARTS.raise = {
 export const CHTHONIC_TEACHERS: Record<string, string> = {
   speak: "the keeper of the graves at a graveyard, by day",
   guide: "the keeper of the graves, once you can speak with the dead and Hades knows you (favor 2)",
-  ancestors: "Myrrhine the priestess (friendship 4)",
+  ancestors: "Myrrhine the priestess (friendship 7)",
   binding: "Melinoe, met by night at a crossroads in the mountains",
   raise: "Melinoe, when Hecate favors you (3)",
 };

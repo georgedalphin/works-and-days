@@ -14,7 +14,7 @@ const GRAIN = ["Millet", "Oats", "Barley", "Wheat"];
 const WILD_PLANTS = ["Thistle", "Thyme", "Wormwood", "Hellebore", "Asphodel", "Fennel", "Saltbush", "Squill", "PineBoughs"];
 
 ARTS.hearth = {
-  id: "hearth", name: "Hearth Blessing", patron: "Demeter", teacher: "eudora", teachAt: 3, where: "hearth",
+  id: "hearth", name: "Hearth Blessing", patron: "Demeter", teacher: "eudora", teachAt: 6, where: "hearth",
   requirement: "At your own household hearth, kept tended. Hestia's grace makes a home a sanctuary.",
   cost: { Pathos: 1 },
   checks: [
@@ -41,7 +41,7 @@ ARTS.hearth = {
 };
 
 ARTS.crop = {
-  id: "crop", name: "Crop Blessing", patron: "Demeter", teacher: "theron", teachAt: 2, where: "field",
+  id: "crop", name: "Crop Blessing", patron: "Demeter", teacher: "theron", teachAt: 5, where: "field",
   requirement: "In your own fields, on the homestead, with planting under your care.",
   cost: {},
   checks: [
@@ -148,7 +148,7 @@ ARTS.panic = {
 };
 
 ARTS.solar = {
-  id: "solar", name: "Solar Witness", patron: "Apollo", teacher: "myrrhine", teachAt: 5, where: "sky", instant: true,
+  id: "solar", name: "Solar Witness", patron: "Apollo", teacher: "myrrhine", teachAt: 8, where: "sky", instant: true,
   requirement: "Outdoors by day under an open sky, the sun in sight. Helios sees everything under the sun.",
   cost: { Kleos: 1 },
   checks: [
@@ -242,11 +242,11 @@ export function artWhere(where: string | undefined, c: ArtCtx): string | null {
 }
 /** Who teaches the Rural Arts, for the journal and the help. */
 export const RURAL_TEACHERS: Record<string, string> = {
-  hearth: "Eudora the innkeeper, who knows hospitality (friendship 3)",
-  crop: "Theron the miller (friendship 2)",
+  hearth: "Eudora the innkeeper, who knows hospitality (friendship 6)",
+  crop: "Theron the miller (friendship 5)",
   flock: "the shepherds and goatherds in the wild huts",
   dawn: "the hermit in his hut",
   panic: "the satyrs, once they know you",
-  solar: "Myrrhine the priestess (friendship 5)",
+  solar: "Myrrhine the priestess (friendship 8)",
 };
 export const RURAL_IDS = ["hearth", "crop", "flock", "dawn", "panic", "solar"];
