@@ -934,6 +934,33 @@ export function makeTextures(scene: Phaser.Scene) {
     for (const [x, len] of [[3, 14], [5, 18], [7, 12], [9, 19], [11, 15], [16, 16], [18, 20], [20, 13], [22, 17], [24, 12]] as [number, number][]) { px(c, x, 6, 1, len, "#8aaa5a"); px(c, x, 6 + len - 2, 1, 2, "#a8c070"); }
     px(c, 6, 3, 4, 2, "#9ab868"); px(c, 16, 2, 4, 2, "#9ab868");
   });
+  // The Hydra (main.ts setupHydra): its coiled body in the pool; a head on its long neck (frame 0 swaying, 1 jaws wide); a stump, raw or seared.
+  canvasTex(scene, "hydra", 64, 36, (c) => {
+    const B = "#3e5a3a", D = "#2a3e28", L = "#6a8a52", Y = "#a8b070";
+    px(c, 4, 30, 56, 5, "rgba(20,40,40,0.35)"); // its shadow in the water
+    px(c, 6, 18, 52, 14, B); px(c, 2, 22, 60, 8, B); px(c, 10, 14, 44, 6, B); // the coils
+    px(c, 8, 26, 48, 3, Y); px(c, 14, 20, 36, 2, L); px(c, 4, 28, 10, 2, D); px(c, 50, 28, 10, 2, D);
+    for (let x = 8; x < 56; x += 5) px(c, x, 23 + (x % 2), 2, 1, D); // scales
+    for (let x = 12; x < 52; x += 6) px(c, x + 2, 17, 2, 1, D);
+    px(c, 52, 12, 8, 6, B); px(c, 58, 10, 4, 4, B); px(c, 60, 8, 3, 3, D); // the tail curling up out of the water
+    px(c, 0, 31, 64, 1, "#8ac8d8"); px(c, 6, 33, 10, 1, "#8ac8d8"); px(c, 44, 33, 12, 1, "#8ac8d8"); // ripples
+  });
+  const hh = canvasTex(scene, "hydrahead", 28, 28, (c) => {
+    for (const o of [0, 14]) {
+      const open = o ? 1 : 0, B = "#3e5a3a", D = "#2a3e28", Y = "#a8b070";
+      for (let y = 8; y < 28; y++) { const x = 5 + Math.round(Math.sin(y / 5) * 1.5); px(c, o + x, y, 4, 1, B); px(c, o + x + 1, y, 1, 1, Y); } // the neck
+      px(c, o + 3, 2, 8, 7, B); px(c, o + 2, 4, 10, 4, B); px(c, o + 4, 1, 5, 2, D); // the head
+      px(c, o + 4, 4, 1, 1, "#e8302a"); px(c, o + 9, 4, 1, 1, "#e8302a"); // eyes
+      if (open) { px(c, o + 3, 8, 8, 3, "#5a1a1a"); px(c, o + 4, 8, 1, 2, "#f2ece0"); px(c, o + 9, 8, 1, 2, "#f2ece0"); px(c, o + 6, 10, 2, 1, "#c84a6a"); }
+      else { px(c, o + 3, 8, 8, 1, D); px(c, o + 7, 9, 1, 2, "#c84a6a"); }
+      px(c, o + 1, 3, 2, 1, D); px(c, o + 11, 3, 2, 1, D); // frills
+    }
+  });
+  hh.add(0, 0, 0, 0, 14, 28); hh.add(1, 0, 14, 0, 14, 28);
+  const hs = canvasTex(scene, "hydrastump", 20, 10, (c) => {
+    for (const o of [0, 10]) { px(c, o + 3, 3, 4, 7, "#3e5a3a"); px(c, o + 3, 2, 4, 2, o ? "#2a2420" : "#b0302a"); px(c, o + 4, 1, 2, 1, o ? "#4a4440" : "#e04a3a"); if (!o) px(c, o + 5, 4, 1, 3, "#8a2020"); }
+  });
+  hs.add(0, 0, 0, 0, 10, 10); hs.add(1, 0, 10, 0, 10, 10);
   // A dancer's shadow, left on the grass when he leaps.
   canvasTex(scene, "danceshadow", 8, 2, (c) => { px(c, 1, 0, 6, 2, "rgba(0,0,0,0.2)"); px(c, 0, 0, 8, 1, "rgba(0,0,0,0.12)"); });
   sat.add(0, 0, 0, 0, 16, 16); sat.add(1, 0, 16, 0, 16, 16); sat.add(2, 0, 32, 0, 16, 16); sat.add(3, 0, 48, 0, 16, 16);

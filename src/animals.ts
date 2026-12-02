@@ -4,7 +4,7 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus";
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead";
 
 interface SpeciesDef {
   name: string;
@@ -65,6 +65,8 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 26, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 6, charge: 72, damage: 9, temper: "defender" },
   // Pegasus, the winged horse sprung from Medusa's blood: wild and shy past anything on earth. Only the gods' favored come near.
   pegasus: { name: "pegasus", walk: 22, flee: 170, scare: 150, notice: 160, idle: [1.5, 4], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
+  // One of the Hydra's heads (main.ts setupHydra/hydraTick): it never leaves the body, and the scene does its biting.
+  hydrahead: { name: "hydra's head", walk: 0, flee: 0, scare: 0, notice: 0, idle: [99, 99], body: [10, 8, 2, 4], frameRate: 0, aggression: 0, charge: 0, damage: 15 },
   bustard: { name: "bustard", walk: 14, flee: 92, scare: 52, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // More wandering monsters (AEGIS Terata).
   siren: { name: "siren", walk: 0, flee: 0, scare: 0, idle: [2, 5], body: [8, 5, 4, 11], frameRate: 4, aggression: 5, charge: 60, damage: 12, notice: 150, giveUp: 260, temper: "hunter" },
@@ -112,7 +114,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab"]);
+export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "hydrahead"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 

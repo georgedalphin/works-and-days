@@ -107,6 +107,8 @@ const HELD_CODES = { left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"],
 const heldDir = (d: keyof typeof HELD_CODES) => HELD_CODES[d].some((c) => HELD.has(c));
 /** Where Pegasus may keep his spring: the Sacred Mountains or the Dominating Heights, at least this many stadia out. */
 const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
+/** The Hydra's pool: one far marsh, at least this many stadia out; where its body lies on that screen; its five heads, and how long a stump takes to grow a head again. */
+const HYDRA_DEPTH = 9, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
 const CRAG_TILES = new Set<number>([T.BOULDER, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN]);
 /** The streak each kind of ore or vein shows in its crag piece ("cragvein" frames). */
@@ -269,12 +271,12 @@ const TALK_TOPICS: Record<string, string[]> = {
   // people of the road
   traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "coral", "electrum", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
-  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton", "pegasus", "bull"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
+  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton", "pegasus", "bull", "hydra"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
   hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle", "bull"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
   herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "salt", "electrum", "coral", "heliadtear", "thunderstone", "sphinx", "scorpion"],
   procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
   // the huts in the wild
-  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake", "snake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather", "pegasus", "snake"],
+  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake", "snake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather", "pegasus", "snake", "hydra"],
   horsebreeder: ["horse", "centaur", "oats", "thistle", "bustard"],
   // the farmsteads of the farmlands
   farm_flock: ["sheep", "goat", "wolf", "jackal", "thistle", "oats", "eagle", "satyr"], farm_herbs: [...HERBALS.slice(0, 10), "poppy", "mint", "thyme"],
@@ -573,7 +575,7 @@ const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vag
 /** A creature as you would name it: "wild boar" once you know it, "dark, bristling beast" before. */
 /** Monsters, and men, turn on you when hurt; beasts usually run. */
 const fightsBack = (k: string) => isMonster(k) || k === "brigand" || k === "minotaur";
-const beast = (id: string) => (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
+const beast = (id: string) => id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
 
 /**
  * Investigate a kind of thing: a Gnosis check (d12 ≤ Gnosis + modifiers) that may raise
@@ -2149,7 +2151,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setVelocity(Math.cos(ang) * throwV, Math.sin(ang) * throwV); if (a.kind === "centaur") this.knock = 0.35;
     this.cameras.main.shake(140, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
-    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", bull: "tosses", snake: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
+    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
     if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + 1); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
@@ -6815,6 +6817,8 @@ class WildScene extends PlayScene {
     // The Cyclops: the first screen of the high rough lands ten or more stadia from home (CYCLOPS_HERE forces it in tests).
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
     if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    // The Hydra lies in one far pool of the marshes.
+    if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops, G.data.anchors.pegasus].includes(this.key)) G.data.anchors.hydra = this.key;
     // Pegasus drinks at one far spring of the high lands, the same for the whole world.
     if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops].includes(this.key)) G.data.anchors.pegasus = this.key;
     this.hasCyclops = this.key === G.data.anchors.cyclops && plain;
@@ -6912,6 +6916,7 @@ class WildScene extends PlayScene {
     SCREEN_MEMORY.delete(this.key);
     if (!this.isSea) { this.spawnCreatures(p, gen); this.packUp(); } else { this.animals = []; this.chase = new Map(); }
     this.pegasus = undefined; if (!this.isSea && plain && this.key === G.data.anchors.pegasus) this.setupPegasus();
+    this.hydra = undefined; if (!this.isSea && plain && (this.key === G.data.anchors.hydra || (globalThis as { HYDRA_HERE?: boolean }).HYDRA_HERE)) this.setupHydra();
     if (this.memory) this.recallCreatures(this.memory);
     if (plain) this.spawnMythborn();
     if (this.hasCyclops) this.setupCyclops(); else { this.cyc = undefined; this.cycFlock = []; }
@@ -9058,6 +9063,118 @@ class WildScene extends PlayScene {
   cycT = 0; cycComing = false; cycHomeT = 0; cycRockT = 0; cycZzz?: Phaser.GameObjects.Text;
   /** Is he out with the flock now (by day), or shut in the cave (dusk and night)? */
   get cycOut() { return G.isDay && G.data.clock < G.daylight - 1; }
+  hydra?: { body: Phaser.GameObjects.Image; bx: number; by: number; awake: boolean; heads: { a?: Animal; i: number; x: number; y: number; stump: Phaser.GameObjects.Image; cutAt: number; cool: number; wind: number }[] };
+  /**
+   * The Hydra in its pool: a coiled body that can't be hurt and never leaves the water, and five heads on long necks
+   * that strike at whatever comes near (step back and you're out of their reach). Cut off a head and the stump grows
+   * a new one in a minute, unless it is seared with fire (E with a torch in hand, or cut it off with the torch itself).
+   * With every head down at once, the Hydra is dead. Seared stumps stay seared between visits.
+   */
+  setupHydra() {
+    const r = (G.data.hydra ??= { state: "alive", seared: Array<boolean>(HYDRA_HEADS).fill(false) as boolean[] }) as NonNullable<typeof G.data.hydra>;
+    const L = this.objects, cx = HYD.x, cy = HYD.y;
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -7; dx <= 7; dx++) {
+      if ((dx / 6) ** 2 + (dy / 3.4) ** 2 > 1) continue;
+      L.putTileAt(Math.abs(dx) <= 2 && Math.abs(dy) <= 1 ? T.WATER : T.SHALLOW, cx + dx, cy + dy); this.removeTrunk(cx + dx, cy + dy);
+    }
+    this.dressCrags();
+    const bx = cx * TILE + 8, by = (cy + 1) * TILE + 6;
+    const body = this.add.image(bx, by, "hydra").setOrigin(0.5, 1).setDepth(footDepth(by));
+    this.solidAt(bx, by - 10, 52, 14);
+    this.hydra = { body, bx, by, awake: false, heads: [] };
+    if (r.state === "slain") {
+      body.setTint(0x8a8a7a).setAlpha(0.85);
+      for (let i = 0; i < HYDRA_HEADS; i++) this.add.image(bx - 20 + i * 10, by - 14, "hydrastump", 1).setOrigin(0.5, 1).setDepth(by + 1);
+      this.hydra = undefined;
+      this.time.delayedCall(1000, () => G.say("The Hydra's body lies in its pool, its five necks seared black. The marsh is quieter for it."));
+      return;
+    }
+    const sc = this;
+    for (let i = 0; i < HYDRA_HEADS; i++) {
+      const x = bx - 20 + i * 10, y = by - 14;
+      const stump = this.add.image(x, y + 2, "hydrastump", r.seared[i] ? 1 : 0).setOrigin(0.5, 1).setDepth(by + 0.5).setVisible(r.seared[i]);
+      const h = { a: undefined as Animal | undefined, i, x, y, stump, cutAt: 0, cool: 1 + i * 0.4, wind: 0 };
+      if (!r.seared[i]) h.a = this.newHead(x, y);
+      this.hydra.heads.push(h);
+      this.targets.push({ x, y: y + 6, get label() { const hh = sc.hydra?.heads[i]; if (!hh || !hh.stump.visible) return ""; return G.data.hydra?.seared[i] ? "" : G.selectedItem?.id === "Torch" ? "Sear the stump with your torch" : "A bleeding stump (fire would stop it growing back)"; },
+        act: () => sc.searStump(i) });
+    }
+    this.time.delayedCall(1000, () => {
+      if (!r.met) { r.met = true; loreTo("hydra", 1); G.say("In the middle of the marsh, something huge lies coiled in a pool, and five heads rise from it on long necks, swaying, watching you. The Hydra. (K to read of it.)"); }
+      else G.say(`The Hydra is in its pool${r.seared.some(Boolean) ? `, ${r.seared.filter((x) => !x).length} heads still swaying above it` : ""}.`);
+    });
+  }
+  newHead(x: number, y: number) {
+    const a = this.makeCreature("hydrahead", x, y);
+    a.sprite.setOrigin(0.5, 1).setPosition(x, y); a.appeased = true; a.hp = QUARRY.hydrahead.hp; a.timer = 9999;
+    (a.sprite.body as Phaser.Physics.Arcade.Body).setImmovable(true);
+    return a;
+  }
+  /** Each frame: the heads sway, rear, and strike at you when you're close; cut ones grow back unless seared. */
+  hydraTick(dt: number) {
+    const h = this.hydra, r = G.data.hydra; if (!h || !r || r.state === "slain" || this.paused) return;
+    const t = this.time.now / 1000, px = this.player.x, py = this.player.y;
+    if (!h.awake && Math.hypot(px - h.bx, py - h.by) < 170) { h.awake = true; for (const hh of h.heads) if (hh.a) this.alarm(hh.a); }
+    for (const hh of h.heads) {
+      const a = hh.a;
+      if (!a || a.state === "dead") {
+        if (a && !r.seared[hh.i] && this.time.now - hh.cutAt > HYDRA_REGROW) { // the stump writhes, and a head bursts from it
+          a.sprite.destroy(); const k = this.animals.indexOf(a); if (k >= 0) this.animals.splice(k, 1);
+          hh.a = this.newHead(hh.x, hh.y); hh.stump.setVisible(false); hh.cool = 1.5;
+          if (Math.hypot(px - hh.x, py - hh.y) < 320) { SOUND.sfx("growl"); G.say("A stump writhes, and a new head bursts out of it, hissing. Fire, or it will always grow back."); }
+        }
+        continue;
+      }
+      const d = Math.hypot(px - hh.x, py - hh.y), lean = d < 90 ? Phaser.Math.Clamp(Math.round((px - hh.x) / 10), -4, 4) : 0;
+      const sway = Math.round(Math.sin(t * 1.4 + hh.i * 1.3) * 2);
+      a.timer = 9999; a.state = "idle"; a.sprite.setVelocity(0, 0);
+      let ox = hh.x + sway + lean, oy = hh.y;
+      hh.cool -= dt;
+      if (h.awake && hh.wind <= 0 && hh.cool <= 0 && d < 46 && h.heads.filter((o) => o.wind > 0).length < 2) { hh.wind = 0.5 + Math.random() * 0.15; SOUND.sfx("growl"); } // (two at most rear at once)
+      if (hh.wind > 0) {
+        hh.wind -= dt; oy -= 3; a.sprite.setTint(Math.floor(hh.wind * 14) % 2 ? 0xff8a6a : 0xffffff);
+        if (hh.wind <= 0) {
+          a.sprite.clearTint(); hh.cool = 1.6 + Math.random() * 1.2;
+          const ang = Math.atan2(py - hh.y, px - hh.x); ox += Math.round(Math.cos(ang) * 7); oy += Math.round(Math.sin(ang) * 5) + 3;
+          if (Math.hypot(px - hh.x, py - hh.y) < 50) this.struck(a);
+        }
+      }
+      a.sprite.setPosition(ox, oy).setFrame(hh.wind > 0 ? 1 : 0).setDepth(h.by + 1 + hh.i * 0.01);
+    }
+  }
+  /** A head hewn off: it falls into the pool and the stump bleeds. Cut with the torch in hand, the stump is seared at once. */
+  severHead(a: Animal) {
+    const h = this.hydra, r = G.data.hydra; if (!h || !r) return;
+    const hh = h.heads.find((x) => x.a === a); if (!hh) return;
+    a.state = "dead"; a.sprite.setVisible(false).clearTint(); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
+    hh.cutAt = this.time.now; hh.wind = 0; hh.stump.setFrame(0).setVisible(true);
+    this.chips(Math.floor(hh.x / TILE), Math.floor(hh.y / TILE), -1, 8); SOUND.sfx("hit");
+    const torch = G.selectedItem?.id === "Torch";
+    if (torch) { r.seared[hh.i] = true; hh.stump.setFrame(1); }
+    if (h.heads.every((x) => !x.a || x.a.state === "dead")) { this.hydraDies(); return; }
+    G.say(torch ? "You burn through its neck with the torch, and the head drops into the pool. The stump is seared black: nothing will grow from it." : `You hew through its neck, and the head drops hissing into the pool. The stump writhes${r.told ? "." : ". Sear it with fire (E, a torch in hand), or a head will grow from it again."}`);
+    r.told = true;
+  }
+  searStump(i: number) {
+    const h = this.hydra, r = G.data.hydra; if (!h || !r) return;
+    const hh = h.heads[i]; if (!hh.stump.visible || r.seared[i]) return;
+    if (G.selectedItem?.id !== "Torch") { G.say("The stump bleeds and writhes. Fire would stop it: a torch, in hand."); return; }
+    r.seared[i] = true; hh.stump.setFrame(1); SOUND.sfx("chop");
+    for (let k = 0; k < 4; k++) this.time.delayedCall(k * 160, () => { const p = this.add.rectangle(hh.x + (Math.random() - 0.5) * 6, hh.y - 4, 2, 2, 0x8a8478).setDepth(h.by + 5); this.tweens.add({ targets: p, y: p.y - 12, alpha: 0, duration: 800, onComplete: () => p.destroy() }); });
+    G.say("You thrust the torch into the stump. It hisses and blackens, as Iolaus seared them for Heracles, and nothing will grow from it now.");
+  }
+  hydraDies() {
+    const h = this.hydra!, r = G.data.hydra!;
+    r.state = "slain"; G.note("kill"); G.note("kill:hydra");
+    h.body.setTint(0x8a8a7a); this.tweens.add({ targets: h.body, alpha: 0.85, duration: 1500 });
+    for (const hh of h.heads) { hh.stump.setVisible(true); if (hh.a) { const k = this.animals.indexOf(hh.a); if (k >= 0) this.animals.splice(k, 1); hh.a.sprite.destroy(); } }
+    this.hydra = undefined;
+    loreTo("hydra", 3);
+    G.data.venom = { n: (G.data.venom?.n ?? 0) + 20, tier: 3 };
+    const v = G.addFavor("Hera", -2);
+    G.say("The last head falls, and the great body shudders through all its coils and is still. The Hydra is dead.");
+    this.time.delayedCall(900, () => { G.earn("Kleos", 6, "you slew the Hydra"); G.say(`You dip your arrows and spear-points in its gall, as Heracles did: your next ${G.data.venom!.n} shots are poisoned, and deadly. Hera, who raised it, will not forget. (Hera ${v})`); });
+  }
   pegasus?: Animal;
   /**
    * Pegasus at his spring: there by day, most days (not when he's yours, or dead). He takes flight long before you
@@ -11027,6 +11144,7 @@ class WildScene extends PlayScene {
     super.appease(a);
   }
   kill(a: Animal) {
+    if (a.kind === "hydrahead") { this.severHead(a); return; }
     if (a.kind !== "brigand") { super.kill(a); return; }
     G.note("kill"); G.note("kill:brigand");
     a.state = "dead"; a.sprite.setVelocity(0, 0).setAngle(90).setTint(0xc8b8a8); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false; this.chase.delete(a);
@@ -11338,7 +11456,7 @@ class WildScene extends PlayScene {
     this.updateMythborn(dt);
     this.wildfolkTick(dt);
     this.cycTick(dt);
-    this.pegasusTick();
+    this.pegasusTick(); this.hydraTick(dt);
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);
@@ -11410,7 +11528,7 @@ class WildScene extends PlayScene {
     if (this.isSea || this.site) return;
     const owned = this.owned(), mem: ScreenMemory = { at: Date.now(), creatures: [], ways: [] };
     for (const a of this.animals) {
-      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
       mem.creatures.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, hp: a.hp, chasing: a.state === "charge" || a.state === "recoil" || (a === this.monster && this.meeting === "coming"), monster: a === this.monster, appeased: a.appeased && !this.ruts.some((r) => r.a === a || r.b === a) });
     }
     for (const g of this.ways) {
