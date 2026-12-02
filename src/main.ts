@@ -47,6 +47,7 @@ import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP
 import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
 import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_OFFERINGS, RIDDLES, type MonsterKind } from "./monsters";
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "./mythborn";
+import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
 
@@ -189,6 +190,14 @@ function makeErrand(g: Giver, herder = false): Errand | null {
   }
   return e;
 }
+/** What a centaur is about (wildfolk.ts): kept on the creature. */
+const moodOf = (a: Animal): CentaurMood => (a as Animal & { mood?: CentaurMood }).mood ?? "curious";
+/** Tomorrow's weather in words (what the sea-folk, the old centaur and the dawn sky can tell). */
+function tomorrowWords() { const sky: Record<string, string> = { clear: "fair weather", rain: "rain", cloudy: "a grey, overcast day", wind: "wind", mist: "morning mist", storm: "a storm" }; return sky[G.data.nextWeather ?? "clear"] ?? "weather"; }
+/** "Artemis' favor now +3": what a gift or slight left a god's favor at. */
+const favorNow = (god: string, v: number) => `${poss(god)} favor now ${v >= 0 ? "+" : ""}${v}`;
+/** Raise a lore subject to at least this tier; true if it rose. */
+function loreTo(id: string, tier: number) { if (!LORE[id] || G.lore(id) >= tier) return false; G.data.lore.tier[id] = tier; return true; }
 /** What an excellent piece does better, in a word for the message (the effects: weapons in tryStrike, tools in labor, armor in landBlow, furniture in homeComfort). */
 function EXCELLENT_DOES(id: string): string | null {
   const d = ITEMS[id];
@@ -208,7 +217,7 @@ const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
 const FLOWERLORE = ["anemone", "hyacinth", "narcissus", "violets", "iris", "lily", "krokos"];
 const HERBALS = ["sage", "yarrow", "willow", "dittany", "wormwood", "squill", "laurel", "asphodel", "cyclamen", "wildrose", "mandrake", "hellebore", "henbane", "hemlock", "mint", "fennel", "thyme", "poppy", "mushrooms"];
 const HUNTERS = ["deer", "boar", "hare", "wolf", "bear", "ibex", "ram", "horse", "bustard", "eagle", "fox", "jackal", "lion"];
-const SEAFOLK = ["murex", "crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil", "coral", "salt"];
+const SEAFOLK = ["murex", "crab", "gull", "heron", "duck", "seafennel", "saltbush", "seaholly", "deepwater", "shallows", "siren", "fossil", "coral", "salt", "nereid", "triton"];
 const TALK_TOPICS: Record<string, string[]> = {
   // the village's four
   theron: ["Millet", "Chickpeas", "Melon", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "swallow", "bees", "vine", "olive", "cicada", "vintage"],
@@ -223,7 +232,7 @@ const TALK_TOPICS: Record<string, string[]> = {
   // people of the road
   traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "coral", "electrum", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
-  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
+  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
   hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
   herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "salt", "electrum", "coral", "heliadtear", "thunderstone", "sphinx", "scorpion"],
   procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
@@ -6531,7 +6540,7 @@ class WildScene extends PlayScene {
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
-    if (plain) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); }
+    if (plain) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); } else { this.folkMeet = undefined; this.lairFolk = []; }
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
@@ -8355,7 +8364,7 @@ class WildScene extends PlayScene {
     }
     if (kind === "siren") { a.decide = () => {}; a.sprite.setImmovable(true); } // she does not come to you: her song brings you to her
     if (kind === "sphinx") a.decide = () => { this.meeting = "coming"; };
-    if (kind === "centaur") a.decide = (b) => { if (!this.aggressionRoll(b)) { this.meeting = "coming"; G.say(`The ${beast("centaur")} trots toward you, curious.`); } };
+    if (kind === "centaur") this.centaurMood(a, back);
     if (kind === "empousa") a.decide = () => { this.meeting = "coming"; };
     if (kind === "skeleton") {
       a.decide = (b) => { if (!this.aggressionRoll(b)) b.rerollT = 4; }; // the dead keep looking for the living
@@ -8364,11 +8373,12 @@ class WildScene extends PlayScene {
     }
     const sc = this;
     if (kind === "centaur" || kind === "empousa" || kind === "sphinx") this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 2; },
-      get label() { return a.state === "dead" || a.state === "charge" || a.state === "recoil" || !a.sprite.active ? "" : kind === "centaur" ? (a.appeased ? "" : "Speak with the centaur") : kind === "sphinx" ? "Hear the riddle" : "Speak with the stranger"; },
+      get label() { return a.state === "dead" || a.state === "charge" || a.state === "recoil" || !a.sprite.active ? "" : kind === "centaur" ? (a.appeased ? "" : moodOf(a) === "wounded" ? "Go to the hurt centaur" : moodOf(a) === "band" ? "Face the centaurs" : "Speak with the centaur") : kind === "sphinx" ? "Hear the riddle" : "Speak with the stranger"; },
       act: () => (kind === "centaur" ? sc.talkCentaur(a) : kind === "sphinx" ? sc.meetSphinx(a) : sc.meetEmpousa(a)) });
     if (back) { this.time.delayedCall(700, () => G.say(`The ${beast(kind)} is still here.`)); return; }
     const met = G.data.met[kind] ?? 0; G.data.met[kind] = met + 1;
-    G.say(met ? m.again : m.first);
+    const mood = kind === "centaur" ? moodOf(a) : "curious";
+    G.say(mood !== "curious" ? CENTAUR_SEEN[mood] : met ? m.again : m.first);
   }
 
   /** A grave among the stones, chosen once for the screen. */
@@ -8513,27 +8523,444 @@ class WildScene extends PlayScene {
     if (recall) { const right = opts.find((o) => o.label === r.answers[0]); if (right) right.label = `${right.label}  ✦`; u.showTalk("The Sphinx", "a winged lion with a woman's face", `"Answer, traveler, and pass. Fail, and be eaten."\n\n"${r.q}"\n\n(Something stirs in your memory: an old story, a lame king at Thebes... Gnosis d12 ${roll} + ${g} vs 9.)`, opts); }
   }
 
-  /** A centaur that chose conversation: wine, a contest of strength, or leave it be. */
+  /** A centaur's mood, rolled when he appears (CENTAUR_MOOD fixes it in tests): how he behaves and what he wants. */
+  centaurMood(a: Animal, back: boolean) {
+    const forced = (globalThis as { CENTAUR_MOOD?: CentaurMood }).CENTAUR_MOOD;
+    const w = CENTAUR_MOODS.map((m) => m.w * (G.isDay ? 1 : m.night ?? 1));
+    let r = Math.random() * w.reduce((x, y) => x + y, 0), mood: CentaurMood = "curious";
+    for (let i = 0; i < w.length; i++) { if ((r -= w[i]) < 0) { mood = CENTAUR_MOODS[i].id; break; } }
+    if (forced) mood = forced; if (back) mood = "curious";
+    (a as Animal & { mood?: CentaurMood }).mood = mood;
+    if (mood === "wounded") { a.decide = () => {}; a.held = 1e9; a.sprite.setTexture("centaur_down", 0); return; } // down in the bracken: he can't stand
+    if (mood === "band") {
+      // Three, loud and drunk: they come at you together, and decide together.
+      const band = [a];
+      for (let i = 0; i < 2; i++) {
+        const b = new Animal(this, "centaur", a.sprite.x + (i ? 22 : -22), a.sprite.y + 10, new Phaser.Geom.Rectangle(a.sprite.x - 160, a.sprite.y - 160, 320, 320), (x, y) => this.free(x, y));
+        this.physics.add.collider(b.sprite, this.objects); this.collideTrunks(b.sprite); this.animals.push(b);
+        b.decide = () => {}; (b as Animal & { mood?: CentaurMood }).mood = "band"; band.push(b);
+      }
+      (a as Animal & { band?: Animal[] }).band = band;
+      a.decide = () => { this.meeting = "coming"; G.say("The centaurs see you, and whoop, and come trotting over, jostling each other."); };
+      return;
+    }
+    if (mood === "hunter") { a.decide = () => { this.meeting = "coming"; G.say("The centaur lowers his bow and waves you over, a finger to his lips."); }; return; }
+    if (mood === "sage") { a.decide = () => { this.meeting = "coming"; G.say("The old centaur turns his head and watches you come, unhurried."); }; return; }
+    a.decide = (b) => { if (!this.aggressionRoll(b)) { this.meeting = "coming"; G.say(`The ${beast("centaur")} trots toward you, curious.`); } };
+  }
+
+  /** A centaur that chose conversation. What he wants depends on his mood (wildfolk.ts). */
   talkCentaur(a: Animal) {
-    const u = ui(this), name = G.lore("centaur") >= 1 ? "The centaur" : "The horse-man";
-    a.state = "idle"; a.timer = 6; a.sprite.setVelocity(0, 0); this.meeting = "done";
+    const u = ui(this), mood = moodOf(a), name = G.lore("centaur") >= 1 ? "The centaur" : "The horse-man", d12 = () => 1 + Math.floor(Math.random() * 12);
+    const band = (a as Animal & { band?: Animal[] }).band ?? [a];
+    if (mood !== "wounded") { a.state = "idle"; a.timer = 6; a.sprite.setVelocity(0, 0); }
+    this.meeting = "done";
     const wine = G.count("Wine") > 0;
-    const leave = (msg: string) => { a.appeased = true; u.closeTalk(); G.say(msg); this.time.delayedCall(1500, () => { if (a.sprite.active) { a.state = "walk"; a.tx = a.sprite.x < WW * 8 ? -40 : WW * TILE + 40; a.ty = a.sprite.y; a.timer = 12; } }); };
+    const goOff = (b: Animal) => this.time.delayedCall(1500, () => { if (b.sprite.active) { b.held = 0; b.state = "walk"; b.tx = b.sprite.x < WW * 8 ? -40 : WW * TILE + 40; b.ty = b.sprite.y; b.timer = 12; } });
+    const leave = (msg: string) => { for (const b of band) { b.appeased = true; goOff(b); } u.closeTalk(); G.say(msg); };
     const opts: { label: string; fn: () => void }[] = [];
-    if (wine) opts.push({ label: "Offer him wine, with respect", fn: () => {
-      G.removeItem("Wine", 1);
-      G.data.archeryXp += 20; G.addFavor("Poseidon", 1, 3);
-      if (G.lore("centaur") < 2) G.data.lore.tier.centaur = Math.max(1, G.lore("centaur"));
-      leave(`${name} drinks deep, wipes his beard and laughs. In thanks he shows you how his people draw and loose at the gallop. (Archery practice +20; Poseidon is pleased.)`);
+    let title = G.lore("centaur") >= 1 ? "A centaur" : "A horse-man", said = wine ? "\"Two-legs! I smell wine on you. Or is it only hope?\"" : "\"Two-legs. Have you anything to drink, or only questions?\"";
+    if (mood === "wounded") {
+      title = G.lore("centaur") >= 1 ? "A wounded centaur" : "A wounded horse-man";
+      said = "\"Don't stand there staring, two-legs. A hunter's arrow: his aim was bad and mine was worse. If you know anything of wounds, now is the time.\"";
+      const kit = G.count("HealerKit") > 0 && G.data.kitDay !== G.dayNumber, remedy = G.count("pharm_healing") > 0, herb = ["Yarrow", "Dittany"].find((h) => G.count(h) > 0);
+      if (kit || remedy || herb) opts.push({ label: `Draw the arrow and bind the wound (${kit ? "your healer's kit" : remedy ? "a healing draught" : ITEMS[herb!].name.toLowerCase()})`, fn: () => {
+        if (kit) G.data.kitDay = G.dayNumber; else G.removeItem(remedy ? "pharm_healing" : herb!, 1);
+        a.sprite.setTexture("centaur", 0); a.held = 0;
+        const taught = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).sort(() => Math.random() - 0.5).slice(0, 2);
+        for (const h of taught) loreTo(h, 2);
+        G.data.archeryXp += 30; G.addFavor("Poseidon", 1, 6); loreTo("centaur", 2);
+        G.earn("Kleos", 1, "you healed a centaur");
+        leave(`He grits his teeth while you draw it out, then gets his legs under him, trembling. "Chiron taught my father, and my father taught me: a debt is paid in knowing." He shows you how his people loose at the gallop, and names the herbs that close a wound${taught.length ? ` (${taught.map((h) => LORE[h].name).join(", ")}: Deep)` : ""}. (Archery +30; Poseidon is pleased.)`);
+        
+      } });
+      opts.push({ label: "Leave him to it", fn: () => { u.closeTalk(); G.say(`${name} curses you, and your mother, and your mother's goats, as you go.`); a.appeased = true; } });
+    } else if (mood === "hunter") {
+      title = G.lore("centaur") >= 1 ? "A centaur hunter" : "A horse-man hunting";
+      said = "\"Softly! There's a stag in the next thicket, and I've followed him since dawn. Two can drive what one can't. Go round the far side, quietly, and send him to me.\"";
+      opts.push({ label: "Drive the stag to him (Kardia)", fn: () => {
+        const k = G.data.aretai.Kardia ?? 3, roll = d12(), need = k + 2; G.addFatigue(12);
+        if (roll <= need) leave(`You work round downwind and step out at the right moment; the stag bolts straight to him. One arrow. He shares the kill like a brother. (${give("Meat", 2)}, ${give("Hide", 1)}; archery +15; d12 ${roll}, needed 1–${need}; −12 Energy)`);
+        else leave(`A twig snaps under your foot and the stag is gone the wrong way. ${name} snorts with contempt and canters after it. (d12 ${roll}, needed 1–${need}; −12 Energy)`);
+        if (roll <= need) G.data.archeryXp += 15;
+      } });
+      opts.push({ label: "Wish him good hunting", fn: () => leave(`${name} grunts and slips away into the trees after his stag.`) });
+    } else if (mood === "sage") {
+      title = G.lore("centaur") >= 1 ? "An old centaur" : "An old horse-man";
+      said = "\"Sit, child. The young ones gallop and shout. I watch the stars and the leaves, and I remember. Ask, if you have a question worth an old man's breath.\"";
+      opts.push({ label: "Ask him what the sky says", fn: () => leave(`He looks up for a long time. "Tomorrow: ${tomorrowWords()}. And the Pleiades are rising earlier than they did when I was a colt." He nods you on your way.`) });
+      const herb = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).sort(() => Math.random() - 0.5)[0];
+      if (herb) opts.push({ label: "Ask him about the herbs of the wild", fn: () => { loreTo(herb, 2); leave(`He tells you everything about ${LORE[herb].name.toLowerCase()}: where it grows, when to cut it, what it cures and what it kills. (${LORE[herb].name}: Deep)`); } });
+      if (wine) opts.push({ label: "Pour him a cup of wine", fn: () => { G.removeItem("Wine", 1); G.addFavor("Poseidon", 1, 6); loreTo("centaur", 3); leave(`"Watered? No? Then you're a friend." He drinks slowly, and tells you of the centaurs' ways: their camps in the high woods, their feuds, and why they must never drink unwatered wine. (Centaur: Full; Poseidon is pleased.)`); } });
+    } else if (mood === "band") {
+      title = G.lore("centaur") >= 1 ? "A band of centaurs" : "Horse-men, three of them";
+      said = wine ? "\"WINE! The two-legs has WINE! Hand it over, all of it, and we'll let you watch us drink it!\"" : "\"No wine? None? Then what are you good for, two-legs? Maybe we'll race you. Maybe we'll race OVER you.\"";
+      const all = () => band.forEach((b) => { if (b.sprite.active && b.state !== "dead") b.charge(12); });
+      if (wine) opts.push({ label: `Give them all your wine (${G.count("Wine")})`, fn: () => { const n = G.count("Wine"); G.removeItem("Wine", n); leave(`They fall on it with a roar, smash the jar${n > 1 ? "s" : ""} when ${n > 1 ? "they're" : "it's"} empty, and gallop off singing, forgetting you completely.`); } });
+      opts.push({ label: "Stare them down (Thymos)", fn: () => {
+        const t = G.data.aretai.Thymos ?? 3, roll = d12();
+        if (roll <= t) { G.earn("Kleos", 1, "you faced down a centaur band"); leave(`You don't step back, and you don't look away. One by one they lose interest. "Spoilsport," the biggest says, and they clatter off. (d12 ${roll}, needed 1–${t})`); }
+        else { u.closeTalk(); G.say(`You meet their eyes, and the biggest one laughs right in your face, and then they're all coming at you. (d12 ${roll}, needed 1–${t})`); all(); }
+      } });
+      opts.push({ label: "Back away slowly", fn: () => { u.closeTalk(); if (this.aggressionRoll(a)) { all(); } else leave("You back away, step by step. They jeer, and throw a clod of earth after you, and let you go."); } });
+    } else {
+      if (wine) opts.push({ label: "Offer him wine, with respect", fn: () => {
+        G.removeItem("Wine", 1);
+        G.data.archeryXp += 20; G.addFavor("Poseidon", 1, 3);
+        loreTo("centaur", 1);
+        leave(`${name} drinks deep, wipes his beard and laughs. In thanks he shows you how his people draw and loose at the gallop. (Archery practice +20; Poseidon is pleased.)`);
+      } });
+      opts.push({ label: "Wrestle him for honor (Kratos)", fn: () => {
+        const k = G.data.aretai.Kratos ?? 3, roll = d12();
+        if (roll <= k) { G.earn("Kleos", 1, "you threw a centaur"); leave(`You catch him off balance and throw him on his flank! ${name} roars with laughter and gives you the win (d12 ${roll}, needed 1–${k}).`); }
+        else { G.addFatigue(15); leave(`${name} lifts you off your feet and drops you in the bracken, laughing (d12 ${roll}, needed 1–${k}; −15 Energy). "Another day, little two-legs."`); }
+      } });
+      opts.push({ label: "Nod, and let him go his way", fn: () => leave(`${name} tosses his head and canters off among the trees.`) });
+    }
+    u.showTalk(title, CENTAUR_SUB[mood], said, opts);
+  }
+
+  // ---------------------------------------------------------------- the wild folk (wildfolk.ts)
+  folkMeet?: { m: Meeting; imgs: Phaser.GameObjects.Image[]; name: string; done: boolean; t: number; item?: string; run?: { gx: number; gy: number; left: number }; sang?: boolean };
+  lairFolk: Phaser.GameObjects.Image[] = [];
+  /** A free dry tile at least `far` px from you, as a pixel point; null if none turns up. */
+  folkLand(far = 140): [number, number] | null {
+    for (let i = 0; i < 120; i++) {
+      const tx = 3 + Math.floor(Math.random() * (WW - 6)), ty = 3 + Math.floor(Math.random() * (WH - 6)), x = tx * TILE + 8, y = ty * TILE + 8;
+      if (this.objects.getTileAt(tx, ty) || !this.free(x, y) || Math.hypot(x - this.player.x, y - this.player.y) < far) continue;
+      return [x, y];
+    }
+    return null;
+  }
+  /** Water beside dry, open ground (for those who live in it): the water tile and the dry one, in pixels. */
+  folkShore(far = 120): { wx: number; wy: number; dx: number; dy: number } | null {
+    const ws = [...this.water].sort(() => Math.random() - 0.5);
+    for (const [x, y] of ws) {
+      if (x < 2 || y < 2 || x > WW - 3 || y > WH - 3) continue;
+      for (const [ox, oy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+        const nx = x + ox, ny = y + oy;
+        if (this.objects.getTileAt(nx, ny) || !this.free(nx * TILE + 8, ny * TILE + 8)) continue;
+        if (Math.hypot(nx * TILE - this.player.x, ny * TILE - this.player.y) < far) continue;
+        return { wx: x * TILE + 8, wy: y * TILE + 8, dx: nx * TILE + 8, dy: ny * TILE + 8 };
+      }
+    }
+    return null;
+  }
+  get seaCoast() { return !!this.rec.shore && this.water.length > 20; }
+
+  /** On arrival: the screen's lair, if it has one; otherwise, now and then, one of the wild folk. */
+  setupWildfolk() {
+    this.folkMeet = undefined; this.lairFolk = [];
+    this.setupLair();
+    if (this.rec.lair || this.monster || this.site || this.memory) return;
+    const T0 = globalThis as { WILDFOLK_PCT?: number; WILDFOLK_KIND?: string };
+    if (Math.random() * 100 >= (T0.WILDFOLK_PCT ?? (this.depth >= 1 ? MEET_CHANCE * 100 : 0))) return;
+    const coast = this.seaCoast, fresh = !this.rec.shore && this.water.length >= 3;
+    const fits = MEETINGS.filter((m) => T0.WILDFOLK_KIND ? m.id === T0.WILDFOLK_KIND : (m.coast ? coast : m.terrains.includes(this.rec.terrain)) && (!m.fresh || fresh) && (m.when === "any" || (m.when === "day") === G.isDay));
+    if (!fits.length) return;
+    let r = Math.random() * fits.reduce((t, m) => t + m.weight, 0), m = fits[0];
+    for (const f of fits) { if ((r -= f.weight) < 0) { m = f; break; } }
+    if (m.id === "thief") { this.time.delayedCall(1200, () => this.satyrSnatch(m)); return; }
+    const imgs: Phaser.GameObjects.Image[] = [];
+    let tx = 0, ty = 0; // where you stand to speak
+    if (m.kind === "merfolk" || m.id === "bathers") {
+      const at = this.folkShore(); if (!at) return;
+      const frame = m.id === "nereid" ? 0 : m.id === "triton" ? 1 : 2; // (bathers: the "nymphs" sheet's frame 2)
+      const key = m.id === "bathers" ? "nymphs" : "merfolk";
+      const x = m.id === "netted" ? (at.wx + at.dx) / 2 : at.wx, y = m.id === "netted" ? (at.wy + at.dy) / 2 : at.wy;
+      imgs.push(this.add.image(x, y, key, frame).setDepth(y + 4));
+      if (m.id === "bathers") for (const [ox, oy] of [[-14, 6], [13, 4]]) { const wx2 = at.wx + ox, wy2 = at.wy + oy; if (waterKind(this.objects.getTileAt(Math.floor(wx2 / TILE), Math.floor(wy2 / TILE))?.index)) imgs.push(this.add.image(wx2, wy2, "nymphs", 2).setDepth(wy2 + 4)); }
+      tx = at.dx; ty = at.dy;
+    } else {
+      const at = this.folkLand(); if (!at) return;
+      [tx, ty] = at;
+      const key = m.id === "sleeper" ? "satyrsleep" : m.kind === "satyr" ? "satyr" : "nymphs";
+      const img = this.add.image(tx, ty, key, m.id === "dryad" ? 0 : m.id === "oread" ? 1 : 0).setOrigin(0.5, 1).setDepth(footDepth(ty + 8));
+      img.y = ty + 8; imgs.push(img);
+    }
+    if (m.kind === "nymph") for (const i of imgs) this.tweens.add({ targets: i, alpha: 0.75, duration: 1300, yoyo: true, repeat: -1 });
+    const names = FOLK_NAMES[m.id === "netted" ? "triton" : m.id === "bathers" ? "dryad" : m.kind === "satyr" ? "satyr" : m.id] ?? ["the stranger"];
+    const fm = this.folkMeet = { m, imgs, name: names[Math.floor(Math.random() * names.length)], done: false, t: 0 };
+    const sc = this;
+    this.targets.push({ x: tx, y: ty, get label() { return fm.done ? "" : G.lore(m.lore) >= 1 || m.kind === "satyr" ? `Approach ${m.title.toLowerCase().replace(/^an? /, "the ")}` : `Approach: ${m.vague.toLowerCase()}`; }, act: () => sc.meetFolk() });
+    this.time.delayedCall(1000, () => G.say(m.seen));
+  }
+
+  /** Each frame: the wild folk move a little; a satyr thief runs for it. */
+  wildfolkTick(dt: number) {
+    const fm = this.folkMeet;
+    if (fm) {
+      fm.t += dt;
+      if (fm.m.id === "piper" && !fm.done) fm.imgs[0]?.setFrame(Math.floor(fm.t * 2.5) % 2);
+      if (fm.run && fm.imgs[0]?.active) {
+        const s = fm.imgs[0], run = fm.run, d = Math.hypot(run.gx - s.x, run.gy - s.y);
+        run.left -= dt; s.setFrame(Math.floor(fm.t * 8) % 2);
+        if (Math.hypot(s.x - this.player.x, s.y - this.player.y) < 16 && !this.paused) {
+          fm.run = undefined; fm.done = true; G.addOrDrop(fm.item!, 1);
+          G.say(`You catch him by the tail! He squeals, drops your ${ITEMS[fm.item!].name.toLowerCase()}, and bounds away laughing. (It's back in your pack.)`);
+          if (Math.random() < 0.5) this.time.delayedCall(600, () => G.say(`Over his shoulder: "Fair's fair!" Something lands in the grass. (${give("Wine", 1)})`));
+          this.tweens.add({ targets: s, alpha: 0, x: s.x + (s.x < this.player.x ? -60 : 60), duration: 900, onComplete: () => s.destroy() });
+        } else if (d < 6 || run.left <= 0) {
+          fm.run = undefined; fm.done = true; s.destroy();
+          const item = fm.item!, sat = G.data.myth.satyrs;
+          if (sat && !sat.stolen) sat.stolen = item; else (G.data.satyrHeap ??= []).push(item);
+          G.say(`The satyr is gone, and your ${ITEMS[item].name.toLowerCase()} with him. ${sat && sat.stolen === item ? "Satyrs everywhere know each other: perhaps the revel will give it back." : "Wherever satyrs keep what they take, it's there now."}`);
+        } else {
+          const sp = 64 * dt / d; s.x += (run.gx - s.x) * sp; s.y += (run.gy - s.y) * sp; s.setFlipX(run.gx < s.x).setDepth(s.y + 8);
+        }
+      }
+    }
+    // The folk at a lair: the satyrs dance, the nymphs keep to the day, the sea-folk bob.
+    const lair = this.rec?.lair;
+    if (lair && this.lairFolk.length) {
+      for (let i = 0; i < this.lairFolk.length; i++) {
+        const f = this.lairFolk[i];
+        if (lair.id === "den") f.setFrame(Math.floor(this.time.now / (G.isDay ? 420 : 260) + i) % 2);
+        if (lair.id === "grotto" || lair.id === "seacave") f.setVisible(G.isDay);
+      }
+    }
+  }
+
+  /** A satyr snatches something from your pack and runs for it: catch him before he's gone. */
+  satyrSnatch(m: Meeting) {
+    if (this.folkMeet || !this.player?.active) return;
+    const pick = G.data.slots.map((s, i) => [s, i] as const).filter(([s, i]) => s && i !== G.data.selected && ITEMS[s.id]?.kind !== "tool" && !WEAR[s.id] && s.id !== MESSAGE_ITEM);
+    if (!pick.length) return;
+    const [slot] = pick[Math.floor(Math.random() * pick.length)];
+    const item = slot!.id; G.removeItem(item, 1);
+    const ang = Math.random() * Math.PI * 2, sx = this.player.x + Math.cos(ang) * 18, sy = this.player.y + Math.sin(ang) * 18;
+    const gx = this.player.x < WW * 8 ? WW * TILE + 20 : -20, gy = Phaser.Math.Clamp(sy + (Math.random() - 0.5) * 160, 30, WH * TILE - 30);
+    const img = this.add.image(sx, sy, "satyr", 0).setDepth(sy + 8);
+    this.folkMeet = { m, imgs: [img], name: "", done: false, t: 0, item, run: { gx, gy, left: 16 } };
+    SOUND.sfx("grab");
+    G.say(`${m.seen} A satyr has your ${ITEMS[item].name.toLowerCase()} and is off with it! Catch him!`);
+  }
+
+  /** Speaking with one of the wild folk: what each wants, and what comes of it. */
+  meetFolk(said?: string) {
+    const fm = this.folkMeet; if (!fm || fm.done) return;
+    const u = ui(this), m = fm.m, d12 = () => 1 + Math.floor(Math.random() * 12), today = G.dayNumber;
+    const known = G.lore(m.lore) >= 1 || m.kind === "satyr";
+    loreTo(m.lore, 1);
+    const title = `${m.title}${fm.name && m.id !== "bathers" ? `, ${fm.name}` : ""}`, sub = `${known ? "" : `${m.vague}. `}${poss(m.god)} folk`;
+    const end = (msg: string, vanish = true) => {
+      fm.done = true; u.closeTalk(); G.say(msg); G.note(`folk:${m.id}`);
+      if (vanish) for (const i of fm.imgs) this.tweens.add({ targets: i, alpha: 0, duration: 1200, delay: 400, onComplete: () => i.destroy() });
+    };
+    const again = (msg: string) => this.meetFolk(msg);
+    const opts: { label: string; fn: () => void }[] = [];
+    const held = G.selectedItem, likes = LIKES[m.kind];
+    if (held && likes.includes(held.id) && m.id !== "bathers" && m.id !== "netted") opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
+      G.removeItem(held.id, 1);
+      const v = G.addFavor(m.god, 1, 6);
+      if (m.kind === "merfolk") { const [it, n] = SEA_GIFTS[Math.floor(Math.random() * SEA_GIFTS.length)]; end(`${fm.name} takes it with both hands and laughs like water over stones. A wave brings something to your feet. (${give(it, n)}; ${favorNow(m.god, v)})`); }
+      else if (m.kind === "satyr") { const got = G.count("Syrinx") || G.data.met.satyrPipes ? give(...(SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)])) : (G.data.met.satyrPipes = 1, give("Syrinx", 1)); end(`He whoops and takes it, and presses something on you in return. (${got}; ${favorNow(m.god, v)})`); }
+      else { const [it, n] = NYMPH_GIFTS[Math.floor(Math.random() * NYMPH_GIFTS.length)]; end(`She takes it with a small, grave smile, and when she has gone there is something where she stood. (${give(it, n)}; ${favorNow(m.god, v)})`); }
     } });
-    opts.push({ label: "Wrestle him for honor (Kratos)", fn: () => {
-      const k = G.data.aretai.Kratos ?? 3, roll = 1 + Math.floor(Math.random() * 12);
-      if (roll <= k) { G.earn("Kleos", 1, "you threw a centaur"); leave(`You catch him off balance and throw him on his flank! ${name} roars with laughter and gives you the win (d12 ${roll}, needed 1–${k}).`); }
-      else { G.addFatigue(15); leave(`${name} lifts you off your feet and drops you in the bracken, laughing (d12 ${roll}, needed 1–${k}; −15 Energy). "Another day, little two-legs."`); }
+    switch (m.id) {
+      case "dryad":
+        opts.push({ label: "Pull the ivy off her tree (Oikos)", fn: () => {
+          const o = G.data.aretai.Oikos ?? 3, roll = d12(), need = o + 2; G.addFatigue(12);
+          if (roll <= need) { const [it, n] = NYMPH_GIFTS[Math.floor(Math.random() * NYMPH_GIFTS.length)]; const v = G.addFavor("Artemis", 1, 6); loreTo("dryad", 2); end(`You work the ivy loose, root and runner, until the old oak stands clear. ${fm.name} lays her cheek against the bark and breathes. "Live long, mortal. Longer than you'd think." (${give(it, n)}; ${favorNow("Artemis", v)}; d12 ${roll}, needed 1–${need}; −12 Energy)`); }
+          else { G.heal(-2); end(`The ivy holds like iron, and tears your hands. She sighs, and the oak swallows her again. (d12 ${roll}, needed 1–${need}; −2 Vitality, −12 Energy)`); }
+        } });
+        break;
+      case "oread":
+        opts.push({ label: "Call something clever up to her (Logos)", fn: () => {
+          const l = G.data.aretai.Logos ?? 3, roll = d12(), need = l + 2;
+          if (roll <= need) {
+            const finds: [string, number][] = [["RockCrystal", 1], ["Marble", 1], ["MountainTea", 3]];
+            const [it, n] = finds[Math.floor(Math.random() * finds.length)]; loreTo("oread", 2);
+            end(`Your words come back off the rocks, and then hers, laughing. She points: there, in a cleft you'd never have looked in. (${give(it, n)}; d12 ${roll}, needed 1–${need})`);
+          } else end(`Your words come back to you off the rocks, sounding foolish. "...foolish," says the mountain, and she is gone. (d12 ${roll}, needed 1–${need})`);
+        } });
+        break;
+      case "bathers":
+        opts.push({ label: "Turn away at once", fn: () => { const v = G.addFavor("Artemis", 1, 6); end(`You turn your back and walk away. Behind you a voice says, amused, "Courteous. That's rare." Something lands at your feet: a garland of wet flowers. (${give("Garland", 1)}; ${favorNow("Artemis", v)})`); } });
+        opts.push({ label: "Greet them from the bank (Phoenix)", fn: () => {
+          const p = G.data.aretai.Phoenix ?? 3, roll = d12(), need = p;
+          if (roll <= need) { G.addFatigue(-30); end(`They shriek, and then laugh, and splash you, and in the end they let you swim at the far end of the pool. You come out new. (+30 Energy; d12 ${roll}, needed 1–${need})`); }
+          else { const v = G.addFavor("Artemis", -1, 12); end(`They scream, and the water goes still, and they are gone as if they had never been. (${favorNow("Artemis", v)}; d12 ${roll}, needed 1–${need})`); }
+        } });
+        opts.push({ label: "Watch from cover (Metis)", fn: () => {
+          const mt = G.data.aretai.Metis ?? 3, roll = d12(), need = mt - 1;
+          if (roll <= need) end(`You watch until they dress and go, laughing, into the trees. You feel you've stolen something, and you have. (d12 ${roll}, needed 1–${need})`);
+          else { const v = G.addFavor("Artemis", -2, 12); G.addFatigue(25); end(`One of them sees you. A handful of water flies, and for a heartbeat your legs are a stag's and the hounds are baying, and then you are on your knees in the grass, gasping. They are gone. (${favorNow("Artemis", v)}; −25 Energy; d12 ${roll}, needed 1–${need})`); }
+        } });
+        break;
+      case "piper": {
+        const inst = curInstrument(), skill = Math.max(1, (G.data.aretai.Ourania ?? 3) + inst.power + 1);
+        opts.push({ label: `Play against him (${inst === INSTRUMENTS.voice ? "your voice" : inst.name.toLowerCase()}; Ourania)`, fn: () => {
+          const roll = d12();
+          if (roll <= skill) { const v = G.addFavor("Dionysus", 1, 6); G.earn("Kleos", 1, "you outplayed a satyr"); end(`Your tune goes up and up and comes down just right. He throws his pipes in the grass, then picks them up again, and hands over the wine with a bow. (${give("Wine", 1)}; ${favorNow("Dionysus", v)}; d12 ${roll}, needed 1–${skill})`); }
+          else { G.addFatigue(15); end(`He plays you into the ground, and then makes you dance to it until you drop. "Better than Marsyas did against Apollo," he says kindly. "At least I didn't skin you." (−15 Energy; d12 ${roll}, needed 1–${skill})`); }
+        } });
+        opts.push({ label: "Just listen", fn: () => { G.addFatigue(-15); end(`You sit on the grass and let him play. He's very good, and very pleased to be listened to. (+15 Energy)`); } });
+        break;
+      }
+      case "sleeper":
+        opts.push({ label: "Ease the wineskin out of his arm (Metis)", fn: () => {
+          const mt = G.data.aretai.Metis ?? 3, roll = d12(), need = mt + 1;
+          if (roll <= need) end(`Slowly, slowly... he snorts, and rolls over, and hugs a stone instead. (${give("Wine", 2)}; d12 ${roll}, needed 1–${need})`, false);
+          else { const v = G.addFavor("Dionysus", -1, 12); G.addFatigue(15); end(`His eyes open. "THIEF! Friend! Thief-friend!" He makes you drink with him until the sky spins, then wanders off singing. (−15 Energy; ${favorNow("Dionysus", v)}; d12 ${roll}, needed 1–${need})`); }
+        } });
+        opts.push({ label: "Tuck the ivy back on his horns", fn: () => { const v = G.addFavor("Dionysus", 1, 6); end(`You settle the ivy back on his horns. He smiles in his sleep and mumbles something about a nymph. (${favorNow("Dionysus", v)})`, false); } });
+        opts.push({ label: "Wake him and talk", fn: () => {
+          const learned = talkLearn({ who: "He", topics: "rhapsode", god: "Dionysus", terrain: this.rec.terrain, mod: -1, pron: "he" });
+          end(`He wakes grumpy, then remembers he likes everyone, and talks your ear off about nymphs, wine and the god's last visit.${learned ? ` ${learned}` : ""}`);
+        } });
+        break;
+      case "nereid":
+        if (!fm.sang) opts.push({ label: "Ask her to sing", fn: () => { fm.sang = true; G.addFatigue(-20); again(`She sings of the deep places, where the light is green and her father sleeps. Your weariness goes out with the tide. (+20 Energy)`); } });
+        opts.push({ label: "Ask what the sea is planning", fn: () => end(`"Tomorrow? ${tomorrowWords()[0].toUpperCase() + tomorrowWords().slice(1)}. The sea always knows a day ahead." She slips off her rock with hardly a splash.`) });
+        break;
+      case "triton":
+        opts.push({ label: "Race him along the shore (Aiolos)", fn: () => {
+          const a = G.data.aretai.Aiolos ?? 3, roll = d12(), need = a + 1; G.addFatigue(10);
+          if (roll <= need) { G.earn("Kleos", 1, "you outran a triton"); end(`You pound along the wet sand and touch the far rock a stroke ahead of him. He laughs and blows his conch till your ears ring. "Tomorrow: ${tomorrowWords()}. And take this, you've earned it." (${give("Coral", 1)}; d12 ${roll}, needed 1–${need}; −10 Energy)`); }
+          else end(`He's there and back before you're halfway, and splashes you as he goes by. "Dry legs!" (d12 ${roll}, needed 1–${need}; −10 Energy)`);
+        } });
+        break;
+      case "netted": {
+        const blade = ["Knife", "sickle", "Kopis", "SilverDagger", "sword", "axe"].find((b) => G.count(b) > 0);
+        const freed = (how: string) => { const v = G.addFavor("Poseidon", 2, 8); G.earn("Kleos", 1, "you freed a triton"); loreTo("triton", 2); end(`${how} He slithers into the sea and is gone. A moment later he surfaces far out, blows one long note on a conch, and something comes tumbling in on the next wave. (${give("Pearl", 1)}; ${favorNow("Poseidon", v)})`); };
+        if (blade) opts.push({ label: `Cut him free (${ITEMS[blade]?.name.toLowerCase() ?? blade})`, fn: () => freed("You saw through the cords, careful of his scales.") });
+        opts.push({ label: "Tear the net open (Kratos)", fn: () => {
+          const k = G.data.aretai.Kratos ?? 3, roll = d12(), need = k + 1; G.addFatigue(8);
+          if (roll <= need) freed(`The cords give with a crack. (d12 ${roll}, needed 1–${need}; −8 Energy)`);
+          else again(`The net is good hemp, and holds. He looks at you, and then at the sun. (d12 ${roll}, needed 1–${need}; −8 Energy)`);
+        } });
+        opts.push({ label: "Leave him for the fishermen", fn: () => { const v = G.addFavor("Poseidon", -1, 12); end(`You walk away. Behind you he is calling for his mother, over and over, out to sea. (${favorNow("Poseidon", v)})`, false); } });
+        break;
+      }
+    }
+    u.showTalk(title, sub, said ?? m.greet, opts);
+  }
+
+  // ---------------------------------------------------------------- lairs
+  /** Far out, now and then, a screen holds a lair of the wild folk (rolled once). Drawn with its folk about it. */
+  setupLair() {
+    const T0 = globalThis as { LAIR_PCT?: number; LAIR_KIND?: LairId };
+    if (this.rec.lair === undefined || (T0.LAIR_KIND && !this.rec.lair)) {
+      this.rec.lair = null;
+      const coast = this.seaCoast;
+      const ids = (Object.keys(LAIRS) as LairId[]).filter((id) => T0.LAIR_KIND ? id === T0.LAIR_KIND : LAIRS[id].coast ? coast : LAIRS[id].terrains.includes(this.rec.terrain));
+      if (ids.length && !this.rec.hut && !this.rec.farm && !this.site && Math.random() * 100 < (T0.LAIR_PCT ?? (this.depth >= 2 ? LAIR_CHANCE * 100 : 0))) {
+        const id = ids[Math.floor(Math.random() * ids.length)], def = LAIRS[id], tw = Math.ceil(def.w / TILE), th = Math.ceil(def.h / TILE);
+        let at: [number, number] | null = null;
+        if (def.coast) {
+          const ws = [...this.water].sort(() => Math.random() - 0.5);
+          for (const [x, y] of ws) {
+            if (x < 3 || x > WW - 5 || y < 4 || y > WH - 2) continue;
+            const land = (dx: number, dy: number) => { const t = this.objects.getTileAt(x + dx, y + dy)?.index ?? -1; return !waterKind(t) && t !== T.EDGE; };
+            if ([-1, 0, 1].every((dx) => land(dx, -1) && land(dx, -2)) && Math.hypot(x * TILE - this.player.x, y * TILE - this.player.y) > 100) { at = [x - 1, y - 2]; break; }
+          }
+        } else {
+          for (let i = 0; i < 120 && !at; i++) {
+            const ox = 3 + Math.floor(Math.random() * (WW - tw - 6)), oy = 3 + Math.floor(Math.random() * (WH - th - 7));
+            if (Math.hypot((ox + tw / 2) * TILE - this.player.x, (oy + th / 2) * TILE - this.player.y) < 120) continue;
+            let ok = true;
+            for (let y = oy; y < oy + th + 2 && ok; y++) for (let x = ox - 1; x <= ox + tw; x++) { const g = this.groundLayer?.getTileAt(x, y)?.index, o = this.objects.getTileAt(x, y)?.index ?? -1; if (g === T.PATH || waterKind(o) || o === T.EDGE || o === T.CLIFF) { ok = false; break; } }
+            if (ok) at = [ox, oy];
+          }
+        }
+        if (at) this.rec.lair = { id, tx: at[0], ty: at[1], seed: Math.floor(Math.random() * 1e9), rel: 0, last: -1, gift: -1 };
+      }
+    }
+    const lair = this.rec.lair; if (!lair) return;
+    const def = LAIRS[lair.id], x0 = lair.tx * TILE, y0 = lair.ty * TILE, tw = Math.ceil(def.w / TILE), th = Math.ceil(def.h / TILE);
+    if (!def.coast) for (let y = lair.ty - 1; y <= lair.ty + th + 1; y++) for (let x = lair.tx - 1; x <= lair.tx + tw; x++) { const t = this.objects.getTileAt(x, y)?.index ?? -1; if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); } }
+    const img = this.add.image(x0 + (tw * TILE - def.w) / 2, y0 + th * TILE, def.tex).setOrigin(0, 1).setDepth(footDepth(y0 + th * TILE));
+    if (!def.coast) {
+      const solids = this.physics.add.staticGroup(), b = solids.create(img.x + def.w / 2, img.y - def.h + 10, "") as Phaser.Physics.Arcade.Sprite;
+      b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(def.w - 6, 18);
+      this.physics.add.collider(this.player, solids);
+    }
+    if (lair.id === "camp" && this.ambience) (this.ambience.o.chimneys ??= []).push([img.x + 42, img.y - 14]);
+    // Its folk, the same every visit.
+    const r = rng(lair.seed >>> 0), n = 2 + Math.floor(r() * 2), mx = img.x + def.w / 2, my = img.y + 6;
+    for (let i = 0; i < n; i++) {
+      const ox = (i - (n - 1) / 2) * 18 + (r() - 0.5) * 6;
+      if (lair.id === "seacave") { const fx = mx + ox, fy = my + 4 + r() * 6; this.lairFolk.push(this.add.image(fx, fy, "merfolk", i % 2).setDepth(fy + 4)); continue; }
+      const fx = lair.id === "camp" ? img.x - 10 - i * 14 + def.w * (i % 2) + (i % 2 ? 20 : 0) : mx + ox, fy = my + 8 + r() * 10;
+      const key = lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "nymphs";
+      const f = this.add.image(fx, fy, key, lair.id === "grotto" ? i % 2 : 0).setOrigin(0.5, 1).setDepth(footDepth(fy));
+      if (lair.id === "camp" && fx < mx) f.setFlipX(true);
+      if (lair.id === "grotto") this.tweens.add({ targets: f, alpha: 0.75, duration: 1300 + i * 200, yoyo: true, repeat: -1 });
+      this.lairFolk.push(f);
+    }
+    lair.name ??= (() => { const ns = FOLK_NAMES[lair.id === "grotto" ? "dryad" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "nereid"]; return ns[Math.floor(r() * ns.length)]; })();
+    const sc = this;
+    this.targets.push({ x: mx, y: my, get label() { return lairRung(lair.rel) >= 1 ? `Visit ${def.title.replace(/^(A|The) /, "the ")}` : `Approach ${def.title.replace(/^(A|The) /, "the ")}`; }, act: () => sc.visitLair() });
+    const line = lair.met ? def.again : def.first; lair.met = true;
+    this.time.delayedCall(900, () => G.say(line));
+  }
+
+  /** At a lair: gifts and help make you welcome over separate days (like the Mythborn's rungs); welcome brings its own goods. */
+  visitLair(said?: string) {
+    const lair = this.rec.lair; if (!lair) return;
+    const u = ui(this), def = LAIRS[lair.id], today = G.dayNumber, rung = lairRung(lair.rel), d12 = () => 1 + Math.floor(Math.random() * 12);
+    const kind = lair.id === "grotto" ? "nymph" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "merfolk";
+    const away = (lair.id === "grotto" || lair.id === "seacave") && !G.isDay;
+    if (away) { G.say(lair.id === "grotto" ? "The grotto is dark and still. The nymphs keep the daylight hours." : "Only the sea booms in the cave tonight. The Nereids are out in the deep."); return; }
+    const next = LAIR_DAYS[rung + 1];
+    const sub = `${poss(def.god)} folk · ${lair.name} · ${LAIR_RUNGS[rung]}${next ? ` (welcomed on ${lair.rel} of ${next} days for ${LAIR_RUNGS[rung + 1]})` : ""}`;
+    const welcome = (how: string) => {
+      const before = rung; lair.last = today; lair.rel++; G.note(`lair:${lair.id}`);
+      const after = lairRung(lair.rel); let note = "";
+      if (after > before) {
+        note = `\n\n${def.title.replace(/^(A|The) /, "The ")}: ${LAIR_RUNGS[after]}.`;
+        if (after === 1) note += ` They tell you a name: ${lair.name}.`;
+        if (after === 2) { const v = G.addFavor(def.god, 1, 8); note += ` They'll share what they have now. (${favorNow(def.god, v)})`; }
+        if (after === 3) note += " They'll teach you what they know.";
+        if (after === 4) { G.earn("Kleos", 1, `kin of the ${def.folk}`); const v = G.addFavor(def.god, 1, 10); note += ` (${favorNow(def.god, v)})`; }
+      }
+      this.visitLair(how + note);
+    };
+    const opts: { label: string; fn: () => void }[] = [];
+    const held = G.selectedItem;
+    if (lair.last !== today) {
+      if (held && LIKES[kind].includes(held.id)) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
+        G.removeItem(held.id, 1);
+        if (held.id === "Wine" && (kind === "satyr" || kind === "centaur")) { lair.rel++; welcome(`WINE! ${kind === "satyr" ? "The whole den roars" : "The centaurs stamp and cheer"}. It counts for two days of welcome.`); return; }
+        welcome(`You set down your ${ITEMS[held.id].name.toLowerCase()}. ${kind === "satyr" ? "It vanishes into the den in a moment." : kind === "centaur" ? "The eldest takes it with a nod." : "It is taken gravely, and passed from hand to hand."}`);
+      } });
+      const chk = { grotto: ["Pneuma", "Sit by the pool in silence (Pneuma)"], camp: ["Phoenix", "Ask to share their fire (Phoenix)"], den: ["Aiolos", "Join the carouse (Aiolos)"], seacave: ["Ourania", "Sing to them from the rocks (Ourania)"] }[lair.id];
+      opts.push({ label: chk[1], fn: () => {
+        const a = G.data.aretai[chk[0]] ?? 3, roll = d12(), need = a + 2 + rung, odds = `(d12 ${roll}, needed 1–${need})`;
+        if (roll <= need) welcome({ grotto: "You sit by the dripping water until you forget yourself. When you look up, they are sitting with you.", camp: "They make room by the fire, and you trade stories until the meat is done.", den: "You dance until the cave spins. They carry you out on their shoulders.", seacave: "Your song goes into the cave, and after a long while their voices come back with it." }[lair.id] + ` ${odds}`);
+        else { lair.last = today; if (lair.id === "den") G.addFatigue(12); this.visitLair({ grotto: `Your thoughts won't settle, and they go back into the dark. ${odds}`, camp: `"We don't share fire with strangers," the eldest says, and that's that. ${odds}`, den: `You fall over a jar and they laugh till they cry. (−12 Energy) ${odds}`, seacave: `Your voice cracks on the high note. The heads sink without a ripple. ${odds}` }[lair.id]); }
+      } });
+    }
+    if (rung >= 2 && lair.gift !== today) {
+      if (lair.id === "grotto") opts.push({ label: "Drink from the pool", fn: () => { lair.gift = today; G.heal(6); G.addFatigue(-20); this.visitLair("The water is so cold it aches, and it goes through you like light. (+6 Vitality, +20 Energy)"); } });
+      if (lair.id === "camp") {
+        opts.push({ label: "Shoot at their mark (Archery)", fn: () => {
+          lair.gift = today; const roll = d12(), need = Math.max(2, G.archery);
+          if (roll <= need) { G.data.archeryXp += 10; this.visitLair(`Your arrow stands in the knot of the mark, quivering. They stamp their hooves. "The two-legs can shoot!" (${give("Arrow", 5)}; archery +10; d12 ${roll}, needed 1–${need})`); }
+          else { G.data.archeryXp += 5; this.visitLair(`Wide. They show you what you did wrong, at length. (Archery +5; d12 ${roll}, needed 1–${need})`); }
+        } });
+        opts.push({ label: "Eat at their fire", fn: () => { lair.gift = today; G.addFatigue(-25); this.visitLair("Venison, charred outside and red within, and black bread from somewhere. (+25 Energy)"); } });
+      }
+      if (lair.id === "den") opts.push({ label: "Search the heap", fn: () => {
+        lair.gift = today; const heap = G.data.satyrHeap ?? [];
+        if (heap.length) { const it = heap.shift()!; this.visitLair(`Under a cracked cup and somebody's sandal: your own ${ITEMS[it].name.toLowerCase()}! "Oh, is that yours?" (${give(it, 1)})`); }
+        else { const finds: [string, number][] = [["OldCoin", 1], ["Figurine", 1], ["Amber", 1], ...SATYR_GIFTS]; const [it, n] = finds[Math.floor(Math.random() * finds.length)]; this.visitLair(`You dig through the heap. Most of it is junk; some of it is not. "Keep it! We don't know whose it was anyway." (${give(it, n)})`); }
+      } });
+      if (lair.id === "seacave") {
+        const goods = ["Wine", "Honey", "Bread"].filter((g) => G.count(g) > 0);
+        if (goods.length) opts.push({ label: `Trade them a ${ITEMS[goods[0]].name.toLowerCase()} for a gift of the sea`, fn: () => { lair.gift = today; G.removeItem(goods[0], 1); const [it, n] = SEA_GIFTS[Math.floor(Math.random() * SEA_GIFTS.length)]; this.visitLair(`They take it eagerly: there's no ${ITEMS[goods[0]].name.toLowerCase()} under the sea. (${give(it, n)})`); } });
+        opts.push({ label: "Listen to them sing", fn: () => { lair.gift = today; G.addFatigue(-30); this.visitLair("They sing of storms and calms and the halls of their father. You lose the afternoon, and don't miss it. (+30 Energy)"); } });
+      }
+    }
+    if (rung >= 3 && !lair.taught) opts.push({ label: "Ask them to teach you", fn: () => {
+      lair.taught = true;
+      if (lair.id === "grotto") { const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 3); for (const h of hs) loreTo(h, 2); loreTo("dryad", 2); loreTo("oread", 2); loreTo("naiad", 2); this.visitLair(`They walk you through the woods and name every green thing, and tell you which of their sisters lives in which tree.${hs.length ? ` (${hs.map((h) => LORE[h].name).join(", ")}: Deep.)` : ""} (Dryad, oread, naiad: Deep.)`); }
+      else if (lair.id === "camp") { G.data.archeryXp += 40; const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 2); for (const h of hs) loreTo(h, 2); loreTo("centaur", 3); this.visitLair(`Old ${lair.name} teaches you as Chiron taught heroes: the bow, the herbs that close wounds, the stars that tell the seasons. (Archery +40${hs.length ? `; ${hs.map((h) => LORE[h].name).join(", ")}: Deep` : ""}; Centaur: Full.)`); }
+      else if (lair.id === "den") { if (!G.data.arts.includes("panic")) { G.data.arts.push("panic"); this.visitLair("They go very quiet. \"Pan's own trick,\" one whispers. \"When something hunts you in the wild, be the thing that hunts.\" (You learn Wild Panic. Press R for the Arts. It costs Hubris.)"); } else { const got = give("Syrinx", 1); loreTo("satyr", 3); this.visitLair(`They teach you the reed-cutter's craft and the satyrs' tunes, and give you pipes to play them on. (${got}; Satyr: Full.)`); } }
+      else { loreTo("nereid", 3); loreTo("triton", 3); const v = G.addFavor("Poseidon", 1, 10); this.visitLair(`They teach you the sea's moods, the currents and the signs of a storm, and the names of their fifty sisters. (${give("Pearl", 1)}; Nereid, triton: Full; ${favorNow("Poseidon", v)}.)`); }
     } });
-    opts.push({ label: "Nod, and let him go his way", fn: () => leave(`${name} tosses his head and canters off among the trees.`) });
-    u.showTalk(G.lore("centaur") >= 1 ? "A centaur" : "A horse-man", "Half man, half stallion, sharp-eyed and half-amused",
-      wine ? "\"Two-legs! I smell wine on you. Or is it only hope?\"" : "\"Two-legs. Have you anything to drink, or only questions?\"", opts);
+    u.showTalk(def.title, sub, said ?? def.greet[rung], opts);
   }
 
   /** The stranger at dusk. A Gnosis check (d12 + Gnosis vs CR 10) may show you what she is. */
@@ -10292,6 +10719,7 @@ class WildScene extends PlayScene {
     this.updateAnimals(dt);
     this.departures(dt);
     this.updateMythborn(dt);
+    this.wildfolkTick(dt);
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);

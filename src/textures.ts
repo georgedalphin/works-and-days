@@ -845,6 +845,87 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   sat.add(0, 0, 0, 0, 16, 16); sat.add(1, 0, 16, 0, 16, 16);
 
+  // The wild folk (wildfolk.ts): a dryad, an oread, a nymph bathing; a sleeping satyr; a Nereid, a triton, a netted triton.
+  const nym = canvasTex(scene, "nymphs", 48, 16, (c) => {
+    // dryad: bark-brown gown, leafy green hair
+    px(c, 5, 14, 6, 2, "rgba(0,0,0,0.2)"); px(c, 5, 6, 6, 8, "#7a5a36"); px(c, 6, 7, 1, 6, "#5e4426"); px(c, 9, 8, 1, 5, "#5e4426");
+    px(c, 6, 1, 4, 5, "#d8c49a"); px(c, 4, 0, 8, 3, "#4e7a2a"); px(c, 4, 2, 2, 7, "#4e7a2a"); px(c, 10, 2, 2, 6, "#4e7a2a"); px(c, 5, 0, 2, 1, "#7aa83e"); px(c, 10, 1, 1, 1, "#7aa83e");
+    px(c, 7, 3, 1, 1, "#2a3a14"); px(c, 8, 3, 1, 1, "#2a3a14"); px(c, 3, 9, 2, 1, "#4e7a2a");
+    // oread: stone-grey gown, pale hair blowing
+    const o = 16; px(c, o + 5, 14, 6, 2, "rgba(0,0,0,0.2)"); px(c, o + 5, 6, 6, 8, "#a8a49a"); px(c, o + 5, 11, 6, 3, "#8c887e"); px(c, o + 4, 7, 1, 3, "#e0d0b0");
+    px(c, o + 6, 1, 4, 5, "#ecdcc0"); px(c, o + 5, 0, 6, 2, "#e8e4d8"); px(c, o + 10, 1, 3, 2, "#e8e4d8"); px(c, o + 12, 3, 2, 1, "#e8e4d8"); px(c, o + 5, 2, 1, 5, "#e8e4d8");
+    px(c, o + 7, 3, 1, 1, "#3a3a4a"); px(c, o + 8, 3, 1, 1, "#3a3a4a");
+    // bathing: head and shoulders over the water, ripples round
+    const b = 32; px(c, b + 2, 11, 12, 1, "rgba(220,240,250,0.7)"); px(c, b + 4, 13, 8, 1, "rgba(220,240,250,0.5)");
+    px(c, b + 5, 8, 6, 3, "#e0b896"); px(c, b + 6, 3, 4, 5, "#e8c4a0"); px(c, b + 5, 2, 6, 2, "#8a5a2a"); px(c, b + 5, 3, 1, 6, "#8a5a2a"); px(c, b + 10, 3, 1, 5, "#8a5a2a");
+    px(c, b + 7, 5, 1, 1, "#2a1d14"); px(c, b + 8, 5, 1, 1, "#2a1d14");
+  });
+  nym.add(0, 0, 0, 0, 16, 16); nym.add(1, 0, 16, 0, 16, 16); nym.add(2, 0, 32, 0, 16, 16);
+  canvasTex(scene, "satyrsleep", 24, 12, (c) => {
+    px(c, 2, 10, 20, 2, "rgba(0,0,0,0.22)");
+    px(c, 3, 6, 8, 4, "#c98e62"); px(c, 3, 8, 8, 2, "#7a5a3a"); px(c, 11, 7, 6, 2, "#6b4a2b"); px(c, 17, 6, 2, 3, "#2a1d14"); // body, goat legs, hooves
+    px(c, 0, 5, 4, 4, "#c98e62"); px(c, 0, 4, 4, 1, "#4a3324"); px(c, 0, 3, 1, 2, "#e8dcc2"); px(c, 3, 3, 1, 2, "#e8dcc2"); px(c, 1, 6, 1, 1, "#2a1d14"); // head, horns, shut eye
+    px(c, 0, 4, 3, 1, "#5e7f34"); // loose ivy
+    px(c, 7, 2, 7, 5, "#8a4a2a"); px(c, 8, 1, 5, 2, "#a85a32"); px(c, 13, 3, 2, 1, "#5a3018"); // the wineskin in his arm
+  });
+  const mer = canvasTex(scene, "merfolk", 48, 16, (c) => {
+    // Nereid on a rock: sea-green tail curled, long dark hair, shell comb
+    px(c, 1, 11, 14, 5, "#7c776c"); px(c, 2, 10, 12, 2, "#948e82"); px(c, 1, 15, 14, 1, "rgba(220,240,250,0.6)");
+    px(c, 6, 8, 7, 3, "#3a9a8a"); px(c, 12, 7, 2, 2, "#3a9a8a"); px(c, 13, 6, 2, 1, "#5ac0a8"); px(c, 7, 9, 4, 1, "#5ac0a8");
+    px(c, 5, 4, 4, 5, "#e8c8a8"); px(c, 5, 0, 4, 4, "#e8c8a8"); px(c, 4, 0, 6, 1, "#1e2a3a"); px(c, 4, 0, 1, 8, "#1e2a3a"); px(c, 9, 1, 1, 6, "#1e2a3a");
+    px(c, 6, 2, 1, 1, "#1a2a3a"); px(c, 10, 2, 2, 2, "#f0d8e0");
+    // triton: in the water to the waist, green beard, conch
+    const t = 16; px(c, t + 2, 12, 12, 1, "rgba(220,240,250,0.7)"); px(c, t + 3, 14, 10, 1, "rgba(220,240,250,0.45)");
+    px(c, t + 5, 6, 6, 6, "#7aa898"); px(c, t + 6, 1, 4, 5, "#9ac0ac"); px(c, t + 5, 0, 6, 2, "#2a5a3a"); px(c, t + 6, 4, 4, 3, "#2a5a3a");
+    px(c, t + 7, 2, 1, 1, "#10201a"); px(c, t + 9, 2, 1, 1, "#10201a");
+    px(c, t + 10, 3, 4, 3, "#f0dcc0"); px(c, t + 13, 2, 2, 2, "#d8b090"); px(c, t + 11, 4, 2, 1, "#c89070"); // the conch at his lips
+    // netted triton: lying at the edge, the net over him
+    const n = 32; px(c, n + 1, 13, 14, 2, "rgba(0,0,0,0.2)");
+    px(c, n + 2, 8, 6, 5, "#7aa898"); px(c, n + 8, 9, 5, 3, "#3a8a7a"); px(c, n + 13, 8, 2, 2, "#5ac0a8"); px(c, n + 13, 12, 2, 1, "#5ac0a8");
+    px(c, n + 1, 5, 4, 4, "#9ac0ac"); px(c, n + 1, 4, 4, 1, "#2a5a3a"); px(c, n + 2, 6, 1, 1, "#10201a");
+    for (let x = 0; x < 15; x += 3) px(c, n + x, 4, 1, 10, "rgba(200,180,130,0.85)");
+    for (let y = 5; y < 14; y += 3) px(c, n, y, 16, 1, "rgba(200,180,130,0.85)");
+  });
+  mer.add(0, 0, 0, 0, 16, 16); mer.add(1, 0, 16, 0, 16, 16); mer.add(2, 0, 32, 0, 16, 16);
+  // A centaur lying hurt, an arrow in his flank.
+  const cdn = canvasTex(scene, "centaur_down", 48, 24, (c) => { for (const o of [0, 24]) { // (two frames alike: the creature's animation flips between them)
+    c.setTransform(1, 0, 0, 1, o, 0); const H = "#7a4a2a", D = "#4a2c18";
+    px(c, 1, 20, 22, 3, "rgba(0,0,0,0.25)");
+    px(c, 3, 14, 15, 6, H); px(c, 1, 15, 3, 3, D); px(c, 0, 17, 2, 3, D); px(c, 5, 19, 5, 2, D); px(c, 12, 19, 5, 2, D); // body, tail, folded legs
+    px(c, 15, 7, 6, 8, "#c98e62"); px(c, 16, 3, 4, 4, "#c98e62"); px(c, 16, 3, 4, 1, "#2a1d14"); px(c, 15, 4, 1, 3, "#2a1d14"); px(c, 19, 5, 1, 1, "#1a1210");
+    px(c, 8, 11, 1, 4, "#8a5f35"); px(c, 7, 10, 3, 1, "#e9e1cf"); px(c, 8, 15, 2, 1, "#a02a20"); px(c, 9, 16, 1, 2, "#a02a20"); // the arrow, the blood
+  } c.setTransform(1, 0, 0, 1, 0, 0); });
+  cdn.add(0, 0, 0, 0, 24, 24); cdn.add(1, 0, 24, 0, 24, 24);
+  // Their lairs.
+  canvasTex(scene, "lair_grotto", 40, 32, (c) => {
+    px(c, 0, 8, 40, 24, "#8d877b"); px(c, 3, 3, 34, 7, "#9c968a"); px(c, 8, 0, 24, 4, "#a49e91");
+    px(c, 11, 10, 18, 22, "#1e2a24"); px(c, 13, 8, 14, 3, "#1e2a24"); px(c, 12, 24, 16, 6, "#3a7a8a"); px(c, 14, 25, 6, 1, "#8ac8d8"); px(c, 22, 27, 4, 1, "#8ac8d8");
+    for (const [x, h] of [[9, 12], [12, 7], [16, 5], [24, 6], [28, 9], [30, 13]] as [number, number][]) { px(c, x, 6, 2, h, "#4e7a2a"); px(c, x, 6 + h, 1, 1, "#7aa83e"); }
+    px(c, 2, 20, 6, 8, "#5e7f34"); px(c, 32, 18, 6, 10, "#5e7f34"); px(c, 4, 22, 1, 1, "#e0c040"); px(c, 34, 21, 1, 1, "#d06080"); px(c, 6, 25, 1, 1, "#e8e0f0");
+    px(c, 14, 9, 12, 1, "#c84a6a"); px(c, 15, 10, 1, 1, "#e0c040"); px(c, 20, 10, 1, 1, "#e0c040"); px(c, 25, 10, 1, 1, "#e0c040"); // a garland over the mouth
+  });
+  canvasTex(scene, "lair_camp", 48, 32, (c) => {
+    px(c, 2, 28, 44, 4, "rgba(0,0,0,0.2)");
+    ppoly(c, [[2, 28], [16, 4], [30, 28]], "#9a7a52"); ppoly(c, [[8, 28], [16, 12], [24, 28]], "#3a2a1a"); px(c, 15, 2, 2, 4, "#6b4a2b"); px(c, 3, 26, 26, 2, "#7a5e3c");
+    px(c, 7, 14, 3, 2, "#c8a878"); px(c, 20, 18, 4, 2, "#c8a878"); // stitched patches
+    px(c, 34, 6, 2, 22, "#6b4a2b"); px(c, 31, 8, 9, 1, "#8a5f35"); px(c, 37, 6, 1, 14, "#8a5f35"); px(c, 38, 7, 1, 12, "#e9e1cf"); px(c, 32, 9, 1, 12, "#8a6a4a"); px(c, 32, 8, 1, 1, "#c8c0b0"); // a rack: a bow and a spear
+    px(c, 38, 24, 8, 3, "#5a5248"); px(c, 39, 22, 2, 2, "#8a5f35"); px(c, 43, 22, 2, 2, "#8a5f35"); px(c, 40, 19, 4, 4, "#e8742a"); px(c, 41, 17, 2, 3, "#f2c14e"); // the fire
+  });
+  canvasTex(scene, "lair_den", 40, 32, (c) => {
+    px(c, 0, 8, 40, 24, "#8a7a68"); px(c, 3, 3, 34, 7, "#9a8a76"); px(c, 9, 0, 22, 4, "#a49482");
+    px(c, 11, 10, 18, 22, "#1a1410"); px(c, 13, 8, 14, 3, "#1a1410");
+    px(c, 2, 22, 6, 8, "#9c5532"); px(c, 3, 20, 4, 3, "#7a4a2a"); px(c, 31, 24, 7, 6, "#9c5532"); px(c, 32, 22, 5, 3, "#7a4a2a"); // jars
+    px(c, 9, 29, 3, 2, "#9c5532"); px(c, 28, 30, 2, 1, "#9c5532"); px(c, 24, 28, 1, 1, "#9c5532"); // broken sherds
+    px(c, 12, 8, 16, 1, "#5e7f34"); px(c, 14, 9, 1, 2, "#5e7f34"); px(c, 25, 9, 1, 2, "#5e7f34"); // wilted ivy
+    px(c, 17, 26, 6, 3, "#6b4a2b"); px(c, 18, 25, 1, 1, "#f2c14e"); px(c, 21, 26, 1, 1, "#d8d8e0"); // the heap
+  });
+  canvasTex(scene, "lair_sea", 48, 32, (c) => {
+    px(c, 0, 6, 48, 20, "#7c776c"); px(c, 4, 2, 40, 6, "#8c877b"); px(c, 10, 0, 28, 3, "#9c968a"); px(c, 0, 4, 6, 4, "#6c675e");
+    px(c, 13, 10, 22, 16, "#14202a"); px(c, 15, 8, 18, 3, "#14202a");
+    px(c, 0, 24, 48, 8, "#2e6a8a"); px(c, 12, 22, 24, 4, "#24506a"); px(c, 3, 26, 7, 1, "#8ac8d8"); px(c, 30, 28, 9, 1, "#8ac8d8"); px(c, 18, 25, 6, 1, "#5a9ab8");
+    px(c, 2, 12, 4, 3, "#a8403a"); px(c, 41, 14, 3, 2, "#a8403a"); px(c, 38, 9, 4, 2, "#5e7a3a"); // coral, weed
+  });
+
   // The cave: its mouth, the way down, a hoard, and its dwellers.
   canvasTex(scene, "cavemouth", 32, 24, (c) => {
     px(c, 0, 6, 32, 18, "#8d877b"); px(c, 2, 2, 28, 6, "#9c968a"); px(c, 6, 0, 20, 4, "#a49e91");

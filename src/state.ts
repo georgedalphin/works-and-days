@@ -32,6 +32,8 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   hut?: { tx: number; ty: number; kind: string; seed: number; god: string; hosted?: number; special?: number; sensed?: boolean; met?: boolean } | null;
   /** A farmstead on this screen (farmsteads.ts), rolled on the first visit; null if none. */
   farm?: FarmRec | null;
+  /** A lair of the wild folk (wildfolk.ts), rolled once. */
+  lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string } | null;
   /** Roads through this screen (the sides whose gaps carry a track), a crossroads where three or more meet, a graveyard, a shrine. */
   /** The landmark: what has been taken from it this season, and whether its cache has been searched. */
   lmTook?: Record<number, string>; lmCache?: string; lmSeen?: boolean; boatRolled?: boolean;
@@ -122,6 +124,8 @@ export interface SaveData {
   /** The errand in hand (errands.ts), and when each person last asked one of you. */
   errand?: import("./errands").Errand | null;
   errandAsked?: Record<string, number>;
+  /** What satyr thieves got away with (found again in a satyrs' den). */
+  satyrHeap?: string[];
   /** The quality of what you wear, by slot (3: excellent, +1 armor where it covers). */
   wornQ?: Partial<Record<import("./gear").WearSlot, number>>;
   /** Things set down from your pack, by place (a screen key or a scene), till you pick them up. */
