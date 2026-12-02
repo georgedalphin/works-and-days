@@ -4301,8 +4301,9 @@ class TitleScene extends Phaser.Scene {
     bands(l, 0, 620 / P, [[hz - 5, "#d8a07a"], [hz - 2, "#b88a7a"], [hz + 1, "#8f7480"], [hz + 4, "#6e6480"], [hz + 7, "#5a5a80"]]);
     l.clearRect(0, hz + 10, 620 / P, h); // (the land covers the rest)
     // The hill on the right with its temple on top.
-    ridge([[470, 336], [560, 300], [650, 262], [720, 246], [800, 250], [880, 274], [960, 290]], "#3b3f62");
-    const tx = 230, ty = 82, dk = "#2c2f4c";
+    // (its crown is a level shelf, land y 82 from x 234 to 272, so the temple's steps rest on it all along)
+    ridge([[470, 336], [560, 300], [650, 262], [690, 250], [702, 246], [816, 246], [836, 252], [880, 274], [960, 290]], "#3b3f62");
+    const tx = 240, ty = 82, dk = "#2c2f4c";
     fill(l, dk, tx, ty - 1, 26, 2); fill(l, dk, tx - 1, ty - 2, 28, 1); // steps
     for (let k = 0; k < 6; k++) { fill(l, dk, tx + 1 + k * 4.4 | 0, ty - 10, 2, 8); fill(l, "#6a5a6a", (tx + 1 + k * 4.4) | 0, ty - 10, 1, 8); } // columns, dawn on their edges
     fill(l, dk, tx - 1, ty - 12, 28, 2); ppoly(l, [[tx - 2, ty - 12], [tx + 13, ty - 17], [tx + 28, ty - 12]], dk); // architrave, pediment
