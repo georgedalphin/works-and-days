@@ -1007,6 +1007,57 @@ export function makeTextures(scene: Phaser.Scene) {
     }
   });
   for (let f = 0; f < 32; f++) cr.add(f, 0, f * 22, 0, 22, 22);
+  // Veins and streaks in a crag piece (main.ts placeCrag): laid over the crag's frame, kept inside the body of the rock
+  // (x 4–17, y 8–17, which every shape covers). Each kind twice: bright (known and there to take) and dull (spent, or
+  // not yet understood: an odd streak in the stone).
+  const VEIN_KINDS = ["ore", "lead", "silver", "crystal", "sulphur", "electrum", "obsidian", "marble"];
+  const cv = canvasTex(scene, "cragvein", 22 * VEIN_KINDS.length * 2, 22, (c) => {
+    VEIN_KINDS.forEach((kind, ki) => {
+      for (let dull = 0; dull < 2; dull++) {
+        const o = (ki * 2 + dull) * 22, D = (bright: string, flat: string) => (dull ? flat : bright);
+        const seam = (col: string) => { for (const [x, y, w] of [[4, 10, 3], [6, 11, 3], [8, 12, 3], [10, 13, 3], [12, 14, 3], [14, 15, 3]]) px(c, o + x, y, w, 1, col); };
+        switch (kind) {
+          case "ore": // malachite green along a dark seam
+            seam("#5e5850");
+            for (const [x, y] of [[5, 9], [9, 11], [12, 13], [15, 14], [7, 13]]) { px(c, o + x, y, 2, 2, D("#3a9a7a", "#6a7a6a")); if (!dull) px(c, o + x, y, 1, 1, "#7ad0a8"); }
+            break;
+          case "lead": // grey cubes of galena
+            seam("#5e5850");
+            for (const [x, y] of [[5, 10], [9, 11], [13, 13], [10, 15]]) { px(c, o + x, y, 2, 2, D("#8a9098", "#7a7a78")); if (!dull) { px(c, o + x, y, 1, 1, "#e0e4ea"); px(c, o + x + 1, y + 1, 1, 1, "#5a6068"); } }
+            break;
+          case "silver": // bright wires threading the stone
+            for (const [x, y, l] of [[4, 10, 4], [7, 11, 3], [9, 12, 4], [12, 13, 3], [14, 14, 3]]) px(c, o + x, y, l, 1, D("#e8ecf0", "#a8a8a4"));
+            px(c, o + 8, 9, 1, 2, D("#c8ccd4", "#9a9a96")); px(c, o + 13, 14, 1, 3, D("#c8ccd4", "#9a9a96"));
+            break;
+          case "crystal": // clear points standing out of a crack
+            seam("#5e5850");
+            for (const [x, y, h] of [[6, 11, 4], [9, 12, 6], [12, 14, 4], [14, 15, 3]] as [number, number, number][]) {
+              px(c, o + x, y - h, 2, h, D("#d8ecf8", "#b0b4b4")); if (!dull) { px(c, o + x, y - h, 1, h, "#f4fbff"); px(c, o + x, y - h - 1, 1, 1, "#ffffff"); } px(c, o + x + 2, y - h + 1, 1, h - 1, D("#8ab0c8", "#8a8e8e"));
+            }
+            break;
+          case "sulphur": // a yellow crust in a crack
+            seam("#5e5850");
+            px(c, o + 5, 9, 5, 2, D("#e8d040", "#a8a070")); px(c, o + 9, 12, 6, 2, D("#d8bc30", "#9a9468")); px(c, o + 13, 15, 3, 1, D("#c8a830", "#8a8460"));
+            if (!dull) { px(c, o + 6, 9, 2, 1, "#f8ec80"); px(c, o + 11, 12, 2, 1, "#f8ec80"); }
+            break;
+          case "electrum": // a pale gold seam
+            for (const [x, y, w] of [[4, 10, 3], [6, 11, 3], [8, 12, 3], [10, 13, 3], [12, 14, 3], [14, 15, 3]]) { px(c, o + x, y, w, 1, D("#e8d890", "#a8a28a")); px(c, o + x, y + 1, w, 1, D("#a89050", "#7a766a")); }
+            if (!dull) { px(c, o + 7, 11, 1, 1, "#fff4c0"); px(c, o + 13, 14, 1, 1, "#fff4c0"); }
+            break;
+          case "obsidian": // a band of black glass
+            for (const [x, y, w] of [[4, 9, 4], [6, 10, 5], [9, 11, 5], [11, 12, 5], [13, 13, 4]]) px(c, o + x, y, w, 2, D("#1a1820", "#3e3a3a"));
+            if (!dull) { px(c, o + 6, 10, 2, 1, "#7a7a92"); px(c, o + 12, 12, 1, 1, "#9a9ab0"); }
+            break;
+          case "marble": // a white band with grey veining
+            for (const [x, y, w] of [[4, 9, 5], [5, 10, 7], [8, 11, 7], [10, 12, 7], [12, 13, 5]]) px(c, o + x, y, w, 1, D("#ece8dc", "#b8b4a8"));
+            px(c, o + 7, 10, 3, 1, D("#a8a498", "#9a968c")); px(c, o + 12, 12, 2, 1, D("#a8a498", "#9a968c"));
+            if (!dull) px(c, o + 6, 9, 1, 1, "#ffffff");
+            break;
+        }
+      }
+    });
+  });
+  VEIN_KINDS.forEach((k, i) => { cv.add(k, 0, i * 44, 0, 22, 22); cv.add(`${k}_dull`, 0, i * 44 + 22, 0, 22, 22); });
   // Their lairs.
   canvasTex(scene, "lair_grotto", 40, 32, (c) => {
     px(c, 0, 8, 40, 24, "#8d877b"); px(c, 3, 3, 34, 7, "#9c968a"); px(c, 8, 0, 24, 4, "#a49e91");

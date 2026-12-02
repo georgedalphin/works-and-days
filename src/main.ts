@@ -82,6 +82,12 @@ const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && !(t in 
 const TREE_HITS = 3;
 /** Boulders and ore take several blows too, like a great tree: three with bronze (two with better). */
 const ROCK_HITS = 3;
+/** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
+const CRAG_TILES = new Set<number>([T.BOULDER, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN]);
+/** The streak each kind of ore or vein shows in its crag piece ("cragvein" frames). */
+const VEIN_LOOK: Record<number, string> = { [T.ORE]: "ore", [T.VEIN_LEAD]: "lead", [T.VEIN_SILVER]: "silver", [T.VEIN_CRYSTAL]: "crystal", [T.VEIN_SULPHUR]: "sulphur", [T.VEIN_ELECTRUM]: "electrum", [T.VEIN_OBSIDIAN]: "obsidian" };
+/** Outcrops gathered in the wild that lie in the rock itself: set into a crag piece, as a streak. (Sulphur and salt are crusts on the ground, and keep their own look.) */
+const CRAG_DEPOSITS: Record<string, string> = { obsidian: "obsidian", marble: "marble", crystal: "crystal" };
 
 type Dir = 0 | 1 | 2 | 3; // down, left, right, up
 const DV: Record<Dir, [number, number]> = { 0: [0, 1], 1: [-1, 0], 2: [1, 0], 3: [0, -1] };
@@ -706,6 +712,13 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
           else { G.say(`You drive the bronze-shod mattock into the boulder (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, T.BOULDER, 4); }
         }
         else if (obj === T.BOULDER) G.say("Too big for this mattock. Lykos the smith in the village can shoe it in bronze.");
+        else if (obj === T.ORE) {
+          const b = labor(EFFORT.mine, 5, "Kratos"); if (b === null) return true;
+          const k = hitKey; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
+          const hits = G.toolLevel("mattock") >= 3 ? 2 : ROCK_HITS;
+          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`You break the green streak out of the crag: ${give("Copper", 1 + (Math.random() < 0.4 ? 1 : 0))}${b}`); }
+          else { G.say(`You strike at the ore (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, T.BOULDER, 4); }
+        }
         else G.say("Nothing here for the mattock.");
         return true;
       default:
@@ -2558,7 +2571,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- forage
-  spots: { k: string; tx: number; ty: number; def: ForageDef; base: Phaser.GameObjects.Image; fruit: Phaser.GameObjects.Image }[] = [];
+  spots: { k: string; tx: number; ty: number; def: ForageDef; base: Phaser.GameObjects.Image; fruit: Phaser.GameObjects.Image; crag?: boolean }[] = [];
   /** Where this map remembers what's been gathered: "x,y" -> day number. */
   picked(): Record<string, number> { return {}; }
 
@@ -2567,6 +2580,7 @@ abstract class PlayScene extends Phaser.Scene {
     for (const s of this.spots) { s.base.destroy(); s.fruit.destroy(); }
     this.spots = [];
     let defs = Object.values(FORAGE).filter((f) => f.terrains.includes(terrainN));
+    const only = (globalThis as { FORAGE_ONLY?: string[] }).FORAGE_ONLY; if (only) defs = defs.filter((f) => only.includes(f.id)); // a test hook
     if (!defs.length) return;
     // Out in the wild a stretch of country holds only a few of the plants of its land, the scarce ones seldom:
     // you may search a while for the stadion where the saffron crocus grows, and go back to it when it has come again.
@@ -2596,8 +2610,13 @@ abstract class PlayScene extends Phaser.Scene {
   /** What a plant bears shows only once you understand its kind at Basics. */
   refreshForage() {
     const picked = this.picked();
-    for (const s of this.spots) s.fruit.setVisible((G.lore(s.def.id) >= 1 || G.songOn("sight")) && bearing(s.def, G.data.month, G.dayNumber, picked[s.k]));
+    for (const s of this.spots) {
+      s.fruit.setVisible(!s.crag && (G.lore(s.def.id) >= 1 || G.songOn("sight")) && bearing(s.def, G.data.month, G.dayNumber, picked[s.k]));
+      if (s.crag) this.placeCrag(s.tx, s.ty);
+    }
   }
+  /** A deposit in a crag shows its streak bright when you know it and it's there to take, dull otherwise. */
+  cragSpotBright(s: { k: string; def: ForageDef }) { return (G.lore(s.def.id) >= 1 || G.songOn("sight")) && bearing(s.def, G.data.month, G.dayNumber, this.picked()[s.k]); }
 
   /**
    * Out in the wild, the scarcer plants you know (uncommon and rare) are noted where you find them: in the journal's
@@ -2638,6 +2657,7 @@ abstract class PlayScene extends Phaser.Scene {
   gather(tx: number, ty: number, tool: string | null = null): boolean {
     const s = this.forageAt(tx, ty);
     if (!s) return false;
+    if (s.crag && tool === "mattock" && !this.cragSpotBright(s)) return false; // nothing to take from the streak: the mattock goes at the rock
     const d = s.def, name = LORE[d.id].name.toLowerCase();
     if (G.lore(d.id) < 1 && !G.songOn("sight")) { G.say(`You don't know ${LORE[d.id].vague} well enough to tell whether anything on it is good to gather. Investigate it (Q).`); return true; }
     // With the sickle, a known wild vine gives a cutting for your own vineyard (once per vine).
@@ -2959,26 +2979,44 @@ abstract class PlayScene extends Phaser.Scene {
   /** Boulders are drawn as one image each, a little bigger than their square, joined to their neighbors so a run of them
    *  reads as one formation of rock (the tile underneath is hidden; it still blocks, and breaks, one boulder at a time). */
   crags = new Map<number, Phaser.GameObjects.Image>();
+  cragVeins = new Map<number, Phaser.GameObjects.Image>();
+  /** The tint a crag takes from its tile (a cave's rock), so the pieces match the walls around them. */
   dressCrags() {
     for (const img of this.crags.values()) img.destroy();
-    this.crags = new Map();
+    for (const img of this.cragVeins.values()) img.destroy();
+    this.crags = new Map(); this.cragVeins = new Map();
     const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (!L) return;
-    L.forEachTile((t) => { if (t.index === T.BOULDER) this.placeCrag(t.x, t.y); });
+    L.forEachTile((t) => { if (CRAG_TILES.has(t.index)) this.placeCrag(t.x, t.y); });
   }
-  isCrag(x: number, y: number) { return (this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects.getTileAt(x, y)?.index === T.BOULDER; }
+  isCrag(x: number, y: number) { return CRAG_TILES.has((this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects.getTileAt(x, y)?.index ?? -1); }
+  /** The streak in a crag piece, if any: ore and veins by their tile; a gathered deposit by its spot, bright or dull. */
+  veinAt(x: number, y: number, tile: number): string | null {
+    if (VEIN_LOOK[tile]) return VEIN_LOOK[tile];
+    const s = this.spots.find((p) => p.crag && p.tx === x && p.ty === y);
+    return s ? `${CRAG_DEPOSITS[s.def.id]}${this.cragSpotBright(s) ? "" : "_dull"}` : null;
+  }
   placeCrag(x: number, y: number) {
     const L = (this as unknown as { objects: Phaser.Tilemaps.TilemapLayer }).objects, t = L.getTileAt(x, y);
-    if (!t || t.index !== T.BOULDER) return;
-    t.setAlpha(0);
+    if (!t || !CRAG_TILES.has(t.index)) return;
+    const tint = t.tint; t.setAlpha(0);
     const m = (this.isCrag(x, y - 1) ? 1 : 0) | (this.isCrag(x + 1, y) ? 2 : 0) | (this.isCrag(x, y + 1) ? 4 : 0) | (this.isCrag(x - 1, y) ? 8 : 0);
     const frame = m * 2 + ((x * 7 + y * 13) % 2), k = y * 1000 + x, bottom = (y + 1) * TILE + 3;
     let img = this.crags.get(k);
     if (!img) { img = this.add.image(x * TILE + 8, bottom, "crags", frame).setOrigin(0.5, 1); this.crags.set(k, img); }
     img.setFrame(frame).setDepth(footDepth(bottom));
+    if (tint !== 0xffffff) img.setTint(tint); else img.clearTint();
+    const v = this.veinAt(x, y, t.index);
+    let ov = this.cragVeins.get(k);
+    if (v) {
+      if (!ov) { ov = this.add.image(x * TILE + 8, bottom, "cragvein", v).setOrigin(0.5, 1); this.cragVeins.set(k, ov); }
+      ov.setFrame(v).setDepth(footDepth(bottom) + 0.001);
+    } else if (ov) { ov.destroy(); this.cragVeins.delete(k); }
   }
-  /** A boulder broken: its image goes, and its neighbors are redrawn without it. */
+  /** A crag piece broken: its image (and any streak, and a deposit in it) goes, and its neighbors are redrawn without it. */
   rockGone(x: number, y: number) {
-    const k = y * 1000 + x; this.crags.get(k)?.destroy(); this.crags.delete(k);
+    const k = y * 1000 + x; this.crags.get(k)?.destroy(); this.crags.delete(k); this.cragVeins.get(k)?.destroy(); this.cragVeins.delete(k);
+    const i = this.spots.findIndex((p) => p.crag && p.tx === x && p.ty === y);
+    if (i >= 0) { this.spots[i].base.destroy(); this.spots[i].fruit.destroy(); this.spots.splice(i, 1); }
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) this.placeCrag(x + dx, y + dy);
   }
   creatureEvent(_a: Animal, _what: "slain" | "appeased") {}
@@ -5925,7 +5963,7 @@ class FarmScene extends PlayScene {
     const tile = this.objects.getTileAt(x, y)?.index ?? -1;
     this.breakFx(x, y, tile);
     this.objects.putTileAt(-1, x, y);
-    if (tile === T.BOULDER) this.rockGone(x, y);
+    if (CRAG_TILES.has(tile)) this.rockGone(x, y);
     G.data.cleared.push(`${x},${y}`);
   }
 
@@ -6711,6 +6749,7 @@ class WildScene extends PlayScene {
     const kr = fgen(), kinds = kr < 0.3 ? 2 : kr < 0.6 ? 3 : kr < 0.8 ? 4 : kr < 0.92 ? 5 : 6;
     this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 3 + Math.floor(fgen() * 3) : 0) : kinds * 2 + 1 + Math.floor(fgen() * 3), (x, y) =>
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS, kinds);
+    this.cragDeposits();
     this.time.delayedCall(1400, () => this.noteGrowing(true));
     this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map(); this.cliffPrev = new Map(); this.dropPush = 0; this.dropSaid = false;
     // Back within moments of leaving: the screen as you left it.
@@ -11200,11 +11239,37 @@ class WildScene extends PlayScene {
     }
   }
 
+  /**
+   * Obsidian, marble and rock crystal lie in the rock: each such outcrop is set into the nearest crag (moved beside it,
+   * within four squares) and becomes a crag piece itself, with the stone as a streak in it. With no crag near, it stands
+   * as a crag piece of its own. Broken out with the mattock, the rock and the streak are gone for good.
+   */
+  cragDeposits() {
+    const L = this.objects, cleared = new Set(this.rec.cleared);
+    for (const s of [...this.spots]) {
+      if (!CRAG_DEPOSITS[s.def.id]) continue;
+      let best: [number, number] | null = null, bd = 99;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const x = s.tx + dx, y = s.ty + dy, d = Math.abs(dx) + Math.abs(dy);
+        if (d >= bd || x < 2 || y < 2 || x >= WW - 2 || y >= WH - 2 || L.getTileAt(x, y)) continue;
+        if (this.groundLayer?.getTileAt(x, y)?.index === T.PATH || this.groundLayer?.getTileAt(x, y)?.index === T.FLAGS) continue;
+        if (!this.isCrag(x - 1, y) && !this.isCrag(x + 1, y) && !this.isCrag(x, y - 1) && !this.isCrag(x, y + 1)) continue;
+        if (this.spots.some((o) => o !== s && o.tx === x && o.ty === y)) continue;
+        best = [x, y]; bd = d;
+      }
+      if (best) { s.tx = best[0]; s.ty = best[1]; s.k = `${best[0]},${best[1]}`; }
+      if (cleared.has(s.k)) { s.base.destroy(); s.fruit.destroy(); this.spots.splice(this.spots.indexOf(s), 1); continue; }
+      L.putTileAt(T.BOULDER, s.tx, s.ty).setAlpha(0);
+      s.crag = true; s.base.setVisible(false); s.fruit.setVisible(false);
+    }
+    for (const s of this.spots) if (s.crag) { this.placeCrag(s.tx, s.ty); for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) this.placeCrag(s.tx + dx, s.ty + dy); }
+  }
+
   clearObject(x: number, y: number) {
     const tile = this.objects.getTileAt(x, y)?.index ?? -1;
     this.breakFx(x, y, tile);
     this.objects.putTileAt(-1, x, y);
-    if (tile === T.BOULDER) this.rockGone(x, y);
+    if (CRAG_TILES.has(tile)) this.rockGone(x, y);
     this.rec.cleared.push(`${x},${y}`);
     // Artemis keeps count of the wild oaks you fell (Demeter vs Artemis: field against forest).
     if (tile === T.TREE && ++G.data.wildOaks % 4 === 0) { G.addFavor("Artemis", -1); G.say("The forest is thinner for your axe. Artemis notices."); }
@@ -11529,6 +11594,26 @@ class CaveScene extends PlayScene {
         objs[y].push(o);
       }
     }
+    // Crags: fallen rock heaped against the walls, and every vein set in such a heap, so the ore is a streak in a crag
+    // you break into (each piece one at a time, like the crags outside). Its own seed, so the veins stay where they were.
+    {
+      const cg = rng(screenSeed(cwx, cwy) ^ (0xc7a6 + level * 613)), onPath = new Set(path.map(([a, b]) => `${a},${b}`));
+      const free = (x: number, y: number) => x > 1 && y > 1 && x < CW - 2 && y < CH - 2 && objs[y][x] === -1 && !grid[y][x] && !onPath.has(`${x},${y}`)
+        && Math.abs(x - start.x) + Math.abs(y - start.y) > 3 && Math.abs(x - end.x) + Math.abs(y - end.y) > 2 && Math.abs(x - this.hoardAt.x) + Math.abs(y - this.hoardAt.y) > 2 && !mined.includes(`${x},${y}`);
+      const wallsBy = (x: number, y: number) => [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((n, [dx, dy]) => n + (grid[y + dy]?.[x + dx] ?? 1), 0);
+      const grow = (x: number, y: number, n: number) => {
+        for (let i = 0; i < n * 4 && n > 0; i++) {
+          const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(cg() * 4)], nx = x + dx, ny = y + dy;
+          if (free(nx, ny) && (CRAG_TILES.has(objs[y][x]) || wallsBy(nx, ny) >= 1)) { objs[ny][nx] = T.BOULDER; x = nx; y = ny; n--; }
+          else if (CRAG_TILES.has(objs[ny]?.[nx])) { x = nx; y = ny; }
+        }
+      };
+      const veinsHere: [number, number][] = [];
+      for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (VEIN_LOOK[objs[y][x]]) veinsHere.push([x, y]);
+      for (const [x, y] of veinsHere) grow(x, y, 1 + Math.floor(cg() * 3));
+      for (const [x, y] of veinsHere) if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => CRAG_TILES.has(objs[y + dy]?.[x + dx]))) grow(x, y, 1);
+      for (let y = 2; y < CH - 2; y++) for (let x = 2; x < CW - 2; x++) if (free(x, y) && wallsBy(x, y) >= 2 && cg() < 0.035) { objs[y][x] = T.BOULDER; grow(x, y, Math.floor(cg() * 3)); }
+    }
     // The look of the place: lit faces where rock meets floor to the south, the floor in a wall's shadow, worn variety,
     // and the litter of the kind of cave it is (puddles, bones, crystals in the floor), and stalagmites standing up.
     const decor: number[][] = [];
@@ -11561,8 +11646,9 @@ class CaveScene extends PlayScene {
     this.objects.setCollision(SOLID).setDepth(1);
     // Each kind of cave has its own rock: warm and earthy, pale and clean, or cold.
     const tint = CAVE_TINT[this.rec.type];
-    const rockTiles = new Set<number>([T.CAVEWALL, T.CAVEFACE, T.CAVEFLOOR, T.CAVEFLOOR2, T.CAVESHADE, T.STALAG]);
+    const rockTiles = new Set<number>([T.CAVEWALL, T.CAVEFACE, T.CAVEFLOOR, T.CAVEFLOOR2, T.CAVESHADE, T.STALAG, ...CRAG_TILES]);
     for (const L of [groundL, this.objects]) L.forEachTile((t) => { if (rockTiles.has(t.index)) t.tint = tint; });
+    this.dressCrags();
     // A crisp edge where the rock mass meets the floor on its other sides.
     const rim = this.add.graphics().setDepth(1.5);
     rim.fillStyle(mulTint(0x5a5146, tint), 1);
@@ -11713,8 +11799,10 @@ class CaveScene extends PlayScene {
   openGround(x: number, y: number) { const o = this.objects.getTileAt(Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1; return !BLOCKING.includes(o); }
 
   clearObject(x: number, y: number) {
+    const tile = this.objects.getTileAt(x, y)?.index ?? -1;
     this.breakFx(x, y, T.STONE);
     this.objects.putTileAt(-1, x, y);
+    if (CRAG_TILES.has(tile)) this.rockGone(x, y);
     this.rec.mined[this.level].push(`${x},${y}`);
   }
 
@@ -11750,6 +11838,15 @@ class CaveScene extends PlayScene {
       const n = v.qty() + Math.trunc(G.boon("Hades") / 3) + (G.grace("Hades") >= 7 ? 1 : 0);
       const first = G.lore(v.lore) < 1; if (first) G.data.lore.tier[v.lore] = 1;
       G.say(`${v.got}: ${give(v.item, n)}${inDark ? " (by feel, in the dark)" : ""}${first ? ` (You know ${LORE[v.lore].name.toLowerCase()} now: K to read of it.)` : ""}${b}`);
+      return;
+    }
+    if (obj === T.BOULDER) {
+      if (tool !== "mattock") { G.say("Fallen rock, heaped against the wall. You'll need the mattock."); return; }
+      if (G.toolLevel("mattock") < 2) { G.say("Too big for this mattock. Lykos the smith in the village can shoe it in bronze."); return; }
+      const b = labor(EFFORT.boulder, 6 + darkPen(), "Kratos"); if (b === null) return;
+      if (!this.oreBlow(x, y, obj, "the rock", b)) return;
+      this.clearObject(x, y);
+      G.say(`The rock splits apart: ${give("Stone", 3 + mastery("stone"))}${inDark ? " (by feel, in the dark)" : ""}${b}`);
       return;
     }
     if (obj === T.STALAG) { G.say("A stalagmite: stone grown up from the floor, drip by drip, over an age. Leave it be."); return; }
