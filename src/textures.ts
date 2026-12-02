@@ -680,6 +680,33 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, o + 2, 6, 11, 5, B); px(c, o + 12, 2, 2, 6, B); px(c, o + 13, 1, 3, 3, B); px(c, o + 15, 3, 1, 1, "#2a1a10");
     px(c, o + 11, 1, 2, 6, D); px(c, o + 0, 6, 2, 5, D); px(c, o + 14, 2, 1, 1, "#1a1008");
   });
+  // A wild bull: dark and heavy-shouldered, pale horns, a pale muzzle; head low, tail swinging.
+  strip("bull", (c, o, f) => {
+    px(c, o + 1, 14, 14, 2, "rgba(0,0,0,0.25)"); const B = "#3a2a22", D = "#1e1612", L = "#5a4434";
+    if (f === 0) { px(c, o + 3, 11, 2, 3, D); px(c, o + 5, 11, 1, 3, D); px(c, o + 10, 11, 2, 3, D); px(c, o + 12, 11, 1, 3, D); }
+    else { px(c, o + 2, 11, 2, 3, D); px(c, o + 6, 11, 1, 3, D); px(c, o + 9, 11, 2, 3, D); px(c, o + 13, 11, 1, 3, D); }
+    px(c, o + 2, 6, 11, 6, B); px(c, o + 9, 4, 4, 3, B); px(c, o + 3, 6, 6, 1, L); px(c, o + 2, 11, 11, 1, D); // the hump of the shoulders
+    px(c, o + 12, 6, 4, 4, B); px(c, o + 15, 8, 1, 2, "#8a7a6a"); px(c, o + 13, 7, 1, 1, "#e8d8a0");
+    px(c, o + 12, 4, 1, 2, "#e8dcc2"); px(c, o + 11, 3, 1, 1, "#e8dcc2"); px(c, o + 15, 4, 1, 2, "#e8dcc2"); px(c, o + 16 - 1, 3, 1, 1, "#d8ccb2"); // horns
+    px(c, o + 1, 6 + f, 1, 4, D); px(c, o + 0, 9 + f, 1, 2, D); // the tail
+  });
+  // A viper: low in the grass, a zigzag down its back; it moves in an S, frame to frame.
+  strip("snake", (c, o, f) => {
+    px(c, o + 2, 14, 12, 1, "rgba(0,0,0,0.18)"); const B = "#8a7650", D = "#3e3020";
+    const path = f === 0 ? [[2, 12], [4, 11], [6, 12], [8, 13], [10, 12], [12, 11]] : [[2, 11], [4, 12], [6, 13], [8, 12], [10, 11], [12, 12]];
+    for (const [x, y] of path) { px(c, o + x, y, 2, 2, B); px(c, o + x, y, 1, 1, D); }
+    px(c, o + 13, 10 + f, 3, 2, B); px(c, o + 14, 10 + f, 1, 1, "#1a1210"); px(c, o + 16 - 1, 11 + f, 1, 1, "#c84a3a"); // the head, an eye, the tongue
+  });
+  // Pegasus: a white horse with great wings. Frame 0 wings folded along his back, frame 1 wings raised (galloping, flying).
+  strip("pegasus", (c, o, f) => {
+    px(c, o + 1, 14, 14, 2, "rgba(0,0,0,0.2)"); const W = "#f4f0e8", S = "#c8c4bc", D = "#8a8680", M = "#e8dcc0";
+    if (f === 0) { px(c, o + 3, 10, 1, 4, S); px(c, o + 5, 10, 1, 4, S); px(c, o + 10, 10, 1, 4, S); px(c, o + 12, 10, 1, 4, S); }
+    else { px(c, o + 2, 10, 1, 3, S); px(c, o + 6, 10, 1, 3, S); px(c, o + 9, 10, 1, 3, S); px(c, o + 13, 10, 1, 3, S); }
+    px(c, o + 2, 6, 11, 5, W); px(c, o + 2, 10, 11, 1, S); px(c, o + 12, 2, 2, 6, W); px(c, o + 13, 1, 3, 3, W); px(c, o + 15, 3, 1, 1, D);
+    px(c, o + 11, 1, 2, 6, M); px(c, o + 0, 6, 2, 5, M); px(c, o + 14, 2, 1, 1, "#3a3a4a");
+    if (f === 0) { px(c, o + 4, 5, 7, 2, "#ffffff"); px(c, o + 4, 7, 6, 1, S); px(c, o + 3, 6, 1, 1, "#ffffff"); }
+    else { px(c, o + 6, 0, 2, 6, "#ffffff"); px(c, o + 4, 0, 2, 4, "#ffffff"); px(c, o + 8, 1, 2, 5, S); px(c, o + 2, 1, 2, 2, "#ffffff"); px(c, o + 5, 4, 3, 1, S); }
+  });
   // ---- the household's working animals (herd.ts) ----
   strip("hound", (c, o, f) => { // a lean Laconian hound, tawny with a dark muzzle
     px(c, o + 2, 14, 12, 2, "rgba(0,0,0,0.22)");
@@ -1351,7 +1378,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
-  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -1675,6 +1702,7 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Crook": for (let y = 5; y < 16; y++) px(c, o + 6 + (y < 10 ? 0 : y < 13 ? -1 : -2), y, 2, 1, y % 4 === 0 ? "#6e5232" : "#8a6a40");
       for (const [x, y] of [[6, 4], [6, 3], [7, 2], [8, 1], [9, 1], [10, 2], [11, 3], [11, 4], [11, 5], [10, 6]]) px(c, o + x, y, 1, 1, "#8a6a40");
       px(c, o + 7, 3, 1, 1, "#b08a58"); px(c, o + 9, 2, 1, 1, "#b08a58"); break;
+    case "SnakeSkin": for (let i = 0; i < 6; i++) { const x = 2 + i * 2, y = 10 - (i % 2 ? 2 : 0) - Math.floor(i / 2); px(c, o + x, y, 3, 2, "#a8946a"); px(c, o + x + 1, y, 1, 1, "#4a3a28"); } px(c, o + 13, 4, 2, 2, "#a8946a"); break;
     case "Horn": for (let i = 0; i < 9; i++) { const a = i * 0.62; px(c, o + 8 + Math.round(Math.cos(a) * (5 - i * 0.35)), 8 + Math.round(Math.sin(a) * (5 - i * 0.35)), 2, 2, i < 5 ? "#c8b48a" : "#a8946a"); } px(c, o + 12, 6, 2, 3, "#d8c8a0"); break;
     case "Wool": px(c, o + 3, 6, 10, 7, "#ece4d0"); px(c, o + 2, 8, 12, 4, "#ece4d0"); for (const [x, y] of [[4, 7], [8, 6], [11, 9], [5, 10], [8, 11]]) px(c, o + x, y, 2, 1, "#cfc6b0"); px(c, o + 4, 13, 8, 1, "#b8ae98"); break;
     case "Tusk": for (let i = 0; i < 9; i++) px(c, o + 3 + i, 12 - Math.round(Math.sin((i / 8) * Math.PI) * 7), 2, 2, "#f2ece0"); px(c, o + 3, 12, 2, 2, "#c9b48f"); break;

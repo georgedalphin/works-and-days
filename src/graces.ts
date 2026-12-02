@@ -23,7 +23,7 @@ export const GRACES: Record<string, { at4: Grace; at7: Grace }> = {
   },
   Poseidon: {
     at4: { name: "Sea-Blessed", desc: "Swimming costs half the breath, and horses calm at your touch: one feeding tames a wild horse." },
-    at7: { name: "Wave-Master", desc: "You cannot drown, and you row a third faster." },
+    at7: { name: "Wave-Master", desc: "You cannot drown, and you row a third faster. Pegasus, Poseidon's winged son, will let you near." },
   },
   Hera: {
     at4: { name: "Hearth-Honored", desc: "Your house counts two more comforts, and your goats grow fond of you twice as fast." },
@@ -31,7 +31,7 @@ export const GRACES: Record<string, { at4: Grace; at7: Grace }> = {
   },
   Athena: {
     at4: { name: "Wisdom's Child", desc: "Owls warn you when danger comes near, and which way it lies." },
-    at7: { name: "Grey-Eyed Champion", desc: "You see through disguises: an empousa shows her true face, and a god in a traveler's cloak can't hide from you." },
+    at7: { name: "Grey-Eyed Champion", desc: "You see through disguises: an empousa shows her true face, and a god in a traveler's cloak can't hide from you. Pegasus will let you near, as he let Bellerophon." },
   },
   Apollo: {
     at4: { name: "Lyre-Blessed", desc: "Prophetic dreams: on waking you know tomorrow's weather, and now and then a dream points the way to something you haven't found." },
@@ -75,5 +75,6 @@ export const TAMABLE: Record<string, { food: string[]; role: Role; bite?: number
   boar: { food: ["Millet", "Chickpeas", "Melon", "Mushrooms"], role: "guard", bite: 1 },
   bear: { food: ["Honey", "Meat", "Plum"], role: "guard", bite: 2 },
   horse: { food: ["Oats", "Millet", "Melon", "Plum"], role: "mount" },
+  pegasus: { food: ["Oats", "Barley", "Honey"], role: "mount" }, // only with Poseidon's or Athena's favor at +7 (main.ts lured)
 };
 export const PET_NAMES = ["Argos", "Melampous", "Aithon", "Xanthos", "Podarge", "Phoibe", "Lampos", "Aura", "Kallisto", "Arktos", "Bia", "Nike", "Selene", "Ione", "Kyllaros", "Balios"];

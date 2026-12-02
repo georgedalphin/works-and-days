@@ -50,6 +50,7 @@ export const ASPECT_IDS = Object.keys(ASPECTS) as Aspect[];
  */
 export interface HerbDef { aspects: Partial<Record<Aspect, number>>; lore?: string; toxic?: boolean }
 export const HERBS: Record<string, HerbDef> = {
+  SnakeSkin: { aspects: { healing: 2, warding: 1 }, lore: "snake" }, // Asclepius' serpent: the shed skin renews
   // Things the farm and the wild already give.
   Honey: { aspects: { healing: 2, cleansing: 1 } },
   Milk: { aspects: { healing: 1, sleep: 1 } },

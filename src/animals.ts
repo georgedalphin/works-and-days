@@ -4,7 +4,7 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur";
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus";
 
 interface SpeciesDef {
   name: string;
@@ -59,6 +59,12 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   ibex: { name: "wild goat", walk: 20, flee: 112, scare: 70, idle: [1.2, 3.5], body: [10, 4, 3, 11], frameRate: 7, aggression: 1, charge: 90, damage: 7, temper: "defender" },
   bear: { name: "bear", walk: 16, flee: 60, scare: 56, idle: [1.5, 4], body: [12, 5, 2, 10], frameRate: 5, aggression: 6, charge: 102, damage: 18, notice: 90, temper: "defender" },
   horse: { name: "wild horse", walk: 26, flee: 140, scare: 84, idle: [1.2, 3.5], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
+  // The wild bull of the plains and valleys: grazes in peace, but come too close and he lowers his horns. Poseidon's beast.
+  bull: { name: "wild bull", walk: 12, flee: 70, scare: 58, notice: 84, idle: [2, 5], body: [13, 5, 2, 10], frameRate: 5, aggression: 4, charge: 116, damage: 17, temper: "defender" },
+  // The viper: lies still in the warm grass and rocks, and strikes at the foot that comes too close. Gone below in winter.
+  snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 26, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 6, charge: 72, damage: 9, temper: "defender" },
+  // Pegasus, the winged horse sprung from Medusa's blood: wild and shy past anything on earth. Only the gods' favored come near.
+  pegasus: { name: "pegasus", walk: 22, flee: 170, scare: 150, notice: 160, idle: [1.5, 4], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   bustard: { name: "bustard", walk: 14, flee: 92, scare: 52, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // More wandering monsters (AEGIS Terata).
   siren: { name: "siren", walk: 0, flee: 0, scare: 0, idle: [2, 5], body: [8, 5, 4, 11], frameRate: 4, aggression: 5, charge: 60, damage: 12, notice: 150, giveUp: 260, temper: "hunter" },
@@ -128,6 +134,7 @@ export const FIGHT: Record<string, FightStyle> = {
   deer: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ibex: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ram: STYLE([1, 2], ["display", "dart"], 0.5, 1.45, 44), // head down, stamping
   skeleton: STYLE([1, 2], ["circle", "display"], 0.5, 1.2, 34), eidolon: STYLE([2, 3], ["circle", "dart"], 0.4, 1.3, 36), // lurching; drifting in and out
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
+  bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), snake: STYLE([0, 1], ["display"], 0.35, 1.6, 22), // the bull paws and snorts; the viper coils, then strikes fast
   crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
   strix: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44), stymphalian: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44),
   cyclops: STYLE([1, 1], ["display"], 0.85, 1.35, 56), // raises the club high, and brings it down: slow to come, easy to see

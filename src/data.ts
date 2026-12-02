@@ -157,7 +157,8 @@ export const ITEMS: Record<string, ItemDef> = {
   WineAmphora: { id: "WineAmphora", value: 70, name: "Amphora of wine", greek: "amphoreus oinou", kind: "material", desc: "Three measures of wine, sealed with pitch. Worth far more to the miller than loose wine." },
   Lamp: { id: "Lamp", value: 10, name: "Clay lamp", greek: "lychnos", kind: "material", desc: "A little lamp burning beeswax. Carried, it lights caves wider than a torch, and never burns out." },
   Wool: { id: "Wool", value: 4, name: "Wool", greek: "erion", kind: "material", desc: "A fleece's worth of raw wool. Spin and weave it at the loom into woolen cloth." },
-  Horn: { id: "Horn", value: 8, name: "Ram's horn", greek: "keras", kind: "material", desc: "A wild ram's curled horn: for a drinking horn, a bow's tips, or the god's altar." },
+  Horn: { id: "Horn", value: 8, name: "Horn", greek: "keras", kind: "material", desc: "A wild ram's curled horn, or a bull's: for a drinking horn, a bow's tips, or the god's altar." },
+  SnakeSkin: { id: "SnakeSkin", value: 6, name: "Viper skin", greek: "geras opheos", kind: "material", desc: "The patterned skin of a viper. The snake sheds its old skin and is young again: Asclepius' sign, and a healer's ingredient in the mortar." },
   Cloth: { id: "Cloth", value: 6, name: "Linen cloth", greek: "othone", kind: "material", desc: "A bolt of plain linen from your loom." },
   Cloak: { id: "Cloak", value: 30, name: "Woolen cloak", greek: "chlaina", kind: "wear", desc: "A thick traveler's cloak pinned at the shoulder." },
   // Weapons and tools from the Core Rules' Belongings tables.
@@ -398,6 +399,9 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   sheep: { hp: 2, size: 8, drops: [["Meat", 2], ["Wool", 2]] },
   bear: { hp: 8, size: 10, drops: [["Meat", 4], ["Hide", 2]] },
   horse: { hp: 3, size: 10, drops: [["Meat", 3], ["Hide", 2]] },
+  bull: { hp: 9, size: 11, drops: [["Meat", 4], ["Hide", 2], ["Horn", 1]] },
+  snake: { hp: 1, size: 4, drops: [["SnakeSkin", 1]] },
+  pegasus: { hp: 6, size: 10, drops: [] },
   bustard: { hp: 1, size: 6, drops: [["Meat", 2], ["Feather", 2]] },
   siren: { hp: 6, size: 7, drops: [["Feather", 3]] },
   sphinx: { hp: 9, size: 12, drops: [] },
@@ -512,7 +516,7 @@ export const PEACE_FOOD: Record<string, string[]> = {
   boar: ["Millet", "Chickpeas", "Melon"], deer: ["Millet", "Chickpeas", "Melon"], wolf: ["Meat"], fox: ["Meat"],
   myrmex: ["Honey"], eidolon: ["dish_melikraton", "Wine", "Milk", "Honey", "Mint", "Asphodel"], skiophos: ["Honey", "Milk", "Asphodel"], melankyos: ["dish_hecate", "Meat"], lampad: ["Honey", "Milk", "Mint"],
   centaur: ["Wine"], // Terata: "wine offered with respect, not mockery"
-  jackal: ["Meat"], bear: ["Honey", "Meat"], crab: [], scorpion: [], // the bear: "an offering of food left and abandoned"
+  jackal: ["Meat"], bear: ["Honey", "Meat"], crab: [], scorpion: [], bull: ["Oats", "Barley", "Wheat"], snake: ["Milk"], // the snake: a saucer of milk, as at a house-snake's shrine // the bear: "an offering of food left and abandoned"
 };
 /** Melee damage by what's in hand (hits needed: boar 3, wolf 2). */
 export const MELEE: Record<string, number> = { Crook: 1, axe: 2, mattock: 2, sickle: 1, spear: 2, sword: 3, Kopis: 4, Club: 2, Labrys: 4, SilverDagger: 2, Javelin: 1 };

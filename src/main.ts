@@ -82,6 +82,8 @@ const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && !(t in 
 const TREE_HITS = 3;
 /** Boulders and ore take several blows too, like a great tree: three with bronze (two with better). */
 const ROCK_HITS = 3;
+/** Where Pegasus may keep his spring: the Sacred Mountains or the Dominating Heights, at least this many stadia out. */
+const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
 const CRAG_TILES = new Set<number>([T.BOULDER, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN]);
 /** The streak each kind of ore or vein shows in its crag piece ("cragvein" frames). */
@@ -244,12 +246,12 @@ const TALK_TOPICS: Record<string, string[]> = {
   // people of the road
   traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "coral", "electrum", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
-  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
-  hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
+  rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton", "pegasus", "bull"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
+  hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle", "bull"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
   herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "salt", "electrum", "coral", "heliadtear", "thunderstone", "sphinx", "scorpion"],
   procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
   // the huts in the wild
-  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather"],
+  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake", "snake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather", "pegasus", "snake"],
   horsebreeder: ["horse", "centaur", "oats", "thistle", "bustard"],
   // the farmsteads of the farmlands
   farm_flock: ["sheep", "goat", "wolf", "jackal", "thistle", "oats", "eagle", "satyr"], farm_herbs: [...HERBALS.slice(0, 10), "poppy", "mint", "thyme"],
@@ -593,7 +595,7 @@ const mythRec = (id: string) => (G.data.myth[id] ??= { days: 0, last: -1, gone: 
 export const CALMED_BY: Record<string, string[]> = {
   eidolon: ["Pneuma"], lampad: ["Pneuma"], deer: ["Kardia"], ibex: ["Kardia"], ram: ["Kardia"], bear: ["Kardia"], fox: ["Oikos"], boar: ["Oikos", "Kratos"],
   jackal: ["Aiolos"], crab: ["Metis"], wolf: ["Thymos"], lion: ["Thymos"], sphinx: ["Logos"], myrmex: ["Gnosis"], scorpion: ["Ourania"], strix: ["Ourania"],
-  stymphalian: ["Techne"], centaur: ["Phoenix"], empousa: ["Phoenix"],
+  stymphalian: ["Techne"], centaur: ["Phoenix"], empousa: ["Phoenix"], bull: ["Kratos", "Kardia"], snake: ["Kardia"],
 };
 const aretaiCalm = (kind: string): [number, string] => {
   let best = 0, by = "";
@@ -863,7 +865,7 @@ abstract class PlayScene extends Phaser.Scene {
     const gear = G.gear; speed *= Math.max(0.7, 1 + 0.06 * gear.aiolos) * (gear.feet >= 2 && !w ? 1.04 : 1); // bronze weighs you down; good boots carry you
     if (G.grace("Hermes") >= 4 && this.onRoad()) speed *= 1.25; // Road-Blessed
     if (this.scene.key === "Wild") speed *= aiolosPace(); // a traveler's legs (Aiolos)
-    if (this.pet?.riding || this.riding) speed *= this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75; // on horseback (a hungry horse flags)
+    if (this.pet?.riding || this.riding) speed *= this.flying() ? 2.3 : this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75; // on horseback (a hungry horse flags); on Pegasus, flying
     if (this.yoked) speed *= 0.55; // walking the plough at the ox's pace
     if (moving && G.grace("Aphrodite") >= 4 && this.outdoors && Math.random() < dt * 1.2) this.bloom(); // flowers in your wake
     this.player.setVelocity((vx / len) * speed, (vy / len) * speed);
@@ -2080,7 +2082,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "empousa") a.sprite.setTexture("empousaTrue", 0);
     const name = loreName(a.kind);
     const how: Record<string, string> = { boar: "lowers its tusks and charges", wolf: "bares its teeth and comes for you", fox: "snarls and darts at you", deer: "lowers its antlers and charges",
-      centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
+      centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", bull: "paws the earth, lowers his horns and charges", snake: "rears back and strikes", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
       lion: "flattens its ears and charges", stymphalian: "screams, bronze feathers rattling, and stoops at you", strix: "shrieks and drops out of the dark at you", sphinx: "springs from the rock", skeleton: "lifts its corroded blade and marches at you", empousa: "shows her true face, a grin too wide for any mouth, and springs at you" };
     const what = a.kind === "skeleton" ? "Run, or break it." : a.kind === "empousa" ? `Run, fight, or ${G.lore("empousa") >= 1 ? "mock her" : "do something"} (E).` : isMonster(a.kind) && !MONSTERS[a.kind].calm ? "Run, or fight." : d.temper === "defender" ? "Back away and it may let you go; or fight, or calm it (E)." : "Run, fight, or calm it (E).";
     G.say(`${name[0].toUpperCase() + name.slice(1)} ${how[a.kind] ?? "comes at you"}!${mates.length ? ` The rest of the pack ${mates.length > 1 ? "come" : "comes"} with it.` : ""} (d12 ${roll}${G.lore(a.kind) >= 2 ? `, Aggression ${agg}` : ""}) ${what}`);
@@ -2112,10 +2114,11 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setVelocity(Math.cos(ang) * throwV, Math.sin(ang) * throwV); if (a.kind === "centaur") this.knock = 0.35;
     this.cameras.main.shake(140, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
-    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
+    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", bull: "tosses", snake: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
     if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + 1); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
+    if (a.kind === "snake" && dmg > 0) { G.addFatigue(10); this.time.delayedCall(600, () => G.say("The bite burns, and the venom saps you. (−10 Energy)")); }
     if (G.data.vitality <= 0) this.struckDown(a);
   }
 
@@ -3022,7 +3025,9 @@ abstract class PlayScene extends Phaser.Scene {
   creatureEvent(_a: Animal, _what: "slain" | "appeased") {}
   /** How the ground underfoot slows you (mud in the marsh, sand on the shore). */
   /** What water is under your feet: 0 none, 1 shallows, 2 deep. */
-  underfoot(): number { return this.depthAt(this.player.x, this.player.y + 5); }
+  underfoot(): number { return this.flying() ? 0 : this.depthAt(this.player.x, this.player.y + 5); }
+  /** On Pegasus' back: over water and cliff alike (and, out in the wild, over the brush and the rocks). */
+  flying() { return !!this.pet?.riding && G.data.companion?.kind === "pegasus"; }
   /** Water at a point: 0 dry, 1 shallows (wading), 2 deep (swimming). */
   depthAt(x: number, y: number): number {
     const o = this.objLayer(); if (!o) return 0;
@@ -3103,7 +3108,7 @@ abstract class PlayScene extends Phaser.Scene {
   brokeOff(a: Animal) {
     if (Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > 200) return;
     const how: Record<string, string> = { boar: "snorts, tosses its tusks, and trots off", bear: "huffs, drops to all fours, and lumbers away", deer: "stamps once and turns away",
-      fox: "gives a last yap and slinks off", ibex: "shakes its horns and bounds away", ram: "lowers its horns once more, and trots off up the slope", crab: "sidles off", scorpion: "lowers its tail and scuttles off", myrmex: "clicks its jaws and goes back to its work", lampad: "dims, and drifts away" };
+      fox: "gives a last yap and slinks off", ibex: "shakes its horns and bounds away", ram: "lowers its horns once more, and trots off up the slope", crab: "sidles off", scorpion: "lowers its tail and scuttles off", bull: "snorts, swings his great head, and walks off to graze", snake: "slides away into the grass", myrmex: "clicks its jaws and goes back to its work", lampad: "dims, and drifts away" };
     G.say(`The ${beast(a.kind)} ${how[a.kind] ?? "breaks off and goes its way"}: you're leaving, and that is all it wanted.`);
   }
   /**
@@ -3478,24 +3483,32 @@ abstract class PlayScene extends Phaser.Scene {
     const tm = TAMABLE[a.kind], held = G.selectedItem?.id;
     if (!tm || !held || !tm.food.includes(held) || G.data.companion || this.scene.key !== "Wild") return false;
     if (a.state === "dead" || a.state === "gone" || a.state === "charge" || a.state === "recoil" || !a.sprite.visible) return false;
+    if (a.kind === "pegasus") return G.grace("Poseidon") >= 7 || G.grace("Athena") >= 7; // only the gods' favored
     return G.grace("Artemis") >= 4 || (a.kind === "horse" && G.grace("Poseidon") >= 4);
   }
   /** The creature eats from your hand. Fed on enough different days, the next of its kind follows you home. */
   feedWild(a: Animal) {
     const held = G.selectedItem?.id; if (!held) return;
     const tame = (G.data.tame ??= {}), t = (tame[a.kind] ??= { n: 0, day: -1 }), name = beast(a.kind);
-    if (t.day === G.dayNumber) { G.say(`The ${name} noses at your hand, but trust takes days, not hours. Come back tomorrow.`); a.appeased = true; return; }
+    const The = a.kind === "pegasus" ? "Pegasus" : `The ${name}`, its = a.kind === "pegasus" ? "his" : "its";
+    if (t.day === G.dayNumber) { G.say(`${The} noses at your hand, but trust takes days, not hours. Come back tomorrow.`); a.appeased = true; return; }
     G.removeItem(held, 1); t.n++; t.day = G.dayNumber;
-    const need = a.kind === "horse" && G.grace("Poseidon") >= 4 ? 1 : G.grace("Artemis") >= 10 ? 1 : G.grace("Artemis") >= 7 ? 2 : 3;
+    const need = a.kind === "pegasus" ? (G.grace("Poseidon") >= 7 && G.grace("Athena") >= 7 ? 2 : 3) : a.kind === "horse" && G.grace("Poseidon") >= 4 ? 1 : G.grace("Artemis") >= 10 ? 1 : G.grace("Artemis") >= 7 ? 2 : 3;
     const heart = this.add.text(a.sprite.x, a.sprite.y - 12, "♥", { fontFamily: FONT, fontSize: "9px", color: "#9ad07a" }).setOrigin(0.5).setResolution(3).setDepth(99999);
     this.tweens.add({ targets: heart, y: heart.y - 10, alpha: 0, duration: 1100, onComplete: () => heart.destroy() });
-    if (t.n < need) { a.appeased = true; a.state = "idle"; a.timer = 3; a.sprite.setVelocity(0, 0); G.say(`The ${name} eats from your hand, and lets you touch its neck before it steps away. It is beginning to trust you: ${t.n} of ${need} days.${t.n === need - 1 ? " One more day." : ""}`); return; }
+    if (t.n < need) { a.appeased = true; a.state = "idle"; a.timer = 3; a.sprite.setVelocity(0, 0); G.say(`${The} eats from your hand, and lets you touch ${its} neck before ${a.kind === "pegasus" ? "he steps" : "it steps"} away. ${a.kind === "pegasus" ? "He" : "It"} is beginning to trust you: ${t.n} of ${need} days.${t.n === need - 1 ? " One more day." : ""}`); return; }
     // Tamed.
     const nm = PET_NAMES[Math.floor(Math.random() * PET_NAMES.length)];
     G.data.companion = { kind: a.kind, name: nm, since: G.dayNumber }; tame[a.kind] = { n: 0, day: G.dayNumber };
     const x = a.sprite.x, y = a.sprite.y;
     a.state = "dead"; a.sprite.destroy(); this.animals.splice(this.animals.indexOf(a), 1);
     this.spawnPet(x, y);
+    if (a.kind === "pegasus") {
+      (G.data.pegasus ??= { state: "wild" }).state = "tamed"; G.earn("Kleos", 3, "you tamed Pegasus");
+      const god = G.grace("Poseidon") >= 7 ? "Poseidon" : "Athena", v = G.addFavor(god, 1);
+      G.say(`Pegasus eats from your hand, and folds his wings, and when you walk on he follows. You call him ${nm}, but the old name is his too. Talk to him (E) and ride: he flies, over water and cliff, faster than any horse. (${god} ${v >= 0 ? "+" : ""}${v})`);
+      return;
+    }
     const v = G.addFavor("Artemis", 1, 8); // she is glad of it (but taming alone won't make you her Chosen)
     const role = TAMABLE[a.kind].role;
     G.say(`The ${name} eats, and when you walk on, it follows. You call it ${nm}. ${role === "guard" ? "It will stand by you if anything comes at you." : role === "mount" ? "It will carry you: talk to it (E) and ride." : "It will warn you when danger is near."} (Artemis ${v >= 0 ? "+" : ""}${v}; E to talk to ${nm})`);
@@ -3606,6 +3619,7 @@ abstract class PlayScene extends Phaser.Scene {
   releasePet() {
     const p = this.pet, c = G.data.companion; if (!c) return;
     G.data.companion = null;
+    if (c.kind === "pegasus" && G.data.pegasus) G.data.pegasus.state = "wild"; // back to his far spring
     if (p) { this.targets = this.targets.filter((t) => t !== p.t); const s = p.sprite; this.tweens.add({ targets: s, alpha: 0, x: s.x + (Math.random() < 0.5 ? -60 : 60), duration: 1200, onComplete: () => s.destroy() }); this.pet = undefined; }
     G.say(`${c.name} looks back at you once, and goes off into the wild.`);
   }
@@ -3613,13 +3627,18 @@ abstract class PlayScene extends Phaser.Scene {
     const p = this.pet, c = G.data.companion; if (!p || !c || this.boat || this.underfoot()) return;
     p.riding = true; c.riding = true; c.stay = undefined;
     this.player.setPosition(p.sprite.x, p.sprite.y - 3);
-    if (!quiet) G.say(`You swing up onto ${c.name}'s back. (Move to ride; E to get down.)`);
+    if (!quiet) G.say(this.flying() ? `You swing up onto ${poss(c.name)} back, and the great wings open. (Move to fly; E to come down, on open ground.)` : `You swing up onto ${poss(c.name)} back. (Move to ride; E to get down.)`);
   }
   dismount(quiet = false) {
     const p = this.pet, c = G.data.companion; if (!p || !p.riding) return;
+    if (this.flying()) {
+      const t = this.objLayer()?.getTileAtWorldXY(this.player.x, this.player.y + 5);
+      if (this.depthAt(this.player.x, this.player.y + 5) >= 2 || t?.collides) { if (!quiet) G.say("Nowhere to come down here: find open ground."); return; }
+      (this.player.body as Phaser.Physics.Arcade.Body).checkCollision.none = false;
+    }
     p.riding = false; if (c) c.riding = false; this.player.setCrop();
     p.sprite.setPosition(this.player.x + (this.facing === 1 ? 12 : -12), this.player.y + 4);
-    if (!quiet) G.say(`You slide down from ${c?.name ?? "the horse"}'s back.`);
+    if (!quiet) G.say(`You slide down from ${poss(c?.name ?? "the horse")} back.`);
   }
   /** The companion's day: follow you (or wait where told), ride, defend you, hunt, and warn. */
   petTick(dt: number) {
@@ -3640,6 +3659,10 @@ abstract class PlayScene extends Phaser.Scene {
       s.setPosition(this.player.x, this.player.y + 4).setDepth(this.player.y + 0.6).setFlipX(this.facing === 1);
       this.player.setCrop(0, 0, 16, 12);
       const mv = (this.player.body as Phaser.Physics.Arcade.Body).velocity;
+      if (this.flying()) { // wings beating; out in the wild he carries you over brush, rock and water
+        (this.player.body as Phaser.Physics.Arcade.Body).checkCollision.none = this.scene.key === "Wild";
+        p.animT += dt * (Math.abs(mv.x) + Math.abs(mv.y) > 1 ? 6 : 2); s.setFrame(Math.floor(p.animT) % 2); return;
+      }
       if (Math.abs(mv.x) + Math.abs(mv.y) > 1) { p.animT += dt * def.frameRate * 1.5; s.setFrame(Math.floor(p.animT) % 2); } else s.setFrame(0);
       return;
     }
@@ -4192,6 +4215,11 @@ abstract class PlayScene extends Phaser.Scene {
     const name = beast(a.kind);
     G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: offer her a share (antler or meat) at an altar before you sleep." : ""}`);
     if (a.kind === "deer") G.data.deerDebt++;
+    if (a.kind === "pegasus") {
+      (G.data.pegasus ??= { state: "wild" }).state = "slain";
+      const p = G.addFavor("Poseidon", -4), at = G.addFavor("Athena", -3); G.earn("Hubris", 3, "you killed Pegasus");
+      this.time.delayedCall(800, () => G.say(`The white wings fold, and do not open again. Somewhere a spring stops welling. (Poseidon ${p}, Athena ${at})`));
+    }
     if (["boar", "wolf", "centaur", "bear", "siren", "stymphalian"].includes(a.kind)) G.earn("Kleos", 1, `you brought down a ${name}`);
     if (a.kind === "lion" || a.kind === "sphinx") G.earn("Kleos", 2, `you overcame a ${name}`);
     if (a.kind === "empousa") { G.say("She collapses into foul ash, and the meadow smells of flowers again."); G.earn("Kleos", 1, "you destroyed an empousa"); }
@@ -6216,30 +6244,30 @@ type Side = "N" | "S" | "E" | "W";
 interface Profile { ground: number; ground2: number; objects: [number, number][]; density: number; creatures: [Species, number][]; features: string[] }
 const PROFILES: Record<number, Profile> = {
   1: { ground: T.MEADOW, ground2: T.GRASS2, objects: [[T.FLOWERS, 6], [T.BRUSH, 3], [T.TREE, 1], [T.SAPLING, 1], [T.STONE, 1]], density: 0.22,
-       creatures: [["hare", 3], ["bird", 2], ["deer", 1]], features: ["Herb patch", "Bee tree", "Animal den", "Flower meadow"] },
+       creatures: [["hare", 3], ["bird", 2], ["deer", 1], ["bull", 0.3], ["snake", 0.4]], features: ["Herb patch", "Bee tree", "Animal den", "Flower meadow"] },
   2: { ground: T.FOREST, ground2: T.GRASS2, objects: [[T.TREE, 7], [T.SAPLING, 3], [T.BRUSH, 3], [T.FLOWERS, 0.6], [T.STONE, 0.5], [T.BOULDER, 0.3]], density: 0.5,
-       creatures: [["deer", 2], ["boar", 1], ["bird", 1], ["hare", 1], ["fox", 1]], features: ["Old oak", "Animal den", "Fallen giant", "Mossy hollow"] },
+       creatures: [["deer", 2], ["boar", 1], ["bird", 1], ["hare", 1], ["fox", 1], ["snake", 0.4]], features: ["Old oak", "Animal den", "Fallen giant", "Mossy hollow"] },
   3: { ground: T.GRASS, ground2: T.GRASS2, objects: [[T.BRUSH, 3], [T.OLIVE, 2], [T.STONE, 1.5], [T.FLOWERS, 1], [T.TREE, 1]], density: 0.16,
        creatures: [["hare", 2], ["bird", 2]], features: ["Abandoned field", "Boundary stones", "Olive grove"] },
   4: { ground: T.ROCKY, ground2: T.DIRT, objects: [[T.STONE, 5], [T.BOULDER, 3], [T.BRUSH, 2], [T.SAPLING, 1]], density: 0.32,
-       creatures: [["hare", 1], ["bird", 1], ["boar", 1], ["ram", 1]], features: ["Stone outcrop", "Ore seam", "Scree slope"] },
+       creatures: [["hare", 1], ["bird", 1], ["boar", 1], ["ram", 1], ["snake", 0.6]], features: ["Stone outcrop", "Ore seam", "Scree slope"] },
 };
 // The rest of the wheel, from the Flora & Fauna sheet's "Found in" column.
 Object.assign(PROFILES, {
   5: { ground: T.MUD, ground2: T.GRASS2, objects: [[T.REEDS, 7], [T.TREE, 1], [T.BRUSH, 1], [T.FLOWERS, 0.5]], density: 0.36,
-       creatures: [["duck", 2], ["heron", 1], ["boar", 1], ["bird", 1]], features: ["Reed bed", "Still pool", "Willow stand"] },
+       creatures: [["duck", 2], ["heron", 1], ["boar", 1], ["bird", 1], ["bull", 0.3], ["snake", 0.6]], features: ["Reed bed", "Still pool", "Willow stand"] },
   7: { ground: T.SAND, ground2: T.GRASS2, objects: [[T.STONE, 3], [T.BOULDER, 2], [T.BRUSH, 2], [T.FLOWERS, 0.5]], density: 0.14,
        creatures: [["gull", 3], ["crab", 2]], features: ["Tide pools", "Driftwood beach", "Headland"] },
   8: { ground: T.SAND, ground2: T.REDROCK, objects: [[T.THORN, 4], [T.STONE, 2], [T.BOULDER, 2]], density: 0.12,
-       creatures: [["jackal", 1], ["scorpion", 2], ["hare", 1]], features: ["Dry wadi", "Oasis", "Sun-bleached bones"] },
+       creatures: [["jackal", 1], ["scorpion", 2], ["hare", 1], ["snake", 1.2]], features: ["Dry wadi", "Oasis", "Sun-bleached bones"] },
   9: { ground: T.ALPINE, ground2: T.ROCKY, objects: [[T.PINE, 6], [T.STONE, 3], [T.BOULDER, 3], [T.FLOWERS, 1]], density: 0.36,
        creatures: [["ibex", 2], ["ram", 1], ["eagle", 1], ["deer", 1], ["bear", 0.6]], features: ["Mountain spring", "Shrine stones", "Eagle crag"] },
   10: { ground: T.DRYGRASS, ground2: T.GRASS, objects: [[T.BRUSH, 2], [T.FLOWERS, 2], [T.STONE, 1], [T.THORN, 1], [T.TREE, 0.3]], density: 0.1,
-       creatures: [["horse", 3], ["hare", 2], ["bustard", 2], ["bird", 1]], features: ["Wild herd grounds", "Lone oak", "Burial mound"] },
+       creatures: [["horse", 3], ["hare", 2], ["bustard", 2], ["bird", 1], ["bull", 0.6]], features: ["Wild herd grounds", "Lone oak", "Burial mound"] },
   11: { ground: T.REDROCK, ground2: T.DIRT, objects: [[T.BOULDER, 4], [T.STONE, 3], [T.THORN, 3]], density: 0.34,
-       creatures: [["jackal", 1], ["scorpion", 1], ["ibex", 1], ["boar", 1]], features: ["Gully", "Old battlefield", "Thorn thicket"] },
+       creatures: [["jackal", 1], ["scorpion", 1], ["ibex", 1], ["boar", 1], ["snake", 1]], features: ["Gully", "Old battlefield", "Thorn thicket"] },
   12: { ground: T.LIMESTONE, ground2: T.GRASS2, objects: [[T.BOULDER, 3], [T.STONE, 3], [T.OLIVE, 1], [T.FLOWERS, 1], [T.PINE, 1]], density: 0.24,
-       creatures: [["pigeon", 2], ["eagle", 1], ["hare", 1], ["ibex", 1], ["ram", 1]], features: ["Ruined watchtower", "Eagle crag", "Acropolis ruins"] },
+       creatures: [["pigeon", 2], ["eagle", 1], ["hare", 1], ["ibex", 1], ["ram", 1], ["snake", 0.4]], features: ["Ruined watchtower", "Eagle crag", "Acropolis ruins"] },
 } as Record<number, Profile>);
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 /** How much less often the scarcer plants turn up on a stretch of country. */
@@ -6663,6 +6691,8 @@ class WildScene extends PlayScene {
     // The Cyclops: the first screen of the high rough lands ten or more stadia from home (CYCLOPS_HERE forces it in tests).
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
     if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    // Pegasus drinks at one far spring of the high lands, the same for the whole world.
+    if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave, G.data.anchors.cyclops].includes(this.key)) G.data.anchors.pegasus = this.key;
     this.hasCyclops = this.key === G.data.anchors.cyclops && plain;
     if (this.hasCyclops) ring0(CYC.x, CYC.y + 3, 6, (x, y) => { objs[y][x] = -1; });
     if (this.hasCave) ring0(CAVE_AT.x, CAVE_AT.y + 1, 3, (x, y) => { objs[y][x] = -1; });
@@ -6757,6 +6787,7 @@ class WildScene extends PlayScene {
     this.memory = mem && Date.now() - mem.at < MEMORY_MS && plain ? mem : undefined;
     SCREEN_MEMORY.delete(this.key);
     if (!this.isSea) { this.spawnCreatures(p, gen); this.packUp(); } else { this.animals = []; this.chase = new Map(); }
+    this.pegasus = undefined; if (!this.isSea && plain && this.key === G.data.anchors.pegasus) this.setupPegasus();
     if (this.memory) this.recallCreatures(this.memory);
     if (plain) this.spawnMythborn();
     if (this.hasCyclops) this.setupCyclops(); else { this.cyc = undefined; this.cycFlock = []; }
@@ -7671,7 +7702,8 @@ class WildScene extends PlayScene {
   fauna: [Species, number][] = [];
   spawnCreatures(p: Profile, gen: () => number) {
     this.animals = [];
-    this.fauna = p.creatures as [Species, number][];
+    const asleep = (k: Species) => k === "snake" && G.month.season === "Winter"; // the vipers sleep below the ground in winter
+    this.fauna = (p.creatures as [Species, number][]).filter(([k]) => !asleep(k));
     const free = (x: number, y: number) => this.free(x, y);
     const spot = (): [number, number] => {
       for (let i = 0; i < 60; i++) {
@@ -7681,6 +7713,7 @@ class WildScene extends PlayScene {
       return [WW * 8, WH * 8];
     };
     for (const [kind, n0] of p.creatures) {
+      if (asleep(kind)) continue;
       const n = Math.floor(n0) + (gen() < n0 % 1 ? 1 : 0); // a fraction is a chance (bears are rarer)
       for (let i = 0; i < n; i++) {
         if (gen() < 0.25) continue; // not every creature is home every time
@@ -8882,6 +8915,38 @@ class WildScene extends PlayScene {
   cycT = 0; cycComing = false; cycHomeT = 0; cycRockT = 0; cycZzz?: Phaser.GameObjects.Text;
   /** Is he out with the flock now (by day), or shut in the cave (dusk and night)? */
   get cycOut() { return G.isDay && G.data.clock < G.daylight - 1; }
+  pegasus?: Animal;
+  /**
+   * Pegasus at his spring: there by day, most days (not when he's yours, or dead). He takes flight long before you
+   * come near, unless Poseidon or Athena favors you (+7) and you hold out oats, barley or honey: then he comes to see.
+   */
+  setupPegasus() {
+    const r = (G.data.pegasus ??= { state: "wild" });
+    if (r.state !== "wild" || G.data.companion?.kind === "pegasus") return;
+    const here = (globalThis as { PEGASUS_HERE?: boolean }).PEGASUS_HERE;
+    if (!here && (!G.isDay || hashStr(`peg${G.dayNumber}`) % 10 >= 7)) return;
+    const W = this.objLayer()!.tilemap.width, H = this.objLayer()!.tilemap.height;
+    let x = 0, y = 0;
+    for (let i = 0; i < 80; i++) {
+      const tx = 6 + Math.floor(Math.random() * (W - 12)), ty = 5 + Math.floor(Math.random() * (H - 10)); x = tx * TILE + 8; y = ty * TILE + 8;
+      if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 220) break;
+    }
+    this.pegasus = this.makeCreature("pegasus", x, y);
+    this.time.delayedCall(1200, () => {
+      if (!r.met) { r.met = true; loreTo("pegasus", 1); G.say("Far off across the slope, something white lifts its head: a horse, with wings folded along its back. Pegasus. (K to read of him.)"); }
+      else G.say("Pegasus is here, at his spring, white against the rock.");
+    });
+  }
+  /** Coming near him without the gods' favor: he goes, and you're told why once a day. */
+  pegasusTick() {
+    const a = this.pegasus; if (!a || !a.sprite.active || a.state === "dead" || this.paused) return;
+    const r = G.data.pegasus!, d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+    if (d < 170 && !this.lured(a) && r.hint !== G.dayNumber) {
+      r.hint = G.dayNumber;
+      const fav = G.grace("Poseidon") >= 7 || G.grace("Athena") >= 7;
+      G.say(fav ? "Pegasus watches you, ears forward. Hold out oats, barley or honey and he may come to see." : "Pegasus throws up his head and is gone before you're near: the gods' own horse, and he lets no one close whom the gods don't favor. (Poseidon or Athena, +7)");
+    }
+  }
   setupCyclops() {
     const r = cycRec(); this.cyc = undefined; this.cycFlock = []; this.cycComing = false; this.cycZzz = undefined;
     const mx = CYC.x * TILE + 8, by = (CYC.y + 2) * TILE + 4;
@@ -9701,7 +9766,7 @@ class WildScene extends PlayScene {
   cliffGuard(dt: number) {
     const r = this.relief;
     if (!r?.any || this.paused) { this.cliffPrev.clear(); return; }
-    const bodies: [Phaser.Physics.Arcade.Sprite, number, Animal | undefined][] = [[this.player, 5, undefined]];
+    const bodies: [Phaser.Physics.Arcade.Sprite, number, Animal | undefined][] = this.flying() ? [] : [[this.player, 5, undefined]];
     for (const a of this.animals) if (a.sprite.active && !a.def.flies && a.state !== "dead") bodies.push([a.sprite, 4, a]);
     for (const g of this.ways) for (const w of g.people) bodies.push([w.sprite, 4, undefined]);
     for (const w of [...this.hutFolk, ...this.farmFolk]) bodies.push([w.sprite, 4, undefined]);
@@ -11107,6 +11172,7 @@ class WildScene extends PlayScene {
     this.updateMythborn(dt);
     this.wildfolkTick(dt);
     this.cycTick(dt);
+    this.pegasusTick();
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);

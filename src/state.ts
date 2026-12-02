@@ -126,6 +126,8 @@ export interface SaveData {
   errandAsked?: Record<string, number>;
   /** The Cyclops (cyclops.ts). */
   cyclops?: import("./cyclops").CyclopsRec;
+  /** Pegasus at his far spring: wild (there to be won), tamed (your companion) or slain. */
+  pegasus?: { state: "wild" | "tamed" | "slain"; met?: boolean; hint?: number };
   /** What satyr thieves got away with (found again in a satyrs' den). */
   satyrHeap?: string[];
   /** The quality of what you wear, by slot (3: excellent, +1 armor where it covers). */
@@ -174,7 +176,7 @@ export interface SaveData {
   foretold?: { key: string; text: string }[];
   /** Rowing on from the open sea: the next new screen is sea too. */
   fromSea?: boolean;
-  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; tirShrine?: string; tirGrave?: string };
+  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]> }>;
   cave: { key: string; level: number }; // where you are underground
   torchLit: boolean; // a torch burns for this visit underground
