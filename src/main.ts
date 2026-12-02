@@ -12872,7 +12872,17 @@ class UIScene extends Phaser.Scene {
       t.setAlpha(m ? Math.min(1, (6 - m.t) / 1.5) : 0);
     }
     const shown = this.log.filter((t) => t.text);
-    if (!this.hudFlip) {
+    // With a work window open (crafting, the mortar, cooking, weaving, wonders, a chest, a market), the messages would be
+    // hidden behind it: they go below it instead, just above the hotbar, and on top of everything, so a refusal
+    // ("your Earth is spent") or a result is never lost.
+    const over = !!(this.craft || this.chestPanel || this.market);
+    if (!over || this.overPanel !== (this.craft ?? this.chestPanel ?? this.market)) { this.overPanel = this.craft ?? this.chestPanel ?? this.market; this.overBottom = undefined; }
+    for (const t of this.log) t.setDepth(over ? 40 : 3);
+    if (over) {
+      const panel = (this.craft ?? this.chestPanel ?? this.market) as Phaser.GameObjects.Container, top = Math.min(HOTBAR_Y - 90, (this.overBottom ??= panel.getBounds().bottom) + 4);
+      let y = HOTBAR_Y - 40;
+      for (let i = shown.length - 1; i >= 0; i--) { y -= shown[i].height + 2; if (y < top && i < shown.length - 1) { shown[i].setAlpha(0); continue; } shown[i].setY(y); } // (the newest always shows; older ones only if they fit under the window)
+    } else if (!this.hudFlip) {
       let total = shown.reduce((n, t) => n + t.height + 2, 0);
       let y = MSG_TOP;
       for (const t of shown) {
@@ -12885,6 +12895,7 @@ class UIScene extends Phaser.Scene {
     }
   }
 
+  overPanel?: Phaser.GameObjects.Container; overBottom?: number; // (the open work window, and where it ends: messages go under it)
   vitText?: Phaser.GameObjects.Text;
   hudL!: Phaser.GameObjects.Container;
   hudR!: Phaser.GameObjects.Container;
