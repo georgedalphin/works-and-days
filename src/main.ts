@@ -6359,6 +6359,37 @@ const FEAR_CRY: Record<string, string[]> = {
 /** Something a stranger would be glad to eat. */
 const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || ITEMS[id].kind === "meal" || ITEMS[id].kind === "crop" || ["Milk", "Honey", "Plum", "Cornel", "WildGrapes", "Grapes", "Wine"].includes(id));
 
+/**
+ * One satyr's footwork at time t (seconds): which frame, how high off the ground (whole pixels, in hops),
+ * a sideways shuffle, and which way he faces. A bar of eight counts: step-step, kick, step-step, a turn, then a leap.
+ */
+function satyrStep(t: number, who: number): { frame: number; lift: number; dx: number; flip: boolean; spin?: boolean } {
+  const beat = t * 3, n = Math.floor(beat), ph = beat - n, count = ((n % 8) + 8) % 8, wild = (who * 7 + Math.floor(n / 8)) % 3;
+  const hop = Math.round(Math.sin(ph * Math.PI) * 2); // a little bounce on every count
+  const turned = Math.floor(n / 4) % 2 === 1;
+  if (count === 2 || count === 5) return { frame: 2, lift: hop, dx: count === 2 ? 2 : -2, flip: count === 5 ? !turned : turned }; // the kick, arms up
+  if (count === 7 && wild !== 1) return { frame: 3, lift: Math.round(Math.sin(ph * Math.PI) * 7), dx: 0, flip: turned }; // the leap
+  if (count === 6) return { frame: ph < 0.5 ? 0 : 1, lift: hop, dx: 0, flip: ph < 0.5 ? turned : !turned, spin: ph >= 0.5 }; // spinning round
+  return { frame: count % 2, lift: hop, dx: count < 4 ? 1 : -1, flip: turned };
+}
+
+/**
+ * Where a dancer is in the revel's figure at time t, relative to the wine jar. The figures come round in turn:
+ * a ring about the jar, an in-and-out where they rush the jar and back, and a chase in a line weaving across.
+ */
+function revelSpot(t: number, i: number, n: number): { x: number; y: number; face: boolean } {
+  const fig = Math.floor(Math.max(0, t) / 7) % 3, ease = Math.min(1, (Math.max(0, t) % 7) / 0.8); // ease from the last figure into this one
+  const to = revelFigure(fig, t, i, n);
+  if (ease >= 1 || t < 7) return to;
+  const from = revelFigure((fig + 2) % 3, t, i, n);
+  return { x: from.x + (to.x - from.x) * ease, y: from.y + (to.y - from.y) * ease, face: to.face };
+}
+function revelFigure(fig: number, t: number, i: number, n: number): { x: number; y: number; face: boolean } {
+  if (fig === 0) { const a = t * 0.9 + (i * Math.PI * 2) / n; return { x: Math.cos(a) * 26, y: Math.sin(a) * 15, face: Math.sin(a) < 0 }; } // a ring about the jar
+  if (fig === 1) { const a = (i * Math.PI * 2) / n + 0.4, r = 14 + 16 * Math.abs(Math.sin(t * 1.4 + i * 0.5)); return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.6, face: Math.cos(a) > 0 }; } // in to the jar and out
+  const u = t * 0.8 - i * 0.55; return { x: Math.sin(u) * 34, y: Math.sin(u * 2) * 10 + 6, face: Math.cos(u) < 0 }; // follow-the-leader in a figure-of-eight
+}
+
 class WildScene extends PlayScene {
   key = "";
   hasSpring = false;
@@ -6368,6 +6399,7 @@ class WildScene extends PlayScene {
   cragAdded = 0; // (boulders the crags added on this screen)
   naiad?: Phaser.GameObjects.Image;
   satyrs: Phaser.GameObjects.Image[] = [];
+  danceShadows: Phaser.GameObjects.Image[] = [];
   danceT = 0;
   satyrsNoticed = false;
   rec!: ScreenRec;
@@ -7768,7 +7800,7 @@ class WildScene extends PlayScene {
 
   /** The Naiad by her pool, and the satyrs round their wine jar. */
   spawnMythborn() {
-    this.naiad = undefined; this.satyrs = []; this.satyrsNoticed = false;
+    this.naiad = undefined; this.satyrs = []; this.danceShadows = []; this.satyrsNoticed = false;
     if (this.hasSpring) {
       mythRec("naiad");
       this.naiad = this.add.image(SPRING.x * TILE + 8, (SPRING.y + 2) * TILE + 10, "naiad").setDepth((SPRING.y + 3) * TILE);
@@ -7781,7 +7813,7 @@ class WildScene extends PlayScene {
     if (this.hasRevel) {
       mythRec("satyrs");
       this.add.image(REVEL.x * TILE + 8, REVEL.y * TILE + 6, "pithos").setDepth(REVEL.y * TILE + 12);
-      for (let i = 0; i < 3; i++) this.satyrs.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "satyr", 0));
+      for (let i = 0; i < 3; i++) { this.satyrs.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "satyr", 0)); this.danceShadows.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "danceshadow")); }
       this.targets.push({ x: REVEL.x * TILE + 8, y: REVEL.y * TILE + 14, get label() { return rungOf(mythRec("satyrs").days) >= 1 ? `Join ${mythRec("satyrs").name} and the satyrs` : "Approach the satyrs"; }, act: () => ui(this).talkToMyth("satyrs") });
       G.say(G.isDay ? "Pipes and laughter: satyrs are dancing in the meadow." : "Torchlight and drunken song: satyrs are reveling in the dark.");
     }
@@ -7799,11 +7831,13 @@ class WildScene extends PlayScene {
       }
     }
     if (this.satyrs.length) {
-      this.danceT += dt * (G.isDay ? 0.9 : 1.6);
+      this.danceT += dt * (G.isDay ? 1 : 1.5);
       const cx = REVEL.x * TILE + 8, cy = REVEL.y * TILE + 8;
       this.satyrs.forEach((s, i) => {
-        const a = this.danceT + (i * Math.PI * 2) / 3;
-        s.setPosition(cx + Math.cos(a) * 26, cy + Math.sin(a) * 15).setFrame(Math.floor(this.danceT * 4 + i) % 2).setDepth(cy + Math.sin(a) * 15 + 8);
+        const g = revelSpot(this.danceT, i, this.satyrs.length), st = satyrStep(this.danceT * 1.1 + i * 0.9, i);
+        const gx = Math.round(cx + g.x + st.dx), gy = Math.round(cy + g.y);
+        s.setPosition(gx, gy - st.lift).setFrame(st.frame).setFlipX(st.spin ? !g.face : g.face).setDepth(gy + 8);
+        this.danceShadows[i]?.setPosition(gx, gy + 7).setDepth(gy + 6).setScale(st.lift > 3 ? 0.75 : 1, 1);
       });
       // An unfriendly band may make mischief when you come near: a d12 against their Aggression.
       const rec = mythRec("satyrs");
@@ -9017,7 +9051,12 @@ class WildScene extends PlayScene {
     if (lair && this.lairFolk.length) {
       for (let i = 0; i < this.lairFolk.length; i++) {
         const f = this.lairFolk[i];
-        if (lair.id === "den") f.setFrame(Math.floor(this.time.now / (G.isDay ? 420 : 260) + i) % 2);
+        if (lair.id === "den") {
+          // A jig on the spot: hops, kicks and the odd leap, each to his own beat, wilder by night.
+          const st = satyrStep(this.time.now / 1000 * (G.isDay ? 1 : 1.5) + i * 1.37, i), bx = f.getData("bx") as number, by = f.getData("by") as number;
+          f.setPosition(Math.round(bx + st.dx * 0.4), by - st.lift).setFrame(st.frame).setFlipX(st.flip).setDepth(footDepth(by));
+          (f.getData("sh") as Phaser.GameObjects.Image | undefined)?.setX(f.x).setScale(st.lift > 3 ? 0.75 : 1, 1);
+        }
         if (lair.id === "grotto" || lair.id === "seacave") f.setVisible(G.isDay);
       }
     }
@@ -9189,6 +9228,7 @@ class WildScene extends PlayScene {
       const f = this.add.image(fx, fy, key, lair.id === "grotto" ? i % 2 : 0).setOrigin(0.5, 1).setDepth(footDepth(fy));
       if (lair.id === "camp" && fx < mx) f.setFlipX(true);
       if (lair.id === "grotto") this.tweens.add({ targets: f, alpha: 0.75, duration: 1300 + i * 200, yoyo: true, repeat: -1 });
+      if (lair.id === "den") f.setData("bx", fx).setData("by", fy).setData("sh", this.add.image(fx, fy - 1, "danceshadow").setDepth(footDepth(fy) - 0.5));
       this.lairFolk.push(f);
     }
     lair.name ??= (() => { const ns = FOLK_NAMES[lair.id === "grotto" ? "dryad" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "nereid"]; return ns[Math.floor(r() * ns.length)]; })();

@@ -845,7 +845,7 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 6, 1, 4, 5, "#d8eef0"); px(c, 5, 1, 6, 2, "#3a8a8a"); px(c, 4, 2, 2, 8, "#3a8a8a"); px(c, 10, 2, 2, 8, "#3a8a8a");
     px(c, 7, 3, 1, 1, "#1a4a5a"); px(c, 8, 3, 1, 1, "#1a4a5a"); px(c, 7, 0, 2, 1, "#f2e6c9");
   });
-  const sat = canvasTex(scene, "satyr", 32, 16, (c) => {
+  const sat = canvasTex(scene, "satyr", 64, 16, (c) => {
     for (const o of [0, 16]) {
       const f = o ? 1 : 0;
       px(c, o + 5, 14, 6, 2, "rgba(0,0,0,0.22)");
@@ -856,8 +856,21 @@ export function makeTextures(scene: Phaser.Scene) {
       px(c, o + 5, 1, 6, 1, "#5e7f34"); // ivy crown
       px(c, o + (f ? 11 : 3), 4, 2, 2, "#c98e62"); px(c, o + (f ? 3 : 11), 6, 2, 2, "#c98e62");
     }
+    // dancing: 2, arms flung up and a hoof kicked out; 3, mid-leap, hooves tucked and arms wide (he leaves his shadow behind: the image is lifted in play)
+    for (const [o, leap] of [[32, 0], [48, 1]] as [number, number][]) {
+      if (leap) { px(c, o + 4, 11, 3, 2, "#6b4a2b"); px(c, o + 9, 11, 3, 2, "#6b4a2b"); px(c, o + 4, 13, 2, 1, "#2a1d14"); px(c, o + 10, 13, 2, 1, "#2a1d14"); }
+      else { px(c, o + 6, 10, 2, 4, "#6b4a2b"); px(c, o + 6, 13, 2, 1, "#2a1d14"); px(c, o + 9, 10, 3, 2, "#6b4a2b"); px(c, o + 12, 11, 2, 1, "#2a1d14"); }
+      px(c, o + 5, 5, 6, 6, "#c98e62"); px(c, o + 5, 9, 6, 2, "#7a5a3a");
+      px(c, o + 6, 1, 4, 4, "#c98e62"); px(c, o + 6, 1, 4, 1, "#4a3324"); px(c, o + 5, 0, 1, 2, "#e8dcc2"); px(c, o + 10, 0, 1, 2, "#e8dcc2");
+      px(c, o + 7, 3, 1, 1, "#2a1d14"); px(c, o + 8, 3, 1, 1, "#2a1d14"); px(c, o + 7, 4, 2, 1, "#8a4a3a"); // grinning
+      px(c, o + 5, 1, 6, 1, "#5e7f34");
+      if (leap) { px(c, o + 1, 5, 4, 2, "#c98e62"); px(c, o + 11, 5, 4, 2, "#c98e62"); }
+      else { px(c, o + 3, 1, 2, 4, "#c98e62"); px(c, o + 11, 1, 2, 4, "#c98e62"); }
+    }
   });
-  sat.add(0, 0, 0, 0, 16, 16); sat.add(1, 0, 16, 0, 16, 16);
+  // A dancer's shadow, left on the grass when he leaps.
+  canvasTex(scene, "danceshadow", 8, 2, (c) => { px(c, 1, 0, 6, 2, "rgba(0,0,0,0.2)"); px(c, 0, 0, 8, 1, "rgba(0,0,0,0.12)"); });
+  sat.add(0, 0, 0, 0, 16, 16); sat.add(1, 0, 16, 0, 16, 16); sat.add(2, 0, 32, 0, 16, 16); sat.add(3, 0, 48, 0, 16, 16);
 
   // The wild folk (wildfolk.ts): a dryad, an oread, a nymph bathing; a sleeping satyr; a Nereid, a triton, a netted triton.
   const nym = canvasTex(scene, "nymphs", 48, 16, (c) => {
