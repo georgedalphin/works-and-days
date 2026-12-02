@@ -4291,7 +4291,7 @@ class TitleScene extends Phaser.Scene {
     fill(cc, "#f2c8b4", 8, 13, 42, 2); for (const [x, y, r] of [[22, 6, 4], [33, 7, 4]] as [number, number, number][]) disc(cc, x, y, r, r * 0.6, "#f6d6c4");
     cl.refresh();
 
-    const land = this.textures.createCanvas("titleLand", w, h)!, l = land.getContext();
+    const land = this.textures.createCanvas("titleLand", w, h)!, l = land.getContext(), lc = l;
     const ridge = (pts: [number, number][], col: string) => ppoly(l, [[0, h], ...pts.map(([x, y]) => [x / P, y / P] as [number, number]), [w, h]], col);
     // Far mountains, blue with distance, and a nearer range.
     ridge([[0, 270], [70, 238], [140, 262], [230, 214], [310, 250], [390, 232], [470, 262], [560, 226], [650, 256], [740, 218], [820, 246], [900, 228], [960, 252]], "#6a6290");
@@ -4316,7 +4316,7 @@ class TitleScene extends Phaser.Scene {
     for (let k = -14; k <= 30; k += 2) pline(l, (560 + k * 6) / P, 318 / P + 6, (560 + k * 70) / P, h, "rgba(30,22,12,0.35)"); // furrows
     for (let x = 0; x < w; x++) fill(l, "#6e6440", x, Math.round(fieldTop(x)), 1, 1); // the low sun along the field's edge
     // Olive trees, dark against the dawn: grey-green crowns on twisted trunks.
-    const olive = (x: number, y: number, s: number) => {
+    const olive = (x: number, y: number, s: number, l: CanvasRenderingContext2D = lc) => {
       x /= P; y /= P; s /= P;
       ppoly(l, [[x - 4 * s, y], [x - 6 * s, y - 14 * s], [x - 3 * s, y - 24 * s], [x - 2 * s, y - 34 * s], [x + 3 * s, y - 34 * s], [x + 5 * s, y - 20 * s], [x + 6 * s, y - 8 * s], [x + 6 * s, y]], "#231c14");
       leafy(l, [[-16, -42, 16], [16, -40, 12], [10, -48, 18], [-6, -46, 13], [0, -60, 16]].map(([dx, dy, r]) => [x + dx * s, y + dy * s, r * s] as [number, number, number]), "#28301e", "#323e26", "#4a5434", Math.round(x * 7 + y));
@@ -4324,6 +4324,8 @@ class TitleScene extends Phaser.Scene {
     };
     olive(70, H - 40, 2.1); olive(880, H - 60, 1.7); olive(300, 372, 0.8); olive(610, 346, 0.6);
     land.refresh();
+    // The little olive again, alone, to stand in front of the boat that sails behind it.
+    const front = this.textures.createCanvas("titleFront", w, h)!; olive(300, 372, 0.8, front.getContext()); front.refresh();
 
     // The ploughman and his ox, small and dark, two frames of walking (shown three times larger).
     const pl = this.textures.createCanvas("titlePlough", 40, 18)!, pc = pl.getContext();
@@ -4343,6 +4345,13 @@ class TitleScene extends Phaser.Scene {
     bc.fillRect(0, 0, 1, 1); bc.fillRect(1, 1, 1, 1); bc.fillRect(2, 2, 1, 1); bc.fillRect(3, 1, 1, 1); bc.fillRect(4, 0, 1, 1); // a "v"
     bc.fillRect(5, 1, 2, 1); bc.fillRect(7, 2, 1, 1); bc.fillRect(8, 1, 2, 1); // flat
     bd.add("0", 0, 0, 0, 5, 3); bd.add("1", 0, 5, 0, 5, 3); bd.refresh();
+    // A small boat far out on the sea: a dark hull, a mast, a square sail catching the dawn.
+    const bt = this.textures.createCanvas("titleBoat", 9, 7)!, btc = bt.getContext();
+    const bp = (c: string, x: number, y: number, ww: number, hh: number) => { btc.fillStyle = c; btc.fillRect(x, y, ww, hh); };
+    bp("#2a2438", 1, 5, 7, 1); bp("#2a2438", 2, 6, 5, 1); bp("#2a2438", 8, 4, 1, 1); // hull, the prow up on the right (she sails east)
+    bp("#3a2e3a", 4, 0, 1, 5); // mast
+    bp("#d8b0a0", 2, 1, 4, 3); bp("#b88a86", 2, 3, 4, 1); // the sail, lit by the low sun
+    bt.refresh();
   }
 
   create() {
@@ -4367,6 +4376,15 @@ class TitleScene extends Phaser.Scene {
       const gl = this.add.rectangle(Phaser.Math.Between(4, 153) * 3, Phaser.Math.Between(HORIZON / 3 - 4, HORIZON / 3 + 8) * 3, Phaser.Math.Between(1, 3) * 3, 3, 0xfff0c8).setOrigin(0, 0).setAlpha(0);
       this.tweens.add({ targets: gl, alpha: { from: 0, to: 0.7 }, duration: Phaser.Math.Between(700, 1400), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 3000), repeatDelay: Phaser.Math.Between(400, 2600) });
     }
+    // A boat, far off, sails slowly east across the sea and passes behind the headland of the temple hill.
+    const boat = this.add.image(-30, 315, "titleBoat").setOrigin(0, 0).setScale(3);
+    const seaMask = this.make.graphics({}, false); seaMask.fillStyle(0xffffff); seaMask.fillPoints([{ x: 0, y: 270 }, { x: 635, y: 270 }, { x: 470, y: 336 }, { x: 0, y: 336 }].map((p) => new Phaser.Math.Vector2(p.x, p.y)), true);
+    boat.setMask(seaMask.createGeometryMask());
+    const sail = { x: Phaser.Math.Between(40, 200) };
+    const sailOn = (from: number) => this.tweens.add({ targets: sail, x: { from, to: 600 }, duration: (600 - from) * 400, // about four minutes across
+      onUpdate: () => { boat.x = Math.round(sail.x / 3) * 3; }, onComplete: () => this.time.delayedCall(20000, () => sailOn(-30)) });
+    sailOn(sail.x);
+    this.add.image(0, 0, "titleFront").setOrigin(0, 0).setScale(3);
     // The ploughman crosses the field, as he has every spring since Hesiod.
     const plough = this.add.sprite(W + 40, 369, "titlePlough", "0").setScale(3); // far up the field, above the menu
     let step = 0; this.time.addEvent({ delay: 420, loop: true, callback: () => plough.setFrame(String(step++ % 2)) });
