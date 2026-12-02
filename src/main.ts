@@ -12661,6 +12661,7 @@ class UIScene extends Phaser.Scene {
       if (e.key >= "0" && e.key <= "9" && !this.modal) G.data.selected = (Number(e.key) + 9) % 10;
       if ((e.key === "i" || e.key === "I" || e.key === "Tab") && !this.market && !this.loreBook) this.toggleInventory();
       if (e.key === "`" || e.key === "~") { if (this.devPanel) this.closeDev(); else this.openDev(); }
+      if ((e.key === "o" || e.key === "O") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook && !this.ritual) { if (this.talkPanel && this.talkLast?.title === "Your quests") this.closeTalk(); else { if (this.talkPanel) this.closeTalk(); this.openQuests(); } }
       if ((e.key === "j" || e.key === "J") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook) { if (this.talkPanel) this.closeTalk(); else this.openJournal(); }
       if ((e.key === "l" || e.key === "L") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook && !this.ritual) { if (this.talkPanel) { if (this.talkLast?.title === "What has been said") this.closeTalk(); } else this.openHistory(); }
       if ((e.key === "k" || e.key === "K") && !this.market && !this.inv && !this.craft) { if (this.loreBook) this.closeLore(); else this.openLore(); }
@@ -12805,6 +12806,7 @@ class UIScene extends Phaser.Scene {
       ["C", "Crafting by hand"],
       ["R", "The Arts: rites and weaving"],
       ["J", "Journal"],
+      ["O", "Your quests: errands, requests, favors"],
       ["L", "Past messages"],
       ["K", "Lore book (Q closes it too)"],
       ["F", "The gods"],
@@ -14075,6 +14077,31 @@ class UIScene extends Phaser.Scene {
     this.showTalk("What has been said", `the last ${h.length} message${h.length === 1 ? "" : "s"}, newest first · L or Esc closes`, lines.join("\n"), []);
   }
 
+  /**
+   * Everything you've taken on, in one place (O): the errand, villagers' requests, the gods' asks, Tiresias' path,
+   * great favors for village friends, rumors you've run down and should report, and wonder-work under way.
+   */
+  openQuests() {
+    const sec: string[] = [];
+    const add = (head: string, lines: string[]) => { if (lines.length) sec.push(`${head}\n${lines.join("\n")}`); };
+    const er = errandOn();
+    if (er) add("ERRAND", [`• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.${er.from?.name ? ` (For ${er.from.name}.)` : ""}`]);
+    add("REQUESTS", G.data.requests.map((q) => `• ${UIScene.reqText(q)}`));
+    add("THE GODS ASK", Object.entries(G.data.divine.quests).filter(([, q]) => q).map(([g, q]) => `• ${g}: ${q!.qty} ${ITEMS[q!.item].name.toLowerCase()}, to any shrine of ${g}. You have ${UIScene.countQ(q!.item)}.`));
+    const ts = G.data.tir, st = TIRESIAS[ts.step];
+    if (st && ts.said === ts.step) add("TIRESIAS", [`• ${st.title}. ${st.check(this.tirCtx())[0] ? "Done: go and tell him." : `${st.check(this.tirCtx())[1]}.`} ${st.how}`]);
+    const hh = villageHouseholds(G.data.seed), favors: string[] = [];
+    for (const [id, q] of Object.entries(G.data.folkQuest ?? {})) {
+      if (q.done) continue; const h = hh.find((x) => x.members.some((m) => m.id === id)), m = h?.members.find((x) => x.id === id), bq = h ? BIG_QUESTS[h.trade.id] : undefined; if (!m || !bq) continue;
+      favors.push(`• For ${m.name} (${h!.trade.name}): ${bq.bring ? `bring ${bq.bring.map(([i, n]) => `${n} ${ITEMS[i].name.toLowerCase()} (${G.count(i)})`).join(", ")}` : `${bq.deed!.what}, ${Math.min(bq.deed!.n, (G.data.tir.ev[bq.deed!.note] ?? 0) - (q.base ?? 0))} of ${bq.deed!.n}`}.`);
+    }
+    add("GREAT FAVORS", favors);
+    add("RUMORS TO REPORT", G.data.rumors.filter((r) => !r.told && r.found && VILLAGERS[r.from]).map((r) => `• You found the ${terrain(r.terrain).name.toLowerCase()} ${VILLAGERS[r.from].name} told you of: go and tell ${VILLAGERS[r.from].name}.`));
+    const w = G.data.wonders.work;
+    if (w) add("AT THE FORGE", [`• ${WONDERS[w.wid].name} on your ${ITEMS[w.item]?.name.toLowerCase() ?? w.item}: day ${w.done} of ${w.of}${w.last === G.dayNumber ? " (worked today)" : ""}. Work on it again at a forge.`]);
+    const text = sec.length ? sec.join("\n\n") : "Nothing taken on. Villagers, households, travelers, farm folk and hut folk will ask now and then; the gods ask too, at their shrines.";
+    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · J for the journal`, text, [{ label: "Open the journal", fn: () => { this.closeTalk(); this.openJournal(); } }]);
+  }
   openJournal() {
     const reqs = G.data.requests.map((q) => `• ${UIScene.reqText(q)}`);
     const rum = G.data.rumors.filter((r) => !r.told).map((r) => {
@@ -14106,7 +14133,7 @@ class UIScene extends Phaser.Scene {
     const companions = `\n\nCOMPANIONS (${fr.length} of ${cap}: your Phoenix less 2)\n${friendLines.length ? friendLines.join("\n") : "No one yet. Get close to someone in the village, or on the road, and help them with something great."}`;
     const er = errandOn();
     const text = `${er ? `ERRAND\n• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.\n\n` : ""}FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${growText}${companions}`;
-    this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, G.count("Map") > 0 ? [{ label: "Look at your map", fn: () => { this.closeTalk(); this.openMap(); } }] : []);
+    this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, [{ label: "Your quests, all together (O)", fn: () => { this.closeTalk(); this.openQuests(); } }, ...(G.count("Map") > 0 ? [{ label: "Look at your map", fn: () => { this.closeTalk(); this.openMap(); } }] : [])]);
   }
 
   smithOptions(v: Villager, opts: { label: string; fn: () => void }[]) {
