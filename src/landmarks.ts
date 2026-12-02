@@ -26,7 +26,9 @@ export interface LandmarkDef {
   cache?: { label: string; items: [string, number][]; text: string };
   dangers: Danger[];
   /** Something only this place offers. */
-  action?: "lookout" | "dig" | "offer";
+  action?: "lookout" | "dig" | "offer" | "rest" | "drink" | "scry";
+  /** Folk who live here (places.ts): a hut of this kind, a farmstead, or a lair of the wild folk, made on the first visit. */
+  hut?: string; farm?: boolean; lair?: "grotto" | "camp" | "den" | "seacave";
   god?: string;
   /** What you see as you come upon it. */
   sight: string;

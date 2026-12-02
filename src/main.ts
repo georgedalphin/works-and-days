@@ -48,6 +48,7 @@ import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS
 import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_OFFERINGS, RIDDLES, type MonsterKind } from "./monsters";
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "./mythborn";
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
+import { rollPlace, PLACES } from "./places";
 import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
@@ -4581,7 +4582,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -6417,7 +6418,7 @@ class WildScene extends PlayScene {
           G.note("explore");
         } else if (d.kind === "coast") {
           const pc = profile(7);
-          G.data.screens[this.key] = { terrain: 7, special: false, feature: pc.features[Math.floor(r() * pc.features.length)], cleared: [], shore: d.shore };
+          G.data.screens[this.key] = { terrain: 7, special: false, feature: rollPlace(7, false, r) ?? pc.features[Math.floor(r() * pc.features.length)], cleared: [], shore: d.shore };
           G.note("explore"); G.note("foreign");
         }
         this.landOnly = d.kind === "land";
@@ -6440,7 +6441,7 @@ class WildScene extends PlayScene {
       else if (rumor) { rumor.found = true; if (VILLAGERS[rumor.from]) this.time.delayedCall(600, () => G.say(`${RUMOR_WORDS[rumor.terrain][0].toUpperCase() + RUMOR_WORDS[rumor.terrain].slice(1)}: just as ${VILLAGERS[rumor.from].name} said. (Tell ${VILLAGERS[rumor.from].name} you found it.)`)); }
       const p = profile(roll.terrain);
       G.note("explore"); if (roll.terrain !== HOME_TERRAIN) G.note("foreign");
-      G.data.screens[this.key] = { terrain: roll.terrain, special: roll.special, feature: p.features[Math.floor(r() * p.features.length)], cleared: [] };
+      G.data.screens[this.key] = { terrain: roll.terrain, special: roll.special, feature: rollPlace(roll.terrain, roll.special, r) ?? p.features[Math.floor(r() * p.features.length)], cleared: [] }; // (the Core Rules' Terrain Zones: places.ts)
       if (roll.terrain === 7) G.data.screens[this.key].shore = fillShore(this.knownSides(wx, wy).known, WW, WH, r, "free", this.freeSide);
     }
     this.landOnly = false; this.freeSide = undefined;
@@ -6615,6 +6616,7 @@ class WildScene extends PlayScene {
       for (let i = 1; i < n - 1; i++) { const t = sd === "N" ? objs[1][i] : sd === "S" ? objs[WH - 2][i] : sd === "W" ? objs[i][1] : objs[i][WW - 2]; if (waterKind(t)) this.wetGates[sd].push(i); }
     }
     // The lie of the land: heights from the world's own field, and cliffs where it drops too sharply.
+    makeVillageProps(this); // (the places of the wild borrow the village's jars, sacks and woodpiles: places.ts)
     this.relief = makeRelief(G.data.seed, wx, wy, WW, WH, this.isSea ? 6 : this.landTerrain);
     if (plain) {
       const keepClear: [number, number, number][] = [];
@@ -6644,6 +6646,7 @@ class WildScene extends PlayScene {
     this.objects.setCollision(SOLID).setDepth(1);
     varyLayers(G, this.groundLayer, this.objects);
     this.crags = new Map(); this.dressCrags(); this.time.delayedCall(1, () => this.dressCrags()); // (again once the screen is built: huts, sites and lairs clear rocks without telling the crags)
+    this.targets = [];
     this.water = []; for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) if (waterKind(objs[y][x])) this.water.push([x, y]);
 
     this.physics.world.setBounds(0, 0, WW * TILE, WH * TILE);
@@ -7434,6 +7437,10 @@ class WildScene extends PlayScene {
     if (d.cache) this.targets.push({ x: ax, y: ay, get label() { return rec.lmCache === sk ? "" : d.cache!.label; }, act: () => sc.searchLandmark() });
     if (d.action === "lookout") this.targets.push({ x: ax + 6, y: ay - 4, label: `Look out from the ${lm.name.toLowerCase()}`, act: () => sc.lookout() });
     if (d.action === "dig") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 8, label: "Dig in the riverbed for water", act: () => sc.digWater() });
+    if (d.action === "rest") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 8, get label() { return rec.lmRest === G.dayNumber ? "" : `Rest a while at the ${lm.name.toLowerCase()}`; }, act: () => sc.lmRest() });
+    if (d.action === "drink") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 4, label: "Drink, and fill your water", act: () => sc.lmDrink() });
+    if (d.action === "scry") this.targets.push({ x: ax, y: ay - 2, get label() { return rec.lmScry === G.dayNumber ? "" : `Look into the ${lm.name.toLowerCase()}`; }, act: () => sc.lmScry() });
+    for (const [key, dx, dy] of d.props) if (key === "cavemouth" || key === "hole") this.targets.push({ x: (lm.x + dx) * TILE + 8, y: (lm.y + dy) * TILE + 18, label: key === "hole" ? "Look down the shaft" : "Look into the opening", act: () => G.say(key === "hole" ? "The shaft drops away into darkness further than a stone's fall. Not a way down you can take." : "It goes only a little way into the rock before the roof comes down: a hollow, not a cave.") });
     if (d.action === "offer" && d.god) this.targets.push({ x: ax, y: ay - 2, label: `Make an offering to ${d.god} here`, act: () => ui(sc).priestTalk(d.god!, "", `the ${lm.name.toLowerCase()}`, true, 6) });
     if (rec.feature === "Burial mound") { rec.barrow ??= [lm.x, lm.y + 2]; this.setupBarrow(); }
   }
@@ -7509,6 +7516,33 @@ class WildScene extends PlayScene {
     }
     G.say(`From up here you can see the lands around. ${seen.slice(0, 8).join("; ")}.`);
     if (seen.length > 8) G.say(`And further off: ${seen.slice(8).join("; ")}.`);
+  }
+  /** A sheltered, quiet place: rest an hour, once a day (places.ts). */
+  lmRest() {
+    const rec = this.rec, name = this.lm?.name.toLowerCase() ?? "place";
+    if (rec.lmRest === G.dayNumber) return;
+    rec.lmRest = G.dayNumber; G.addFatigue(-25); G.essence = { ...G.essence, Air: G.essenceMax.Air, Water: G.essenceMax.Water };
+    G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 1);
+    G.say(`You rest an hour at the ${name}, and get up lighter. (+25 Energy; an hour passes)`);
+  }
+  /** Good water: drink, fill your waterskin and jar. */
+  lmDrink() {
+    G.addFatigue(-8); G.essence = { ...G.essence, Water: G.essenceMax.Water };
+    const skin = G.count("Waterskin") > 0 ? (G.data.skin = 4, " Your waterskin is full.") : "";
+    const jar = G.count("jar") > 0 && G.data.jarWater < jarCap() ? (G.data.jarWater = jarCap(), " You fill your jar.") : "";
+    G.say(`You drink the cold water.${skin}${jar} (+8 Energy; Water restored)`);
+  }
+  /** A pool, a cave or a peak where you see further than you should: tomorrow's weather, and something of the land, once a day. */
+  lmScry() {
+    const rec = this.rec, name = this.lm?.name.toLowerCase() ?? "place", god = this.lm?.def.god;
+    if (rec.lmScry === G.dayNumber) return;
+    rec.lmScry = G.dayNumber;
+    const roll = d12(), need = (G.data.aretai.Pneuma ?? 3) + 2 + G.boon(god ?? "Apollo");
+    if (roll > need) { G.say(`You look into the ${name} a long while. Nothing comes. (Pneuma d12 ${roll}, needed 1–${need})`); return; }
+    const land = terrain(this.rec.terrain).name, unknown = Object.values(LORE).filter((l) => l.found?.includes(land) && G.lore(l.id) < 1);
+    const l = unknown[Math.floor(Math.random() * unknown.length)];
+    if (l) loreTo(l.id, 1);
+    G.say(`You look into the ${name}, and see tomorrow: ${tomorrowWords()}.${l ? ` And something of this land: ${l.name.toLowerCase()} (Basics; K to read).` : ""} (Pneuma d12 ${roll}, needed 1–${need})`);
   }
   digWater() {
     if (G.data.jarWater >= jarCap()) { G.say("Your jar is already full."); return; }
@@ -8070,8 +8104,9 @@ class WildScene extends PlayScene {
     this.hutFolk = [];
     if (this.rec.hut === undefined) {
       this.rec.hut = null;
-      const kinds = HUT_KINDS.filter((k) => k.terrains.includes(this.rec.terrain));
-      if (this.depth >= 2 && kinds.length && Math.random() < 0.07) {
+      const want = HUT_KINDS.find((k) => k.id === LANDMARKS[this.rec.feature]?.hut); // a place that is someone's home (places.ts)
+      const kinds = want ? [want] : HUT_KINDS.filter((k) => k.terrains.includes(this.rec.terrain));
+      if ((want || this.depth >= 2) && kinds.length && (want || Math.random() < 0.07)) {
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
         let at: [number, number] | null = null;
         for (let i = 0; i < 80 && !at; i++) {
@@ -8127,7 +8162,7 @@ class WildScene extends PlayScene {
     this.farmFolk = []; this.farmGoats = [];
     if (this.rec.farm === undefined) {
       this.rec.farm = null;
-      if (this.rec.terrain === FARMLANDS && !this.rec.hut && !this.site && (G.data.wx || G.data.wy) && Math.random() < FARM_CHANCE) {
+      if (this.rec.terrain === FARMLANDS && !this.rec.hut && !this.site && (G.data.wx || G.data.wy) && (Math.random() < FARM_CHANCE || LANDMARKS[this.rec.feature]?.farm)) {
         const medium = Math.random() < MEDIUM_CHANCE, w = medium ? 19 : 13, h = medium ? 11 : 9;
         const kind = FARM_KIND_IDS[Math.floor(Math.random() * FARM_KIND_IDS.length)];
         const ok = (ox: number, oy: number) => {
@@ -9110,9 +9145,9 @@ class WildScene extends PlayScene {
     const T0 = globalThis as { LAIR_PCT?: number; LAIR_KIND?: LairId };
     if (this.rec.lair === undefined || (T0.LAIR_KIND && !this.rec.lair)) {
       this.rec.lair = null;
-      const coast = this.seaCoast;
-      const ids = (Object.keys(LAIRS) as LairId[]).filter((id) => T0.LAIR_KIND ? id === T0.LAIR_KIND : LAIRS[id].coast ? coast : LAIRS[id].terrains.includes(this.rec.terrain));
-      if (ids.length && !this.rec.hut && !this.rec.farm && !this.site && Math.random() * 100 < (T0.LAIR_PCT ?? (this.depth >= 2 ? LAIR_CHANCE * 100 : 0))) {
+      const coast = this.seaCoast, placeLair = LANDMARKS[this.rec.feature]?.lair as LairId | undefined; // a place that is the wild folk's home (places.ts)
+      const ids = (Object.keys(LAIRS) as LairId[]).filter((id) => T0.LAIR_KIND ? id === T0.LAIR_KIND : placeLair ? id === placeLair : LAIRS[id].coast ? coast : LAIRS[id].terrains.includes(this.rec.terrain));
+      if (ids.length && !this.rec.hut && !this.rec.farm && !this.site && (placeLair || Math.random() * 100 < (T0.LAIR_PCT ?? (this.depth >= 2 ? LAIR_CHANCE * 100 : 0)))) {
         const id = ids[Math.floor(Math.random() * ids.length)], def = LAIRS[id], tw = Math.ceil(def.w / TILE), th = Math.ceil(def.h / TILE);
         let at: [number, number] | null = null;
         if (def.coast) {
