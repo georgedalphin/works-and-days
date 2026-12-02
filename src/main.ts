@@ -513,12 +513,17 @@ let spearTold = false;
 const SNEAK = { on: false, told: false, saidAt: -1e9 };
 /** Water a second while creeping (before skill): moving, and keeping still. Water refills about 0.75 a second. */
 const SNEAK_COST = { move: 1.5, still: 0.5 };
-/** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
-/** Walking pace in the wild: 2% a point of Aiolos over 3 (less under it). */
-const aiolosPace = () => Math.max(0.94, Math.min(1.18, 1 + 0.02 * ((G.data.aretai.Aiolos ?? 3) - 3)));
+/**
+ * Your own pace, from Aiolos, everywhere: the old walking speed is what Aiolos 6 gives; Aiolos 1 is a slow walker (0.6 of
+ * it), Aiolos 3 about three quarters; past 6 each point adds less (Aiolos 12: about 1.2).
+ */
+const aiolosPace = () => { const a = G.data.aretai.Aiolos ?? 3; return a <= 6 ? 0.6 + 0.08 * (a - 1) : 1 + 0.035 * (a - 6); };
+/** How much a full sprint adds to your pace, from Aiolos too: +60% at 1, +85% at 6 (as it was), +115% at 12. */
+const aiolosDash = () => 0.6 + 0.05 * ((G.data.aretai.Aiolos ?? 3) - 1);
 /** Energy a stadion walked costs (each new stretch of the wild on foot): 3 at Aiolos 3, nothing by Aiolos 10. */
 const stadionCost = () => Math.max(0, 3 - 0.43 * ((G.data.aretai.Aiolos ?? 3) - 3));
 let stadionTold = false;
+/** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
 const sneakMult = () => Math.max(0.35, 0.55 - 0.035 * ((G.data.aretai.Metis ?? 3) - 3));
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
   return [ELEMENT_OF[aretai] ?? "Earth", skillCost(effort, G.data.aretai[aretai] ?? 3) * G.hourDiscount(aretai)];
@@ -875,7 +880,8 @@ abstract class PlayScene extends Phaser.Scene {
       if (k.W.isDown || c.up.isDown || heldDir("up")) vy -= 1;
       if (k.S.isDown || c.down.isDown || heldDir("down")) vy += 1;
     }
-    let speed = 70;
+    const walk = 70 * aiolosPace(); // a traveler's legs (Aiolos)
+    let speed = walk;
     const moving = vx !== 0 || vy !== 0;
     if (k.X && Phaser.Input.Keyboard.JustDown(k.X) && !this.paused) this.toggleSneak();
     if (SNEAK.on && !this.sneakOk()) this.toggleSneak(true);
@@ -890,7 +896,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if ((this.dashT -= dt) <= 0) this.dashLvl = Math.max(0, this.dashLvl - dt * 2.6);
     if (!moving) this.dashLvl = Math.max(0, this.dashLvl - dt * 5);
-    speed *= 1 + 0.85 * this.dashLvl;
+    speed *= 1 + aiolosDash() * this.dashLvl;
     if (SNEAK.on) { this.dashLvl = 0; speed *= 0.55; if (!this.paused) this.sneakTick(dt, moving); }
     if (G.exhausted) speed *= 0.6;
     const len = Math.hypot(vx, vy) || 1;
@@ -901,14 +907,13 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (this.boat) { this.row(dt, moving ? vx / len : 0, moving ? vy / len : 0); this.animatePlayer(dt, false, 0); this.player.setDepth(this.player.y); return; }
     const w = this.underfoot();
-    if (w) { speed = Math.min(speed, 70); this.dashLvl = 0; } // no running in water
+    if (w) { speed = Math.min(speed, walk); this.dashLvl = 0; } // no running in water
     speed *= this.groundSpeed() * this.bushSpeed(dt, moving);
     if (moving) speed *= this.slopeFactor(this.player.x, this.player.y + 5, vx, vy);
     const tf = this.treeFactor(this.player.x, this.player.y + 5);
     if (tf < 1) { speed *= tf; this.dashLvl = Math.min(this.dashLvl, 0.2); if (moving && tf <= TREE_SQUEEZE && !this.treeSaid) { this.treeSaid = true; G.say("You squeeze between the trees, slowly, branches catching at you."); } }
     const gear = G.gear; speed *= Math.max(0.7, 1 + 0.06 * gear.aiolos) * (gear.feet >= 2 && !w ? 1.04 : 1); // bronze weighs you down; good boots carry you
     if (G.grace("Hermes") >= 4 && this.onRoad()) speed *= 1.25; // Road-Blessed
-    if (this.scene.key === "Wild") speed *= aiolosPace(); // a traveler's legs (Aiolos)
     if (this.stoneT > 0) speed *= 1 - Math.min(0.6, this.stoneT * 0.3); // turning to stone under the Gorgon's eyes
     if (this.pet?.riding || this.riding) speed *= this.flying() ? 2.3 : this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75; // on horseback (a hungry horse flags); on Pegasus, flying
     if (this.yoked) speed *= 0.55; // walking the plough at the ox's pace
@@ -13398,7 +13403,7 @@ class UIScene extends Phaser.Scene {
       "Sword (forged by Lykos): short reach, hardest blow. Axe, mattock and sickle serve at a pinch.",
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
-      "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Aiolos is the wind (faster across the wild, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
+      "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [
