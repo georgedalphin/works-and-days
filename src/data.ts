@@ -387,6 +387,7 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   heron: { hp: 1, size: 6, drops: [["Feather", 3]] },
   eagle: { hp: 2, size: 6, drops: [["Feather", 3]] },
   crab: { hp: 1, size: 5, drops: [["Meat", 1]] },
+  cyclops: { hp: 16, size: 16, drops: [] }, // Polyphemus: sixteen blows
   minotaur: { hp: 9, size: 9, drops: [] }, // Asterion, the bull of Minos: nine blows, and a hero's arm to land them
   brigand: { hp: 3, size: 7, drops: [] }, // a man: three blows, and at the last he runs
   jackal: { hp: 1, size: 7, drops: [["Hide", 1]] },

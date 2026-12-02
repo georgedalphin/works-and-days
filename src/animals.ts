@@ -2,7 +2,7 @@ import Phaser from "phaser";
 
 /** How far a chaser follows before giving up, as a share of its own giveUp: set by the scene from your Aiolos. */
 export const PURSUIT = { mult: 1 };
-export type Species = "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
+export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur";
 
@@ -68,6 +68,8 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // Mortal trouble on the lonely roads: a man with a club, who wants your purse more than your life.
   // The bull-headed son of Pasiphae, in the dark of the Labyrinth. Its hunting is done by the Labyrinth itself.
   minotaur: { name: "minotaur", walk: 24, flee: 0, scare: 0, idle: [1, 3], body: [10, 6, 5, 14], frameRate: 6, aggression: 0, charge: 60, damage: 18, notice: 0, giveUp: 9999 },
+  // Polyphemus (cyclops.ts): slow and enormous; a blow from him is a falling tree.
+  cyclops: { name: "cyclops", walk: 16, flee: 0, scare: 0, idle: [2, 5], body: [14, 6, 9, 24], frameRate: 3, aggression: 3, charge: 54, damage: 24, notice: 130, giveUp: 360, temper: "hunter" },
   brigand: { name: "brigand", walk: 20, flee: 100, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 10], frameRate: 7, aggression: 0, charge: 84, damage: 7, notice: 110, giveUp: 280 }, // a club, swung to cow you: robbers want your purse, not your life
   // The drowned dead's light (Terata, Skiophos): it never fights; it beckons and drifts, and the water does the rest.
   skiophos: { name: "skiophos", walk: 10, flee: 0, scare: 0, idle: [1, 3], body: [6, 6, 5, 5], frameRate: 6, aggression: 0, charge: 0, damage: 0, notice: 0 },
@@ -128,6 +130,7 @@ export const FIGHT: Record<string, FightStyle> = {
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
   crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
   strix: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44), stymphalian: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44),
+  cyclops: STYLE([1, 1], ["display"], 0.85, 1.35, 56), // raises the club high, and brings it down: slow to come, easy to see
   sphinx: STYLE([1, 2], ["display", "circle"], 0.55, 1.45, 46), empousa: STYLE([1, 2], ["circle", "dart"], 0.4, 1.4, 36), lampad: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 38),
 };
 const randInt = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));

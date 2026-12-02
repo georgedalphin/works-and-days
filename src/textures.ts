@@ -5,6 +5,7 @@ import { FORAGE } from "./forage";
 import { ASPECTS, PHARM_ICON_IDS, type Aspect } from "./pharmakeia";
 import { DYE_ICON_IDS, DYE_FORAGE_ICON, DYES, DYE_IDS } from "./dyes";
 import { STONE_ICON_IDS } from "./stones";
+import { CYCLOPS_ICON_IDS } from "./cyclops";
 import { CIRCLET_ICON_IDS } from "./circlets";
 import { HERD_ICON_IDS } from "./herd";
 import { VILLAGERS } from "./village";
@@ -896,6 +897,64 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 8, 11, 1, 4, "#8a5f35"); px(c, 7, 10, 3, 1, "#e9e1cf"); px(c, 8, 15, 2, 1, "#a02a20"); px(c, 9, 16, 1, 2, "#a02a20"); // the arrow, the blood
   } c.setTransform(1, 0, 0, 1, 0, 0); });
   cdn.add(0, 0, 0, 0, 24, 24); cdn.add(1, 0, 24, 0, 24, 24);
+  // The Cyclops (cyclops.ts): the giant in two walking frames and a third, blinded and sitting; his cave and its boulder; the things inside.
+  const cyc = canvasTex(scene, "cyclops", 128, 32, (c) => {
+    for (const o of [0, 32]) { const f = o ? 1 : 0, S = "#b88a66", D = "#8a6448", F = "#d8ccb0";
+      px(c, o + 7, 29, 18, 3, "rgba(0,0,0,0.28)");
+      px(c, o + 10 + f, 22, 4, 8, D); px(c, o + 18 - f, 22, 4, 8, D); px(c, o + 9 + f, 29, 6, 1, "#4a3424"); px(c, o + 17 - f, 29, 6, 1, "#4a3424"); // legs
+      px(c, o + 8, 11, 16, 12, F); px(c, o + 8, 20, 16, 3, "#b8ac90"); px(c, o + 10, 13, 2, 2, "#ece4d0"); px(c, o + 19, 15, 2, 2, "#ece4d0"); // a fleece about him
+      px(c, o + 5, 12 + f, 3, 9, S); px(c, o + 24, 12 - f, 3, 9, S); // arms
+      px(c, o + 11, 2, 10, 9, S); px(c, o + 10, 1, 12, 3, "#3a2a1c"); px(c, o + 10, 3, 1, 5, "#3a2a1c"); px(c, o + 21, 3, 1, 5, "#3a2a1c"); // head, shaggy hair
+      px(c, o + 11, 8, 10, 3, "#3a2a1c"); px(c, o + 13, 10, 6, 2, "#3a2a1c"); // beard
+      px(c, o + 14, 4, 4, 3, "#f4f0e6"); px(c, o + 15, 5, 2, 2, "#2a3a5a"); px(c, o + 13, 3, 6, 1, "#2a1d14"); // the one eye, the brow
+      px(c, o + 27, 4 - f, 2, 26, "#6b5a3a"); px(c, o + 26, 3 - f, 4, 3, "#7a6a48"); // his olive club
+    }
+    // blinded, sitting in the mouth of the cave
+    const o = 64, S = "#b88a66";
+    px(c, o + 5, 29, 22, 3, "rgba(0,0,0,0.28)");
+    px(c, o + 6, 24, 9, 5, "#8a6448"); px(c, o + 17, 24, 9, 5, "#8a6448"); px(c, o + 8, 14, 16, 11, "#d8ccb0"); px(c, o + 8, 22, 16, 3, "#b8ac90");
+    px(c, o + 4, 15, 4, 8, S); px(c, o + 24, 15, 4, 8, S);
+    px(c, o + 11, 5, 10, 9, S); px(c, o + 10, 4, 12, 3, "#3a2a1c"); px(c, o + 11, 11, 10, 3, "#3a2a1c");
+    px(c, o + 14, 7, 4, 3, "#6a1a14"); px(c, o + 15, 8, 2, 1, "#2a0a08"); px(c, o + 15, 10, 1, 2, "#8a2a20"); // the ruined eye
+    // dead drunk: sitting slumped, the eye shut, the head lolling
+    const q = 96;
+    px(c, q + 5, 29, 22, 3, "rgba(0,0,0,0.28)");
+    px(c, q + 6, 24, 9, 5, "#8a6448"); px(c, q + 17, 24, 9, 5, "#8a6448"); px(c, q + 8, 15, 16, 10, "#d8ccb0"); px(c, q + 8, 22, 16, 3, "#b8ac90");
+    px(c, q + 4, 18, 4, 7, S); px(c, q + 24, 18, 4, 7, S);
+    px(c, q + 13, 7, 10, 9, S); px(c, q + 12, 6, 12, 3, "#3a2a1c"); px(c, q + 13, 13, 10, 3, "#3a2a1c");
+    px(c, q + 15, 10, 5, 1, "#2a1d14"); px(c, q + 18, 15, 2, 1, "#8a4a3a"); // the shut eye, the open mouth
+  });
+  cyc.add(0, 0, 0, 0, 32, 32); cyc.add(1, 0, 32, 0, 32, 32); cyc.add(2, 0, 64, 0, 32, 32); cyc.add(3, 0, 96, 0, 32, 32);
+  canvasTex(scene, "cyccave", 72, 52, (c) => {
+    px(c, 0, 12, 72, 40, "#7c776c"); px(c, 4, 5, 64, 9, "#8c877b"); px(c, 12, 0, 48, 6, "#9c968a"); px(c, 0, 8, 6, 8, "#6c675e"); px(c, 66, 9, 6, 7, "#6c675e");
+    px(c, 18, 14, 36, 38, "#14100c"); px(c, 22, 10, 28, 5, "#14100c"); px(c, 14, 46, 44, 6, "#241e18");
+    px(c, 3, 20, 8, 3, "#5c574e"); px(c, 60, 26, 8, 3, "#5c574e"); px(c, 5, 34, 6, 12, "#5e7f34"); px(c, 62, 38, 8, 10, "#5e7f34"); // ledges, scrub
+    px(c, 20, 18, 3, 2, "#3a3028"); px(c, 47, 22, 3, 2, "#3a3028"); px(c, 30, 40, 12, 3, "#2e2620"); // inside: the dark, a trodden floor
+    px(c, 24, 12, 24, 1, "#4a443c"); // the lintel's shadow
+  });
+  canvasTex(scene, "cyboulder", 40, 34, (c) => {
+    px(c, 2, 30, 36, 4, "rgba(0,0,0,0.3)");
+    px(c, 4, 6, 32, 26, "#8a847a"); px(c, 8, 2, 24, 6, "#9a948a"); px(c, 2, 12, 4, 16, "#7a746a"); px(c, 34, 12, 4, 16, "#6a645a");
+    px(c, 10, 4, 10, 3, "#aaa49a"); px(c, 8, 8, 6, 2, "#aaa49a"); px(c, 6, 28, 28, 4, "#5a544a"); px(c, 22, 16, 6, 1, "#6a645a"); px(c, 14, 22, 8, 1, "#6a645a");
+  });
+  canvasTex(scene, "cyrack", 34, 26, (c) => {
+    px(c, 1, 23, 32, 3, "rgba(0,0,0,0.25)");
+    px(c, 2, 2, 2, 22, "#6b4a2b"); px(c, 30, 2, 2, 22, "#6b4a2b"); for (const y of [6, 14, 22]) px(c, 1, y, 32, 2, "#8a5f35");
+    for (const [x, y] of [[5, 2], [12, 3], [20, 2], [6, 10], [14, 10], [22, 11], [9, 18], [18, 18]] as [number, number][]) { px(c, x, y, 7, 4, "#e8d8a0"); px(c, x, y, 7, 1, "#f8ecc0"); px(c, x, y + 3, 7, 1, "#c8b070"); }
+  });
+  canvasTex(scene, "cypails", 26, 14, (c) => {
+    for (const [x, h] of [[1, 9], [9, 11], [18, 8]] as [number, number][]) { px(c, x, 13 - h, 7, h, "#8a5f35"); px(c, x, 13 - h, 7, 2, "#f4f0e0"); px(c, x, 13 - h + 4, 7, 1, "#5a3a20"); }
+  });
+  canvasTex(scene, "cyclub", 14, 48, (c) => {
+    px(c, 2, 46, 10, 2, "rgba(0,0,0,0.25)"); px(c, 4, 6, 5, 41, "#6b5a3a"); px(c, 5, 6, 1, 40, "#8a7650"); px(c, 3, 2, 7, 6, "#7a6a48"); px(c, 9, 14, 3, 2, "#6b5a3a"); px(c, 2, 26, 2, 2, "#6b5a3a"); px(c, 4, 1, 4, 2, "#5e7f34");
+  });
+  canvasTex(scene, "cybed", 44, 20, (c) => {
+    px(c, 1, 17, 42, 3, "rgba(0,0,0,0.2)"); px(c, 2, 4, 40, 14, "#d8ccb0"); px(c, 4, 2, 34, 4, "#e8dcc0"); px(c, 6, 8, 4, 3, "#ece4d0"); px(c, 20, 10, 5, 3, "#ece4d0"); px(c, 32, 7, 4, 3, "#ece4d0"); px(c, 2, 15, 40, 3, "#b8ac90");
+  });
+  canvasTex(scene, "cypen", 48, 28, (c) => {
+    for (let x = 1; x < 48; x += 4) px(c, x, 8, 2, 18, "#8a6a3a"); px(c, 0, 10, 48, 2, "#a8804e"); px(c, 0, 20, 48, 2, "#a8804e"); // wattle
+    for (const [x, y, w] of [[6, 13, 7], [18, 14, 6], [29, 12, 7], [38, 15, 6]] as [number, number, number][]) { px(c, x, y, w, 5, "#ece4d0"); px(c, x + w, y, 2, 3, "#3a3028"); px(c, x + 1, y + 5, 1, 2, "#3a3028"); px(c, x + w - 2, y + 5, 1, 2, "#3a3028"); }
+  });
   // Their lairs.
   canvasTex(scene, "lair_grotto", 40, 32, (c) => {
     px(c, 0, 8, 40, 24, "#8d877b"); px(c, 3, 3, 34, 7, "#9c968a"); px(c, 8, 0, 24, 4, "#a49e91");
@@ -1190,7 +1249,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
   "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Boat", "Press", "Forge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
-  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS];
+  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
   Millet: ["#d9b25e", "#b38f48"], Chickpeas: ["#d8c48e", "#9aa04a"], Melon: ["#7aa04a", "#e8c86a"], Mint: ["#5e9f5a", "#3f7a3f"],
@@ -1468,6 +1527,7 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "BlackMirror": px(c, o + 4, 1, 8, 10, "#6b4a2b"); px(c, o + 3, 2, 10, 8, "#6b4a2b"); px(c, o + 5, 2, 6, 8, "#1a1820"); px(c, o + 4, 3, 8, 6, "#1a1820"); px(c, o + 6, 3, 2, 2, "#5a5a70"); px(c, o + 7, 11, 2, 4, "#6b4a2b"); break;
     case "SeerCrystal": px(c, o + 4, 3, 8, 8, "#b0412f"); px(c, o + 5, 2, 6, 10, "#b0412f"); px(c, o + 5, 4, 6, 6, "#d8ecf8"); px(c, o + 6, 3, 4, 8, "#d8ecf8"); px(c, o + 6, 4, 2, 2, "#ffffff"); px(c, o + 9, 8, 1, 2, "#8ab0c8"); px(c, o + 7, 12, 2, 3, "#8a5a2a"); break;
     case "LeadShot": for (const [x, y] of [[3, 6], [8, 4], [6, 10], [11, 9]]) { px(c, o + x, y, 3, 2, "#6a7078"); px(c, o + x + 1, y - 1, 1, 1, "#6a7078"); px(c, o + x, y, 1, 1, "#a8b0b8"); px(c, o + x + 1, y + 2, 1, 1, "#4a5058"); } break;
+    case "OliveStake": case "HardStake": for (let i = 0; i < 12; i++) px(c, o + 2 + i, 13 - i, 2, 2, "#8a7650"); px(c, o + 13, 1, 2, 2, id === "HardStake" ? "#2a1d14" : "#c8b88a"); if (id === "HardStake") px(c, o + 11, 3, 2, 2, "#4a3424"); break;
     case "CurseTablet": px(c, o + 3, 3, 10, 11, "#7a8088"); px(c, o + 3, 3, 10, 1, "#9aa0a8"); for (const y of [5, 7, 9, 11]) px(c, o + 4, y, 6 + (y % 3), 1, "#4a5058"); px(c, o + 11, 2, 1, 6, "#4a3a2a"); px(c, o + 10, 2, 3, 1, "#4a3a2a"); break;
     case "CoralAmulet": for (let i = 0; i < 9; i++) px(c, o + 3 + i, 2 + Math.abs(4 - i), 1, 1, "#c9b48f"); px(c, o + 7, 7, 2, 6, "#c8382c"); px(c, o + 5, 9, 2, 1, "#d84a3a"); px(c, o + 9, 8, 1, 3, "#d84a3a"); px(c, o + 7, 7, 1, 2, "#e86a58"); break;
     case "Obsidian": px(c, o + 5, 3, 3, 10, "#1e1a24"); px(c, o + 8, 5, 3, 7, "#2a2632"); px(c, o + 6, 4, 1, 6, "#5a5468"); px(c, o + 9, 6, 1, 3, "#6a6478"); break;

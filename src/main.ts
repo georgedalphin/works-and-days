@@ -47,6 +47,7 @@ import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP
 import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
 import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_OFFERINGS, RIDDLES, type MonsterKind } from "./monsters";
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "./mythborn";
+import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
 import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
@@ -396,7 +397,7 @@ function weaponWonder(tool: string, kind: string, base: number): number {
 /** Fire or a ghost blade touches the shades. */
 const touchesDead = (tool: string) => !!(wonderOn(tool, "ghost") || wonderOn(tool, "flame"));
 /** What kind of harm a creature does: beasts', men's weapons, or uncanny. */
-const harmOf = (kind: string): "beast" | "weapon" | "uncanny" => kind === "brigand" ? "weapon" : DEAD_KINDS.includes(kind) || ["empousa", "minotaur", "siren", "sphinx", "stymphalian", "strix", "centaur", "lion"].includes(kind) ? "uncanny" : "beast";
+const harmOf = (kind: string): "beast" | "weapon" | "uncanny" => kind === "brigand" ? "weapon" : DEAD_KINDS.includes(kind) || ["empousa", "minotaur", "siren", "sphinx", "stymphalian", "strix", "centaur", "lion", "cyclops"].includes(kind) ? "uncanny" : "beast";
 /** Worn warding or divine protection turning a blow. */
 function armorWard(src: "beast" | "weapon" | "uncanny", dmg: number): number {
   if (dmg <= 0) return dmg;
@@ -2884,6 +2885,50 @@ abstract class PlayScene extends Phaser.Scene {
   openGround(_x: number, _y: number) { return true; }
 
   /** Something notable happened to a creature (a cave's keeper slain or appeased). */
+  // ---------------------------------------------------------------- the Cyclops, in his cave or out of it (cyclops.ts)
+  cycAfterBlind(_outside: boolean) {
+    const r = cycRec();
+    this.time.delayedCall(1400, () => G.say(r.named === "nobody" ? CYC_LINES.neighborsNobody : r.named === "true" ? CYC_LINES.neighborsTrue : "He gropes after you, roaring, but in the open he cannot find you."));
+    G.earn("Kleos", 2, "you blinded the Cyclops");
+    const v = G.addFavor("Poseidon", r.named === "true" ? -3 : -1);
+    this.time.delayedCall(2600, () => G.say(`Poseidon's son is blind. ${r.named === "nobody" ? "He doesn't know who did it." : "He knows who did it, and so will his father."} (${favorNow("Poseidon", v)})`));
+  }
+  /** What can be said to him, inside or out: wine and a name, a song for Galatea, the gods' law, or nothing. */
+  cycOpts(a: Animal, again: (t: string) => void, fight: () => void, outside: boolean) {
+    const r = cycRec(), today = G.dayNumber, opts: { label: string; fn: () => void }[] = [];
+    if (r.drunkDay !== today) { r.drunk = 0; r.drunkDay = today; r.asleep = false; }
+    if (this.cycCalmNow()) {
+      if (r.cheeseDay !== today) opts.push({ label: "Accept a cheese the size of a cartwheel", fn: () => { r.cheeseDay = today; again(`He cuts you a wedge you can barely carry. (${give("Cheese", 3)})`); } });
+      opts.push({ label: "Ask him about Galatea", fn: () => again(`"White Galatea, whiter than curds, softer than a lamb, and she runs from me like a ewe from a wolf. I have a thousand sheep, and the best cheese on the mountain, and she will not come out of the sea." He sighs, and the trees bend. (He is still a son of Poseidon: be careful what you do in his cave.)`) });
+      if (!outside && !G.isDay) opts.push({ label: "Sleep by his fire, as his guest", fn: () => { ui(this).closeTalk(); r.trapped = false; ui(this).sleep(this, false, "You sleep by the giant's fire among his lambs, while he snores and murmurs Galatea's name.", true); } });
+      return opts;
+    }
+    if (G.count("Wine")) opts.push({ label: r.drunk ? "Pour him another bowl" : "Offer him a bowl of wine, unwatered", fn: () => {
+      G.removeItem("Wine", 1); r.drunk++;
+      if (r.drunk === 1 && !r.named) {
+        ui(this).showTalk(G.lore("cyclops") >= 1 ? "The Cyclops" : "A one-eyed giant", "A son of Poseidon, shepherd of the mountain", CYC_LINES.askName, [
+          { label: "\"My name is Nobody.\"", fn: () => { r.named = "nobody"; again(`${CYC_LINES.nobody}\n\n${CYC_LINES.nobodyGift}`); } },
+          { label: `"My name is ${G.data.name || "my own"}."`, fn: () => { r.named = "true"; again(`"${G.data.name || "That"}! A good name to chew on. You I'll eat last of all, and the others first. That is my guest-gift." He laughs till the cave rings.`); } },
+        ]);
+        return;
+      }
+      if (r.drunk >= 3) {
+        r.asleep = true; a.held = 1e9; a.appeased = true; a.state = "idle"; a.sprite.setVelocity(0, 0);
+        ui(this).closeTalk(); G.say(`"More!" The third bowl, and his eye rolls. ${CYC_LINES.sleeps}`);
+        return;
+      }
+      again(`"Give me more, more!" He drains it in one swallow. "This is ambrosia and nectar! Our vines make nothing like it." (${3 - r.drunk} more and he's done for.)`);
+    } });
+    opts.push({ label: "Sing to him of Galatea (Ourania)", fn: () => {
+      const inst = curInstrument(), need = Math.max(1, (G.data.aretai.Ourania ?? 3) + inst.power + (G.lore("nereid") >= 1 ? 1 : 0) - 1), roll = d12();
+      if (roll <= need) { r.calmDay = today; r.friend++; a.appeased = true; r.trapped = false; again(`You sing of the Nereid who walks on the foam, whiter than milk, and of the giant who sits on the cliff and calls to her. His great eye fills, and spills, and he weeps like rain off a roof. "Nobody has ever sung to me of her." He is gentle with you after that. (d12 ${roll}, needed 1–${need})${r.friend === 3 ? "\n\nHe calls you his friend now, the only one he has." : ""}`); }
+      else { ui(this).closeTalk(); G.say(`"What do you know of her, little worm?" Your song has only made him angry. (d12 ${roll}, needed 1–${need})`); fight(); }
+    } });
+    opts.push({ label: "Ask for a guest-gift, in the name of Zeus", fn: () => { ui(this).closeTalk(); G.say(CYC_LINES.zeus); this.time.delayedCall(1200, () => fight()); } });
+    opts.push({ label: outside ? "Back away" : "Make a run for it", fn: () => { ui(this).closeTalk(); if (outside && !this.aggressionRoll(a)) { G.say("He watches you go, and spits, and goes back to his sheep."); a.appeased = true; } else if (outside) a.charge(20); else fight(); } });
+    return opts;
+  }
+  cycCalmNow() { const r = cycRec(); return r.state === "whole" && (r.calmDay === G.dayNumber || r.friend >= 3); }
   creatureEvent(_a: Animal, _what: "slain" | "appeased") {}
   /** How the ground underfoot slows you (mud in the marsh, sand on the shore). */
   /** What water is under your feet: 0 none, 1 shallows, 2 deep. */
@@ -3969,14 +4014,14 @@ abstract class PlayScene extends Phaser.Scene {
       if (from.kind === "centaur" && this.openGround(x, y) && Math.random() < 0.5) this.dropItem("Arrow", 1, x, y, "arrowStuck");
       return;
     }
-    const hit = landBlow(blowOf(6));
-    let dmg = armorWard(from.kind === "stymphalian" ? "uncanny" : "weapon", hit.dmg);
+    const hit = landBlow(blowOf(from.kind === "cyclops" ? 9 : 6));
+    let dmg = armorWard(from.kind === "stymphalian" ? "uncanny" : from.kind === "cyclops" ? "beast" : "weapon", hit.dmg);
     if (dmg > 0 && livingTurns()) { dmg = 0; G.say("Your living armor shifts and the arrow glances off."); }
     G.heal(-dmg); G.addFatigue(1); this.invuln = 0.8;
     this.cameras.main.shake(100, 0.004);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
     const hurt = dmg > 0 ? `(−${dmg} Vitality)` : "(no harm done)";
-    G.say(from.kind === "stymphalian" ? `A bronze feather strikes you${hit.where}! ${hurt}` : `An arrow from the ${beast(from.kind)} hits you${hit.where}! ${hurt}`);
+    G.say(from.kind === "stymphalian" ? `A bronze feather strikes you${hit.where}! ${hurt}` : from.kind === "cyclops" ? `A rock the size of a sheep hits you${hit.where}! ${hurt}` : `An arrow from the ${beast(from.kind)} hits you${hit.where}! ${hurt}`);
     if (G.data.vitality <= 0) this.struckDown(from);
   }
 
@@ -6088,7 +6133,9 @@ Object.assign(PROFILES, {
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 /** How much less often the scarcer plants turn up on a stretch of country. */
 const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.45, Rare: 0.15 };
-const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 };
+const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 }, CYC = { x: 26, y: 6 };
+/** The one Cyclops in the world (cyclops.ts). */
+const cycRec = (): CyclopsRec => (G.data.cyclops ??= newCyclops());
 
 /**
  * Where a citadel's road comes in: the edge between the middle screen of its gate side and the land beyond. Both
@@ -6243,6 +6290,7 @@ class WildScene extends PlayScene {
   hasSpring = false;
   hasRevel = false;
   hasCave = false;
+  hasCyclops = false;
   naiad?: Phaser.GameObjects.Image;
   satyrs: Phaser.GameObjects.Image[] = [];
   danceT = 0;
@@ -6448,6 +6496,11 @@ class WildScene extends PlayScene {
     const dist0 = Math.abs(wx) + Math.abs(wy);
     if (!G.data.anchors.cave && plain && this.key !== G.data.anchors.spring && this.key !== G.data.anchors.satyrs && ((this.rec.terrain === 4 && dist0 >= 2) || dist0 >= 3)) G.data.anchors.cave = this.key;
     this.hasCave = this.key === G.data.anchors.cave;
+    // The Cyclops: the first screen of the high rough lands four or more stadia out (CYCLOPS_HERE forces it in tests).
+    const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
+    if ((cycHere || !G.data.anchors.cyclops) && plain && ![G.data.anchors.spring, G.data.anchors.satyrs, G.data.anchors.cave].includes(this.key) && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.max(Math.abs(wx), Math.abs(wy)) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    this.hasCyclops = this.key === G.data.anchors.cyclops && plain;
+    if (this.hasCyclops) ring0(CYC.x, CYC.y + 3, 6, (x, y) => { objs[y][x] = -1; });
     if (this.hasCave) ring0(CAVE_AT.x, CAVE_AT.y + 1, 3, (x, y) => { objs[y][x] = -1; });
     this.hasSpring = this.key === G.data.anchors.spring;
     this.hasRevel = this.key === G.data.anchors.satyrs;
@@ -6474,6 +6527,7 @@ class WildScene extends PlayScene {
       const keepClear: [number, number, number][] = [];
       if (this.lm) keepClear.push([this.lm.x, this.lm.y, this.lm.def.r + 2]);
       if (this.hasCave) keepClear.push([CAVE_AT.x, CAVE_AT.y + 1, 4]);
+      if (this.hasCyclops) keepClear.push([CYC.x, CYC.y + 3, 7]);
       if (this.hasSpring) keepClear.push([SPRING.x, SPRING.y, 5]);
       if (this.hasRevel) keepClear.push([REVEL.x, REVEL.y, 6]);
       if (this.rec.crossroads) keepClear.push([cx, cy, 3]);
@@ -6516,6 +6570,7 @@ class WildScene extends PlayScene {
     if (e === "S") { sx = at("S", cx) * TILE + 8; sy = (WH - 1.5) * TILE; }
     G.data.entryAt = null;
     if (e === "C") { sx = CAVE_AT.x * TILE + 8; sy = (CAVE_AT.y + 1.6) * TILE; }
+    if (e === "Y") { sx = CYC.x * TILE + 8 + (cycRec().sealed ? 0 : 30); sy = (CYC.y + 3.4) * TILE; }
     G.data.entry = ""; G.data.scene = "Wild";
     this.makePlayer(sx, sy);
     this.ambience = new Ambience(this, G, { outdoor: true, terrain: this.landTerrain, layer: this.objects });
@@ -6537,6 +6592,7 @@ class WildScene extends PlayScene {
     if (!this.isSea) { this.spawnCreatures(p, gen); this.packUp(); } else { this.animals = []; this.chase = new Map(); }
     if (this.memory) this.recallCreatures(this.memory);
     if (plain) this.spawnMythborn();
+    if (this.hasCyclops) this.setupCyclops(); else { this.cyc = undefined; this.cycFlock = []; }
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
@@ -8333,7 +8389,7 @@ class WildScene extends PlayScene {
     this.monster = undefined; this.meeting = ""; this.shootT = 1.5;
     const m = monsterFor(this.rec.terrain);
     if (!m || (m.kind === "skeleton" && this.rec.barrow)) return; // a known barrow keeps its own dead
-    if (this.depth < WANDER_MIN_DEPTH || !this.monsterHour(m.when)) return;
+    if (this.depth < WANDER_MIN_DEPTH || !this.monsterHour(m.when) || this.hasCyclops) return;
     const roll = 1 + Math.floor(Math.random() * 12);
     if (roll < wanderTarget(this.depth)) return;
     this.spawnMonster(m.kind);
@@ -8620,6 +8676,124 @@ class WildScene extends PlayScene {
     u.showTalk(title, CENTAUR_SUB[mood], said, opts);
   }
 
+  // ---------------------------------------------------------------- the Cyclops' screen (cyclops.ts)
+  cyc?: Animal; cycBoulder?: Phaser.GameObjects.Image; cycSolid?: Phaser.Physics.Arcade.StaticGroup; cycFlock: Animal[] = [];
+  cycT = 0; cycComing = false; cycHomeT = 0; cycRockT = 0; cycZzz?: Phaser.GameObjects.Text;
+  /** Is he out with the flock now (by day), or shut in the cave (dusk and night)? */
+  get cycOut() { return G.isDay && G.data.clock < G.daylight - 1; }
+  setupCyclops() {
+    const r = cycRec(); this.cyc = undefined; this.cycFlock = []; this.cycComing = false; this.cycZzz = undefined;
+    const mx = CYC.x * TILE + 8, by = (CYC.y + 2) * TILE + 4;
+    this.add.image(mx, by, "cyccave").setOrigin(0.5, 1).setDepth(footDepth(by));
+    const rock = this.physics.add.staticGroup();
+    for (const [ox, w] of [[-26, 20], [26, 20]] as [number, number][]) { const b = rock.create(mx + ox, by - 16, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(w, 30); }
+    const top = rock.create(mx, by - 40, "") as Phaser.Physics.Arcade.Sprite; top.setVisible(false); (top.body as Phaser.Physics.Arcade.StaticBody).setSize(70, 20);
+    this.physics.add.collider(this.player, rock);
+    this.cycBoulder = this.add.image(mx, by + 2, "cyboulder").setOrigin(0.5, 1).setDepth(footDepth(by + 2));
+    this.cycSolid = this.physics.add.staticGroup();
+    const bs = this.cycSolid.create(mx, by - 8, "") as Phaser.Physics.Arcade.Sprite; bs.setVisible(false); (bs.body as Phaser.Physics.Arcade.StaticBody).setSize(34, 18);
+    this.physics.add.collider(this.player, this.cycSolid);
+    const sc = this;
+    this.targets.push({ x: mx, y: by + 6, get label() { const c = cycRec(); return c.sealed ? "Climb down through the smoke-hole" : sc.cycShut() ? "The boulder across the cave mouth" : "Enter the giant's cave"; }, act: () => sc.enterCyclops() });
+    this.cycArrange(true);
+    const line = r.sealed ? "The giant's boulder still stops his cave, and always will. His flock wanders untended on the slopes; smoke no longer rises from the hole in the rock above." : r.state === "slain" ? CYC_LINES.seenSlain : r.state === "blind" && this.cycOut ? CYC_LINES.seenBlind : this.cycOut ? CYC_LINES.seen : CYC_LINES.seenNight;
+    this.time.delayedCall(1000, () => G.say(line));
+    if (!r.met) { r.met = true; loreTo("cyclops", 1); }
+  }
+  /** The boulder is across the mouth: at night while he lives, and for good if he died with it shut. */
+  cycShut() { const r = cycRec(); return !!r.sealed || (r.state !== "slain" && !this.cycOut); }
+  /** Put him, his flock and the boulder where the hour says (on arrival, and when dusk or dawn comes while you're here). */
+  cycArrange(first = false) {
+    const r = cycRec(), mx = CYC.x * TILE + 8, by = (CYC.y + 2) * TILE + 4, shut = this.cycShut();
+    this.cycBoulder?.setPosition(shut ? mx : mx + 46, by + 2).setDepth(footDepth(by + 2));
+    this.cycSolid?.getChildren().forEach((c) => { (c as Phaser.Physics.Arcade.Sprite).setPosition(shut ? mx : mx + 46, by - 8); ((c as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.StaticBody).reset(shut ? mx : mx + 46, by - 8); });
+    const flockOut = r.state === "slain" || this.cycOut;
+    if (flockOut && !this.cycFlock.length) {
+      const home = new Phaser.Geom.Rectangle(mx - 150, by + 10, 300, 130);
+      for (let i = 0; i < 5; i++) {
+        const sx = first ? home.x + Math.random() * home.width : mx + (i - 2) * 10, sy = first ? home.y + Math.random() * home.height : by + 10;
+        const a = new Animal(this, "sheep", sx, sy, home, (x, y) => this.free(x, y)); a.sprite.setScale(i === 0 ? 1.9 : 1.6); a.appeased = true; a.rolled = true; a.hungerT = 1e9;
+        this.physics.add.collider(a.sprite, this.objects); this.animals.push(a); this.cycFlock.push(a);
+      }
+    }
+    if (!flockOut && this.cycFlock.length) { for (const a of this.cycFlock) { const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); a.sprite.destroy(); } this.cycFlock = []; }
+    const want = r.state !== "slain" && this.cycOut;
+    if (want && !this.cyc) {
+      const blind = r.state === "blind";
+      const x = blind ? mx : first ? mx + (Math.random() - 0.5) * 160 : mx, y = blind ? by + 6 : first ? by + 40 + Math.random() * 60 : by + 8;
+      const a = new Animal(this, "cyclops", x, y, new Phaser.Geom.Rectangle(mx - 150, by + 10, 300, 130), (px, py) => this.free(px, py));
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite); this.animals.push(a); this.cyc = a;
+      a.decide = () => { if (!this.cycCalm()) { this.cycComing = true; G.say(`The giant has seen you. He comes striding down the slope, shaking the ground. "${CYC_LINES.greet.slice(1, 36)}..."`); } };
+      if (blind) { a.held = 1e9; a.appeased = true; a.sprite.setFrame(2); }
+      if (this.cycAsleep()) { a.held = 1e9; a.appeased = true; }
+      if (this.cycCalm()) a.appeased = true;
+      const sc = this;
+      this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 4; },
+        get label() { if (!a.sprite.active || a.state === "dead" || a.state === "charge" || a.state === "recoil" || cycRec().state === "blind") return ""; return sc.cycAsleep() ? (G.count("HardStake") ? "Put out the sleeping giant's eye" : "The giant sleeps it off, snoring") : `Speak with ${G.lore("cyclops") >= 1 ? "the Cyclops" : "the giant"}`; },
+        act: () => sc.cycTalkOut() });
+    }
+    if (!want && this.cyc) {
+      // Home at dusk: he drives the flock in and shuts the door.
+      const a = this.cyc; this.cyc = undefined; const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1);
+      this.tweens.add({ targets: a.sprite, x: mx, y: by - 6, alpha: 0, duration: 1600, onComplete: () => a.sprite.destroy() });
+      if (!first) G.say("Dusk: the giant drives his flock up into the cave and rolls the great stone across the mouth behind them.");
+    }
+  }
+  cycAsleep() { const r = cycRec(); return !!r.asleep && r.drunkDay === G.dayNumber && r.state === "whole"; }
+  cycCalm() { const r = cycRec(); return r.state === "whole" && (r.calmDay === G.dayNumber || r.friend >= 3); }
+  /** Each frame on his screen: he comes at you to ask who you are; blind, he throws rocks at what he hears; at dusk he goes in. */
+  cycTick(dt: number) {
+    if (!this.hasCyclops) return;
+    if ((this.cycHomeT -= dt) <= 0) { this.cycHomeT = 1; this.cycArrange(); }
+    const a = this.cyc, r = cycRec(); if (!a || !a.sprite.active || a.state === "dead") return;
+    const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+    if (r.state === "blind") {
+      a.sprite.setFrame(2).setVelocity(0, 0);
+      const moving = this.player.body!.velocity.length() > 20 && !SNEAK.on;
+      if (d < 180 && moving && (this.cycRockT -= dt) <= 0 && !this.paused) { this.cycRockT = 2.6 + Math.random() * 1.5; this.shootAt(a, 0x8d877b); if (Math.random() < 0.3) G.say("The blind giant lifts his head at the sound of you, and heaves a rock."); }
+      return;
+    }
+    if (this.cycAsleep()) {
+      a.sprite.setFrame(3).setVelocity(0, 0);
+      if (!this.cycZzz) { this.cycZzz = this.add.text(a.sprite.x + 10, a.sprite.y - 22, "z z Z", { fontFamily: FONT, fontSize: "9px", color: "#f2e6c9" }).setDepth(a.sprite.y + 50); this.tweens.add({ targets: this.cycZzz, alpha: 0.3, y: a.sprite.y - 28, duration: 1400, yoyo: true, repeat: -1 }); }
+      if (a.hp >= 0 && a.hp < QUARRY.cyclops.hp) { r.asleep = false; a.held = 0; a.appeased = false; this.cycZzz?.destroy(); this.cycZzz = undefined; G.say("The blow wakes him. He comes up roaring, and he is not drunk enough."); a.charge(30); }
+      return;
+    }
+    if (this.cycComing && a.state !== "charge" && a.state !== "recoil") {
+      if (d > 34) { a.state = "walk"; a.tx = this.player.x; a.ty = this.player.y; a.timer = 1; }
+      else { this.cycComing = false; a.state = "idle"; a.timer = 4; a.sprite.setVelocity(0, 0); this.cycTalkOut(); }
+    }
+  }
+  /** Into his cave (by day, or through the smoke-hole if it was shut for good). At night the boulder keeps you out. */
+  enterCyclops() {
+    if (this.leaving) return;
+    const r = cycRec();
+    if (!r.sealed && this.cycShut()) {
+      if (this.cycCalm()) { G.say("You call out, and after a while the boulder grinds aside a crack. \"The singer! Come in, then, and be quick.\""); }
+      else { G.say(r.state === "blind" ? "The boulder is across the mouth. Inside, the blind giant is moving about, groping, muttering." : "The boulder is across the mouth: a stone the size of a house. From inside, a giant's snoring and the shifting of sheep."); return; }
+    }
+    if (r.sealed) G.say("You lower yourself through the smoke-hole on a twist of your belt and drop into the dark.");
+    G.data.scene = "Cyclops"; G.data.entry = "Y"; G.data.px = -1;
+    this.goTo("Cyclops");
+  }
+  /** Talking with him out on the slope: what he wants is to know who you are, and your wine. */
+  cycTalkOut(said?: string) {
+    const a = this.cyc; if (!a || !a.sprite.active) return;
+    const r = cycRec(), u = ui(this);
+    if (this.cycAsleep()) { this.cycBlind(true); return; }
+    const opts = this.cycOpts(a, (t) => this.cycTalkOut(t), () => { u.closeTalk(); a.appeased = false; a.rolled = true; a.charge(30); }, true);
+    u.showTalk(this.cycCalm() ? CYCLOPS_NAME : G.lore("cyclops") >= 1 ? "The Cyclops" : "A one-eyed giant", "A son of Poseidon, shepherd of the mountain", said ?? (this.cycCalm() ? CYC_LINES.greetCalm : CYC_LINES.greet), opts);
+    void r;
+  }
+  /** Out on the slope, he drank himself to sleep: the eye, with the stake (he wakes, but you are in the open). */
+  cycBlind(outside: boolean) {
+    const a = this.cyc, r = cycRec(); if (!a) return;
+    if (!G.count("HardStake")) { G.say(G.count("OliveStake") ? "Green wood won't pierce that eye. Harden the point in a fire first." : "He sleeps, snoring like a landslide. You'd need something long and sharp, and hard. His own club leans in the cave."); return; }
+    G.removeItem("HardStake", 1); r.state = "blind"; r.asleep = false; this.cycZzz?.destroy(); this.cycZzz = undefined;
+    a.held = 1e9; a.appeased = true; this.cameras.main.shake(600, 0.006); SOUND.sfx("hurt");
+    G.say(CYC_LINES.blinded);
+    this.cycAfterBlind(outside);
+  }
   // ---------------------------------------------------------------- the wild folk (wildfolk.ts)
   folkMeet?: { m: Meeting; imgs: Phaser.GameObjects.Image[]; name: string; done: boolean; t: number; item?: string; run?: { gx: number; gy: number; left: number }; sang?: boolean };
   lairFolk: Phaser.GameObjects.Image[] = [];
@@ -8652,7 +8826,7 @@ class WildScene extends PlayScene {
   setupWildfolk() {
     this.folkMeet = undefined; this.lairFolk = [];
     this.setupLair();
-    if (this.rec.lair || this.monster || this.site || this.memory) return;
+    if (this.rec.lair || this.monster || this.site || this.memory || this.hasCyclops) return;
     const T0 = globalThis as { WILDFOLK_PCT?: number; WILDFOLK_KIND?: string };
     if (Math.random() * 100 >= (T0.WILDFOLK_PCT ?? (this.depth >= 1 ? MEET_CHANCE * 100 : 0))) return;
     const coast = this.seaCoast, fresh = !this.rec.shore && this.water.length >= 3;
@@ -10395,6 +10569,11 @@ class WildScene extends PlayScene {
   // ---- what you do for them
   /** A creature slain or calmed: it may be a wolf at the flock, or the boar that went for the hunter. */
   creatureEvent(a: Animal, what: "slain" | "appeased") {
+    if (a === this.cyc && what === "slain") {
+      const r = cycRec(); r.state = "slain"; r.asleep = false; this.cycZzz?.destroy(); this.cycZzz = undefined; this.cyc = undefined;
+      G.earn("Kleos", 3, "you killed the Cyclops"); const v = G.addFavor("Poseidon", -4);
+      this.time.delayedCall(900, () => G.say(`Polyphemus, son of Poseidon, crashes down on the slope like a felled oak, and his flock scatters bleating. (${favorNow("Poseidon", v)})`));
+    }
     for (const g of this.ways) {
       if (g.raiders.includes(a)) g.helpedRaid = true;
       if (g.beast === a && what === "slain") {
@@ -10720,6 +10899,7 @@ class WildScene extends PlayScene {
     this.departures(dt);
     this.updateMythborn(dt);
     this.wildfolkTick(dt);
+    this.cycTick(dt);
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);
@@ -11395,6 +11575,242 @@ class CaveScene extends PlayScene {
     }
     if (obj === T.STALAG) { G.say("A stalagmite: stone grown up from the floor, drip by drip, over an age. Leave it be."); return; }
     if (obj === T.CAVEWALL || obj === T.CAVEFACE) { G.say("Solid rock."); return; }
+  }
+}
+
+// ------------------------------------------------------------------ the Cyclops' cave (cyclops.ts)
+const YW = 30, YH = 22, YMOUTH = { x: 15, y: 19 };
+class CyclopsScene extends PlayScene {
+  objects!: Phaser.Tilemaps.TilemapLayer;
+  giant?: Animal; boulder?: Phaser.GameObjects.Image; boulderSolid?: Phaser.Physics.Arcade.StaticGroup;
+  homeT = 0; angryT = 0; zzzT?: Phaser.GameObjects.Text; dawnOut = false; grabT = 0;
+  constructor() { super("Cyclops"); }
+  get shut() { const r = cycRec(); return !!r.sealed || (r.state !== "slain" && (r.trapped || !(G.isDay && G.data.clock < G.daylight - 1)) && !this.dawnOut); }
+
+  create() {
+    this.leaving = false; this.dawnOut = false; this.giant = undefined; this.zzzT = undefined;
+    const r = cycRec();
+    // One great chamber, roughly round, and the passage to the mouth at the bottom.
+    const grid: number[][] = [];
+    for (let y = 0; y < YH; y++) { grid.push([]); for (let x = 0; x < YW; x++) { const inside = Math.hypot((x - 15) / 13, (y - 9.5) / 8.6) <= 1 + Math.sin(x * 1.7 + y) * 0.04; grid[y].push(inside || (y >= 16 && Math.abs(x - 15) <= 2 && y < YH - 1) ? 0 : 1); } }
+    const objs: number[][] = [], ground: number[][] = [];
+    const isWall = (x: number, y: number) => (grid[y]?.[x] ?? 1) === 1;
+    for (let y = 0; y < YH; y++) { objs.push([]); ground.push([]); for (let x = 0; x < YW; x++) { ground[y].push(isWall(x, y - 1) && !isWall(x, y) ? T.CAVESHADE : (x * 7 + y * 13) % 5 === 0 ? T.CAVEFLOOR2 : T.CAVEFLOOR); objs[y].push(isWall(x, y) ? (isWall(x, y + 1) ? T.CAVEWALL : T.CAVEFACE) : -1); } }
+    const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: YW, height: YH });
+    const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
+    const groundL = map.createBlankLayer("ground", ts)!; groundL.putTilesAt(ground, 0, 0);
+    this.objects = map.createBlankLayer("objects", ts)!; this.objects.putTilesAt(objs, 0, 0); this.objects.setCollision(SOLID).setDepth(1);
+    for (const L of [groundL, this.objects]) L.forEachTile((t) => { if (t.index >= 0) t.tint = 0xf0d8b8; });
+    this.cameras.main.setBackgroundColor("#0e0c0a");
+    this.physics.world.setBounds(0, 0, YW * TILE, YH * TILE); this.cameras.main.setBounds(0, 0, YW * TILE, YH * TILE);
+    this.setupInput(); inDark = false; this.targets = [];
+    // His things.
+    const put = (key: string, tx: number, ty: number, solid?: [number, number]) => {
+      const img = this.add.image(tx * TILE, ty * TILE, key).setOrigin(0.5, 1).setDepth(footDepth(ty * TILE));
+      if (solid) { const g = this.physics.add.staticGroup(), b = g.create(tx * TILE, ty * TILE - solid[1] / 2 - 1, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(solid[0], solid[1]); this.solids.push(g); }
+      return img;
+    };
+    this.solids = [];
+    put("cybed", 15, 4, [40, 8]); put("hearth", 10, 11, [26, 8]); put("cyclub", 24, 6, [8, 6]); put("cyrack", 25, 10, [30, 8]); put("cyrack", 25, 15, [30, 8]);
+    put("cypails", 21, 16); put("cypen", 5, 8, [44, 10]); put("cypen", 5, 14, [44, 10]);
+    const heap = put("hoard", 8, 4); this.add.image(10 * TILE, 4 * TILE, "lmbones").setDepth(4 * TILE).setAlpha(0.9); this.add.image(6 * TILE, 5 * TILE, "lmbones").setDepth(5 * TILE).setAlpha(0.9);
+    if (r.hoard) heap.setVisible(false);
+    const T0 = this.targets, sc = this, today = () => G.dayNumber;
+    const hostile = () => !!this.giant && this.giant.sprite.active && this.giant.state !== "dead" && cycRec().state === "whole" && !this.cycCalmNow() && !(cycRec().asleep && cycRec().drunkDay === G.dayNumber);
+    const watched = (what: string) => { if (hostile()) { G.say(`Not with him watching you. ${what}`); return true; } return false; };
+    T0.push({ x: 15 * TILE, y: 4 * TILE + 6, get label() { return cycRec().fleeceDay === today() ? "" : "Take a fleece from the giant's bed"; }, act: () => { if (watched("")) return; cycRec().fleeceDay = today(); G.say(`Fleeces as big as sails. You cut one down to something you can carry. (${give("Wool", 2)})`); } });
+    T0.push({ x: 25 * TILE, y: 10 * TILE + 6, get label() { return cycRec().cheeseDay === today() ? "" : "Take cheeses from the racks"; }, act: () => { if (watched("He counts his cheeses.")) return; cycRec().cheeseDay = today(); G.say(`Each cheese is the size of a shield. You take what you can carry. (${give("Cheese", 3)})`); } });
+    T0.push({ x: 21 * TILE, y: 16 * TILE + 4, get label() { return cycRec().milkDay === today() ? "" : "Fill your jar from the milk pails"; }, act: () => { if (watched("")) return; cycRec().milkDay = today(); G.say(`Pails of milk and whey, as big as bathtubs. (${give("Milk", 3)})`); } });
+    T0.push({ x: 5 * TILE, y: 8 * TILE + 4, label: "The pens of lambs and kids", act: () => G.say("Lambs and kids penned apart by age, the firstlings, the middle ones and the newborn. A careful shepherd, whatever else he is.") });
+    T0.push({ x: 8 * TILE, y: 4 * TILE + 6, get label() { return cycRec().hoard ? "" : "Search the heap of bones"; }, act: () => {
+      const c = cycRec(); if (c.hoard || watched("")) return;
+      c.hoard = true; heap.setVisible(false); const silver = 30 + Math.floor(Math.random() * 20); G.data.silver += silver;
+      G.say(`Picked bones, and what the men wore when he caught them: +${silver} silver, ${give("Aspis", 1)}, ${give("OldCoin", 2)}, ${give("Amber", 1)}. Sailors, by their rings.`);
+    } });
+    T0.push({ x: 24 * TILE, y: 6 * TILE + 6, label: "The giant's club", act: () => {
+      if (watched("")) return;
+      const blade = ["axe", "Knife", "Kopis", "sword", "SilverDagger"].find((b) => G.count(b) > 0);
+      if (!blade) { G.say("An olive trunk, green, as long as the mast of a twenty-oared ship, drying for a club. You'd need a blade to cut anything from it."); return; }
+      if (G.count("OliveStake") || G.count("HardStake")) { G.say("You've already cut a stake from it."); return; }
+      const b = labor(EFFORT.chop ?? 3, 8, "Techne"); if (b === null) return;
+      G.say(`You hack a fathom's length from the green olive trunk with your ${ITEMS[blade]?.name.toLowerCase() ?? blade} and shave it to a point. (${give("OliveStake", 1)})${b}`);
+    } });
+    T0.push({ x: 10 * TILE, y: 11 * TILE + 6, label: "The giant's hearth", act: () => {
+      if (G.count("OliveStake")) { if (watched("")) return; G.removeItem("OliveStake", 1); G.say(`You thrust the point into the embers and turn it until it chars hard and black. (${give("HardStake", 1)})`); return; }
+      G.say(G.isDay ? "Embers under ash, warm still. He'll build it up when he comes home." : "A fire you could roast an ox on.");
+    } });
+    // The mouth: the boulder, or the daylight.
+    this.boulder = this.add.image(YMOUTH.x * TILE + 8, (YMOUTH.y + 1) * TILE + 2, "cyboulder").setOrigin(0.5, 1).setDepth(footDepth((YMOUTH.y + 1) * TILE));
+    this.boulderSolid = this.physics.add.staticGroup();
+    const bs = this.boulderSolid.create(YMOUTH.x * TILE + 8, YMOUTH.y * TILE + 8, "") as Phaser.Physics.Arcade.Sprite; bs.setVisible(false); (bs.body as Phaser.Physics.Arcade.StaticBody).setSize(48, 16);
+    T0.push({ x: YMOUTH.x * TILE + 8, y: (YMOUTH.y - 1) * TILE + 4, get label() { return sc.mouthLabel(); }, act: () => sc.mouth() });
+    // You.
+    let sx = YMOUTH.x * TILE + 8, sy = (YMOUTH.y - 2) * TILE + 4;
+    if (G.data.entry === "Y" && cycRec().sealed) { sx = 15 * TILE; sy = 8 * TILE; } // down through the smoke-hole
+    if (G.data.entry === "" && G.data.px > 0 && G.data.scene === "Cyclops") { sx = G.data.px; sy = G.data.py; }
+    G.data.entry = ""; G.data.scene = "Cyclops";
+    this.makePlayer(sx, sy); this.player.setCollideWorldBounds(true);
+    this.physics.add.collider(this.player, this.objects); this.physics.add.collider(this.player, this.boulderSolid);
+    for (const g of this.solids) this.physics.add.collider(this.player, g);
+    this.buildTrunks(); this.animals = [];
+    this.placeBoulder();
+    // Is he home? At night (and while you're shut in by day, he's out with the flock).
+    if (r.state !== "slain" && !(G.isDay && G.data.clock < G.daylight - 1)) this.giantHome(false);
+    else if (r.state === "blind" && r.trapped && G.isDay) this.blindDawn();
+    this.cameras.main.fadeIn(300);
+    if (!this.giant) G.say(r.state === "slain" ? "The giant's cave, silent but for the lambs." : r.trapped ? "Shut in. Daylight shows round the edges of the boulder; he has taken the flock out and stopped the door behind him." : "The giant's cave: pens of lambs and kids, racks of cheeses, pails of milk. The master is out with his flock.");
+  }
+  solids: Phaser.Physics.Arcade.StaticGroup[] = [];
+  placeBoulder() { const shut = this.shut; this.boulder?.setVisible(shut); this.boulderSolid?.getChildren().forEach((c) => { ((c as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.StaticBody).enable = shut; }); }
+  mouthLabel() {
+    const r = cycRec();
+    if (this.dawnOut) return "Get out under the flock";
+    if (!this.shut) return "Go out into the daylight";
+    if (r.state === "slain" || r.sealed) return "Climb to the smoke-hole";
+    if (r.state === "blind" && r.trapped) return "Wait for dawn by the door";
+    return "Push at the boulder";
+  }
+  mouth() {
+    const r = cycRec();
+    if (this.dawnOut) { this.underTheRam(); return; }
+    if (!this.shut) { this.leaveCave(); return; }
+    if (r.state === "slain" || r.sealed) {
+      const k = G.data.aretai.Kratos ?? 3, roll = d12(), need = k + 2; G.addFatigue(15);
+      if (roll <= need) { G.say(`You climb the sooty rock to the smoke-hole and squeeze out into the air. (Kratos d12 ${roll}, needed 1–${need}; −15 Energy)`); r.trapped = false; this.leaveCave(true); }
+      else G.say(`You slip on the soot and fall back to the floor. (Kratos d12 ${roll}, needed 1–${need}; −15 Energy)`);
+      return;
+    }
+    if (r.state === "blind" && r.trapped) { ui(this).choose("Wait out the night by the door, in the dark, with the blind giant groping about?", () => ui(this).sleep(this, false, "You wait out the night pressed against the rock by the door. Twice his hand passes over you in the dark.", true)); return; }
+    G.say(`You set your shoulder to the stone and heave. It doesn't stir. Twenty-two good four-wheeled wagons couldn't shift it.${r.state === "whole" && this.giant ? " Behind you, the giant laughs." : ""}`);
+  }
+  leaveCave(smoke = false) {
+    if (this.leaving) return;
+    const [wx, wy] = (G.data.anchors.cyclops ?? "0,0").split(",").map(Number);
+    G.data.wx = wx; G.data.wy = wy; G.data.entry = "Y"; G.data.scene = "Wild"; G.data.px = -1;
+    if (smoke) G.data.entry = "Y";
+    this.goTo("Wild");
+  }
+
+  /** He comes home (at dusk while you're inside, or he's there when you arrive at night). */
+  giantHome(arriving: boolean) {
+    const r = cycRec();
+    const x = arriving ? YMOUTH.x * TILE + 8 : 15 * TILE, y = arriving ? (YMOUTH.y - 1) * TILE : 6 * TILE;
+    const a = new Animal(this, "cyclops", x, y, new Phaser.Geom.Rectangle(4 * TILE, 3 * TILE, 22 * TILE, 13 * TILE), (px, py) => this.openGround(px, py));
+    this.physics.add.collider(a.sprite, this.objects); for (const g of this.solids) this.physics.add.collider(a.sprite, g);
+    a.decide = () => {}; a.rolled = true; a.appeased = true;
+    this.animals.push(a); this.giant = a;
+    const sc = this;
+    this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 4; },
+      get label() { const c = cycRec(); if (!a.sprite.active || a.state === "dead" || a.state === "charge" || a.state === "recoil") return ""; if (c.state === "blind") return ""; if (c.asleep && c.drunkDay === G.dayNumber) return G.count("HardStake") ? "Drive the stake into his eye" : "The giant sleeps, dead drunk"; return `Speak with ${sc.cycCalmNow() ? CYCLOPS_NAME : G.lore("cyclops") >= 1 ? "the Cyclops" : "the giant"}`; },
+      act: () => sc.giantTalk() });
+    if (r.state === "blind") { a.appeased = true; G.say(arriving ? "The blind giant gropes his way in with the flock, and feels for the boulder, and rolls it shut." : "The blind giant is here, sitting by the cold hearth, turning his ruined face toward every sound."); if (arriving) r.trapped = true; this.placeBoulder(); return; }
+    if (this.cycCalmNow()) { G.say(arriving ? "The giant comes in with his flock and rolls the boulder shut. He sees you, and smiles. \"The singer! Stay, eat.\"" : `${CYCLOPS_NAME} is home, milking his ewes by the fire. He waves you in.`); this.placeBoulder(); return; }
+    r.trapped = true; this.placeBoulder();
+    if (arriving) { this.cameras.main.shake(400, 0.004); G.say("The light goes. Something huge fills the mouth of the cave: the giant, driving his flock in. He heaves up the great boulder and sets it in the doorway. You are shut in with him."); }
+    else if (r.asleep && r.drunkDay === G.dayNumber) { G.say("The giant lies sprawled by his fire, dead drunk, snoring like a landslide."); return; }
+    this.time.delayedCall(arriving ? 1600 : 600, () => { if (this.giant === a && a.state !== "dead") this.giantTalk(); });
+  }
+  giantTalk(said?: string) {
+    const a = this.giant, r = cycRec(); if (!a || !a.sprite.active || a.state === "dead") return;
+    if (r.asleep && r.drunkDay === G.dayNumber) { this.putOutEye(); return; }
+    const fight = () => { ui(this).closeTalk(); a.appeased = false; a.held = 0; a.charge(999); };
+    const opts = this.cycOpts(a, (t) => this.giantTalk(t), fight, false);
+    ui(this).showTalk(this.cycCalmNow() ? CYCLOPS_NAME : G.lore("cyclops") >= 1 ? "The Cyclops" : "A one-eyed giant", "In his cave, by his fire", said ?? (this.cycCalmNow() ? CYC_LINES.greetCalm : CYC_LINES.greetIn), opts);
+  }
+  putOutEye() {
+    const a = this.giant, r = cycRec(); if (!a) return;
+    if (!G.count("HardStake")) { G.say(G.count("OliveStake") ? "Green wood. Harden the point in his fire first, while he sleeps." : "He sleeps. His club leans against the wall, green olive wood, and his fire is burning."); return; }
+    G.removeItem("HardStake", 1); r.state = "blind"; r.asleep = false; this.zzzT?.destroy(); this.zzzT = undefined;
+    a.held = 0; a.appeased = true; this.cameras.main.shake(700, 0.007); SOUND.sfx("hurt");
+    G.say(CYC_LINES.blinded);
+    this.cycAfterBlind(false);
+    this.time.delayedCall(4000, () => G.say("He gropes about the cave, roaring, feeling along the walls for you. Keep still, or keep low (X), and keep away from his hands. At dawn he'll have to let the flock out."));
+  }
+  /** Dawn, after the blinding: he opens the door and sits in it, feeling the sheep go by. */
+  blindDawn() {
+    this.dawnOut = true; this.placeBoulder();
+    const a = new Animal(this, "cyclops", YMOUTH.x * TILE + 8, (YMOUTH.y + 0.4) * TILE, new Phaser.Geom.Rectangle(YMOUTH.x * TILE, YMOUTH.y * TILE, 16, 8));
+    a.decide = () => {}; a.rolled = true; a.appeased = true; a.held = 1e9; a.sprite.setFrame(2).setImmovable(true);
+    this.animals.push(a); this.giant = a;
+    G.say(CYC_LINES.dawn);
+  }
+  underTheRam() {
+    const r = cycRec(); this.dawnOut = true;
+    ui(this).showTalk("The door, at dawn", "The blind giant sits in it, feeling every back that goes by", "The flock crowds past him, out to the pasture. The great ram, the leader, is last, with a fleece you could hide a man in.", [
+      { label: "Cling under the belly of the great ram (Kratos)", fn: () => this.slipOut("Kratos", 2, CYC_LINES.ram) },
+      { label: "Crawl out among the sheep (Metis)", fn: () => this.slipOut("Metis", 0, "You go out on hands and knees between the woolly bodies, and his hands pass over the backs above you.") },
+    ]);
+    void r;
+  }
+  slipOut(aret: string, bonus: number, how: string) {
+    const r = cycRec(), roll = d12(), need = (G.data.aretai[aret] ?? 3) + bonus;
+    if (roll <= need) {
+      r.trapped = false; r.tries = 0;
+      ui(this).showTalk("Out, into the morning", "The ship's way is down the slope", `${how} (${aret} d12 ${roll}, needed 1–${need})\n\nYou're out. Behind you he sits in his doorway, blind, listening.`, [
+        { label: "Slip away in silence", fn: () => { ui(this).closeTalk(); G.earn("Kleos", 1, "you escaped the Cyclops' cave"); this.leaveCave(); } },
+        { label: `Shout your name back at him${r.named === "nobody" ? " (it was never Nobody)" : ""}`, fn: () => {
+          ui(this).closeTalk(); r.shouted = true; const v = G.addFavor("Poseidon", -3); G.earn("Kleos", 2, "you named yourself to the Cyclops"); G.earn("Hubris", 1, "the boast");
+          G.say(`"Cyclops! If anyone asks who put out your eye, tell them it was ${G.data.name || "I"}!" He rises and lifts his hands to the sky: "Hear me, Poseidon, Earth-Shaker, if I am truly your son..." (${favorNow("Poseidon", v)})`);
+          this.time.delayedCall(1500, () => this.leaveCave());
+        } },
+      ]);
+      return;
+    }
+    r.tries = (r.tries ?? 0) + 1; ui(this).closeTalk();
+    G.say(`His hand closes on you. (${aret} d12 ${roll}, needed 1–${need})`);
+    if (this.giant) this.struck(this.giant);
+  }
+
+  creatureEvent(a: Animal, what: "slain" | "appeased") {
+    if (a !== this.giant || what !== "slain") return;
+    const r = cycRec(), wasShut = this.shut; r.state = "slain"; r.asleep = false; this.zzzT?.destroy();
+    if (wasShut) { r.sealed = true; r.trapped = true; }
+    G.earn("Kleos", 3, "you killed the Cyclops"); const v = G.addFavor("Poseidon", -4);
+    this.time.delayedCall(900, () => G.say(`Polyphemus, son of Poseidon, falls across his own hearth and does not rise. (${favorNow("Poseidon", v)})${r.sealed ? " And the boulder is still in the door, where no one living can move it. There is a smoke-hole, high in the rock." : ""}`));
+  }
+
+  struckDown(a: Animal | string) { const r = cycRec(); r.trapped = false; r.asleep = false; super.struckDown(a); } // (you wake far from here: he must have thrown you out like a gnawed bone)
+  picked() { return ((G.data as unknown as { cycPicked?: Record<string, number> }).cycPicked ??= {}); }
+  mapKey() { return "cyclops"; }
+  openGround(x: number, y: number) { const o = this.objects.getTileAt(Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1; return !BLOCKING.includes(o); }
+  clearObject(_x: number, _y: number) { /* the giant's rock */ }
+  subjectAt(): string | null { return null; }
+  useItem() {
+    const tool = G.selectedItem && ITEMS[G.selectedItem.id].kind === "tool" ? G.selectedItem.id : null;
+    if (this.tryStrike(tool)) return;
+    G.say("The giant's rock: blackened with a hundred years of smoke.");
+  }
+
+  update(_t: number, dms: number) {
+    const dt = dms / 1000, r = cycRec();
+    this.updateAnimals(dt);
+    // Dusk while you're inside, and he's out: he comes home.
+    if ((this.homeT -= dt) <= 0) {
+      this.homeT = 0.5;
+      if (!this.giant && r.state !== "slain" && !this.dawnOut && !(G.isDay && G.data.clock < G.daylight - 1)) this.giantHome(true);
+      if (this.dawnOut && !G.isDay) { this.dawnOut = false; }
+      this.placeBoulder();
+    }
+    const a = this.giant;
+    if (a && a.sprite.active && a.state !== "dead") {
+      const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+      if (r.asleep && r.drunkDay === G.dayNumber && r.state === "whole") {
+        a.held = 1e9; a.sprite.setFrame(3).setVelocity(0, 0);
+        if (!this.zzzT) { this.zzzT = this.add.text(a.sprite.x + 10, a.sprite.y - 22, "z z Z", { fontFamily: FONT, fontSize: "9px", color: "#f2e6c9" }).setDepth(a.sprite.y + 50); this.tweens.add({ targets: this.zzzT, alpha: 0.3, y: a.sprite.y - 28, duration: 1400, yoyo: true, repeat: -1 }); }
+        if (a.hp >= 0 && a.hp < QUARRY.cyclops.hp) { r.asleep = false; a.held = 0; a.appeased = false; this.zzzT?.destroy(); this.zzzT = undefined; G.say("He wakes with a roar at the blow, and he is not drunk enough."); a.charge(999); }
+      } else if (r.state === "whole" && r.trapped && !this.cycCalmNow() && a.appeased && !ui(this).talkPanel && a.state !== "charge" && a.state !== "recoil") {
+        // Shut in with him, and nothing more to say: he reaches for you.
+        if ((this.angryT += dt) > 4) { this.angryT = 0; G.say("He's done talking. The giant reaches for you."); a.appeased = false; a.held = 0; a.charge(999); }
+      } else if (r.state === "blind" && !this.dawnOut) {
+        a.sprite.setFrame(2);
+        // Groping: he goes toward any sound you make, and his hands find you if you're close and not keeping still or low.
+        const loud = this.player.body!.velocity.length() > 20 && !SNEAK.on;
+        if (loud && d < 140) { a.held = 0; a.state = "walk"; a.tx = this.player.x; a.ty = this.player.y; a.timer = 1; }
+        if (d < 16 && (this.grabT -= dt) <= 0 && (loud || Math.random() < dt * 0.4)) { this.grabT = 1.8; this.struck(a); }
+      }
+    }
+    if (this.dawnOut && a) a.sprite.setFrame(2).setVelocity(0, 0);
+    this.common(dt);
   }
 }
 
@@ -15229,7 +15645,7 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
   pixelArt: true,
   physics: { default: "arcade", arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, UIScene],
+  scene: [BootScene, TitleScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UIScene],
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
