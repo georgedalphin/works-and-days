@@ -17,6 +17,8 @@ import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
+import * as FAMILY from "./family";
+import { newFamily, underRoof, curfewAfterDark, choreProgress, choreDef, choreAsk, choreHow, giverName, setChore, finishChore, growUp, type Parent } from "./family";
 import { fishHere, fishDef, type FishDef } from "./fishing";
 import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festivals";
 import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_SONGS, type Melody } from "./music";
@@ -286,6 +288,38 @@ const TALK_TOPICS: Record<string, string[]> = {
   farm_bees: ["bees", "thyme", "poppy", "wildrose", "bear", "mountaintea", "swallow"],
 };
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Your family's lines for the journal and the quest list. */
+function familyLines(): string[] {
+  const f = G.data.family; if (!f) return [];
+  const [m, d] = f.parents;
+  if (f.elder) return [`• ${m.name} and ${d.name}, your mother and father, are old now and keep the house.`];
+  const out: string[] = [];
+  const c = f.chore;
+  if (c) { const [ok, prog] = choreProgress(G, c); out.push(`• Chore for ${giverName(G, c.from)}: ${choreDef(c.id)?.title.toLowerCase()}. ${ok ? `Done: go and tell ${giverName(G, c.from).replace("your ", "")}.` : `${cap1(prog)}. ${choreHow(c)}`}`); }
+  else out.push("• No chore set. Ask your mother or father if there's anything to do.");
+  const cf = curfewAfterDark(G.data.lifeStage);
+  out.push(`• Your parents' trust: ${f.trust}/10.${cf < Infinity ? ` Be home ${cf === 0 ? "by dark" : `within ${cf} hours of dark`}.` : ""}${f.grounded === G.dayNumber ? " You're to stay on the farm today." : ""}`);
+  return out;
+}
+/** Who carries you home when you're struck down: your father, if you still live under his roof. */
+const homeRescue = (who: string) => underRoof(G) ? `${G.data.family!.parents.find((p) => !p.female)?.name ?? "Your father"} finds you and carries you home.` : `${who} finds you and carries you home.`;
+/** What the village does for a small child, once a season each. */
+const CHILD_KIND: Record<string, { label: string; act: (v: Villager) => string }> = {
+  eudora: { label: "Ask Eudora if there's anything sweet", act: () => { G.addOrDrop("Honey", 1); return `Eudora laughs, and wipes her hands, and gives you a twist of honeycomb from the jar she keeps for children. "Don't tell your mother I spoil you." (Honey)`; } },
+  lykos: { label: "Ask Lykos if you can work the bellows", act: () => { G.addFatigue(6); const h = G.addFavor("Hephaestus", 1, 4); return `Lykos grunts, and lets you. You pump until your arms ache, and the coals go white, and he pours the bronze, and it's the best thing you've ever seen. (Energy −6, Hephaestus ${h >= 0 ? "+" : ""}${h})`; } },
+  theron: { label: "Ask Theron about the old days", act: () => `Theron sits you on a sack and tells you about the year the river froze, and the wolf that came into the village, and your father as a boy.${hearsay({ who: "Theron", topics: "theron" })}` },
+  myrrhine: { label: "Ask Myrrhine to teach you a prayer", act: () => { const a = G.addFavor("Artemis", 1, 4); return `Myrrhine kneels to your height and teaches you the little prayer to Artemis, who watches over children: hands up, palms open, and a promise to be brave. (Artemis ${a >= 0 ? "+" : ""}${a})`; } },
+};
+/** The stories parents tell. */
+const TALES = ["how Prometheus stole fire from the gods in a hollow fennel stalk", "how Demeter searched the whole world for Persephone, and why the winter comes", "of the great flood, and Deucalion and Pyrrha throwing stones over their shoulders that rose up as people",
+  "of Arachne, who wove better than a goddess and was sorry for it", "how the baby Hermes stole Apollo's cattle and walked them home backwards", "how Heracles strangled two serpents in his cradle",
+  "of Orpheus, whose singing made the stones get up and follow", "of Phaethon, who drove the chariot of the sun and fell", "of Baucis and Philemon, who fed two strangers and found they were gods",
+  "of Pandora's jar, and the hope left at the bottom of it", "of the Cyclopes in the earth, forging Zeus' thunder", "how Theseus found his way out of the Labyrinth on a thread"];
+/** What old parents tell a grown child (the game's quieter rules). */
+const ADVICE = ["Sow in the god's own hour, Demeter's for grain. Things sown in their hour grow finer.", "A goat that's loved gives twice the milk. Pet them every day.", "Never turn your back on a boar. Back away slow, and it'll let you go.",
+  "Wolves hunt in the dark. Carry fire if you must be out.", "Feed a stranger at your gate: you never know who walks in an old man's cloak.", "Pray at dawn, when the gods are listening.",
+  "Don't go into the deep water: the shallows you can wade, the deep will take you.", "Keep the manger full and the trough too, or there's no milk in the morning.", "Theron pays fair at the mill, and the stalls pay better for what they deal in.",
+  "If you're lost, follow a road. Roads go to people."];
 const lc1 = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 /**
  * Now and then, what someone talks about teaches you about a thing in the world: what it is (Basics), or, from
@@ -821,7 +855,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
-    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.bodies = []; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
+    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.kin = []; this.kinDone = false; this.growAsked = false; this.bodies = []; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
@@ -2077,6 +2111,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.errandTick(dt);
     this.herdTick(dt);
     this.mateTick(dt);
+    this.kinTick(dt);
     this.dangerTick(dt);
     if (this.madUntil > this.time.now && !G.warded("Dionysus")) { const v = this.player.body!.velocity; this.player.setVelocity(-v.x, -v.y); }
     this.divineTick(dt);
@@ -2395,10 +2430,10 @@ abstract class PlayScene extends Phaser.Scene {
     for (const b of this.animals) if (b.state === "charge" || b.state === "recoil") { b.state = "idle"; b.sprite.setVelocity(0, 0); }
     if (typeof a === "string") {
       if (G.data.lifeThread <= 0) { ui(this).death(a); return; }
-      ui(this).sleep(this, true, `You are struck down by ${a}. Someone finds you and carries you home.\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`); return;
+      ui(this).sleep(this, true, `You are struck down by ${a}. ${homeRescue("Someone")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`); return;
     }
     if (G.data.lifeThread <= 0) { ui(this).death(`${LORE[a.kind]?.name ?? a.kind}`); return; }
-    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. A shepherd finds you and carries you home.\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`);
+    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. ${homeRescue("A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`);
   }
 
   /** Space with a tool (or bare hands) at a creature right in front of you: a Thymos check to land a blow. */
@@ -4276,7 +4311,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (f.role === "home" && f.age === "adult") opts.push({ label: "Travel with me instead", fn: () => { f.role = "follow"; f.with = true; f.chore = undefined; if (f.from === "road") f.until = G.dayNumber + roadDays(G.data.aretai.Phoenix ?? 3); u.closeTalk(); respawn(); G.say(`${f.name} puts down ${f.female ? "her" : "his"} work and takes up a spear. "At last."`); } });
     }
     // Marriage: to someone who is beloved to you, with a garland.
-    if (f.role !== "spouse" && !G.spouse && G.rel(f.id) >= MARRY_REL) opts.push({ label: `Ask ${f.name} to marry you${held?.id === "Garland" ? " (offer the garland)" : " (you'll want a garland)"}`, fn: () => {
+    if (f.role !== "spouse" && !G.spouse && G.rel(f.id) >= MARRY_REL && G.data.lifeStage >= 3) opts.push({ label: `Ask ${f.name} to marry you${held?.id === "Garland" ? " (offer the garland)" : " (you'll want a garland)"}`, fn: () => {
       if (held?.id !== "Garland") { again(`You open your mouth, and close it again. You can't ask with empty hands: a wedding wants a garland. (Hold a garland, and ask.)`); return; }
       G.removeItem("Garland", 1); f.role = "spouse"; f.with = false; f.chore = f.chore ?? "hearth"; f.until = undefined;
       const h = G.addFavor("Hera", 2, 10), a = G.addFavor("Aphrodite", 1, 10); G.earn("Pathos", 1, "you were married");
@@ -4292,6 +4327,121 @@ abstract class PlayScene extends Phaser.Scene {
     const role = (f.role === "spouse" ? (f.female ? "your wife" : "your husband") : f.role === "home" ? `lives with you: ${CHORE_NAME[f.chore ?? "trade"].toLowerCase()}` : f.with ? "travels with you" : "your companion, resting at the farm") + (left >= 0 ? ` · moves on ${left <= 1 ? "tomorrow" : `in ${left} days`}` : "");
     const line = said ?? (f.role === "spouse" ? pick([`"There you are."`, `"Come and sit a while."`, `"The house is quiet without you."`]) : f.role === "home" ? pick([`"Plenty to do around here. I like it."`, `"Good day to you."`, `"The goats are fat and the jars are full."`]) : (f.until !== undefined && f.until - G.dayNumber <= 1 ? `"The road's calling me again. I'll be gone by morning, I think. Unless you'd have me stay and work your land."` : pick([`"Ready when you are."`, `"Where to?"`, `"I'm with you."`])));
     u.showTalk(f.name, `${f.title} · ${role} · ${relLabel(G.rel(f.id))} (${G.rel(f.id) >= 0 ? "+" : ""}${G.rel(f.id)})`, line, opts);
+  }
+  // ---------------------------------------------------------------- your mother and father
+  kin: { p: Parent; s: Phaser.GameObjects.Sprite; t: Target; tx: number; ty: number; hx: number; hy: number; wait: number; animT: number; facing: number }[] = [];
+  kinDone = false; kinCheckT = 0; growAsked = false;
+  /** Your parents in the scene: about the farm by day (an old mother keeps to the house), in the house at night. */
+  spawnKin() {
+    const f = G.data.family!, key = this.scene.key, day = G.isDay && G.data.weather !== "rain";
+    f.parents.forEach((p, i) => {
+      const stays = f.elder && p.female;
+      const inHouse = key === "House" && (!day || stays), onFarm = key === "Farm" && day && !stays;
+      if (!inHouse && !onFarm) return;
+      const tex = `parent_${p.id}_${f.elder ? "e" : "a"}`;
+      if (!this.textures.exists(tex)) makeFigureTexture(this, tex, p.look, { ...p.extras, stage: f.elder ? "elder" : "adult" });
+      const x = inHouse ? (5 + i * 7) * TILE + 8 : DOOR_X + (i ? 44 : -44), y = inHouse ? 8 * TILE : (DOOR.ty + 3 + i) * TILE;
+      const s = this.add.sprite(x, y, tex, 0).setDepth(y);
+      const sc = this;
+      const t: Target = { get x() { return s.x; }, get y() { return s.y + 2; }, get label() { return s.visible ? `Talk to ${p.name} (${p.female ? "your mother" : "your father"})` : ""; }, act: () => sc.talkParent(p) };
+      this.targets.push(t);
+      this.kin.push({ p, s, t, tx: x, ty: y, hx: x, hy: y, wait: 1 + Math.random() * 3, animT: 0, facing: 0 });
+    });
+  }
+  kinTick(dt: number) {
+    if ((this.kinCheckT -= dt) <= 0) { this.kinCheckT = 1; this.familyWatch(); }
+    const f = G.data.family; if (!f || !this.player) return;
+    if (!this.kinDone) { this.kinDone = true; this.spawnKin(); }
+    if (this.paused) return;
+    for (const k of this.kin) {
+      const s = k.s;
+      if (this.scene.key === "Farm") s.setVisible(G.isDay); // at dusk they go in
+      if (!s.visible) continue;
+      let vx = 0, vy = 0; k.wait -= dt;
+      const d = Math.hypot(k.tx - s.x, k.ty - s.y), slow = f.elder ? 10 : 22;
+      if (d > 3) { vx = (k.tx - s.x) / d * slow; vy = (k.ty - s.y) / d * slow; }
+      else if (k.wait <= 0) {
+        k.wait = 4 + Math.random() * 7;
+        if (this.scene.key === "House") { k.tx = (3 + Math.random() * 13) * TILE; k.ty = (5.5 + Math.random() * 4.5) * TILE; }
+        else { const r = f.elder ? 40 : 150; k.tx = Phaser.Math.Clamp(k.hx + (Math.random() - 0.5) * r * 2, 3 * TILE, 45 * TILE); k.ty = Phaser.Math.Clamp(k.hy + (Math.random() - 0.5) * r, 12 * TILE, 28 * TILE); }
+      }
+      if (Math.hypot(this.player.x - s.x, this.player.y - s.y) < 22) { vx = 0; vy = 0; k.facing = Math.abs(this.player.x - s.x) > Math.abs(this.player.y - s.y) ? (this.player.x < s.x ? 1 : 2) : this.player.y < s.y ? 3 : 0; } // they stop to look at you
+      [vx, vy] = this.companionStep(s, vx, vy, dt);
+      const moving = Math.abs(vx) + Math.abs(vy) > 1;
+      if (moving) { k.animT += dt; k.facing = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : vy < 0 ? 3 : 0; }
+      s.setFrame(k.facing * POSES + (moving ? [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(k.animT / 0.16) % 4] : POSE.stand)).setDepth(s.y);
+    }
+  }
+  /** Once a second: Aretai to place from growing up, a chore finished, the curfew, a day kept home. */
+  familyWatch() {
+    const key = this.scene.key, home = key === "Farm" || key === "House", u = ui(this);
+    if ((G.data.growth ?? 0) > 0 && home && !this.growAsked && !u.modal && !u.talkPanel) { this.growAsked = true; this.openGrowth(); }
+    const f = G.data.family; if (!f || f.elder || G.data.lifeStage > 3) return;
+    const today = G.dayNumber, mum = f.parents.find((p) => p.female), dad = f.parents.find((p) => !p.female);
+    const c = f.chore;
+    if (c && !c.told && choreProgress(G, c)[0]) { c.told = true; G.say(`Chore done: ${choreDef(c.id)?.title.toLowerCase() ?? "the chore"}. Go and tell ${giverName(G, c.from)}.`); }
+    const cf = curfewAfterDark(G.data.lifeStage);
+    if (!home && cf < Infinity && G.data.clock > G.daylight + cf && f.late !== today) {
+      f.late = today;
+      G.say(cf === 0 ? `The sun is down, and you were to be home by dark. ${mum?.name ?? "Your mother"} will be at the door.` : `It's late: you were meant to be home ${cf <= 1.5 ? "soon after dark" : "well before now"}. Your parents will be wondering.`);
+    }
+    if (home && f.late === today && f.scolded !== today) {
+      f.scolded = today; f.trust = Math.max(0, f.trust - 1);
+      G.say(`${(G.data.lifeStage === 0 ? mum : dad)?.name ?? "Your mother"} is waiting for you. "Where have you BEEN? We thought the wolves had you!" (Trust ${f.trust}/10)`);
+    }
+    if (!home && f.grounded === today && f.defied !== today) {
+      f.defied = today; f.trust = Math.max(0, f.trust - 1);
+      G.say(`You slip off the farm, though you were told to stay. They'll know. (Trust ${f.trust}/10)`);
+    }
+  }
+  /** Growing up: the new Aretai points, placed one at a time. */
+  openGrowth(said?: string) {
+    const u = ui(this), left = G.data.growth ?? 0;
+    if (left <= 0) { u.closeTalk(); return; }
+    const opts = ARETAI_ORDER.filter((a) => (G.data.aretai[a] ?? 0) < 12).map((a) => ({ label: `${a} ${G.data.aretai[a] ?? 0} → ${(G.data.aretai[a] ?? 0) + 1}`, fn: () => {
+      G.data.aretai[a] = (G.data.aretai[a] ?? 0) + 1; G.data.growth = left - 1;
+      G.essenceMax = essencePools(G.data.aretai);
+      if (G.data.growth > 0) this.openGrowth(`${a} rises to ${G.data.aretai[a]}.`); else { u.closeTalk(); G.say(`${a} rises to ${G.data.aretai[a]}. You've grown into yourself.`); }
+    } }));
+    opts.push({ label: "Later", fn: () => { u.closeTalk(); G.say(`(${left} Aretai point${left === 1 ? "" : "s"} still to place: they'll be offered when you're next home.)`); } });
+    u.showTalk("You've grown", `${G.stage.name}, age ${G.age} · ${left} Aretai point${left === 1 ? "" : "s"} to place`, `${said ? `${said}\n\n` : ""}A year older, and more than a year changed. Where has the growing gone? (One point at a time; 12 is the most anyone can have.)`, opts);
+  }
+  /** Talking with your mother or father. */
+  talkParent(p: Parent, said?: string) {
+    const u = ui(this), f = G.data.family!, today = G.dayNumber, again = (t: string) => this.talkParent(p, t);
+    const mom = p.female, role = mom ? "your mother" : "your father", her = mom ? "her" : "him", young = G.data.lifeStage;
+    const opts: { label: string; fn: () => void }[] = [];
+    const c = f.chore, mine = !!c && c.from === p.id;
+    if (!f.elder && young <= 3) {
+      if (c && mine) {
+        const [ok, prog] = choreProgress(G, c);
+        if (ok) opts.push({ label: "It's done!", fn: () => { const r = finishChore(G); again(`${pick(mom ? [`"Oh, well done! What would I do without you?"`, `"There's my good child." She kisses the top of your head.`, `"Already? You're quicker than your father."`] : [`"Good work. That's how it's done."`, `He ruffles your hair. "We'll make a farmer of you yet."`, `"Hm." He checks it over, and nods. "Well done."`])} ${r}`); } });
+        else opts.push({ label: "What was it you wanted again?", fn: () => again(`"${choreAsk(c)}"\n\n(${choreHow(c)} ${cap1(prog)}.)`) });
+      } else if (c && !mine) opts.push({ label: "Is there anything else to do?", fn: () => again(`"Haven't you something to do for ${giverName(G, c.from).replace("your ", "")}? Go on, then."`) });
+      else opts.push({ label: "Is there anything I can do?", fn: () => {
+        const n = setChore(G);
+        if (f.chore) again(`"${choreAsk(f.chore)}"\n\n(${choreHow(f.chore)}${f.chore.from !== p.id ? ` It's ${giverName(G, f.chore.from)} who wants it.` : ""})`);
+        else again(n ? `"${n}"` : `"Not today, love. Run along and play."`);
+      } });
+    }
+    if (f.storyDay !== today) opts.push({ label: f.elder ? `Sit with ${her} a while` : "Tell me a story", fn: () => {
+      f.storyDay = today;
+      const tale = pick(TALES), h = hearsay({ who: p.name, chance: 1 });
+      again(`${f.elder ? `You sit with ${p.name} in the sun by the door, and ${mom ? "she" : "he"} tells you, as ${mom ? "she" : "he"} told you when you were small, ${tale}.` : young <= 1 ? `${p.name} ${mom ? "pulls you onto her lap" : "settles by the fire with you"} and tells you ${tale}.` : `You're too old for stories, but ${p.name} tells you anyway: ${tale}.`}${h}`);
+    } });
+    if (!f.elder && f.helpDay !== today) opts.push({ label: mom ? "Help her at the hearth" : "Help him in the field", fn: () => {
+      f.helpDay = today; G.addFatigue(6); if (today % 3 === 0) f.trust = Math.min(10, f.trust + 1);
+      const learn = mom ? recipeTalk({ who: p.name, friend: true, pron: "she" }) : hearsay({ who: p.name, topics: "farm_grain", chance: 1 });
+      again(`${mom ? "You chop and stir and taste while she works, and she tells you what she's doing as she does it." : "You walk the furrows with him, carrying what he needs, and he talks about the soil and the weather and the gods of the field."} (Energy −6)${learn}`);
+    } });
+    if (f.elder && f.helpDay !== today) opts.push({ label: `Ask ${her} advice`, fn: () => { f.helpDay = today; again(`"${pick(ADVICE)}"`); } });
+    const pr = G.npcRec(`parent_${p.id}`);
+    if (pr.hugged !== today) opts.push({ label: `Hug ${her}`, fn: () => { pr.hugged = today; G.addFatigue(-4); again(`${pick(mom ? ["She holds you a long moment, and smells of bread and smoke.", "She laughs and hugs you back, hard."] : ["He lifts you off your feet, grunting.", "He pats your back, awkward and pleased."])} (Energy +4)`); } });
+    const cfw = curfewAfterDark(young);
+    const sub = `${role}${f.elder ? " · old now, keeping the house" : ` · trust ${f.trust}/10${young <= 2 ? ` · home ${cfw === 0 ? "by dark" : `by ${cfw} hours after dark`}` : ""}`}`;
+    const line = said ?? (f.elder ? pick([`"There's my ${young >= 6 ? "grey-headed child" : "farmer"}."`, `"Sit down, sit down. You work too hard."`, `"The olives look well this year."`])
+      : c && mine && !choreProgress(G, c)[0] ? `"${choreAsk(c)}"` : pick(mom ? [`"There you are."`, `"Wash your hands before you touch the bread."`, `"Mind you're back by dark."`] : [`"Hm? Oh, it's you."`, `"Keep out from under the ox."`, `"Fine day for it."`]));
+    u.showTalk(p.name, sub, line, opts);
   }
   /** Blood-Blessed (Ares' grace): the wound bleeds, and a moment later it costs the creature another blow's worth. */
   bleed(a: Animal) {
@@ -4846,7 +4996,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -5281,7 +5431,8 @@ class CreationScene extends Phaser.Scene {
       }
       case "stage": {
         const ls = this.ls;
-        const young = this.stage < 3 ? " Children aren't trained in a trade yet: your Training gives nothing until you're grown." : this.stage === 3 ? " An Apprentice is still learning: your Training gives 3 points less." : "";
+        const young = (this.stage < 3 ? " Children aren't trained in a trade yet: your Training gives nothing until you're grown." : this.stage === 3 ? " An Apprentice is still learning: your Training gives 3 points less, and works for a master of it." : "")
+          + (this.stage <= 3 ? ` You'll live at home with your mother and father, who set the day's chore${this.stage === 0 ? " (a gentle way to learn the farm)" : ""} and want you home ${this.stage === 0 ? "by dark" : this.stage <= 2 ? "not long after dark" : "when you like"}. You grow a stage older every six years.` : "");
         head("How old are you?", `A life can begin at any of twelve stages, about six years each. The young have more Life Thread and toughness but fewer Aretai points; the old know more but have little thread left. Each stage has a god watching over it.\n${ls.name}, age ${ls.age}: ${ls.thread} Life Thread${ls.vit ? `, ${ls.vit > 0 ? "+" : ""}${ls.vit} Vitality` : ""}, ${ls.aretaiPoints} Aretai points, ${ls.expertise} Expertise. ${ls.gift}: ${ls.giftText}${ls.live ? "" : " (Its effect comes in a later build.)"}${young}`);
         const cw = (PW - 12) / 2, ch = 52, y0 = 222;
         LIFE_STAGES.forEach((e, i) => {
@@ -5490,8 +5641,24 @@ class CreationScene extends Phaser.Scene {
     if (ast.rel) { for (const id of Object.keys(VILLAGERS)) if (!ast.relWith || ast.relWith === id) st.npcRec(id).rel = ast.rel; }
     d.lifeStage = this.stage; d.startAge = this.ls.age; d.lifeThread = d.threadMax = this.ls.thread;
     d.vitality = st.vitalityMax;
+    if (this.stage <= 3) { // a young life: at home with a mother and a father, and smaller tools
+      const r = rng(d.seed ^ 0x9a7e17), used = new Set<string>();
+      const mf = makeFolk(r, "mother", "adult", true, used), ff = makeFolk(r, "father", "adult", false, used);
+      d.family = newFamily([
+        { id: "mother", name: mf.name, female: true, look: { ...mf.look, hair: this.look.hair }, extras: { long: true } },
+        { id: "father", name: ff.name, female: false, look: { ...ff.look, skin: this.look.skin }, extras: { beard: true } },
+      ]);
+      const drop = this.stage === 0 ? ["axe", "mattock", "bow", "Arrow", "spear"] : this.stage === 1 ? ["bow", "Arrow", "spear"] : [];
+      for (const id of drop) st.removeItem(id, 999);
+      d.spearGiven = true; d.spearHotbar = true;
+    }
     d.birth = { sign: sign.name, birthright: br.name, training: tr.name, hamartia: [ham.name, ham.text], astheneia: [ast.name, ast.text], moros: [mor.name, mor.text] };
-    st.say(`${d.name}, ${sign.name.replace(/^The /, "born under the ")}, of the ${br.name.replace(/^The /, "")}, trained in ${tr.name.toLowerCase()}.`);
+    st.say(`${d.name}, ${sign.name.replace(/^The /, "born under the ")}, of the ${br.name.replace(/^The /, "")}, ${this.stage < 3 ? "being raised toward" : "trained in"} ${tr.name.toLowerCase()}.`);
+    if (d.family) {
+      const [m, f] = d.family.parents;
+      st.say(`You are ${this.ls.age}, and you live with your mother ${m.name} and your father ${f.name} on their farm. Talk to them (E): they'll have something for you to do.`);
+      const c = setChore(st); if (c) st.say(c);
+    }
     startLife(this, st);
   }
 }
@@ -11282,6 +11449,7 @@ class WildScene extends PlayScene {
   /** The brigands' demand, and what you can do about it. */
   parley(g: WayGroup, said?: string) {
     const u = ui(this), live = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed), n = live.length;
+    if (G.data.lifeStage === 0) { this.brigandsLeave(g, pick([`They look at you, and at each other. "It's a child." "Go home to your mother, little one." They melt back into the brush: no one lays a hand on a child under Aphrodite's eye.`, `"Leave it," the leader says. "I'll not have the gods on me for a child." They let you by.`])); return; }
     g.phase = "parley";
     const toll = g.cutthroat ? G.data.silver : Math.min(G.data.silver, 6 + 4 * n + this.depth * 2);
     const go = (msg: string) => { u.closeTalk(); this.brigandsLeave(g, msg); };
@@ -13014,6 +13182,10 @@ class VillageScene extends PlayScene {
     const f = w.folk, u = ui(this);
     w.sprite.setVelocity(0, 0); w.doing = "idle"; w.wait = 6;
     w.facing = Math.abs(this.player.x - w.sprite.x) > Math.abs(this.player.y - w.sprite.y) ? (this.player.x < w.sprite.x ? 1 : 2) : this.player.y < w.sprite.y ? 3 : 0;
+    if (f.age === "child" && G.data.lifeStage <= 2) { // one child to another
+      const q = [`"Want to play?"`, `"My father says your father's goats are the fattest in the valley."`, `"I can climb higher than you. I bet."`, `"Have you seen the smith's dog? It ate a whole cheese."`];
+      this.folkTalk(w, h, q[Math.floor(Math.random() * q.length)]); return;
+    }
     if (f.age === "child") {
       const q = ["\"Are you the new farmer? Do you have a goat? Can I see it?\"", "\"I found a beetle this big. Bigger.\"", "\"My mother says not to talk to strangers. Are you a stranger?\"", "\"Is it true there are horse-men in the forest?\""];
       u.showTalk(f.name, `a child of ${h.trade.name}`, q[Math.floor(Math.random() * q.length)], []);
@@ -13025,8 +13197,8 @@ class VillageScene extends PlayScene {
   /** Talking with someone of a village household: getting to know them, their big quest, and asking them to join you. */
   folkTalk(w: Walker, h: Household, said: string) {
     const f = w.folk, u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.folkTalk(w, h, t);
-    const opts: { label: string; fn: () => void }[] = [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
-    const shop = HOUSE_WARES[h.trade.id];
+    const opts: { label: string; fn: () => void }[] = f.age === "child" ? [] : [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
+    const shop = f.age === "child" ? undefined : HOUSE_WARES[h.trade.id];
     if (shop) opts.push({ label: h.trade.id === "weaver" ? "Buy clothes" : "Ask about the old gear on the wall", fn: () => this.houseShop(f.name, h, shop) });
     if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught && teachNear(G.rel(f.id), 5)) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
       if (G.rel(f.id) < 5) { again(`"Maybe, when I know you better." (Friendship +5 needed)`); return; }
@@ -13034,6 +13206,18 @@ class VillageScene extends PlayScene {
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
     if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
+    // A child of the village to play with, if you're young too; a grown-up's treat for a small one.
+    if (f.age === "child" && G.data.lifeStage <= 2 && rec.played !== today) opts.push({ label: `Play with ${f.name}`, fn: () => {
+      rec.played = today; G.addFatigue(-5); ui(this).changeRel(f.id, 1);
+      const game = pick(["knucklebones in the dust, and you lose, and then win", "tag round the well until the potter shouts at you both", "hide and seek among the jars", "at being heroes: you're Achilles and the dog is Hector", "at mud-pie offerings to a god you make up between you", "with a hoop and a stick down the road and back"]);
+      let secret = "";
+      if (!rec.secret && G.rel(f.id) >= 4) { rec.secret = true; G.addOrDrop("Amber", 1); secret = `\n\nAfterwards ${f.name} takes you by the hand to a secret place behind the mill and digs up a treasure, wrapped in a rag: a lump of amber with a fly in it. "You can have it. You're my best friend." (Amber)`; }
+      again(`You play ${game}. (Energy +5, +1 with ${f.name})${secret}`);
+    } });
+    if (f.age !== "child" && G.data.lifeStage === 0 && rec.treat !== today) opts.push({ label: "Look up at them hopefully", fn: () => {
+      rec.treat = today; const it = pick(["Figs", "Plum"]); G.addOrDrop(it, 1);
+      again(`${f.name} laughs. "Here, little one." ${f.female ? "She" : "He"} gives you ${it === "Figs" ? "a fig" : "a plum"}. "Off you go now, and mind the road."`);
+    } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -14065,6 +14249,15 @@ class UIScene extends Phaser.Scene {
       }
       this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n${gain ? `(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${cw.note}` : cw.note}${talkLearn({ who: v.name, topics: v.id, god: v.patron, terrain: 3, mod: -2, friend: r >= 4, pron: ["eudora", "myrrhine"].includes(v.id) ? "she" : "he" })}`);
     } });
+    // An apprentice's master, and the kindnesses of the village to a small child.
+    const fam = G.data.family, ch = fam?.chore;
+    if (ch && ch.from === v.id && !fam!.elder) {
+      const [ok, prog] = choreProgress(G, ch);
+      opts.push(ok ? { label: `Tell ${v.name} the work is done`, fn: () => this.talkTo(v, `"${pick(["Good. You're learning.", "That'll do. That'll do very well.", "Not bad. Not bad at all."])}" ${finishChore(G)}`) }
+        : { label: `Ask ${v.name} about your work`, fn: () => this.talkTo(v, `"${choreAsk(ch)}"\n\n(${choreHow(ch)} ${cap1(prog)}.)`) });
+    }
+    const season = G.data.year * 4 + Math.floor(G.data.month / 3), kind = CHILD_KIND[v.id];
+    if (fam && G.data.lifeStage <= 1 && kind && fam.kind[v.id] !== season) opts.push({ label: kind.label, fn: () => { fam.kind[v.id] = season; this.changeRel(v.id, 1); this.talkTo(v, `${kind.act(v)} (+1 with ${v.name})`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${v.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today;
@@ -14635,6 +14828,12 @@ class UIScene extends Phaser.Scene {
       delete G.data.signs[s.id]; this.closeDev(); ps.showSign(s);
     });
     btn("Forget this year's signs", x0 + 430, () => { G.data.signs = {}; G.say("This year's signs can be seen again."); });
+    const ab = this.add.text(x0 + 24, y0 + h - 100, "A year older", { ...font, fontSize: "14px", backgroundColor: "#2a3a4a", padding: { x: 8, y: 4 } as Phaser.Types.GameObjects.Text.TextPadding });
+    ab.setInteractive({ useHandCursor: true }).on("pointerdown", () => {
+      G.data.startAge += 1; const notes = growUp(G); G.essenceMax = essencePools(G.data.aretai);
+      this.closeDev(); for (const n of notes) G.say(n); G.say(`(You are ${G.age}: ${G.stage.name}.)`);
+      const ps = this.playScene(); if (ps) { dressPlayer(ps); ps.scene.restart(); }
+    }); root.add(ab);
     root.add(this.add.text(W / 2, y0 + h - 26, "` or Esc to close", { ...font, fontSize: "12px", color: "#9fb4c8" }).setOrigin(0.5, 0));
   }
   /** Go forward to the 1st of month m (next year if it's not ahead of us), at dawn, and redraw the world. */
@@ -14851,6 +15050,7 @@ class UIScene extends Phaser.Scene {
     add("REQUESTS", G.data.requests.map((q) => `• ${UIScene.reqText(q)}`));
     add("THE GODS ASK", Object.entries(G.data.divine.quests).filter(([, q]) => q).map(([g, q]) => `• ${g}: ${q!.qty} ${ITEMS[q!.item].name.toLowerCase()}, to any shrine of ${g}. You have ${UIScene.countQ(q!.item)}.`));
     const ts = G.data.tir, st = TIRESIAS[ts.step];
+    add(G.data.family?.elder ? "FAMILY" : "AT HOME", familyLines());
     if (st && ts.said === ts.step) add("TIRESIAS", [`• ${st.title}. ${st.check(this.tirCtx())[0] ? "Done: go and tell him." : `${st.check(this.tirCtx())[1]}.`} ${st.how}`]);
     const hh = villageHouseholds(G.data.seed), favors: string[] = [];
     for (const [id, q] of Object.entries(G.data.folkQuest ?? {})) {
@@ -14894,7 +15094,8 @@ class UIScene extends Phaser.Scene {
     const growText = grows.length ? `\n\nWHERE THINGS GROW\n${grows.join("\n")}` : "";
     const companions = `\n\nCOMPANIONS (${fr.length} of ${cap}: your Phoenix less 2)\n${friendLines.length ? friendLines.join("\n") : "No one yet. Get close to someone in the village, or on the road, and help them with something great."}`;
     const er = errandOn();
-    const text = `${er ? `ERRAND\n• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.\n\n` : ""}FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${growText}${companions}`;
+    const fam = familyLines();
+    const text = `${fam.length ? `AT HOME\n${fam.join("\n")}\n\n` : ""}${er ? `ERRAND\n• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.\n\n` : ""}FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${growText}${companions}`;
     this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, [{ label: "Your quests, all together (O)", fn: () => { this.closeTalk(); this.openQuests(); } }, ...(G.count("Map") > 0 ? [{ label: "Look at your map", fn: () => { this.closeTalk(); this.openMap(); } }] : [])]);
   }
 
@@ -14950,6 +15151,7 @@ class UIScene extends Phaser.Scene {
         this.talkTo(v, `"Leave it with me. Come back tomorrow."\n\n(${u.desc}${G.rel("lykos") >= 4 ? " As a friend, you paid a fifth less." : discount < 1 ? " He knocks a little off: you have a way with people." : ""})`);
       } });
     }
+    if (G.data.lifeStage <= 1) { opts.push({ label: "Ask to see the swords and armor", fn: () => this.talkTo(v, `Lykos looks down at you, and down some more. "Come back when you can lift one."`) }); return; }
     // Bronze armor, made to order (the Core Rules' prices, more or less, in the village's silver).
     for (const [id, silver, copper] of SMITH_ARMOR) {
       const price = Math.round(silver * discount), ok = G.data.silver >= price && G.count("Copper") >= copper, nm = ITEMS[id].name.toLowerCase();
@@ -16578,7 +16780,8 @@ class UIScene extends Phaser.Scene {
     this.modal = true;
     const away = from.scene.key === "Wild" && !camp;
     const { hoursSlept, recovered, healed, notes } = G.sleep(collapsed, camp);
-    if (away && !cause) notes.unshift("A passing shepherd finds you and helps you home.");
+    if (away && !cause) notes.unshift(underRoof(G) ? `${G.data.family!.parents.find((p) => !p.female)?.name ?? "Your father"} comes looking with a torch, finds you, and carries you home.` : "A passing shepherd finds you and helps you home.");
+    dressPlayer(from); // a year older, perhaps
     const ft = festToday(), next = festUpcoming(2).find((x) => x.d === 1);
     if (ft) notes.push(`Today the village keeps the ${ft.name}, for ${ft.god}. Go down to the village altar.`);
     else if (next) notes.push(`Tomorrow the village keeps the ${next.f.name}, for ${next.f.god}.`);
