@@ -507,6 +507,14 @@ function livingTurns(): boolean {
 }
 /** A flame-bound thing you carry, if any (it lights the dark). */
 const flameCarried = () => G.data.slots.find((sl) => sl && wonderOn(sl.id, "flame"))?.id;
+/** How long a torch burns (seconds of play), and a full clay lamp. */
+const TORCH_LIFE = 120, LAMP_LIFE = 480;
+/** The light you hold, if it's burning: a torch or a lamp has to be in your hand and lit (T). */
+const heldLight = (): "Torch" | "Lamp" | null => { const id = G.selectedItem?.id; return G.data.light.on && (id === "Torch" || id === "Lamp") ? id : null; };
+/** Its last ten seconds: it gutters. */
+const lightFailing = () => { const h = heldLight(); return h === "Torch" ? G.data.light.torch < 10 : h === "Lamp" ? G.data.light.oil < 10 : false; };
+/** Any light at all to see by underground: your torch or lamp, a fire-bound weapon, Hecate's torch. */
+const lightBurning = () => !!heldLight() || !!flameCarried() || G.data.divine.day.hecateLight === G.dayNumber;
 const UNCANNY_CAUSES = ["lightning", "Dionysus' madness", "Apollo's fever", "plague", "the cold of the grave", "a storm"];
 /** One of your working animals in the scene. */
 interface HerdSprite { b: Beast; sprite: Phaser.GameObjects.Sprite; t: Target; animT: number; biteT: number; huntT: number; wanderT: number; tx: number; ty: number; scented: boolean; goal?: Animal; mode?: "guard" | "catch" | "bay" | "romp" | "play";
@@ -1065,7 +1073,7 @@ abstract class PlayScene extends Phaser.Scene {
     G.essence.Water = Math.max(0, G.essence.Water - cost);
     if (G.essence.Water <= 0) { this.toggleSneak(true); return; }
     // Peaceable folk who catch sight of you creeping about take it badly. The dark and your Stealth hide you.
-    const lit = G.data.torchLit && G.selectedItem?.id === "Torch";
+    const lit = !!heldLight();
     const reach = 112 * Math.max(0.6, Math.min(1.3, 1 - 0.05 * (G.stealthNow(this.scene.key === "Wild") - 4))) * (G.isDay || !this.outdoors || lit ? 1 : 0.6);
     for (const o of this.onlookers()) {
       const d = Math.hypot(o.x - this.player.x, o.y - this.player.y);
@@ -1679,6 +1687,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
+    if (self === "Lamp") { this.toggleLight(); return; }
     if (this.cursorMode && !this.cursorInReach()) {
       // A click far off with a weapon, or bare hands, swings that way at whatever is within reach.
       const sel = G.selectedItem?.id, [lx, ly] = this.lookPoint();
@@ -2140,6 +2149,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.herdTick(dt);
     this.mateTick(dt);
     this.kinTick(dt);
+    this.lightTick(dt);
     this.dangerTick(dt);
     if (this.madUntil > this.time.now && !G.warded("Dionysus")) { const v = this.player.body!.velocity; this.player.setVelocity(-v.x, -v.y); }
     this.divineTick(dt);
@@ -2435,7 +2445,8 @@ abstract class PlayScene extends Phaser.Scene {
   fireLights(): { x: number; y: number; r: number }[] {
     const out = this.placedObjs.filter((o) => o.p.id === "Campfire" && o.img && campLit(o.p)).map((o) => ({ x: o.img!.x, y: o.img!.y - 6, r: 60 }));
     const held = G.selectedItem?.id;
-    if (held === "Torch" || held === "Lamp") out.push({ x: this.player.x, y: this.player.y, r: held === "Torch" ? 46 : 38 });
+    const hl = heldLight();
+    if (hl) out.push({ x: this.player.x, y: this.player.y, r: (hl === "Torch" ? 46 : 62) * (lightFailing() ? 0.5 + 0.5 * Math.random() : 1) }); // a lamp throws its light wider
     return out;
   }
   /** Keep a shade out of the light: pushed back if it is inside, held at the edge if it would come in. */
@@ -2483,7 +2494,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   tryStrike(tool: string | null): boolean {
-    const torch = G.selectedItem?.id === "Torch";
+    const torch = heldLight() === "Torch";
     if (!tool && G.selectedItem && G.selectedItem.id in MELEE) tool = G.selectedItem.id; // the golden labrys, a javelin in hand
     let cestus = false;
     if (tool === "Cestus") { tool = null; cestus = true; } // boxer's thongs: the fist, harder
@@ -4428,6 +4439,38 @@ abstract class PlayScene extends Phaser.Scene {
     const line = said ?? (f.role === "spouse" ? pick([`"There you are."`, `"Come and sit a while."`, `"The house is quiet without you."`]) : f.role === "home" ? pick([`"Plenty to do around here. I like it."`, `"Good day to you."`, `"The goats are fat and the jars are full."`]) : (f.until !== undefined && f.until - G.dayNumber <= 1 ? `"The road's calling me again. I'll be gone by morning, I think. Unless you'd have me stay and work your land."` : pick([`"Ready when you are."`, `"Where to?"`, `"I'm with you."`])));
     u.showTalk(f.name, `${f.title} · ${role} · ${relLabel(G.rel(f.id))} (${G.rel(f.id) >= 0 ? "+" : ""}${G.rel(f.id)})`, line, opts);
   }
+  // ---------------------------------------------------------------- torches and lamps
+  /** T: light or put out the torch or lamp in your hand; an empty lamp is filled with olive oil if you carry any. */
+  toggleLight() {
+    const id = G.selectedItem?.id, L = G.data.light;
+    if (id !== "Torch" && id !== "Lamp") { G.say("Hold a torch or a lamp (its number key) to light it."); return; }
+    if (L.on) { L.on = false; G.say(`You put out the ${id === "Torch" ? "torch" : "lamp"}.`); return; }
+    if (G.doomed("Hecate") && G.data.divine.day.hecateLight !== G.dayNumber && !this.outdoors) { G.say("Your light will not catch. Hecate denies you fire in the dark."); return; }
+    if (id === "Lamp" && L.oil <= 0) {
+      if (!G.count("OliveOil")) { G.say("The lamp is dry. It wants olive oil."); return; }
+      G.removeItem("OliveOil", 1); L.oil = LAMP_LIFE; G.say("You fill the lamp with olive oil.");
+    }
+    if (this.depthAt(this.player.x, this.player.y) >= 2) { G.say("Not while you swim."); return; }
+    L.on = true; SOUND.sfx("grab");
+    G.say(id === "Torch" ? "You strike a light and the torch catches." : "You light the lamp. Its steady flame throws the light wide.");
+  }
+  /** A lit torch or lamp burns down while you hold it; put it away and it goes out (what's left keeps). */
+  lightTick(dt: number) {
+    const L = G.data.light, id = G.selectedItem?.id;
+    if (L.on && id !== "Torch" && id !== "Lamp") { L.on = false; G.say("You put out your light to free your hand."); }
+    if (L.on && !this.paused) {
+      if (id === "Torch") {
+        if ((L.torch -= dt) <= 0) { G.removeItem("Torch", 1); L.torch = TORCH_LIFE; L.on = false; G.say(`Your torch gutters and goes out.${G.count("Torch") ? " (T lights another.)" : ""}`); }
+      } else if ((L.oil -= dt) <= 0) { L.oil = 0; L.on = false; G.say(`Your lamp sputters out: it wants oil.${G.count("OliveOil") ? " (T fills it from the olive oil you carry.)" : ""}`); }
+    }
+    G.data.torchLit = lightBurning();
+    if (this.scene.key === "Cave" || this.scene.key === "Labyrinth") {
+      inDark = !G.data.torchLit;
+      const dk = (this as unknown as { dark?: Phaser.GameObjects.Image }).dark;
+      if (dk?.active && (lightFailing() || (this.lightT -= dt) <= 0)) { this.lightT = 0.25; const k = caveDark(); if (dk.texture.key !== k) dk.setTexture(k); }
+    }
+  }
+  lightT = 0;
   // ---------------------------------------------------------------- your mother and father
   kin: { p: Parent; s: Phaser.GameObjects.Sprite; t: Target; tx: number; ty: number; hx: number; hy: number; wait: number; animT: number; facing: number }[] = [];
   kinDone = false; kinCheckT = 0; growAsked = false;
@@ -5188,8 +5231,8 @@ const HOUSE_WARES: Record<string, { say: string; wares: [string, number][] }> = 
 };
 /** How far you see in the dark: a torch, a lamp, and a bronze mirror to throw the light further. */
 const caveDark = () => { // a torch, a lamp; a bronze mirror and Hades' grace each throw the light a step further
-  const steps = ["dark1", "dark2", "dark3"], n = (G.count("Lamp") > 0 ? 1 : 0) + (G.count("Mirror") > 0 ? 1 : 0) + (G.grace("Hades") >= 4 ? 1 : 0);
-  return inDark ? (G.grace("Hades") >= 4 ? "dark1" : "dark0") : steps[Math.min(2, n)];
+  const steps = ["dark1", "dark2", "dark3"], n = (heldLight() === "Lamp" ? 1 : 0) + (G.count("Mirror") > 0 ? 1 : 0) + (G.grace("Hades") >= 4 ? 1 : 0) - (lightFailing() && Math.random() < 0.5 ? 1 : 0);
+  return inDark ? (G.grace("Hades") >= 4 ? "dark1" : "dark0") : n < 0 ? "dark0" : steps[Math.min(2, n)];
 };
 /** Draw the player in what they wear now, and show it at once in the scene they're in. */
 /** The colors of the crown on your head, if one is there and not wilted. */
@@ -7928,9 +7971,8 @@ class WildScene extends PlayScene {
   }
   intoLabyrinth() {
     if (this.leaving) return;
-    G.data.torchLit = G.count("Lamp") > 0 || G.count("Torch") > 0 || !!flameCarried() || G.data.divine.day.hecateLight === G.dayNumber;
-    if (G.doomed("Hecate") && !G.data.divine.day.hecateLight) { G.data.torchLit = false; G.say("Your light will not catch. Hecate denies you fire in the dark."); }
-    else if (G.count("Lamp") <= 0 && !flameCarried() && G.data.torchLit && G.data.divine.day.hecateLight !== G.dayNumber) G.removeItem("Torch", 1);
+    G.data.torchLit = lightBurning();
+    if (!G.data.torchLit) G.say(G.count("Torch") || G.count("Lamp") ? "It's black as pitch below. Hold your torch or lamp and press T to light it." : "You have no light. You feel your way into the dark.");
     G.data.px = this.player.x; G.data.py = this.player.y + 18;
     G.data.scene = "Labyrinth"; G.data.entry = "D";
     this.goTo("Labyrinth");
@@ -8228,7 +8270,7 @@ class WildScene extends PlayScene {
       if ((dg.kind === "hazard" ? dg.on : dg.on ?? "enter") !== on) continue;
       if (dg.kind !== "hazard" && dg.when && (dg.when === "night") === G.isDay) continue;
       if (dg.kind === "hazard" && dg.rain && !rain) continue;
-      if (dg.kind === "hazard" && dg.cause === "bees" && on === "search" && G.selectedItem?.id === "Torch") { G.say("You hold the torch to the hollow: the smoke sends the bees drowsy."); continue; }
+      if (dg.kind === "hazard" && dg.cause === "bees" && on === "search" && heldLight() === "Torch") { G.say("You hold the torch to the hollow: the smoke sends the bees drowsy."); continue; }
       if (Math.random() >= dg.chance * (dg.kind === "beast" && dg.species === "eidolon" ? (this.laidHere() ? 0 : 0.6) : 1)) continue; // the dead walk less often (and not at all where they were laid to rest)
       if (dg.kind === "hazard") { this.harm(dg.dmg, dg.text, dg.cause, true); continue; }
       if (on === "enter" && this.lmGuards.length) continue; // they've already come for you this visit
@@ -8522,12 +8564,11 @@ class WildScene extends PlayScene {
       G.data.caves[this.key] = { type, boss: "alive", hoard: false, mined: {} };
     }
     const flame = flameCarried();
-    G.data.torchLit = G.count("Lamp") > 0 || G.count("Torch") > 0 || !!flame || G.data.divine.day.hecateLight === G.dayNumber;
-    if (G.doomed("Hecate") && !G.data.divine.day.hecateLight) { G.data.torchLit = false; G.say("Your light will not catch. Hecate denies you fire in the dark."); }
-    else if (G.data.divine.day.hecateLight === G.dayNumber) G.say("Hecate's torch goes before you into the dark.");
-    else if (G.count("Lamp") > 0) G.say("You light your clay lamp and duck inside. Its steady flame throws the light wide.");
+    G.data.torchLit = lightBurning();
+    if (G.data.divine.day.hecateLight === G.dayNumber) G.say("Hecate's torch goes before you into the dark.");
+    else if (heldLight()) G.say(`Your ${heldLight() === "Lamp" ? "lamp" : "torch"} lights the way in.`);
     else if (flame) G.say(`The fire bound in your ${ITEMS[flame].name.toLowerCase()} lights the way in.`);
-    else if (G.data.torchLit) { G.removeItem("Torch", 1); G.say("You light a torch and duck inside."); }
+    else if (G.count("Torch") || G.count("Lamp")) G.say("It's dark inside. Hold your torch or lamp and press T to light it: in the dark every action is at -3.");
     else G.say("You have no torch. You feel your way into the dark: every action is at -3. (Make torches with C.)");
     G.note("cave");
     G.data.cave = { key: this.key, level: 1 }; G.data.entry = "N"; G.data.scene = "Cave";
@@ -9461,7 +9502,7 @@ class WildScene extends PlayScene {
         m.state = "recoil"; m.timer = 0.5; m.sprite.setVelocity(0, 0);
         this.time.delayedCall(200, () => { if (m.sprite.active && m.state !== "dead") this.shootAt(m, 0xd8a850); });
       }
-      if (m.kind === "strix" && G.selectedItem?.id === "Torch" && d < 90 && m.state !== "flee") { m.bolt(this.player); m.appeased = true; G.say("The night-bird shrieks at the torchlight and wheels away into the dark."); }
+      if (m.kind === "strix" && heldLight() === "Torch" && d < 90 && m.state !== "flee") { m.bolt(this.player); m.appeased = true; G.say("The night-bird shrieks at the torchlight and wheels away into the dark."); }
     }
   }
 
@@ -9728,7 +9769,7 @@ class WildScene extends PlayScene {
       const h = { a: undefined as Animal | undefined, i, x, y, stump, cutAt: 0, cool: 1 + i * 0.4, wind: 0 };
       if (!r.seared[i]) h.a = this.newHead(x, y);
       this.hydra.heads.push(h);
-      this.targets.push({ x, y: y + 6, get label() { const hh = sc.hydra?.heads[i]; if (!hh || !hh.stump.visible) return ""; return G.data.hydra?.seared[i] ? "" : G.selectedItem?.id === "Torch" ? "Sear the stump with your torch" : "A bleeding stump (fire would stop it growing back)"; },
+      this.targets.push({ x, y: y + 6, get label() { const hh = sc.hydra?.heads[i]; if (!hh || !hh.stump.visible) return ""; return G.data.hydra?.seared[i] ? "" : heldLight() === "Torch" ? "Sear the stump with your torch" : "A bleeding stump (fire would stop it growing back)"; },
         act: () => sc.searStump(i) });
     }
     this.time.delayedCall(1000, () => {
@@ -9781,7 +9822,7 @@ class WildScene extends PlayScene {
     a.state = "dead"; a.sprite.setVisible(false).clearTint(); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
     hh.cutAt = this.time.now; hh.wind = 0; hh.stump.setFrame(0).setVisible(true);
     this.chips(Math.floor(hh.x / TILE), Math.floor(hh.y / TILE), -1, 8); SOUND.sfx("hit");
-    const torch = G.selectedItem?.id === "Torch";
+    const torch = heldLight() === "Torch";
     if (torch) { r.seared[hh.i] = true; hh.stump.setFrame(1); }
     if (h.heads.every((x) => !x.a || x.a.state === "dead")) { this.hydraDies(); return; }
     G.say(torch ? "You burn through its neck with the torch, and the head drops into the pool. The stump is seared black: nothing will grow from it." : `You hew through its neck, and the head drops hissing into the pool. The stump writhes${r.told ? "." : ". Sear it with fire (E, a torch in hand), or a head will grow from it again."}`);
@@ -9790,7 +9831,7 @@ class WildScene extends PlayScene {
   searStump(i: number) {
     const h = this.hydra, r = G.data.hydra; if (!h || !r) return;
     const hh = h.heads[i]; if (!hh.stump.visible || r.seared[i]) return;
-    if (G.selectedItem?.id !== "Torch") { G.say("The stump bleeds and writhes. Fire would stop it: a torch, in hand."); return; }
+    if (heldLight() !== "Torch") { G.say(`The stump bleeds and writhes. Fire would stop it: a lit torch, in hand.${G.selectedItem?.id === "Torch" ? " (T lights it.)" : ""}`); return; }
     r.seared[i] = true; hh.stump.setFrame(1); SOUND.sfx("chop");
     for (let k = 0; k < 4; k++) this.time.delayedCall(k * 160, () => { const p = this.add.rectangle(hh.x + (Math.random() - 0.5) * 6, hh.y - 4, 2, 2, 0x8a8478).setDepth(h.by + 5); this.tweens.add({ targets: p, y: p.y - 12, alpha: 0, duration: 800, onComplete: () => p.destroy() }); });
     G.say("You thrust the torch into the stump. It hisses and blackens, as Iolaus seared them for Heracles, and nothing will grow from it now.");
@@ -12800,11 +12841,15 @@ class CaveScene extends PlayScene {
     this.dark.setPosition(this.player.x, this.player.y);
   }
 
+  /** Q in a cave: a vein's stone, the rock of a crag or the copper ore in it, or the cave itself (walls, floor, stalagmites). */
   subjectAt(): string | null {
-    const [x, y] = this.facingTile();
+    const [fx, fy] = this.lookPoint();
+    if (this.cursorMode && !this.inReach(fx, fy)) return null;
+    const [x, y] = this.cursorMode ? [Math.floor(fx / TILE), Math.floor(fy / TILE)] : this.facingTile();
     const obj = this.objects.getTileAt(x, y)?.index ?? -1;
-    if (obj === T.ORE || VEINS[obj] || obj === T.STALAG) return null;
-    return obj === T.CAVEWALL || obj === T.CAVEFACE || obj === -1 ? "cave" : null;
+    if (VEINS[obj]) return LORE[VEINS[obj].lore] ? VEINS[obj].lore : "stone";
+    if (obj === T.ORE || obj === T.BOULDER || obj === T.STONE) return "stone";
+    return "cave";
   }
 
   openGround(x: number, y: number) { const o = this.objects.getTileAt(Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1; return !BLOCKING.includes(o); }
@@ -13866,6 +13911,7 @@ class UIScene extends Phaser.Scene {
       if ((e.key === "k" || e.key === "K") && !this.market && !this.inv && !this.craft) { if (this.loreBook) this.closeLore(); else this.openLore(); }
       if ((e.key === "q" || e.key === "Q") && this.loreBook) { this.closeLore(); this.loreClosedAt = this.time.now; return; } // Q led you to it; Q takes you back
       if (e.key === "m" || e.key === "M") G.say(SOUND.toggleMute() ? "Sound off (M to turn it back on)." : "Sound on.");
+      if ((e.key === "t" || e.key === "T") && !this.talkPanel && !this.modal) this.playScene()?.toggleLight();
       if (e.key === "n" || e.key === "N") G.say(SOUND.toggleMusic() ? "Music on." : "Music off (N to bring it back). The world still sounds.");
       if ((e.key === "c" || e.key === "C") && !this.market && !this.inv && !this.loreBook && !this.chestPanel) { if (this.craft) this.closeCraft(); else this.openCraft(); }
       if ((e.key === "f" || e.key === "F") && !this.talkPanel) { if (this.sheet === "gods") this.closeSheet(); else this.openSheet("gods"); }
@@ -14012,6 +14058,7 @@ class UIScene extends Phaser.Scene {
       ["F", "The gods"],
       ["P", "Who you are"],
       ["H, /, ?", "This help (← → turn the page)"],
+      ["T", "Light or put out the torch or lamp you hold"],
       ["M", "Sound on or off"],
       ["N", "Music on or off"],
       ["Esc", "Close a window; with none open, pause and save"],
