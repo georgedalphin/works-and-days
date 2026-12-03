@@ -922,7 +922,7 @@ abstract class PlayScene extends Phaser.Scene {
 
 
   movePlayer(dt: number) {
-    if (this.invuln > 0) { this.invuln -= dt; this.player.setAlpha(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 ? 0.4 : 1); }
+    if (this.invuln > 0) { this.invuln -= dt; this.player.setAlpha(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 ? 0.4 : this.inCover ? 0.72 : 1); }
     if (this.knock > 0) { this.knock -= dt; if (this.seat) this.standUp(); return; }
     const k = this.keys, c = this.cursors;
     let vx = 0, vy = 0;
@@ -1678,7 +1678,16 @@ abstract class PlayScene extends Phaser.Scene {
     if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
-    if (this.cursorMode && !this.cursorInReach()) { this.tooFar(); return; }
+    if (this.cursorMode && !this.cursorInReach()) {
+      // A click far off with a weapon, or bare hands, swings that way at whatever is within reach.
+      const sel = G.selectedItem?.id, [lx, ly] = this.lookPoint();
+      if (!sel || sel === "Cestus" || sel === "Torch" || sel in MELEE) {
+        this.faceToward(lx, ly);
+        const hit = this.tryStrike(sel === "Torch" ? null : sel ?? null);
+        if (hit || !sel || WEAPONS.includes(sel) || sel === "Cestus") { if (!hit) this.gesture("act"); return; }
+      }
+      this.tooFar(); return;
+    }
     const [lx, ly] = this.lookPoint(); if (this.cursorMode) this.faceToward(lx, ly);
     this.gesture("act");
     if (G.selectedItem && WEAR[G.selectedItem.id]) { this.wearHeld(); return; }
@@ -2478,8 +2487,8 @@ abstract class PlayScene extends Phaser.Scene {
     let cestus = false;
     if (tool === "Cestus") { tool = null; cestus = true; } // boxer's thongs: the fist, harder
     if (tool && !(tool in MELEE)) return false;
-    const a = this.creatureAhead();
     const reach = (tool ? MELEE_REACH[tool] : undefined) ?? 26, weapon = !!tool && WEAPONS.includes(tool);
+    const a = this.meleeTarget(reach);
     if (!a || TAME.has(a.kind) || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach) {
       if (weapon && !(a && TAME.has(a.kind))) { if (labor(EFFORT.strike, 0.5, "Thymos") === null) return true; SOUND.sfx("grunt"); SOUND.sfx("loose"); if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`); return true; } // a swing at the air
       return false;
@@ -4724,6 +4733,29 @@ abstract class PlayScene extends Phaser.Scene {
   animals: Animal[] = [];
 
   /** A creature under the mouse (within reach), or close in front of the player. */
+  /**
+   * What a blow lands on: you swing toward the mouse (or the way you face), and it hits whatever is that way
+   * within reach (a weapon's MELEE_REACH, a square and a half for fists and tools), in a 110° arc; or anything
+   * pressed right up against you. A creature clicked on directly still comes first. Hidden ones can be hit blind.
+   */
+  meleeTarget(reach: number): Animal | null {
+    const px = this.player.x, py = this.player.y;
+    const direct = this.creatureAhead();
+    if (direct && Math.hypot(direct.sprite.x - px, direct.sprite.y - py) <= reach + 6) return direct;
+    const [lx, ly] = this.cursorMode ? this.lookPoint() : [px + [0, -1, 1, 0][this.facing] * 20, py + [1, 0, 0, -1][this.facing] * 20];
+    const aim = Math.atan2(ly - py, lx - px);
+    if (this.cursorMode) this.facing = Math.abs(Math.cos(aim)) > Math.abs(Math.sin(aim)) ? (Math.cos(aim) < 0 ? 1 : 2) : Math.sin(aim) < 0 ? 3 : 0; // turn to swing that way
+    let best: Animal | null = null, bestD = Infinity;
+    for (const a of this.animals) {
+      if (a.state === "gone" || a.state === "dead" || !a.sprite.visible || a.bound || TAME.has(a.kind)) continue;
+      const dx = a.sprite.x - px, dy = a.sprite.y - py, d = Math.hypot(dx, dy);
+      if (d > reach + 6) continue;
+      const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim));
+      if (d > 12 && off > 0.96) continue; // outside the swing (about 55° either side), unless right on top of you
+      if (d < bestD) { bestD = d; best = a; }
+    }
+    return best;
+  }
   creatureAhead(): Animal | null {
     const [fx, fy] = this.lookPoint(), cursor = this.cursorMode;
     if (cursor && !this.inReach(fx, fy)) return null;
@@ -4799,6 +4831,7 @@ abstract class PlayScene extends Phaser.Scene {
       else if (near && !a.spotSaid && (a.def.aggression ?? 0) >= 3) { a.spotSaid = true; G.say(`You catch a glimpse of ${aOrAn(beast(a.kind))} ${this.coverWord(a.sprite.x, a.sprite.y + 4, cover)}. (Ourania)`); }
     }
   }
+  inCover = false;
   /** Where it was hiding, in words. */
   coverWord(x: number, y: number, cover: number) {
     const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects, d = Math.hypot(this.player.x - x, this.player.y - y) || 1;
@@ -4814,8 +4847,28 @@ abstract class PlayScene extends Phaser.Scene {
       this.tweens.add({ targets: r, y: r.y - 4 - Math.random() * 4, alpha: 0, duration: 350, onComplete: () => r.destroy() });
     }
   }
+  /**
+   * Your own cover against a creature's notice: standing in brush, reeds or thorn (×0.55; ×0.75 if you're moving),
+   * or with a bush, tree or rock between you (×0.75). Its notice and scare ranges are multiplied by this.
+   */
+  hiddenFrom(a: Animal): number {
+    const c = this.coverFor(this.player.x, this.player.y + 4, a.sprite.x, a.sprite.y);
+    if (!c) return 1;
+    const moving = (this.player.body as Phaser.Physics.Arcade.Body).velocity.length() > 10;
+    return c === 2 ? (moving ? 0.75 : 0.55) : 0.75;
+  }
+  /** Now and then a creature makes its own small sound, louder the nearer it is; hidden ones too (listen!). */
+  creatureCall(a: Animal, dt: number) {
+    if (a.state === "dead" || a.state === "gone") return;
+    if ((a.callT = (a.callT ?? 4 + Math.random() * 20) - dt) > 0) return;
+    a.callT = 12 + Math.random() * 24;
+    const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+    if (d < 240) SOUND.creature(a.kind, 0.25 + 0.75 * (1 - d / 240));
+  }
   updateAnimals(dt: number) {
     this.sightTick(dt);
+    const inCover = this.coverFor(this.player.x, this.player.y + 4, this.player.x, this.player.y) === 2;
+    if (inCover !== this.inCover) { this.inCover = inCover; this.player.setAlpha(inCover ? 0.72 : 1); } // you, hidden in the brush
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
     const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
@@ -4829,7 +4882,8 @@ abstract class PlayScene extends Phaser.Scene {
         if (d > 18 && d < 120 && a.state !== "walk") { a.state = "walk"; a.tx = this.player.x + (a.sprite.x < this.player.x ? -10 : 10); a.ty = this.player.y; a.timer = 2; }
         a.update(dt, this.player, 0); continue;
       }
-      a.update(dt, this.player, base * (G.lore(a.kind) >= 3 ? 0.67 : 1) * this.vantage(a));
+      a.update(dt, this.player, base * (G.lore(a.kind) >= 3 ? 0.67 : 1) * this.vantage(a) * this.hiddenFrom(a));
+      this.creatureCall(a, dt);
       // Noumenia: the gathered dead circle their crossroads or graveyard, until something draws them.
       if (a.orbit && (a.state === "idle" || a.state === "walk")) {
         const o = a.orbit, t = this.time.now / 1000 * 0.35 + o.phase, tx = o.cx + Math.cos(t) * o.r, ty = o.cy + Math.sin(t) * o.r * 0.6;

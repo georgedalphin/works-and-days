@@ -384,6 +384,63 @@ export class SoundScape {
     this.noiseHit(t + 0.02, 1600, 0.2, 0.035, fx, "bandpass", 1.4);
   }
 
+  /** A voiced call: an oscillator gliding f0 → f1, with an optional wobble (bleats, nickers), into the effects bus. */
+  call(t: number, f0: number, f1: number, len: number, vol: number, type: OscillatorType = "sawtooth", wob = 0, wobRate = 18, lp = 1800) {
+    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
+    if (wob) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = wobRate; lg.gain.value = f0 * wob; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + len + 0.05); }
+    f.type = "lowpass"; f.frequency.value = lp;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.04, len * 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(f); f.connect(g); g.connect(this.fx!); o.start(t); o.stop(t + len + 0.05);
+  }
+  /**
+   * Each creature's own small sound, now and then: soft, and softer with distance (v 0–1). Made from glides
+   * (call), filtered noise (noiseHit) and plucks; nothing recorded.
+   */
+  creature(kind: string, v: number) {
+    if (!this.ctx || this.ctx.state !== "running" || !this.fx) return;
+    const t = this.ctx.currentTime + 0.02, fx = this.fx, r = Math.random, k = 0.5 + 0.5 * r(); // a little different each time
+    const g = (x: number) => x * v;
+    switch (kind) {
+      case "hare": this.noiseHit(t, 300, 0.06, g(0.16), fx, "lowpass"); this.noiseHit(t + 0.12, 300, 0.05, g(0.13), fx, "lowpass"); break; // a thump of the hind feet
+      case "fox": this.call(t, 900 * k + 500, 700, 0.12, g(0.035), "sawtooth", 0, 0, 2600); if (r() < 0.5) this.call(t + 0.2, 1200, 800, 0.1, g(0.03), "sawtooth", 0, 0, 2600); break; // a yip
+      case "jackal": for (let i = 0; i < 3; i++) this.call(t + i * 0.13, 1100 + i * 120, 1500, 0.1, g(0.025), "sawtooth", 0.02, 25, 2800); break;
+      case "wolf": if (r() < 0.35) this.call(t, 330, 420, 1.6, g(0.03), "sine", 0.015, 5, 1200); else this.growl(t, fx, 0.9 * v + 0.1); break; // a far howl, or a low growl
+      case "lion": this.call(t, 110, 70, 0.7, g(0.05), "sawtooth", 0.06, 9, 500); this.noiseHit(t, 180, 0.6, g(0.03), fx, "lowpass"); break;
+      case "bear": this.noiseHit(t, 220, 0.35, g(0.06), fx, "lowpass", 2); this.call(t, 90, 70, 0.4, g(0.03), "sawtooth", 0, 0, 400); break; // a huff
+      case "boar": for (let i = 0; i < 2; i++) { this.call(t + i * 0.22, 140, 100, 0.15, g(0.035), "sawtooth", 0.15, 30, 700); this.noiseHit(t + i * 0.22, 600, 0.12, g(0.02), fx); } break; // grunts
+      case "deer": this.call(t, 700 * k + 300, 400, 0.18, g(0.03), "sawtooth", 0, 0, 1500); break; // a bark
+      case "goat": case "sheep": this.call(t, (kind === "goat" ? 420 : 330) * (0.9 + 0.2 * r()), 380, 0.5, g(0.03), "sawtooth", 0.06, 11, 2000); break; // a bleat
+      case "ram": this.call(t, 240, 220, 0.6, g(0.03), "sawtooth", 0.07, 9, 1500); break;
+      case "ibex": this.noiseHit(t, 1200, 0.15, g(0.03), fx, "highpass"); break; // a sharp whistle of breath
+      case "bull": this.call(t, 120, 95, 1.2, g(0.04), "sawtooth", 0.02, 4, 600); break; // a low bellow
+      case "horse": case "pegasus": this.call(t, 500, 300, 0.6, g(0.03), "sawtooth", 0.12, 22, 1600); this.noiseHit(t + 0.5, 900, 0.2, g(0.02), fx); break; // a nicker, a snort
+      case "bird": this.call(t, 3200 * k + 1800, 4200, 0.07, g(0.045), "sine", 0, 0, 6000); this.call(t + 0.1, 4000, 3000, 0.08, g(0.045), "sine", 0, 0, 6000); break;
+      case "pigeon": this.call(t, 520, 420, 0.35, g(0.025), "sine", 0.04, 8); this.call(t + 0.45, 480, 400, 0.4, g(0.02), "sine", 0.04, 8); break;
+      case "duck": for (let i = 0; i < 2; i++) this.call(t + i * 0.18, 600, 450, 0.12, g(0.03), "square", 0.1, 40, 1400); break;
+      case "heron": this.call(t, 300, 200, 0.25, g(0.03), "sawtooth", 0.2, 30, 900); break; // a harsh croak
+      case "gull": this.call(t, 1600, 900, 0.4, g(0.025), "sawtooth", 0.03, 12, 3000); break;
+      case "eagle": this.call(t, 2600, 1800, 0.45, g(0.03), "sawtooth", 0.05, 30, 3500); break;
+      case "bustard": this.call(t, 120, 110, 0.3, g(0.03), "sine"); break; // a low boom
+      case "bat": this.call(t, 6000, 5000, 0.03, g(0.04), "sine", 0, 0, 8000); break;
+      case "crab": case "scorpion": case "myrmex": for (let i = 0; i < 3; i++) this.noiseHit(t + i * 0.06, 4000, 0.015, g(0.03), fx, "highpass"); break; // clicks
+      case "snake": case "hydrahead": case "gorgon": this.noiseHit(t, 5000, kind === "snake" ? 0.6 : 0.9, g(0.025), fx, "highpass", 0.5); break; // a hiss
+      case "brigand": this.noiseHit(t, 400, 0.18, g(0.35), fx, "bandpass", 3); break; // a cough
+      case "centaur": for (let i = 0; i < 2; i++) this.noiseHit(t + i * 0.25, 250, 0.08, g(0.16), fx, "lowpass"); break; // a stamp of hooves
+      case "eidolon": case "skiophos": this.noiseHit(t, 1500, 1.2, g(0.12), fx, "bandpass", 6); break; // a whisper
+      case "skeleton": for (let i = 0; i < 4; i++) this.noiseHit(t + i * 0.05 + r() * 0.02, 2500, 0.02, g(0.12), fx, "bandpass", 4); break; // a rattle
+      case "empousa": this.pluck(midi(84), t, 0.04 * v, fx, 1.5); break; // the ring of her bronze foot
+      case "strix": this.call(t, 2400, 3200, 0.3, g(0.02), "sawtooth", 0.1, 50, 4000); break; // a screech
+      case "siren": this.call(t, 660, 660, 1.4, g(0.012), "sine", 0.01, 6); break; // a far, sweet note
+      case "sphinx": this.call(t, 60, 55, 1.0, g(0.04), "sawtooth", 0.3, 25, 300); break; // a purr
+      case "stymphalian": this.pluck(midi(88), t, 0.03 * v, fx, 0.6); this.call(t, 2000, 1500, 0.15, g(0.02), "square"); break; // a metal cry
+      case "lampad": this.noiseHit(t, 2000, 0.3, g(0.02), fx, "highpass"); break; // a crackle of torch-fire
+      case "melankyos": this.growl(t, fx, 0.6 * v); break;
+      case "minotaur": this.noiseHit(t, 300, 0.4, g(0.06), fx, "lowpass", 2); this.call(t + 0.3, 100, 80, 0.8, g(0.04), "sawtooth", 0.03, 5, 500); break;
+      case "cyclops": this.call(t, 70, 60, 1.0, g(0.05), "sawtooth", 0.08, 3, 350); break; // a grumble
+    }
+  }
+
   /** A shepherd's two-note whistle: a sine rising, then falling, with a little breath. */
   whistle(t: number, fx: AudioNode) {
     const ctx = this.ctx!;

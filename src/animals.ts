@@ -170,6 +170,8 @@ export class Animal {
   appeased = false;
   /** Unseen in cover (sightTick in main.ts): drawn invisible until you spot it; seen until seenUntil (scene time); next look at sightT. */
   hidden = false; seenUntil = 0; sightT = 0; spotSaid = false; spotX = 0; spotY = 0;
+  /** Seconds to its next small sound (creatureCall). */
+  callT?: number;
   /** One of the dead with a name of its own (a shade remembered at its place), or a dead thing bound to serve you. */
   shade?: string;
   /** Bound to you (a shade you bound, a corpse you raised): it follows and serves, and is nobody's quarry. */

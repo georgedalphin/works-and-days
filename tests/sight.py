@@ -49,6 +49,16 @@ async def main():
         await pg.screenshot(path="/home/claude/test/sight_hidden.png")
         await pg.evaluate("window._a.appeased=false; window._a.charge(5)"); await pg.wait_for_timeout(600)
         print("charge:", await pg.evaluate("window._a.hidden"), "|", await log(pg, 1))
+        # Your own cover: in brush, behind a tree, in the open (the factor on a creature's notice range), and how you look.
+        hid = await pg.evaluate(f"""(()=>{{const s={Wd}, [cx,cy]=window._C, out=[]; const a=s.makeCreature('wolf', s.player.x+80, s.player.y); a.appeased=true;
+          const ptx=Math.floor(s.player.x/16), pty=Math.floor((s.player.y+4)/16);
+          s.objects.putTileAt(4, ptx, pty); out.push('in brush '+s.hiddenFrom(a)); s.objects.removeTileAt(ptx, pty);
+          s.objects.putTileAt(7, ptx+1, pty); out.push('behind a tree '+s.hiddenFrom(a)); s.objects.removeTileAt(ptx+1, pty);
+          out.push('open '+s.hiddenFrom(a)); return out.join(' | '); }})()""")
+        print("you hidden from a wolf 80 px east:", hid)
+        await pg.evaluate(f"(()=>{{const s={Wd}; s.objects.putTileAt(4, Math.floor(s.player.x/16), Math.floor((s.player.y+4)/16)); }})()"); await pg.wait_for_timeout(400)
+        print("your alpha in brush:", await pg.evaluate(f"{Wd}.player.alpha.toFixed(2)"))
+        await pg.screenshot(path="/home/claude/test/sight_you.png")
         print("errors:", errs[:3])
         await b.close()
 asyncio.run(main())
