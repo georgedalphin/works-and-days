@@ -6,6 +6,17 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon";
 
+/**
+ * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
+ * badly or not at all (−3 or less: never). Fliers and the tame are always seen.
+ */
+export const STEALTH: Partial<Record<Species, number>> = {
+  hare: 4, fox: 5, wolf: 4, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
+  snake: 7, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
+  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2,
+};
+export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
+
 interface SpeciesDef {
   name: string;
   walk: number; // wandering speed, px/s
@@ -157,6 +168,8 @@ export class Animal {
   rolled = false;
   rerollT = 0;
   appeased = false;
+  /** Unseen in cover (sightTick in main.ts): drawn invisible until you spot it; seen until seenUntil (scene time); next look at sightT. */
+  hidden = false; seenUntil = 0; sightT = 0; spotSaid = false; spotX = 0; spotY = 0;
   /** One of the dead with a name of its own (a shade remembered at its place), or a dead thing bound to serve you. */
   shade?: string;
   /** Bound to you (a shade you bound, a corpse you raised): it follows and serves, and is nobody's quarry. */

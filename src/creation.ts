@@ -136,7 +136,7 @@ export const ARETAI_PLAIN: Record<string, string> = {
   Metis: "Cunning: fishing and the sea, creeping unseen, slipping out of trouble. (Water)",
   Gnosis: "Knowing: studying the plants, beasts and signs of the world, and binding wounds. (Water)",
   Logos: "Reason and speech: persuading, bargaining, learning from what people say. (Water)",
-  Ourania: "The heavens: a steady aim with the bow, music, reading tomorrow's sky. (Air)",
+  Ourania: "The heavens and the far-seeing eye: a steady aim with the bow, music, reading tomorrow's sky, spotting creatures hidden in brush and behind trees. (Air)",
   Pneuma: "Spirit: wine, rites and festivals, the wonders bound into things. (Air)",
   Aiolos: "The wind: how fast you walk and run (slow at 1, quick at 6 and up), walking the wild lighter, outrunning pursuit, sailing. (Air)",
   Thymos: "Courage: fighting beasts and brigands, and standing your ground. (Fire)",

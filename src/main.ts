@@ -32,7 +32,7 @@ import type { CropRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
-import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, type Species } from "./animals";
+import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, stealthOf, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
 import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, type StallId, type Season } from "./market";
@@ -288,6 +288,10 @@ const TALK_TOPICS: Record<string, string[]> = {
   farm_bees: ["bees", "thyme", "poppy", "wildrose", "bear", "mountaintea", "swallow"],
 };
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** What a creature can hide in or behind: brush, reeds, thorn, saplings, every tree, and rock. */
+const COVER_TILES = new Set<number>([T.BRUSH, T.THORN, T.REEDS, T.SAPLING, T.TREE, T.OLIVE, T.PINE, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BOULDER, T.ORE]);
+const SEEN_MS = 20000;
+const aOrAn = (n: string) => `${/^[aeiou]/i.test(n) ? "an" : "a"} ${n}`;
 /** What grows back on a wild screen (Regrowth), and how fast: 8% of the screen's first count a week. */
 const PLANT_TILES = new Set<number>([T.BRUSH, T.SAPLING, T.TREE, T.FLOWERS, T.OLIVE, T.PINE, T.REEDS, T.THORN, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM]);
 const TREE_TILES = new Set<number>([T.TREE, T.OLIVE, T.PINE, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM]);
@@ -4725,7 +4729,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (cursor && !this.inReach(fx, fy)) return null;
     let best: Animal | null = null, bestD = cursor ? 14 : 34;
     for (const a of this.animals) {
-      if (a.state === "gone" || !a.sprite.visible || a.bound) continue;
+      if (a.state === "gone" || !a.sprite.visible || a.bound || a.hidden) continue; // (what you can't see, you can't single out)
       if (cursor && !this.inReach(a.sprite.x, a.sprite.y)) continue;
       const d = Math.hypot(a.sprite.x - fx, a.sprite.y - fy);
       if (d < bestD) { bestD = d; best = a; }
@@ -4746,7 +4750,72 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   /** How close creatures let you come: running scares them, Artemis' hour and full understanding calm them. */
+  /**
+   * Seeing creatures: one in cover (in brush, reeds or thorn, or with a tree, crag or bush between you) may be
+   * hidden from you. Every 1.2 s a d12 against Ourania + 5 − its stealth − cover (2 in it, 1 behind it) − 1 for
+   * each 96 px, +2 if it moves, −2 in the dark without a light, +1 if you know the beast well. Spotted, you keep it in
+   * sight while it stays within 48 px of where you saw it (SEEN_MS at most); in the open, charging, or within 28 px, it is always seen.
+   */
+  sightTick(dt: number) {
+    const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (!L || !this.player) return;
+    const now = this.time.now, our = G.data.aretai.Ourania ?? 3;
+    const dark = !G.isDay && !["House", "Cave", "Labyrinth"].includes(this.scene.key) && !this.fireLights().some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < f.r);
+    for (const a of this.animals) {
+      if (!a.sprite.active) continue;
+      if (a.state === "dead" || a.state === "gone") { if (a.hidden) { a.hidden = false; a.sprite.setAlpha(1); } continue; }
+      const st = stealthOf(a.kind), d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+      const always = a.def.flies || TAME.has(a.kind) || st <= -3 || a.bound || a.state === "charge" || a.state === "recoil" || d < 28;
+      const cover = always ? 0 : this.coverFor(a.sprite.x, a.sprite.y + 4, this.player.x, this.player.y);
+      if (!cover) { a.spotX = a.sprite.x; a.spotY = a.sprite.y; a.seenUntil = now + SEEN_MS; this.showCreature(a, true); continue; }
+      // Once you have your eye on it, you keep it: until it slips 48 px through the cover, or a long while passes.
+      if (!a.hidden && a.seenUntil > now && Math.hypot(a.sprite.x - a.spotX, a.sprite.y - a.spotY) < 48 && d < 260) continue;
+      if ((a.sightT -= dt) > 0) continue;
+      a.sightT = 1.2;
+      const body = a.sprite.body as Phaser.Physics.Arcade.Body | undefined, moving = !!body && Math.hypot(body.velocity.x, body.velocity.y) > 8;
+      const need = our + 5 - st - cover - Math.floor(d / 96) + (moving ? 2 : 0) - (dark ? 2 : 0) + (G.lore(a.kind) >= 2 ? 1 : 0);
+      const seen = d12() <= need;
+      if (seen) { a.seenUntil = now + SEEN_MS; a.spotX = a.sprite.x; a.spotY = a.sprite.y; }
+      this.showCreature(a, seen, cover);
+      if (a.hidden && moving && cover === 2 && Math.random() < 0.35) this.rustle(a.sprite.x, a.sprite.y); // the brush stirs: a sharp eye can still tell
+    }
+  }
+  /** How much cover a creature at (x, y) has from someone at (px, py): 2 standing in it, 1 behind it, 0 none. */
+  coverFor(x: number, y: number, px: number, py: number): number {
+    const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects; if (!L) return 0;
+    const at = (wx: number, wy: number) => COVER_TILES.has(L.getTileAt(Math.floor(wx / TILE), Math.floor(wy / TILE))?.index ?? -1);
+    if (at(x, y)) return 2;
+    const d = Math.hypot(px - x, py - y) || 1, ux = (px - x) / d, uy = (py - y) / d;
+    return at(x + ux * 12, y + uy * 12) || at(x + ux * 22, y + uy * 22) ? 1 : 0;
+  }
+  /** Show or hide a creature, fading; a dangerous one glimpsed close by gets a word. */
+  showCreature(a: Animal, seen: boolean, cover = 0) {
+    if (seen === !a.hidden) return;
+    const wasHidden = a.hidden; a.hidden = !seen;
+    this.tweens.killTweensOf(a.sprite);
+    this.tweens.add({ targets: a.sprite, alpha: seen ? 1 : 0, duration: seen ? 200 : 450 });
+    if (seen && wasHidden) {
+      const near = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 170;
+      if (a.state === "charge") G.say(`The ${beast(a.kind)} bursts out of cover at you!`);
+      else if (near && !a.spotSaid && (a.def.aggression ?? 0) >= 3) { a.spotSaid = true; G.say(`You catch a glimpse of ${aOrAn(beast(a.kind))} ${this.coverWord(a.sprite.x, a.sprite.y + 4, cover)}. (Ourania)`); }
+    }
+  }
+  /** Where it was hiding, in words. */
+  coverWord(x: number, y: number, cover: number) {
+    const L = (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects, d = Math.hypot(this.player.x - x, this.player.y - y) || 1;
+    const [sx, sy] = cover === 2 ? [x, y] : [x + (this.player.x - x) / d * 14, y + (this.player.y - y) / d * 14];
+    const t = L?.getTileAt(Math.floor(sx / TILE), Math.floor(sy / TILE))?.index ?? -1;
+    const what = t === T.REEDS ? "the reeds" : t === T.THORN ? "the thorn scrub" : t === T.BRUSH || t === T.SAPLING ? "the brush" : t === T.BOULDER || t === T.ORE ? "the rocks" : "the trees";
+    return cover === 2 ? `in ${what}` : `behind ${what}`;
+  }
+  /** A few leaves jumping where something moves unseen in the brush. */
+  rustle(x: number, y: number) {
+    for (let i = 0; i < 3; i++) {
+      const r = this.add.rectangle(x + (Math.random() - 0.5) * 10, y - 2 + (Math.random() - 0.5) * 6, 2, 2, 0x5a7a30).setDepth(y + 1);
+      this.tweens.add({ targets: r, y: r.y - 4 - Math.random() * 4, alpha: 0, duration: 350, onComplete: () => r.destroy() });
+    }
+  }
   updateAnimals(dt: number) {
+    this.sightTick(dt);
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
     const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
