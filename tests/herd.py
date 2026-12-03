@@ -61,7 +61,7 @@ async def main():
             notes = await pg.evaluate("G.sleep(false,false).notes.filter(n=>/hungry|manger/.test(n)).join(' | ')")
             print(" night, manger 2 (3 goats, ox, donkey):", notes, "| manger", await pg.evaluate("G.data.manger"), "| hungry:", await pg.evaluate("G.data.beasts.filter(b=>b.hungry===G.dayNumber).map(b=>b.name).join(',')"), flush=True)
         if "wild" in which:
-            await pg.evaluate(f"G.data.beasts.forEach(b=>b.follow = b.kind==='hound'); G.data.screens['3,0']={{terrain:10,special:false,feature:'Old oak',cleared:[]}}; G.data.wx=3; G.data.wy=0; G.data.entry='W'; G.data.scene='Wild'; game.scene.getScenes(true).find(s=>s.goTo).goTo('Wild')")
+            await pg.evaluate(f"G.data.beasts.forEach(b=>{{b.follow = b.kind==='hound'; b.since -= 40;}}); G.data.screens['3,0']={{terrain:10,special:false,feature:'Old oak',cleared:[]}}; G.data.wx=3; G.data.wy=0; G.data.entry='W'; G.data.scene='Wild'; game.scene.getScenes(true).find(s=>s.goTo).goTo('Wild')")
             await pg.wait_for_timeout(5000)
             print("wild:", await pg.evaluate(HERD(Wd)), "|", await pg.evaluate("window._log.filter(t=>/nose|scent/.test(t)).join(' | ')"), flush=True)
             await pg.evaluate(f"(()=>{{const s={Wd}; for(let y=8;y<22;y++) for(let x=10;x<30;x++) s.objects.putTileAt(-1,x,y); s.player.setPosition(20*16, 15*16); s.player.setVelocity(0,0); for(const a of [...s.animals]) {{ a.sprite.destroy(); s.animals.splice(s.animals.indexOf(a),1); }} }})()")

@@ -384,12 +384,25 @@ export class SoundScape {
     this.noiseHit(t + 0.02, 1600, 0.2, 0.035, fx, "bandpass", 1.4);
   }
 
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble") {
+  /** A shepherd's two-note whistle: a sine rising, then falling, with a little breath. */
+  whistle(t: number, fx: AudioNode) {
+    const ctx = this.ctx!;
+    for (const [at, f0, f1, len] of [[0, 1500, 2100, 0.16], [0.22, 2200, 1650, 0.3]] as const) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + len);
+      g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.05, t + at + 0.03); g.gain.setValueAtTime(0.05, t + at + len - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
+      o.connect(g); g.connect(fx); o.start(t + at); o.stop(t + at + len + 0.02);
+    }
+    this.noiseHit(t, 2600, 0.5, 0.008, fx, "bandpass", 2);
+  }
+
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     switch (name) {
       case "pickup": this.pluck(midi(76), t, 0.08, fx, 0.5); break;
       case "grab": this.grab(t, fx); break;
+      case "whistle": this.whistle(t, fx); break;
       case "grunt": this.grunt(t, fx); break;
       case "bow": this.bowShot(t, fx); break;
       case "fumble": this.fumble(t, fx); break;

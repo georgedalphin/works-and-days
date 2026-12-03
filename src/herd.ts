@@ -10,6 +10,8 @@ export type BeastKind = "hound" | "ox" | "donkey" | "steed";
 
 export interface Beast {
   id: string; kind: BeastKind; name: string; since: number;
+  /** Times it has come when whistled for (a young hound learns to mind you). */
+  heeds?: number;
   /** Walking with you (true), or kept at home on the farm. */
   follow: boolean;
   /** The last day it went to bed hungry (the manger empty); it works badly the next day. */

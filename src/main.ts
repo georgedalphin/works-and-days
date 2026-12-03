@@ -288,6 +288,10 @@ const TALK_TOPICS: Record<string, string[]> = {
   farm_bees: ["bees", "thyme", "poppy", "wildrose", "bear", "mountaintea", "swallow"],
 };
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** What grows back on a wild screen (Regrowth), and how fast: 8% of the screen's first count a week. */
+const PLANT_TILES = new Set<number>([T.BRUSH, T.SAPLING, T.TREE, T.FLOWERS, T.OLIVE, T.PINE, T.REEDS, T.THORN, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM]);
+const TREE_TILES = new Set<number>([T.TREE, T.OLIVE, T.PINE, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM]);
+const REGROW_WEEKLY = 0.08, YOUNG_TREE_DAYS = 28;
 /** Your family's lines for the journal and the quest list. */
 function familyLines(): string[] {
   const f = G.data.family; if (!f) return [];
@@ -500,7 +504,17 @@ function livingTurns(): boolean {
 const flameCarried = () => G.data.slots.find((sl) => sl && wonderOn(sl.id, "flame"))?.id;
 const UNCANNY_CAUSES = ["lightning", "Dionysus' madness", "Apollo's fever", "plague", "the cold of the grave", "a storm"];
 /** One of your working animals in the scene. */
-interface HerdSprite { b: Beast; sprite: Phaser.GameObjects.Sprite; t: Target; animT: number; biteT: number; huntT: number; wanderT: number; tx: number; ty: number; scented: boolean; goal?: Animal; mode?: "guard" | "catch" | "bay" }
+interface HerdSprite { b: Beast; sprite: Phaser.GameObjects.Sprite; t: Target; animT: number; biteT: number; huntT: number; wanderT: number; tx: number; ty: number; scented: boolean; goal?: Animal; mode?: "guard" | "catch" | "bay" | "romp" | "play";
+  /** Whistled for: comes to you until calledAt + CALL_MS, and minds you (no distractions) until focusUntil (scene time). */
+  calledAt?: number; focusUntil?: number;
+  /** A young hound's distractions: the next chance of one, and how long this one lasts; the donkey's wandering off. */
+  distractT?: number; rompT?: number; strayT?: number; strayUntil?: number; saidAt?: number }
+/** Whistling: how long your animals come to you, and how long after that they mind you. */
+const CALL_MS = 3000, FOCUS_MS = 4000;
+/** How well a hound minds you, 0 (a pup's head full of birds) to 1: a month of days with you, and every time he came when called. */
+const houndDiscipline = (b: Beast) => Math.min(1, Math.max(0, (G.dayNumber - b.since) / 30) + 0.04 * (b.heeds ?? 0));
+/** The donkey's pace beside you: a walker of Aiolos 1; and its rush when whistled for, Aiolos 3's. */
+const DONKEY_PACE = 42, DONKEY_RUSH = 53;
 
 // ------------------------------------------------------------------ helpers
 function ui(scene: Phaser.Scene) { return scene.scene.get("UI") as unknown as UIScene; }
@@ -4088,18 +4102,29 @@ abstract class PlayScene extends Phaser.Scene {
         this.traces?.clear().lineStyle(1, 0x6a4a2a, 1).lineBetween(s.x + (s.flipX ? -6 : 6), s.y + 2, this.player.x, this.player.y + 4).setDepth(Math.min(s.y, this.player.y) - 1);
         i++; continue;
       }
-      if (followOn) {
+      const now = this.time.now, called = now < (h.calledAt ?? -1e9) + CALL_MS;
+      if (called) {
+        // Whistled for: straight to you. The donkey rushes for a second, then plods again.
+        const d = Math.hypot(this.player.x - s.x, this.player.y - s.y), rush = b.kind === "donkey" ? (now - h.calledAt! < 1000 ? DONKEY_RUSH : DONKEY_PACE) : b.kind === "hound" ? 170 : b.kind === "ox" ? 34 : 110;
+        if (d > 18) { vx = (this.player.x - s.x) / d * rush; vy = (this.player.y - s.y) / d * rush; }
+        h.goal = h.mode === "guard" || h.mode === "bay" ? h.goal : undefined; if (h.mode === "romp" || h.mode === "play" || h.mode === "catch") h.mode = undefined;
+        h.strayUntil = 0;
+      }
+      const strayV = !called && followOn && b.kind === "donkey" ? this.donkeyStray(h, dt) : null;
+      if (strayV) [vx, vy] = strayV;
+      else if (followOn && !called) {
         if (b.kind === "hound") [vx, vy] = this.houndWork(h, dt);
-        if (!vx && !vy && !h.goal) {
+        if (!vx && !vy && !h.goal && h.mode !== "play") {
           // Fall in behind you, each a little farther back.
           const back = 16 + i * 12, fx = this.facing === 1 ? 1 : this.facing === 2 ? -1 : 0, fy = this.facing === 3 ? 1 : this.facing === 0 ? -1 : 0;
           const gx = this.player.x + fx * back + (fx ? 0 : (i % 2 ? 10 : -10)), gy = this.player.y + 6 + fy * back;
           const d = Math.hypot(gx - s.x, gy - s.y), pd = Math.hypot(this.player.x - s.x, this.player.y - s.y);
           if (pd > 280 && this.depthAt(gx, gy + 5) < 2) s.setPosition(gx, gy);
-          else if (d > 6) { const sp = Math.min(170, Math.max(def.walk * 2.5, 70) * (pd > 80 ? 1.8 : 1)); vx = (gx - s.x) / d * sp; vy = (gy - s.y) / d * sp; }
+          else if (d > 6) { const sp = b.kind === "donkey" ? DONKEY_PACE : Math.min(170, Math.max(def.walk * 2.5, 70) * (pd > 80 ? 1.8 : 1)); vx = (gx - s.x) / d * sp; vy = (gy - s.y) / d * sp; }
         }
         i++;
-      } else {
+      }
+      if (!followOn && !called) {
         // At home: wandering about its spot, unhurried.
         if ((h.wanderT -= dt) <= 0) { h.wanderT = 3 + Math.random() * 6; [h.tx, h.ty] = Math.random() < 0.6 ? this.homeSpot(b) : [s.x, s.y]; }
         if (b.kind === "hound" && this.scene.key === "Farm") { const fox = (this as unknown as { fox?: Animal | null }).fox; if (fox && fox.state !== "dead" && fox.sprite.active && !fox.appeased) [vx, vy] = this.chaseOff(h, fox, dt); }
@@ -4122,13 +4147,40 @@ abstract class PlayScene extends Phaser.Scene {
       this.time.delayedCall(1200, () => G.say(kinds.length ? `${b.name} puts his nose to the ground and quarters about: ${kinds.slice(0, 3).join(", ")}${kinds.length > 3 ? " and more" : ""} ${kinds.length > 1 ? "have" : "has"} been this way.` : `${b.name} casts about, and finds no fresh scent here.`));
     }
     // Guard: whatever is coming at you.
-    if (!live(h.goal) || (h.mode === "guard" && h.goal!.state !== "charge" && h.goal!.state !== "recoil")) { h.goal = undefined; h.mode = undefined; }
-    if (!h.goal) {
+    if ((h.mode !== "play" && !live(h.goal)) || (h.mode === "guard" && h.goal!.state !== "charge" && h.goal!.state !== "recoil")) { h.goal = undefined; h.mode = undefined; }
+    if (!h.goal || h.mode === "romp" || h.mode === "play") {
       const threat = this.animals.find((a) => live(a) && (a.state === "charge" || a.state === "recoil") && a.kind !== "eidolon" && a.kind !== "lampad" && near(a, 160));
-      if (threat) { h.goal = threat; h.mode = "guard"; G.say(`${b.name} goes for the ${threat.kind === "brigand" ? "brigand" : beast(threat.kind)}!`); }
+      if (threat) { h.goal = threat; h.mode = "guard"; h.rompT = 0; G.say(`${b.name} goes for the ${threat.kind === "brigand" ? "brigand" : beast(threat.kind)}!`); }
     }
-    // Hunt: now and then he runs down a hare or a bird on the ground; bigger game he brings to bay.
-    if (!h.goal && this.scene.key === "Wild" && (h.huntT -= dt) <= 0) {
+    // A young hound's head is full of birds: he chases them, and hares, and gets nowhere, and runs off to play on his own.
+    const disc = houndDiscipline(b), now = this.time.now, focused = now < (h.focusUntil ?? 0);
+    if (h.mode === "guard") { /* nothing distracts him from that */ }
+    else if (h.mode === "romp" || h.mode === "play") {
+      if (focused || (h.rompT = (h.rompT ?? 0) - dt) <= 0 || (h.mode === "romp" && !live(h.goal))) { h.mode = undefined; h.goal = undefined; }
+      else if (h.mode === "romp") {
+        const g = h.goal!, d = Math.hypot(g.sprite.x - s.x, g.sprite.y - s.y) || 1;
+        if (d < 16) { if (g.state !== "flee") g.bolt(s); h.goal = undefined; h.mode = "play"; h.rompT = Math.min(h.rompT!, 2.5); h.tx = s.x; h.ty = s.y; } // just out of reach, always
+        else return [(g.sprite.x - s.x) / d * 140, (g.sprite.y - s.y) / d * 140];
+      }
+      if (h.mode === "play") {
+        // Bounding about: a new spot every little while, never far.
+        if (Math.hypot(h.tx - s.x, h.ty - s.y) < 6 || Math.random() < dt * 1.2) { h.tx = Phaser.Math.Clamp(h.tx + (Math.random() - 0.5) * 90, 24, this.physics.world.bounds.width - 24); h.ty = Phaser.Math.Clamp(h.ty + (Math.random() - 0.5) * 70, 24, this.physics.world.bounds.height - 24); }
+        const d = Math.hypot(h.tx - s.x, h.ty - s.y) || 1;
+        return [(h.tx - s.x) / d * 95, (h.ty - s.y) / d * 95];
+      }
+    }
+    if (!h.goal && !focused && h.mode !== "guard" && (h.distractT = (h.distractT ?? 3 + Math.random() * 4) - dt) <= 0) {
+      h.distractT = 4 + Math.random() * 6;
+      if (Math.random() < (1 - disc) * 0.75) {
+        const quarry = this.animals.filter((a) => live(a) && a.sprite.visible && (a.def.flies || a.kind === "hare" || a.kind === "bustard") && Math.hypot(a.sprite.x - s.x, a.sprite.y - s.y) < 210);
+        const say = (t: string) => { if (now - (h.saidAt ?? -1e9) > 30000) { h.saidAt = now; G.say(t); } };
+        if (quarry.length && Math.random() < 0.65) { h.goal = pick(quarry); h.mode = "romp"; h.rompT = 4 + Math.random() * 4; say(`${b.name} is off after the ${beast(h.goal.kind)}, yapping, with no hope of catching it.`); }
+        else { h.mode = "play"; h.rompT = 5 + Math.random() * 5; const a = Math.random() * Math.PI * 2; h.tx = Phaser.Math.Clamp(s.x + Math.cos(a) * 140, 24, this.physics.world.bounds.width - 24); h.ty = Phaser.Math.Clamp(s.y + Math.sin(a) * 100, 24, this.physics.world.bounds.height - 24); say(`${b.name} runs off to play on his own. (Whistle: V, then 8.)`); }
+        if (h.mode) return [0, 0];
+      }
+    }
+    // Hunt: now and then he runs down a hare or a bird on the ground; bigger game he brings to bay. (A pup can't yet.)
+    if (!h.goal && disc >= 0.5 && this.scene.key === "Wild" && (h.huntT -= dt) <= 0) {
       h.huntT = 18 + Math.random() * 12;
       const small = this.animals.find((a) => live(a) && (a.kind === "hare" || a.kind === "bustard") && a.sprite.visible && near(a, 190));
       const big = this.animals.find((a) => live(a) && ["deer", "boar", "ibex", "ram", "horse"].includes(a.kind) && a.sprite.visible && !a.appeased && near(a, 170) && (a.heldCool ?? 0) <= 0);
@@ -4150,6 +4202,40 @@ abstract class PlayScene extends Phaser.Scene {
     const sp = 160;
     return [(g.sprite.x - s.x) / d * sp, (g.sprite.y - s.y) / d * sp];
   }
+  /**
+   * The donkey, following, now and then wanders off after a thistle or a patch of grass, ambling at its own pace,
+   * and comes back of its own accord after a while (or at once, when whistled for). Returns its velocity while it strays.
+   */
+  donkeyStray(h: HerdSprite, dt: number): [number, number] | null {
+    const s = h.sprite, now = this.time.now;
+    if (now < (h.focusUntil ?? 0)) return null;
+    if ((h.strayUntil ?? 0) > now) {
+      const d = Math.hypot(h.tx - s.x, h.ty - s.y);
+      if (Math.hypot(this.player.x - s.x, this.player.y - s.y) > 260) { h.strayUntil = 0; return null; } // too far: it remembers you
+      return d > 4 ? [(h.tx - s.x) / d * BEASTS.donkey.walk, (h.ty - s.y) / d * BEASTS.donkey.walk] : [0, 0]; // grazing there
+    }
+    if ((h.strayT ??= 15 + Math.random() * 20) > 0) { h.strayT -= dt; return null; }
+    h.strayT = 20 + Math.random() * 30;
+    if (Math.random() < 0.45) return null;
+    const a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 60;
+    const tx = Phaser.Math.Clamp(s.x + Math.cos(a) * r, 24, this.physics.world.bounds.width - 24), ty = Phaser.Math.Clamp(s.y + Math.sin(a) * r, 24, this.physics.world.bounds.height - 24);
+    if (this.depthAt(tx, ty) > 0) return null;
+    h.tx = tx; h.ty = ty; h.strayUntil = now + 7000 + Math.random() * 7000;
+    if (now - (h.saidAt ?? -1e9) > 40000) { h.saidAt = now; G.say(`${h.b.name} has wandered off after ${pick(["a thistle", "a patch of sweet grass", "something only a donkey would want", "the shade of a bush"])}. (Whistle: V, then 8.)`); }
+    return [0, 0];
+  }
+  /** A whistle (singing, then 8): every one of your animals here comes to you, and minds you for a little after. */
+  whistle() {
+    SOUND.sfx("whistle");
+    const now = this.time.now; let n = 0;
+    for (const h of this.herd.values()) {
+      if (this.riding === h.b.id || this.yoked === h.b.id) continue;
+      if (h.mode === "romp" || h.mode === "play" || (h.strayUntil ?? 0) > now) h.b.heeds = (h.b.heeds ?? 0) + 1; // it came away from its fun: it's learning
+      h.calledAt = now; h.focusUntil = now + CALL_MS + FOCUS_MS; h.strayUntil = 0; n++;
+    }
+    if (n && now - this.whistleSaidAt > 20000) { this.whistleSaidAt = now; G.say(n === 1 ? `You whistle, and ${[...this.herd.values()][0].b.name} comes.` : "You whistle, and your animals come."); }
+  }
+  whistleSaidAt = -1e9;
   /** At home, the hound sees off the fox. */
   chaseOff(h: HerdSprite, fox: Animal, _dt: number): [number, number] {
     const s = h.sprite, d = Math.hypot(fox.sprite.x - s.x, fox.sprite.y - s.y) || 1;
@@ -4996,7 +5082,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -6873,6 +6959,15 @@ class WildScene extends PlayScene {
   hasCave = false;
   hasCyclops = false;
   cragAdded = 0; // (boulders the crags added on this screen)
+  regrown = 0; // (plants grown back on this screen since your last visit)
+  plantsCut0 = -1;
+  /** Regrowth's first count: the plants standing on the finished screen (and any cut before counting began). */
+  countPlants() {
+    if (this.rec.plants0 !== undefined || this.plantsCut0 < 0) return;
+    let n = 0; const L = this.objects;
+    for (let y = 0; y < L.layer.height; y++) for (let x = 0; x < L.layer.width; x++) { const t = L.getTileAt(x, y); if (t && PLANT_TILES.has(t.index)) n++; }
+    this.rec.plants0 = n + this.plantsCut0; this.plantsCut0 = -1;
+  }
   naiad?: Phaser.GameObjects.Image;
   satyrs: Phaser.GameObjects.Image[] = [];
   danceShadows: Phaser.GameObjects.Image[] = [];
@@ -7049,7 +7144,14 @@ class WildScene extends PlayScene {
         }
       }
     }
+    this.regrow(objs);
     for (const k of this.rec.cleared) { const [x, y] = k.split(",").map(Number); if (objs[y] && objs[y][x] !== T.EDGE && !waterKind(objs[y][x])) objs[y][x] = -1; }
+    // Felled trees grown back stand as saplings for their first month.
+    for (const [k, d] of Object.entries(this.rec.young ?? {})) {
+      const [x, y] = k.split(",").map(Number);
+      if (G.dayNumber - d >= YOUNG_TREE_DAYS) { delete this.rec.young![k]; continue; }
+      if (objs[y] && TREE_TILES.has(objs[y][x])) objs[y][x] = T.SAPLING;
+    }
     // Gaps in the border on each open side (matching the neighbour's), each with a winding clear way to the middle.
     this.gates = { N: [], S: [], E: [], W: [] };
     // A way cleared through water leaves a ford rather than dry ground.
@@ -7206,6 +7308,7 @@ class WildScene extends PlayScene {
     this.placeForage(fgen, this.landTerrain, this.isSea ? (this.site ? 2 + Math.floor(fgen() * 2) : 0) : kinds + 2 + Math.floor(fgen() * (kinds * 0.6 + 1)), (x, y) => // (fewer than there were: a find should feel like one)
       x > 1 && y > 1 && x < WW - 2 && y < WH - 2 && objs[y][x] === -1 && ground[y][x] !== T.PATH && ground[y][x] !== T.FLAGS, kinds);
     this.cragDeposits();
+    this.countPlants();
     this.time.delayedCall(1400, () => this.noteGrowing(true));
     this.arrivals = []; this.fauna = []; this.hunts = new Map(); this.carrion = []; this.jackalT = 0; this.ruts = []; this.rutLook = 1; this.rutCool = new Map(); this.cliffPrev = new Map(); this.dropPush = 0; this.dropSaid = false;
     // Back within moments of leaving: the screen as you left it.
@@ -12035,6 +12138,32 @@ class WildScene extends PlayScene {
 
   picked() { return (this.rec.picked ??= {}); }
   mapKey() { return this.key; }
+  /**
+   * Regrowth: a wild screen's plants (brush, flowers, reeds, thorn, trees) come back where they were cut, at 8% of the
+   * screen's first count a week, so a stripped screen is whole again in about three months. Counted on arrival from
+   * the screen's own generation (objs, before the cleared squares are taken out), so what grows back is what was there.
+   */
+  regrow(objs: number[][]) {
+    this.regrown = 0; this.plantsCut0 = -1;
+    const rec = this.rec, today = G.dayNumber, isPlant = (x: number, y: number) => PLANT_TILES.has(objs[y]?.[x]);
+    if (rec.plants0 === undefined) { // counted once the screen is laid out (countPlants), plus any already cut (an older save)
+      this.plantsCut0 = rec.cleared.filter((k) => { const [x, y] = k.split(",").map(Number); return isPlant(x, y); }).length;
+      rec.grewDay = today; rec.growAcc = 0; return;
+    }
+    const days = today - (rec.grewDay ?? today); if (days <= 0) return;
+    rec.grewDay = today;
+    const gone = rec.cleared.filter((k) => { const [x, y] = k.split(",").map(Number); return isPlant(x, y); });
+    if (!gone.length) { rec.growAcc = 0; return; }
+    const want = rec.plants0 * REGROW_WEEKLY * days / 7 + (rec.growAcc ?? 0);
+    const n = Math.min(gone.length, Math.floor(want)); rec.growAcc = n < gone.length ? want - n : 0;
+    if (!n) return;
+    const r = rng(hashStr(this.key) ^ today);
+    for (let i = gone.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [gone[i], gone[j]] = [gone[j], gone[i]]; }
+    const back = new Set(gone.slice(0, n));
+    rec.cleared = rec.cleared.filter((k) => !back.has(k));
+    for (const k of back) { const [x, y] = k.split(",").map(Number); if (TREE_TILES.has(objs[y][x])) (rec.young ??= {})[k] = today; }
+    this.regrown = n;
+  }
 
   openGround(x: number, y: number) { const o = this.objects.getTileAt(Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1; return !BLOCKING.includes(o); }
 
@@ -13598,7 +13727,7 @@ class UIScene extends Phaser.Scene {
       if (this.dialog) return;
       // Music: hold V to sing (or play what you hold); 1–8 are the steps of the harmonia.
       if (e.key === "v" || e.key === "V") { if (!e.repeat && !this.modal) this.singStart(); return; }
-      if (SING.on && e.key >= "1" && e.key <= "8") { if (!e.repeat) this.singNote(Number(e.key)); return; }
+      if (SING.on && e.key >= "1" && e.key <= "8") { if (!e.repeat) { this.singNote(Number(e.key)); if (e.key === "8") this.playScene()?.whistle(); } return; }
       if (SING.on && (e.key === "9" || e.key === "0")) return;
       if (this.scroller && this.modal && ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) {
         this.scroller.scroll(({ ArrowDown: 40, ArrowUp: -40, PageDown: 300, PageUp: -300, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key]); return;
@@ -13742,6 +13871,7 @@ class UIScene extends Phaser.Scene {
       ["Hold Space, click", "Aim, then shoot or throw (bow, sling, spear)"],
       ["Space (a tap)", "Thrust with a spear or javelin"],
       ["Hold V", "Sing: 1–8 the notes, the wheel the harmonia"],
+      ["V, then 8", "Whistle: your animals come to you"],
       ["", ""],
       ["", "FISHING (hold a rod)"],
       ["Space", "Cast, facing water; Space again when it bites"],
