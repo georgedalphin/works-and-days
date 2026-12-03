@@ -71,6 +71,6 @@ export const FARMLANDS = 3;
 export interface FarmRec {
   tx: number; ty: number; w: number; h: number;
   kind: FarmKind; second?: FarmKind; size: "small" | "medium"; seed: number;
-  rel: number; hosted?: number; helped?: number; taught?: boolean; met?: boolean;
+  rel: number; relPts?: number; hosted?: number; helped?: number; taught?: boolean; met?: boolean;
   stockDay?: number; stock?: Record<string, number>;
 }

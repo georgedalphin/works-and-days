@@ -1,5 +1,6 @@
 import { LIFE_STAGES, DEFAULT_STAGE } from "./creation";
 import { familyDawn, growUp, type FamilyRec } from "./family";
+import { advance, toNextWords } from "./steps";
 import type { FarmRec } from "./farmsteads";
 import { newMarket, isMarketDay, type MarketData } from "./market";
 import { BEASTS, type Beast } from "./herd";
@@ -173,11 +174,13 @@ export interface SaveData {
   /** Aretai points from growing up, still to be placed. */
   growth: number;
   farmPicked: Record<string, number>;
-  npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number; hugged?: number; played?: number; treat?: number; secret?: boolean }>;
+  npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number; hugged?: number; played?: number; treat?: number; secret?: boolean; relPts?: number }>;
   stranger: { kind: number; god: string; arrived: number; hosted: boolean; sensed: boolean } | null;
   tools: Record<string, number>; // tool levels from the smith (1 = as you started)
   smithJob: { tool: string; level: number; ready: number } | null;
   favor: Record<string, number>; // divine favor, -12 to +12
+  /** The moments of favor behind each god's level (steps.ts: level n takes n more moments than n − 1). */
+  favorPts: Record<string, number>;
   currencies: Record<Currency, number>;
   devotion: Record<string, number>; // days of household prayer per god
   prayedDay: number;
@@ -365,7 +368,7 @@ export class GameState {
     d.manger ??= 2; d.beasts ??= []; d.wonders ??= { known: [], on: {} }; d.trough ??= 2; d.hiveDay ??= -1;
     d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); d.history ??= []; d.grows ??= {}; d.dyed ??= {};
     if (!d.seedsGiven) { d.seedsGiven = true; const g = Object.create(GameState.prototype) as GameState; g.data = d; for (const [c, n] of START_SEEDS) g.addItem(seedId(c), n); }
-    d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
+    d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; d.favorPts ??= {}; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
     if (!d.spearGiven) { d.spearGiven = true; if (!d.slots.some((s) => s?.id === "spear")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("spear", 1); } }
     // The spear belongs on the hotbar: an empty hotbar slot, or the last seed set there (which moves to the pack).
     if (!d.spearHotbar) {
@@ -505,7 +508,7 @@ export class GameState {
       goats: START_GOATS.map((g) => ({ ...g })),
       manger: 2, trough: 2, beasts: [], wonders: { known: [], on: {} }, hiveDay: -1,
       wx: 0, wy: 0, entry: "", lastTerrain: HOME_TERRAIN, screens: {},
-      archeryXp: 0, name: "", look: { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }, birth: null, health: 4, stealth: 4, bowGiven: true, lifeThread: START_LIFE_THREAD, threadMax: START_LIFE_THREAD, lifeStage: DEFAULT_STAGE, startAge: LIFE_STAGES[DEFAULT_STAGE].age, family: null, growth: 0, farmPicked: {}, npc: {}, stranger: null, tools: {}, smithJob: null, favor: {}, currencies: { ...START_CURRENCIES }, devotion: {}, prayedDay: -1, offered: {}, knownByName: {}, deerDebt: 0, wildOaks: 0, arts: [], blessing: null, hostedDay: -99, anchors: {}, sites: {}, caves: {}, cave: { key: "", level: 1 }, torchLit: false, myth: {}, jarSpring: false, vat: { repaired: false, must: 0, q: 1, sealed: -1 }, vines: {}, cuttings: {}, met: {}, placed: [], worn: { body: "Chiton" }, spearAt: null, requests: [], rumors: [], reqSeq: 0, askedReq: {}, askedRumor: {}, olives: {}, vitality: 24, meal: {}, dishes: [], fest: {}, songs: [], songUsed: {}, songBuff: {}, tir: { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }, divine: { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }, weather: "clear", signs: {},
+      archeryXp: 0, name: "", look: { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }, birth: null, health: 4, stealth: 4, bowGiven: true, lifeThread: START_LIFE_THREAD, threadMax: START_LIFE_THREAD, lifeStage: DEFAULT_STAGE, startAge: LIFE_STAGES[DEFAULT_STAGE].age, family: null, growth: 0, favorPts: {}, farmPicked: {}, npc: {}, stranger: null, tools: {}, smithJob: null, favor: {}, currencies: { ...START_CURRENCIES }, devotion: {}, prayedDay: -1, offered: {}, knownByName: {}, deerDebt: 0, wildOaks: 0, arts: [], blessing: null, hostedDay: -99, anchors: {}, sites: {}, caves: {}, cave: { key: "", level: 1 }, torchLit: false, myth: {}, jarSpring: false, vat: { repaired: false, must: 0, q: 1, sealed: -1 }, vines: {}, cuttings: {}, met: {}, placed: [], worn: { body: "Chiton" }, spearAt: null, requests: [], rumors: [], reqSeq: 0, askedReq: {}, askedRumor: {}, olives: {}, vitality: 24, meal: {}, dishes: [], fest: {}, songs: [], songUsed: {}, songBuff: {}, tir: { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }, divine: { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }, weather: "clear", signs: {},
       lore: { tier: { ...START_LORE }, fails: {}, studied: {} },
       crops: {}, silver: START_SILVER, outbox: [], orders: [], vineYear: 0, market: newMarket(), grows: {}, dyed: {},
     };
@@ -538,15 +541,20 @@ export class GameState {
   get archery() { return Math.min(ARCHERY.maxLevel, Math.floor(this.data.archeryXp / ARCHERY.perLevel)); }
   /** How well a villager knows you, -12 to +12. */
   rel(id: string) { return this.data.npc[id]?.rel ?? 0; }
+  /** Change a relationship by d moments (each level takes as many moments as its number), within −12…+12. */
+  addRel(id: string, d: number) { const r = this.npcRec(id); [r.rel, r.relPts] = advance(r.rel, r.relPts, d, -12, 12); return r.rel; }
   npcRec(id: string) { return (this.data.npc[id] ??= { rel: 0, talked: -1, gifted: -1 }); }
   favor(god: string) { return this.data.favor[god] ?? 0; }
-  /** Change a god's favor, up to an optional cap. Reaching +4 ("known by name") the first time gives Ambrosia. */
+  /**
+   * Change a god's favor by d moments, up to an optional cap. Each level takes as many moments as its number
+   * (+1 one, +2 two more, +3 three more...; disfavor the same way down). Reaching +4 ("known by name") the first
+   * time gives Ambrosia.
+   */
   addFavor(god: string, d: number, cap = 12): number {
     const before = this.favor(god);
-    let after = before + d;
-    if (d > 0) after = Math.min(after, Math.max(before, cap));
-    after = Math.max(-12, Math.min(12, after));
-    this.data.favor[god] = after;
+    const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
+    this.data.favor[god] = after; this.data.favorPts[god] = pts;
+    if (after !== before && favorLabel(after) === favorLabel(before)) this.say(`${god}${/s$/.test(god) ? "'" : "'s"} favor ${after > before ? "rises" : "falls"} to ${after >= 0 ? "+" : ""}${after}. (${toNextWords(after, pts)})`);
     if (after >= 4 && !this.data.knownByName[god]) { this.data.knownByName[god] = true; this.data.currencies.Ambrosia++; this.say(`${god} knows you by name now. (+1 Ambrosia)`); }
     if (favorLabel(after) !== favorLabel(before)) this.say(`${god}: ${favorLabel(after).toLowerCase()} (favor ${after >= 0 ? "+" : ""}${after}).`);
     const gr = GRACES[god];
@@ -576,7 +584,7 @@ export class GameState {
     for (const god of ALL_GODS) {
       const f = this.favor(god);
       // Drift: every DRIFT_DAYS days (on average) a step back toward 0, either way.
-      if (f !== 0 && Math.random() < 1 / DRIFT_DAYS) { this.data.favor[god] = f - Math.sign(f); this.checkChosen(god); }
+      if (f !== 0 && Math.random() < 1 / DRIFT_DAYS) { const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
       const p = giftChance(f);
       if (p && Math.random() < p) {
         if (f > 0 && !dv.gifts.some((g) => g.god === god)) {
@@ -595,7 +603,7 @@ export class GameState {
       const known = Object.entries(this.data.lore.tier).filter(([, t]) => t > 0);
       if (known.length) { const [id] = known[Math.floor(Math.random() * known.length)]; this.data.lore.tier[id]--; notes.push("You wake having forgotten something you knew. Athena's owl hoots once, far off."); }
     }
-    if (this.doomed("Aphrodite")) { for (const id of Object.keys(VILLAGERS)) this.npcRec(id).rel -= 1; notes.push("The village thinks less of you again today (-1 with everyone)."); }
+    if (this.doomed("Aphrodite")) { for (const id of Object.keys(VILLAGERS)) this.addRel(id, -1); notes.push("The village thinks less of you again today (-1 with everyone)."); }
     void today;
     // The market (market.ts): word of market day.
     if (isMarketDay(this.dayNumber)) notes.push("It is market day in the village: a fishmonger up from the coast, a merchant from over the sea, and the agora full of folk.");
@@ -759,7 +767,7 @@ export class GameState {
       else if (c === "hearth") { this.data.tendedHearthDay = this.dateKey; notes.push(`${f.name} swept the house and tended the hearth, with the first portion for Hestia.`); }
       else { const w = TRADE_WORK[f.trade]; if (w?.give) deliver(w.give[0], w.give[1], w.say); else if (w?.fatigue) { this.addFatigue(-w.fatigue); notes.push(`${f.name} ${w.say}.`); } }
       if (f.role === "spouse") { this.heal(this.vitalityMax / 4); notes.push(`${f.name} brings you warm bread and a cup of milk before the day begins.`); }
-      if (this.blessed("hearth") || this.wreathHas("myrtle")) this.npcRec(f.id).rel += 1; // a blessed hearth, a myrtle wreath: the household grows fonder
+      if (this.blessed("hearth") || this.wreathHas("myrtle")) this.addRel(f.id, 1); // a blessed hearth, a myrtle wreath: the household grows fonder
     }
   }
   /** The gods whose plants are on your head. */
@@ -802,7 +810,7 @@ export class GameState {
     for (const q of [...this.data.requests]) if (this.dayNumber > q.due) {
       this.data.requests.splice(this.data.requests.indexOf(q), 1);
       const kind = this.warded("Aphrodite") || this.grace("Aphrodite") >= 7;
-      if (!kind) this.npcRec(q.from).rel -= 1;
+      if (!kind) this.addRel(q.from, -1);
       notes.push(`${VILLAGERS[q.from].name}'s request lapsed${kind ? "" : ` (-1 with ${VILLAGERS[q.from].name})`}.`);
       if (q.kind === "deliver") this.removeItem("Parcel", 1);
     }

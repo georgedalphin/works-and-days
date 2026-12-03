@@ -18,6 +18,7 @@ import { LANDMARKS, seasonKey, type LandmarkDef } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import * as FAMILY from "./family";
+import { advance, toNext, toNextWords } from "./steps";
 import { newFamily, underRoof, curfewAfterDark, choreProgress, choreDef, choreAsk, choreHow, giverName, setChore, finishChore, growUp, type Parent } from "./family";
 import { fishHere, fishDef, type FishDef } from "./fishing";
 import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festivals";
@@ -4861,9 +4862,9 @@ abstract class PlayScene extends Phaser.Scene {
   creatureCall(a: Animal, dt: number) {
     if (a.state === "dead" || a.state === "gone") return;
     if ((a.callT = (a.callT ?? 4 + Math.random() * 20) - dt) > 0) return;
-    a.callT = 12 + Math.random() * 24;
+    a.callT = 7 + Math.random() * 14;
     const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
-    if (d < 240) SOUND.creature(a.kind, 0.25 + 0.75 * (1 - d / 240));
+    if (d < 320) SOUND.creature(a.kind, 0.4 + 0.6 * (1 - d / 320));
   }
   updateAnimals(dt: number) {
     this.sightTick(dt);
@@ -9096,7 +9097,7 @@ class WildScene extends PlayScene {
     // A day's work.
     if (G.isDay && f.helped !== today) opts.push({ label: "Lend a hand (two hours' work, for pay)", fn: () => {
       if (G.data.fatigue > 80) { again("\"You're dead on your feet. Rest first; the work will wait.\""); return; }
-      f.helped = today; f.rel += 1; G.addFatigue(20); G.data.clock = Math.min(G.data.clock + 2, G.daylight - 0.25);
+      f.helped = today; [f.rel, f.relPts] = advance(f.rel, f.relPts, 1, -12, 12); G.addFatigue(20); G.data.clock = Math.min(G.data.clock + 2, G.daylight - 0.25);
       const pay = (f.size === "medium" ? 7 : 5) + Math.floor(Math.random() * 4); G.data.silver += pay;
       const got = def.share.map(([id, n]) => give(id, n)).join(", ");
       G.addFavor(def.patron, f.rel % 3 === 0 ? 1 : 0, 6); G.note("farmwork");
@@ -14481,13 +14482,14 @@ class UIScene extends Phaser.Scene {
   }
   closeTalk() { if (!this.talkPanel) return; this.talkPanel.destroy(); this.talkPanel = undefined; this.talkOpts = []; this.modal = this.help.visible || !!this.inv || !!this.market || !!this.loreBook || !!this.craft; }
 
-  changeRel(id: string, d: number) { const r = G.npcRec(id); if (d < 0 && G.warded("Aphrodite")) return r.rel; r.rel = Math.max(REL_MIN, Math.min(REL_MAX, r.rel + d)); return r.rel; }
+  /** A relationship moves by d moments; each level takes as many moments as its number (steps.ts). */
+  changeRel(id: string, d: number) { const r = G.npcRec(id); if (d < 0 && G.warded("Aphrodite")) return r.rel; return G.addRel(id, d); }
 
   talkTo(v: Villager, said?: string) {
     const rec = G.npcRec(v.id), today = G.dayNumber;
     const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     const line = said ?? `"${pick(v.lines[relTier(rec.rel)])}"`;
-    const sub = `${v.household[0].toUpperCase() + v.household.slice(1)} · ${poss(v.patron)} household · ${relLabel(rec.rel)} (${rec.rel >= 0 ? "+" : ""}${rec.rel})`;
+    const sub = `${v.household[0].toUpperCase() + v.household.slice(1)} · ${poss(v.patron)} household · ${relLabel(rec.rel)} (${rec.rel >= 0 ? "+" : ""}${rec.rel}; ${toNextWords(rec.rel, rec.relPts)})`;
     const aph = G.boon("Aphrodite");
     const phoenix = (G.patron?.aretai === "Phoenix" ? 1 : 0) + (aph >= 2 ? 1 : aph <= -2 ? -1 : 0); // Aphrodite's hour and favor
     const welcome = (G.blessed("hospitality") ? 1 : 0) + (G.songOn("charm") ? 1 : 0) + (G.songOn("charm2") ? 1 : 0) + (G.crownHas("myrtle") ? 1 : 0) + (G.crownHas("rose") ? 1 : 0); // and the nightingale's song, or a love charm
@@ -15243,7 +15245,7 @@ class UIScene extends Phaser.Scene {
     if (e.reward.gift && ITEMS[e.reward.gift]) got.push(give(e.reward.gift, 1));
     let rel = "";
     if (e.from.type === "villager" || e.from.type === "house") { const r = this.changeRel(e.from.id, e.reward.rel); rel = ` (friendship with ${e.from.name} +${e.reward.rel}, now ${r})`; }
-    else if (e.from.type === "farm" && e.from.farmKey) { const f = G.data.screens[e.from.farmKey]?.farm; if (f) { f.rel += e.reward.rel; rel = ` (friendship with the household ${f.rel})`; } }
+    else if (e.from.type === "farm" && e.from.farmKey) { const f = G.data.screens[e.from.farmKey]?.farm; if (f) { [f.rel, f.relPts] = advance(f.rel, f.relPts, e.reward.rel, -12, 12); rel = ` (friendship with the household ${f.rel})`; } }
     if (e.reward.kleos) G.earn("Kleos", e.reward.kleos, `you brought ${e.person?.name ?? "them"} out of the dark`);
     const road = e.from.type === "road" && g.id === "eudora";
     const thanks = e.kind === "escort" ? `"Here we are, and in one piece${e.fight ? ", thanks to you and that arm of yours" : ""}. I won't forget it. Here, for your trouble."`
@@ -15703,7 +15705,7 @@ class UIScene extends Phaser.Scene {
   buildGods() {
     const om = G.data.omen && G.data.omen.day === G.dayNumber && G.data.omen.noticed ? G.data.omen : null;
     const omenLine = om ? `  Today's omen, as you read it: ${OMEN_MEANING[om.god][(om.read ? om.good : !om.good) ? 0 : 1]}` : "";
-    const { root, font, x0, y0, h } = this.sheetFrame("The gods", `Favor runs from -12 to +12; what it brings steps up at 1, 4, 8, 10 and 12, and it drifts back toward nothing. Point at a god for more.${omenLine}`, 600);
+    const { root, font, x0, y0, h } = this.sheetFrame("The gods", `Favor runs from -12 to +12, each level taking as many moments of favor as its number; what it brings steps up at 1, 4, 8, 10 and 12, and it drifts back toward nothing. Point at a god for more.${omenLine}`, 600);
     const g = this.add.graphics(); root.add(g);
     const ps = this.playScene();
     const detail = this.add.text(x0 + 20, y0 + h - 118, "", { ...font, fontSize: "12px", color: "#e8e2d0", wordWrap: { width: 790 }, lineSpacing: 1 });
@@ -15721,6 +15723,7 @@ class UIScene extends Phaser.Scene {
       for (const t of [4, 8, 10]) for (const sgn of [1, -1]) g.fillStyle(0x8d877b).fillRect(mid + sgn * (t / 12) * (bw / 2), y + 11, 1, 3);
       const t = tierOf(f);
       root.add(this.add.text(bx + bw + 10, y, `${f >= 0 ? "+" : ""}${f}  ${TIER_WORDS[t]}`, { ...font, fontSize: "13px", color: f > 0 ? "#fbe39a" : f < 0 ? "#e09080" : "#8d877b" }));
+      if (f < 12) { const n = toNext(f, G.data.favorPts[god]); root.add(this.add.text(bx + bw + 10, y + 14, `${n} more for ${f + 1 >= 0 ? "+" : ""}${f + 1}`, { ...font, fontSize: "9px", color: "#8d877b" })); }
       // The power, when they approve of you enough.
       const px = x0 + 545;
       if (f >= 8) {
