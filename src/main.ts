@@ -292,6 +292,8 @@ const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** What a creature can hide in or behind: brush, reeds, thorn, saplings, every tree, and rock. */
 const COVER_TILES = new Set<number>([T.BRUSH, T.THORN, T.REEDS, T.SAPLING, T.TREE, T.OLIVE, T.PINE, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BOULDER, T.ORE]);
 const SEEN_MS = 20000;
+/** Who a swung torch doesn't frighten: men, the undead, the fire's own, and the great monsters. */
+const NO_FIRE_FEAR = new Set<string>(["brigand", "centaur", "skeleton", "empousa", "lampad", "sphinx", "siren", "minotaur", "cyclops", "hydrahead", "gorgon", "melankyos"]);
 const aOrAn = (n: string) => `${/^[aeiou]/i.test(n) ? "an" : "a"} ${n}`;
 /** What grows back on a wild screen (Regrowth), and how fast: 8% of the screen's first count a week. */
 const PLANT_TILES = new Set<number>([T.BRUSH, T.SAPLING, T.TREE, T.FLOWERS, T.OLIVE, T.PINE, T.REEDS, T.THORN, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM]);
@@ -1688,6 +1690,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
     if (self === "Lamp") { this.toggleLight(); return; }
+    if (heldLight() === "Torch") { this.torchSwing(); return; }
     if (this.cursorMode && !this.cursorInReach()) {
       // A click far off with a weapon, or bare hands, swings that way at whatever is within reach.
       const sel = G.selectedItem?.id, [lx, ly] = this.lookPoint();
@@ -4454,6 +4457,38 @@ abstract class PlayScene extends Phaser.Scene {
     L.on = true; SOUND.sfx("grab");
     G.say(id === "Torch" ? "You strike a light and the torch catches." : "You light the lamp. Its steady flame throws the light wide.");
   }
+  /**
+   * Swinging a lit torch toward the mouse: a blow at anything within reach that way (fire, for the dead), and
+   * every beast near the flame (70 px that way, 30 any way) takes fright and keeps off: for 12 s less a second for
+   * each point of its Aggression (2 s at the least). Men, the undead and the great monsters don't scare.
+   */
+  torchSwing() {
+    if (this.cursorMode) { const [lx, ly] = this.lookPoint(); this.faceToward(lx, ly); }
+    if (labor(EFFORT.shove, 0.5, "Thymos") === null) return;
+    this.gesture("act"); this.swingFx("Torch"); SOUND.sfx("loose");
+    const ahead = this.meleeTarget(26);
+    if (ahead) this.tryStrike(null);
+    const px = this.player.x, py = this.player.y, [lx, ly] = this.cursorMode ? this.lookPoint() : [px + [0, -1, 1, 0][this.facing] * 20, py + [1, 0, 0, -1][this.facing] * 20];
+    const aim = Math.atan2(ly - py, lx - px), now = this.time.now; const fled: string[] = [];
+    for (const a of this.animals) {
+      if (a.state === "dead" || a.state === "gone" || a.bound || TAME.has(a.kind) || NO_FIRE_FEAR.has(a.kind)) continue;
+      const dx = a.sprite.x - px, dy = a.sprite.y - py, d = Math.hypot(dx, dy);
+      if (d > 70 || (d > 30 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim)) > 0.96)) continue;
+      const secs = Math.max(2, 12 - (a.def.aggression ?? 0));
+      a.fearUntil = now + secs * 1000; a.rolled = true; a.feared = true; a.bolt(this.player);
+      if (a.hidden) this.showCreature(a, true);
+      fled.push(beast(a.kind));
+    }
+    if (fled.length && now - this.torchSaidAt > 4000) { this.torchSaidAt = now; G.say(`The ${fled[0]}${fled.length > 1 ? " and the rest" : ""} ${fled.length > 1 ? "shy" : "shies"} from the swinging flame.`); }
+  }
+  torchSaidAt = -1e9;
+  /** A beast frightened by fire keeps away from you till its fear runs out; then it may notice you again. */
+  fireFear(a: Animal) {
+    if (!a.feared) return;
+    if (this.time.now >= (a.fearUntil ?? 0)) { a.feared = false; a.rolled = false; return; }
+    const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+    if (a.state === "charge" || a.state === "recoil" || a.state === "stalk" || (d < 110 && a.state !== "flee")) a.bolt(this.player);
+  }
   /** A lit torch or lamp burns down while you hold it; put it away and it goes out (what's left keeps). */
   lightTick(dt: number) {
     const L = G.data.light, id = G.selectedItem?.id;
@@ -4927,6 +4962,7 @@ abstract class PlayScene extends Phaser.Scene {
         a.update(dt, this.player, 0); continue;
       }
       a.update(dt, this.player, base * (G.lore(a.kind) >= 3 ? 0.67 : 1) * this.vantage(a) * this.hiddenFrom(a));
+      this.fireFear(a);
       this.creatureCall(a, dt);
       // Noumenia: the gathered dead circle their crossroads or graveyard, until something draws them.
       if (a.orbit && (a.state === "idle" || a.state === "walk")) {
