@@ -4951,19 +4951,37 @@ abstract class PlayScene extends Phaser.Scene {
       if (!a.sprite.active) continue;
       if (a.state === "dead" || a.state === "gone") { if (a.hidden) { a.hidden = false; a.sprite.setAlpha(1); } continue; }
       const st = stealthOf(a.kind), d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
-      const always = a.def.flies || TAME.has(a.kind) || st <= -3 || a.bound || a.state === "charge" || a.state === "recoil" || d < 28;
-      const cover = always ? 0 : this.coverFor(a.sprite.x, a.sprite.y + 4, this.player.x, this.player.y);
+      const viper = a.kind === "snake"; // it lies still in the grass or the dust, and you're on it before you see it
+      const always = a.def.flies || TAME.has(a.kind) || st <= -3 || a.bound || a.state === "charge" || a.state === "recoil" || d < (viper ? 10 : 28);
+      const cover = always ? 0 : Math.max(viper && a.state !== "flee" ? 1 : 0, this.coverFor(a.sprite.x, a.sprite.y + 4, this.player.x, this.player.y));
       if (!cover) { a.spotX = a.sprite.x; a.spotY = a.sprite.y; a.seenUntil = now + SEEN_MS; this.showCreature(a, true); continue; }
       // Once you have your eye on it, you keep it: until it slips 48 px through the cover, or a long while passes.
       if (!a.hidden && a.seenUntil > now && Math.hypot(a.sprite.x - a.spotX, a.sprite.y - a.spotY) < 48 && d < 260) continue;
       if ((a.sightT -= dt) > 0) continue;
       a.sightT = 1.2;
       const body = a.sprite.body as Phaser.Physics.Arcade.Body | undefined, moving = !!body && Math.hypot(body.velocity.x, body.velocity.y) > 8;
-      const need = our + 5 - st - cover - Math.floor(d / 96) + (moving ? 2 : 0) - (dark ? 2 : 0) + (G.lore(a.kind) >= 2 ? 1 : 0);
+      const need = our + 5 - st - cover - Math.floor(d / 96) + (moving ? 2 : 0) - (dark ? 2 : 0) + (G.lore(a.kind) >= 2 ? 1 : 0) + (viper && d < 64 ? 2 : 0);
       const seen = d12() <= need;
       if (seen) { a.seenUntil = now + SEEN_MS; a.spotX = a.sprite.x; a.spotY = a.sprite.y; }
       this.showCreature(a, seen, cover);
       if (a.hidden && moving && cover === 2 && Math.random() < 0.35) this.rustle(a.sprite.x, a.sprite.y); // the brush stirs: a sharp eye can still tell
+    }
+  }
+  /**
+   * A viper doesn't warn or roll: come within two squares of one that isn't already fighting or fleeing, and it
+   * strikes (a moment's coil, a hiss, the lunge). It won't strike again for a few seconds after.
+   */
+  viperStrike(a: Animal, dt: number) {
+    a.ambushT = Math.max(0, a.ambushT - dt);
+    if (a.ambushT > 0 || a.appeased || a.held > 0 || ["charge", "recoil", "flee", "dead", "gone"].includes(a.state)) return;
+    if (this.flying?.() || (this as unknown as { riding?: string }).riding) return; // out of reach, up there
+    if (Math.hypot(a.sprite.x - this.player.x, a.sprite.y + 2 - this.player.y) > 2 * TILE) return;
+    const said = a.spotSaid; a.spotSaid = true; // (no "you catch a glimpse": it shows itself by striking)
+    this.showCreature(a, true);
+    a.ambush();
+    if (!said) {
+      const c = this.coverFor(a.sprite.x, a.sprite.y + 4, this.player.x, this.player.y), ground = [8, 11].includes(this.wildRec?.terrain ?? 0) ? "flat in the dust" : "in the grass";
+      G.say(`${G.lore("snake") >= 1 ? "A viper!" : "Something lashes out at you from the ground!"} It was coiled ${c ? this.coverWord(a.sprite.x, a.sprite.y + 4, c) : ground}, and it strikes. (Ourania: a sharp eye might have seen it; back away and it lets you go.)`);
     }
   }
   /** How much cover a creature at (x, y) has from someone at (px, py): 2 standing in it, 1 behind it, 0 none. */
@@ -5027,11 +5045,12 @@ abstract class PlayScene extends Phaser.Scene {
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
     const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
-    for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); a.telegraph ??= (x) => { if (Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 200) SOUND.sfx("growl"); }; }
+    for (const a of this.animals) { a.decide ??= (x) => { if (x.kind !== "snake") this.aggressionRoll(x); }; /* (a viper gives no warning: viperStrike) */ a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); a.telegraph ??= (x) => { if (Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 200) { if (x.kind === "snake") SOUND.creature("snake", 1.4); else SOUND.sfx("growl"); } }; }
     const lights = this.animals.some((a) => a.kind === "eidolon") ? this.fireLights() : [];
     if (!this.paused) { this.shadeTick(); this.thrallTick(dt); this.wispTick(dt); }
     if (!this.paused) for (const a of this.animals) {
       if (a.bound) continue; // your bound dead move as you bid (thrallTick)
+      if (a.kind === "snake") this.viperStrike(a, dt);
       if (this.lured(a)) { // it smells the food in your hand, and comes to see
         a.rolled = true; const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
         if (d > 18 && d < 120 && a.state !== "walk") { a.state = "walk"; a.tx = this.player.x + (a.sprite.x < this.player.x ? -10 : 10); a.ty = this.player.y; a.timer = 2; }

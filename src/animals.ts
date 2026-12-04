@@ -312,6 +312,8 @@ export class Animal {
       : this.chaseT <= 0 || dist > gu;
     if (lost) { this.state = "idle"; this.timer = 2; s.setVelocity(0, 0); this.restoreTint(); this.fightPhase = "close"; return; } // it gives up
     const ang = Math.atan2(player.y + 3 - s.y, player.x - s.x), st = FIGHT[this.kind] ?? FIGHT_DEFAULT;
+    // A viper strikes from where it lies and doesn't follow: once you're out of its reach (and it isn't mid-strike), it lets you go.
+    if (this.kind === "snake" && dist > st.ring * 2 && this.fightPhase !== "lunge" && this.fightPhase !== "windup") { this.retreat(player); return; }
     const go = (a: number, sp: number) => s.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
     this.fightT -= dt;
     switch (this.fightPhase) {
@@ -382,6 +384,10 @@ export class Animal {
     this.rolled = true; this.rerollT = 30; this.awayT = 0; this.plx = undefined;
     this.retreats?.(this);
   }
+
+  /** A viper's strike from hiding: the briefest coil, then the lunge. */
+  ambushT = 0;
+  ambush(seconds = 4) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; this.fightPhase = "windup"; this.fightT = 0.22; this.ambushT = 8; this.telegraph?.(this); }
 
   charge(seconds = 5) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; if (this.fightPhase !== "feint" && this.fightPhase !== "windup") this.fightPhase = "close"; }
 
