@@ -313,6 +313,14 @@ function familyLines(): string[] {
   out.push(`• Your parents' trust: ${f.trust}/10.${cf < Infinity ? ` Be home ${cf === 0 ? "by dark" : `within ${cf} hours of dark`}.` : ""}${f.grounded === G.dayNumber ? " You're to stay on the farm today." : ""}`);
   return out;
 }
+/** The currencies with the limits a mortal can hold (Kleos/Erudition, Pathos/Will, Hubris/Drive); past one, a word for what follows. */
+function currencyLine(sep: string) {
+  const c = G.data.currencies, lim = (v: number, m: number, over: string) => `${v} of ${m}${v > m ? ` (${over})` : ""}`;
+  return [`Ambrosia ${c.Ambrosia}`, `Kleos ${lim(c.Kleos, G.erudition, "Notoriety")}`, `Pathos ${lim(c.Pathos, G.will, "Madness")}`, `Hubris ${lim(c.Hubris, G.drive, "Nemesis")}`].join(sep);
+}
+/** Sights that move you (Pathos, once each in a life). */
+function awe(key: string, why: string) { if (G.data.awe[key] !== undefined) return; G.data.awe[key] = G.dayNumber; G.earn("Pathos", 1, why); }
+const AWE_WORDS: Record<string, string> = { gorgon: "the stone men in the Gorgon's court", hydra: "the Hydra rising from its pool", pegasus: "the winged horse, far off and shining", cyclops: "the first sight of the giant" };
 /** Who carries you home when you're struck down: your father, if you still live under his roof. */
 const homeRescue = (who: string) => underRoof(G) ? `${G.data.family!.parents.find((p) => !p.female)?.name ?? "Your father"} finds you and carries you home.` : `${who} finds you and carries you home.`;
 /** What the village does for a small child, once a season each. */
@@ -444,7 +452,8 @@ function giftCharm(d: number): { d: number; note: string } {
 /** How much kinder prices are, from charm (1.5% a point of Phoenix over 3) and from being liked (+5% at friendship 4, +5% more at 8). */
 function charmDiscount(relId?: string) {
   const ph = Math.max(0, (G.data.aretai.Phoenix ?? 3) - 3) * 0.015, rel = relId ? G.rel(relId) : 0;
-  return Math.min(0.2, ph + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0));
+  const fame = Math.min(0.06, Math.floor((G.data.currencies.Kleos ?? 0) / 5) * 0.02); // a known name gets a better price
+  return Math.min(0.24, ph + fame + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0));
 }
 /** A price when you buy, and what you're paid when you sell, after charm. */
 const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 - charmDiscount(relId))));
@@ -911,7 +920,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
-    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); this.mates = []; this.matesDone = false; this.kin = []; this.kinDone = false; this.growAsked = false; this.bodies = []; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
+    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); G.witnessed = () => this.witnessNear(); this.mates = []; this.matesDone = false; this.kin = []; this.kinDone = false; this.growAsked = false; this.bodies = []; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
@@ -1824,7 +1833,7 @@ abstract class PlayScene extends Phaser.Scene {
           G.note(`kill:${a.kind}`);
         }
         this.cameras.main.flash(300, 200, 200, 190);
-        G.earn("Hubris", 1, "you raised the Gorgon's head");
+        G.earn("Hubris", 1, "you raised the Gorgon's head", "Athena");
         G.say(`You draw the Gorgon's head out of its bag and hold it high, your own eyes shut tight. When you open them, ${foes.length === 1 ? `the ${beast(foes[0].kind)} is` : `${foes.length} of them are`} stone.`);
         return true;
       }
@@ -2523,7 +2532,6 @@ abstract class PlayScene extends Phaser.Scene {
     const spilled = this.knockoutLosses();
     G.data.vitality = 0; // knocked out: the blow beyond your Vitality goes into your Life Thread
     G.data.lifeThread = Math.max(0, G.data.lifeThread - 1);
-    G.data.currencies.Pathos++; // what suffering teaches
     for (const b of this.animals) if (b.state === "charge" || b.state === "recoil") { b.state = "idle"; b.sprite.setVelocity(0, 0); }
     if (typeof a === "string") {
       if (G.data.lifeThread <= 0) { ui(this).death(a); return; }
@@ -4518,6 +4526,11 @@ abstract class PlayScene extends Phaser.Scene {
     L.on = true; SOUND.sfx("grab");
     G.say(id === "Torch" ? "You strike a light and the torch catches." : "You light the lamp. Its steady flame throws the light wide.");
   }
+  /** Is anyone near to see what you do: the village, a companion at your side, people within 240 px, your parents at home? */
+  witnessNear(): boolean {
+    if (this.scene.key === "Village" || this.scene.key === "Gym" || this.mates.length || this.kin.some((k) => k.s.visible)) return true;
+    return this.onlookers().some((o) => Math.hypot(o.x - this.player.x, o.y - this.player.y) < 240);
+  }
   /**
    * Swinging a lit torch toward the mouse: a blow at anything within reach that way (fire, for the dead), and
    * every beast near the flame (70 px that way, 30 any way) takes fright and keeps off: for 12 s less a second for
@@ -4789,7 +4802,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "deer") G.data.deerDebt++;
     if (a.kind === "pegasus") {
       (G.data.pegasus ??= { state: "wild" }).state = "slain";
-      const p = G.addFavor("Poseidon", -4), at = G.addFavor("Athena", -3); G.earn("Hubris", 3, "you killed Pegasus");
+      const p = G.addFavor("Poseidon", -4), at = G.addFavor("Athena", -3); G.earn("Hubris", 3, "you killed Pegasus", "Poseidon");
       this.time.delayedCall(800, () => G.say(`The white wings fold, and do not open again. Somewhere a spring stops welling. (Poseidon ${p}, Athena ${at})`));
     }
     if (["boar", "wolf", "centaur", "bear", "siren", "stymphalian"].includes(a.kind)) G.earn("Kleos", 1, `you brought down a ${name}`);
@@ -7712,7 +7725,7 @@ class WildScene extends PlayScene {
       G.data.screens[`${x},${y}`] = { terrain: rec.terrain, special: false, feature: si.kind === "fortress" ? "Citadel" : si.kind === "isle" ? "Isle" : rec.name, cleared: [], site: si.id, hut: null, shrine: null, graveyard: null };
       for (const ru of G.data.rumors) if (ru.key === `${x},${y}`) { ru.found = true; ru.told = true; }
     }
-    G.note("explore"); G.note("site");
+    G.note("explore"); G.note("site"); this.time.delayedCall(3000, () => awe(`site:${si.kind}`, `the sight of ${rec.name}`));
     G.data.foretold = (G.data.foretold ?? []).filter((f) => !G.data.screens[f.key]?.site);
     return rec;
   }
@@ -8047,7 +8060,7 @@ class WildScene extends PlayScene {
       this.treasuryOf(name, `You set your ${ITEMS[held].name.toLowerCase()} among the offerings, and a priest writes your name on the list of givers. (Apollo ${v >= 0 ? "+" : ""}${v})`);
     } });
     if (!s.looted!.includes(key)) opts.push({ label: "Slip something into your pack while no one is looking", fn: () => {
-      s.looted!.push(key); G.data.silver += 30; const v = G.addFavor("Apollo", -4); G.earn("Hubris", 2, "you robbed the god at Delphi");
+      s.looted!.push(key); G.data.silver += 30; const v = G.addFavor("Apollo", -4); G.earn("Hubris", 2, "you robbed the god at Delphi", "Apollo");
       u.closeTalk(); G.say(`A silver bowl, a bronze statuette: 30 silver's worth, gone into your pack. The laurels hiss though there is no wind. (Apollo ${v}; +2 Hubris)`);
     } });
     u.showTalk(name[4].toUpperCase() + name.slice(5), "Delphi · the Sacred Way", said ?? `A little marble house built to hold one city's thanks to the god: bowls and tripods of bronze and silver, statuettes, shields taken in battle, a gold crown on a peg. ${find ? "" : "(Hold a fine find to dedicate it here.)"}`, opts);
@@ -8734,13 +8747,13 @@ class WildScene extends PlayScene {
     const near = (o?: Phaser.GameObjects.Image) => !!o && o.visible && Math.hypot(o.x - x, o.y + 3 - y) < 12;
     if (near(this.naiad)) {
       const rec = mythRec("naiad"); rec.gone = G.dayNumber; rec.days = Math.max(0, rec.days - 2);
-      G.addFavor("Artemis", -2); G.earn("Hubris", 1, "you shot at a nymph");
+      G.addFavor("Artemis", -2); G.earn("Hubris", 1, "you shot at a nymph", "Artemis");
       G.say("Your arrow cuts the water where the Naiad stood. She is gone, and the spring runs cold. (Artemis -2)");
       return true;
     }
     if (this.satyrs.some((s) => near(s))) {
       const rec = mythRec("satyrs"); rec.days = Math.max(0, rec.days - 2);
-      G.addFavor("Dionysus", -2); G.earn("Hubris", 1, "you shot at the god's revelers");
+      G.addFavor("Dionysus", -2); G.earn("Hubris", 1, "you shot at the god's revelers", "Dionysus");
       G.say("The satyrs scatter, shrieking curses, then come creeping back to glare at you. (Dionysus -2)");
       return true;
     }
@@ -9788,7 +9801,7 @@ class WildScene extends PlayScene {
     this.gorgon = this.makeCreature("gorgon", mid * TILE + 8, (y0 + 6) * TILE + 8);
     this.gorgon.home = new Phaser.Geom.Rectangle((x0 + 2) * TILE, (y0 + 4) * TILE, (x1 - x0 - 4) * TILE, (y1 - y0 - 6) * TILE);
     this.time.delayedCall(1000, () => {
-      if (!r.met) { r.met = true; loreTo("gorgon", 1); G.say("Broken walls of the old giants' masonry, and inside, statues: men and beasts, every one turned to stone in fear. Something moves among them, and its hair moves too. The Gorgon. Don't look at her face. (K to read of her.)"); }
+      if (!r.met) { r.met = true; this.time.delayedCall(2500, () => awe("gorgon", AWE_WORDS.gorgon)); loreTo("gorgon", 1); G.say("Broken walls of the old giants' masonry, and inside, statues: men and beasts, every one turned to stone in fear. Something moves among them, and its hair moves too. The Gorgon. Don't look at her face. (K to read of her.)"); }
       else G.say("The Gorgon's ruin. Somewhere among the statues, she is waiting. Don't look at her.");
     });
   }
@@ -9870,7 +9883,7 @@ class WildScene extends PlayScene {
         act: () => sc.searStump(i) });
     }
     this.time.delayedCall(1000, () => {
-      if (!r.met) { r.met = true; loreTo("hydra", 1); G.say("In the middle of the marsh, something huge lies coiled in a pool, and five heads rise from it on long necks, swaying, watching you. The Hydra. (K to read of it.)"); }
+      if (!r.met) { r.met = true; this.time.delayedCall(2500, () => awe("hydra", AWE_WORDS.hydra)); loreTo("hydra", 1); G.say("In the middle of the marsh, something huge lies coiled in a pool, and five heads rise from it on long necks, swaying, watching you. The Hydra. (K to read of it.)"); }
       else G.say(`The Hydra is in its pool${r.seared.some(Boolean) ? `, ${r.seared.filter((x) => !x).length} heads still swaying above it` : ""}.`);
     });
   }
@@ -9963,7 +9976,7 @@ class WildScene extends PlayScene {
     }
     this.pegasus = this.makeCreature("pegasus", x, y);
     this.time.delayedCall(1200, () => {
-      if (!r.met) { r.met = true; loreTo("pegasus", 1); G.say("Far off across the slope, something white lifts its head: a horse, with wings folded along its back. Pegasus. (K to read of him.)"); }
+      if (!r.met) { r.met = true; this.time.delayedCall(2500, () => awe("pegasus", AWE_WORDS.pegasus)); loreTo("pegasus", 1); G.say("Far off across the slope, something white lifts its head: a horse, with wings folded along its back. Pegasus. (K to read of him.)"); }
       else G.say("Pegasus is here, at his spring, white against the rock.");
     });
   }
@@ -9994,7 +10007,7 @@ class WildScene extends PlayScene {
     this.cycArrange(true);
     const line = r.sealed ? "The giant's boulder still stops his cave, and always will. His flock wanders untended on the slopes; smoke no longer rises from the hole in the rock above." : r.state === "slain" ? CYC_LINES.seenSlain : r.state === "blind" && this.cycOut ? CYC_LINES.seenBlind : this.cycOut ? CYC_LINES.seen : CYC_LINES.seenNight;
     this.time.delayedCall(1000, () => G.say(line));
-    if (!r.met) { r.met = true; loreTo("cyclops", 1); }
+    if (!r.met) { r.met = true; this.time.delayedCall(2500, () => awe("cyclops", AWE_WORDS.cyclops)); loreTo("cyclops", 1); }
   }
   /** The boulder is across the mouth: at night while he lives, and for good if he died with it shut. */
   cycShut() { const r = cycRec(); return !!r.sealed || (r.state !== "slain" && !this.cycOut); }
@@ -10492,7 +10505,7 @@ class WildScene extends PlayScene {
   /** How likely a band of brigands is cutthroats rather than robbers: one in eight near the settled lands, more farther out and by night. */
   get cutthroatChance() { return Math.min(0.5, 0.12 + 0.06 * Math.max(0, this.depth - 2)) * (G.isDay ? 1 : 1.5); }
   /** How likely brigands are waiting on this screen's road: more the farther it is from home. */
-  get ambushChance() { return brigandChance(this.nearHome, this.rec.roads?.length ?? 0, G.isDay) * (G.blessed("curse") ? 0.25 : 1); } // a curse tablet binds them
+  get ambushChance() { return brigandChance(this.nearHome, this.rec.roads?.length ?? 0, G.isDay) * (G.blessed("curse") ? 0.25 : 1) * (G.notorious ? 1.5 : 1); } // Notoriety: robbers seek out the famous // a curse tablet binds them
   /** On arrival: perhaps someone is here, on the road or at their work. */
   setupWayfarers() {
     this.ways = []; this.chase = new Map(); this.wayT = 50 + Math.random() * 60;
@@ -11919,6 +11932,7 @@ class WildScene extends PlayScene {
     if (a.kind === "gorgon") { super.kill(a); this.gorgonSlain(); return; }
     if (a.kind !== "brigand") { super.kill(a); return; }
     G.note("kill"); G.note("kill:brigand");
+    { const g0 = this.ways.find((x) => x.foes.includes(a as FigureFoe)); if ((a as FigureFoe).routed || g0?.phase === "paid" || g0?.phase === "quarter" || g0?.phase === "gaveup") G.earn("Hubris", 1, "you killed a man who had yielded", "Zeus"); }
     a.state = "dead"; a.sprite.setVelocity(0, 0).setAngle(90).setTint(0xc8b8a8); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false; this.chase.delete(a);
     G.say("The brigand goes down, and does not get up.");
     const g = this.ways.find((x) => x.foes.includes(a as FigureFoe));
@@ -12925,7 +12939,7 @@ class CaveScene extends PlayScene {
       if (k === "lampad") { G.giftAmbrosia("Hecate", "the honor you showed her nymph"); G.addFavor("Hecate", 1, 3); G.say("The lampad raises her torch, and for a moment you see every hidden thing in the cave. (+1 Ambrosia; Hecate's hidden favor stirs.)"); }
       if (k === "myrmex") G.say("The great ant tastes the honey, clicks its jaws, and lets you pass.");
     } else {
-      if (k === "lampad") { G.addFavor("Hecate", -3); G.earn("Hubris", 2, "you struck down Hecate's torch-bearer"); }
+      if (k === "lampad") { G.addFavor("Hecate", -3); G.earn("Hubris", 2, "you struck down Hecate's torch-bearer", "Hecate"); }
       if (k === "eidolon") G.say("The shade comes apart in the torchlight like mist. It will not trouble the living again.");
       if (k === "myrmex") G.earn("Kleos", 1, "you slew a giant ant of the deep");
     }
@@ -13178,7 +13192,7 @@ class CyclopsScene extends PlayScene {
       ui(this).showTalk("Out, into the morning", "The ship's way is down the slope", `${how} (${aret} d12 ${roll}, needed 1–${need})\n\nYou're out. Behind you he sits in his doorway, blind, listening.`, [
         { label: "Slip away in silence", fn: () => { ui(this).closeTalk(); G.earn("Kleos", 1, "you escaped the Cyclops' cave"); this.leaveCave(); } },
         { label: `Shout your name back at him${r.named === "nobody" ? " (it was never Nobody)" : ""}`, fn: () => {
-          ui(this).closeTalk(); r.shouted = true; const v = G.addFavor("Poseidon", -3); G.earn("Kleos", 2, "you named yourself to the Cyclops"); G.earn("Hubris", 1, "the boast");
+          ui(this).closeTalk(); r.shouted = true; const v = G.addFavor("Poseidon", -3); G.earn("Kleos", 2, "you named yourself to the Cyclops"); G.earn("Hubris", 1, "the boast", "Poseidon");
           G.say(`"Cyclops! If anyone asks who put out your eye, tell them it was ${G.data.name || "I"}!" He rises and lifts his hands to the sky: "Hear me, Poseidon, Earth-Shaker, if I am truly your son..." (${favorNow("Poseidon", v)})`);
           this.time.delayedCall(1500, () => this.leaveCave());
         } },
@@ -13601,6 +13615,10 @@ class VillageScene extends PlayScene {
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
     if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
+    if (G.data.currencies.Pathos >= 1 && rec.opened !== today && f.age !== "child") opts.push({ label: `Open your heart to ${f.name} (1 Pathos)`, fn: () => {
+      rec.opened = today; G.data.currencies.Pathos--; ui(this).changeRel(f.id, 2);
+      again(`You tell ${f.name} something true, and ${f.female ? "she" : "he"} listens, and tells you something back. (−1 Pathos; +2 with ${f.name})`);
+    } });
     // A child of the village to play with, if you're young too; a grown-up's treat for a small one.
     if (f.age === "child" && G.data.lifeStage <= 2 && rec.played !== today) opts.push({ label: `Play with ${f.name}`, fn: () => {
       rec.played = today; G.addFatigue(-5); ui(this).changeRel(f.id, 1);
@@ -14680,6 +14698,21 @@ class UIScene extends Phaser.Scene {
       opts.push(ok ? { label: `Tell ${v.name} the work is done`, fn: () => this.talkTo(v, `"${pick(["Good. You're learning.", "That'll do. That'll do very well.", "Not bad. Not bad at all."])}" ${finishChore(G)}`) }
         : { label: `Ask ${v.name} about your work`, fn: () => this.talkTo(v, `"${choreAsk(ch)}"\n\n(${choreHow(ch)} ${cap1(prog)}.)`) });
     }
+    if (v.id === "eudora" && G.data.untold.length && G.data.toldDay !== today) opts.push({ label: "Tell of your deeds at the inn", fn: () => {
+      G.data.toldDay = today;
+      const n = G.data.untold.reduce((a, u) => a + u.n, 0), what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
+      const roll = d12(), need = (G.data.aretai.Logos ?? 3) + 4, got = roll <= need ? n : Math.ceil(n / 2);
+      G.data.untold = []; G.data.currencies.Kleos += got;
+      this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${roll <= need ? "The room goes quiet to listen, and by morning it'll be all over the valley." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)})`);
+    } });
+    if (G.data.currencies.Kleos >= 1 && rec.named !== today && G.data.lifeStage >= 3) opts.push({ label: `Use your good name with ${v.name} (1 Kleos)`, fn: () => {
+      rec.named = today; G.data.currencies.Kleos--; this.changeRel(v.id, 2);
+      this.talkTo(v, `You let your name do some of the talking. ${v.name} has heard of you, and it shows. (−1 Kleos; +2 with ${v.name})`);
+    } });
+    if (G.data.currencies.Pathos >= 1 && rec.opened !== today) opts.push({ label: `Open your heart to ${v.name} (1 Pathos)`, fn: () => {
+      rec.opened = today; G.data.currencies.Pathos--; this.changeRel(v.id, 2);
+      this.talkTo(v, `You tell ${v.name} something true, that you have never told anyone. ${v.name} is quiet, and then tells you something back. (−1 Pathos; +2 with ${v.name})`);
+    } });
     const season = G.data.year * 4 + Math.floor(G.data.month / 3), kind = CHILD_KIND[v.id];
     if (fam && G.data.lifeStage <= 1 && kind && fam.kind[v.id] !== season) opts.push({ label: kind.label, fn: () => { fam.kind[v.id] = season; this.changeRel(v.id, 1); this.talkTo(v, `${kind.act(v)} (+1 with ${v.name})`); } });
     const held = G.selectedItem;
@@ -14853,6 +14886,10 @@ class UIScene extends Phaser.Scene {
       this.rhythm(`${f.name}: ${f.agon!.name}`, f.agon!.help, 6, (score) => this.agonResult(f, score));
     } });
     opts.push({ label: `Make an offering at the altar (counts double for ${f.god} today)`, fn: () => this.openAltar("shrine") });
+    if (rec.place === 1 && !(rec as { boast?: number }).boast) opts.push({ label: "Boast of your victory before them all", fn: () => {
+      (rec as { boast?: number }).boast = 1; G.earn("Kleos", 1, "your boast"); G.earn("Hubris", 1, "your boast before the god", f.god);
+      this.festivalMenu(f, `You climb on the altar step and tell them how it was done, and how no one here could have done it, and how the god must have been watching only you. They cheer; some of them. The old women look at the sky.`);
+    } });
     const done = [rec.rite && "walked in the rite", rec.feast && "given to the feast", rec.agon && (rec.place ? `placed ${["", "first", "second", "third", "last"][rec.place]} in the contest` : "entered the contest")].filter(Boolean).join(", ");
     this.showTalk(`The ${f.name}`, `${poss(f.god)} festival · ${G.dateLabel()}`, said ?? `${f.desc}${done ? `\n\nYou have ${done}.` : ""}`, opts);
   }
@@ -15311,6 +15348,10 @@ class UIScene extends Phaser.Scene {
     const who = name ? `${name}, ${role}` : role[0].toUpperCase() + role.slice(1);
     const chthonic = CHTHONIC.includes(god);
     const opts: { label: string; fn: () => void }[] = [];
+    if (name && G.data.currencies.Hubris > 0 && G.dayNumber - (G.data.confessed ?? -99) >= 7) opts.push({ label: "Confess your pride", fn: () => {
+      G.data.confessed = G.dayNumber; G.humble("You confess your pride before the god");
+      this.priestTalk2(god, who, `${name} hears you out, and says nothing for a long while. "The gods do not mind that we are great. They mind when we forget we are small. Go and remember it."`);
+    } });
     if (name) {
       opts.push({ label: `What pleases ${god}?`, fn: () => this.priestTalk2(god, who, `"${d.pleases}"`) });
       opts.push({ label: `What angers ${god}?`, fn: () => this.priestTalk2(god, who, `"${d.angers}"`) });
@@ -15616,6 +15657,10 @@ class UIScene extends Phaser.Scene {
       const odds = `(Pneuma: d12 ${roll}, needed 1–${target})`;
       this.talkToStranger(st.god && roll <= target ? `Something shines behind their eyes, old as the hills and bright as noon. This is no ordinary traveler. ${odds}` : `A traveler, tired and dusty, as far as you can tell. ${odds}`);
     } });
+    if (G.data.currencies.Pathos >= 1 && !(st as { read?: boolean }).read) opts.push({ label: "Look into their heart (1 Pathos)", fn: () => {
+      (st as { read?: boolean }).read = true; st.sensed = true; G.data.currencies.Pathos--;
+      this.talkToStranger(st.god ? `You look past the dust and the tiredness, the way you'd look at someone you love, and see what is really there: something vast, patient, and amused. This is ${st.god}, walking among mortals. (−1 Pathos)` : `You look past the dust and see only what is there: a ${kind.look === "bard" ? "singer" : "traveler"}, worn out, missing someone a long way off, and grateful for a kind word. (−1 Pathos)`);
+    } });
     if (kind.look === "bard") {
       const can = MELODIES.filter((m) => m.source === "taught" && m.id !== "augury" && !G.data.songs.includes(m.id));
       const sx = st as { taught?: boolean };
@@ -15835,6 +15880,7 @@ class UIScene extends Phaser.Scene {
     const slot = G.data.slots.find((s) => s && s.id === item && s.q === 3) ?? G.data.slots.find((s) => s && s.id === item);
     const fine = slot?.q === 3, ft = festToday(), feast = where === "shrine" && ft?.god === god;
     G.removeItem(item, 1); G.data.offered[god] = today; G.note("offer");
+    if (fine) G.humble("You give the god your best");
     const g = G.gear, robed = g.riteAll || g.rite.includes(god);
     const pure = G.songOn("pure") || G.crownHas("parsley") || (where === "home" && G.wreathHas("parsley")); // purified (a katharmos, a parsley crown, or a parsley wreath at home)
     const after = G.addFavor(god, (fine ? 2 : 1) * (feast ? 2 : 1) + (robed ? 1 : 0) + (pure ? 1 : 0), feast ? 10 : cap);
@@ -15908,7 +15954,7 @@ class UIScene extends Phaser.Scene {
       nm.setInteractive({ useHandCursor: true }).on("pointerover", () => detail.setText(`${UIScene.standing(god)}\nDomain: ${d.domain}.${graceLine}`));
     });
     root.add(detail);
-    root.add(this.add.text(x0 + 20, y0 + h - 140, CURRENCIES.map((c) => `${c} ${G.data.currencies[c]}`).join("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
+    root.add(this.add.text(x0 + 20, y0 + h - 140, currencyLine("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
     root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "F or Esc to close   ·   P for your Aretai", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
@@ -15963,7 +16009,7 @@ class UIScene extends Phaser.Scene {
     });
     // The cosmic currencies, and where you stand with the gods.
     let y = y0 + 80 + 12 * 22 + 8;
-    root.add(this.add.text(ax, y, CURRENCIES.map((c) => `${c} ${G.data.currencies[c]}`).join("     "), { ...font, fontSize: "14px", color: "#fbe39a" })); y += 22;
+    root.add(this.add.text(ax, y, currencyLine("     "), { ...font, fontSize: "14px", color: "#fbe39a" })); y += 22;
     const top = favors.filter(([, f]) => f !== 0).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 6);
     root.add(this.add.text(ax, y, top.length ? `The gods: ${top.map(([g, f]) => `${g} ${f > 0 ? "+" : ""}${f}`).join(" · ")}  (F for more)` : "No god knows you yet. (F for the gods)", { ...font, fontSize: "12px", color: "#e0d2b4", wordWrap: { width: 548 } })); y += 22;
     if (b) {
@@ -16004,7 +16050,7 @@ class UIScene extends Phaser.Scene {
   /** The CR of each check after components, timing, place, and your heart poured in. */
   ritualCRs(art: Art, use: Set<string>, heart = false, stone = false) {
     const timing = this.ritualConditions(art).filter((t) => t.ok).reduce((n, t) => n + t.cr, 0);
-    const reduce = -use.size + timing + art.location.cr + (G.songOn("pure") || G.crownHas("parsley") ? -2 : 0) + (heart ? -2 : 0) + (stone ? -2 : 0); // purified for the rite; Pathos spent; the god's stone laid in
+    const reduce = -use.size + timing + art.location.cr + (G.songOn("pure") || G.crownHas("parsley") ? -2 : 0) + (heart ? -2 : 0) + (stone ? -2 : 0) + (G.maddened ? -1 : 0); // purified for the rite; Pathos spent; the god's stone laid in
     return art.checks.map((c) => ({ ...c, cr: Math.max(2, c.cr + reduce) }));
   }
 
@@ -16813,7 +16859,7 @@ class UIScene extends Phaser.Scene {
     } else {
       const r = REMEDIES[b.aspect], first = !p.made.includes(r.id);
       if (first) p.made.push(r.id);
-      if (b.aspect === "venom") G.earn("Hubris", 1, "you brewed a poison");
+      if (b.aspect === "venom") G.earn("Hubris", 1, "you brewed a poison", "Hecate");
       SOUND.sfx(first ? "find" : "pickup");
       G.addOrDrop(r.id, 1, tier);
       G.say(`You grind, steep and strain${this.brewSlow ? ", slowly, as it should be done" : ""}: a ${["", "weak", "good", "strong"][tier]} ${r.name.toLowerCase()}. (${succ} of 3: ${shown})${first ? ` A new remedy: ${r.name}.` : ""}${learnt}${b0}`);

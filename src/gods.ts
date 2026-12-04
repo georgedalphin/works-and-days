@@ -56,9 +56,9 @@ export const CURRENCIES = ["Ambrosia", "Kleos", "Pathos", "Hubris"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const CURRENCY_DESC: Record<Currency, string> = {
   Ambrosia: "Divine nourishment: spend it to raise your Aretai.",
-  Kleos: "Glory and renown: earned by great deeds, spent on Arts and the proud.",
-  Pathos: "What suffering teaches: the fuel of art and deep feeling.",
-  Hubris: "Overreach. It gathers when you offend the gods, and it will be called to account.",
+  Kleos: "Fame among mortals, for deeds people see (tell the unseen ones at the inn). Better prices; spend it to sway people. Past your Erudition: Notoriety.",
+  Pathos: "What the heart learns: love, loss, beauty, awe, song. Fuels rites and art; spend it to open your heart to someone or read theirs. Past your Will: Madness, or genius.",
+  Hubris: "Overreach: killing the yielded, robbing gods, boasting. Three humble acts turn one into Pathos. Past your Drive: Nemesis, the gods' jealousy.",
 };
 export const START_CURRENCIES: Record<Currency, number> = { Ambrosia: 2, Kleos: 1, Pathos: 1, Hubris: 0 };
 /** Raising an Aretai from n to n+1 costs this much Ambrosia. */
