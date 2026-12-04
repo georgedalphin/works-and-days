@@ -140,6 +140,13 @@ const TAME = new Set<string>(["goat", "sheep"]);
  *  so you are drawn behind it only when your feet are level with its foot or above (further back). */
 const FOOT = 8;
 function footDepth(bottom: number) { return bottom - FOOT + 0.01; }
+/**
+ * The depth for something you can walk up against, from where its solid ends (its south edge): just above where
+ * you stop, so you're drawn in front of it when you stand south of it, and behind it when you stand north of it.
+ * (You're drawn at your middle; the bottom of your body is 8 px lower: blocked from the south, your middle is 2 px
+ * above its edge.)
+ */
+function standDepth(solidBottom: number) { return solidBottom - 3; }
 /** Errands (errands.ts): the one in hand, if it isn't over. */
 const errandOn = () => { const e = G.data.errand; return e && e.state !== "done" && e.state !== "failed" ? e : null; };
 const giverKey = (g: Giver) => `${g.type}:${g.id}`;
@@ -4855,7 +4862,7 @@ abstract class PlayScene extends Phaser.Scene {
 
   dropItem(id: string, qty: number, x: number, y: number, tex?: string, q?: number, from?: string) {
     const img = tex ? this.add.image(x, y - 3, tex) : this.add.image(x, y, "items", id).setScale(0.75);
-    img.setDepth(y);
+    img.setDepth(y - 10); // lying on the ground: under your feet when you stand on it
     this.pickups.push({ id, qty, img, q, from });
   }
 
@@ -6245,7 +6252,7 @@ class FarmScene extends PlayScene {
     varyLayers(G, this.groundLayer, this.objects);
 
     // The hut, the well, the storage jar and the signposts.
-    const hut = this.add.image(HUT.tx * TILE, HUT.ty * TILE, "hut").setOrigin(0, 0).setDepth((HUT.ty + 3.4) * TILE);
+    const hut = this.add.image(HUT.tx * TILE, HUT.ty * TILE, "hut").setOrigin(0, 0).setDepth(standDepth(HUT.ty * TILE + 53)); // (its solid ends 53 px down)
     const solids = this.physics.add.staticGroup();
     this.reserved = new Set([`${Math.floor(DOOR_X / TILE)},${DOOR.ty + 1}`, ...TIR_SPOTS.map(([x, y]) => `${x},${y}`)]);
     const solid = (x: number, y: number, w: number, h: number) => {
@@ -6256,23 +6263,23 @@ class FarmScene extends PlayScene {
     };
     solid(hut.x + 32, hut.y + 38, 56, 30);
     this.chimneys = [[hut.x + 46, hut.y + 6]];
-    this.add.image(WELL.tx * TILE + 8, WELL.ty * TILE + 6, "well").setDepth(WELL.ty * TILE + 14);
+    this.add.image(WELL.tx * TILE + 8, WELL.ty * TILE + 6, "well").setDepth(standDepth(WELL.ty * TILE + 15));
     solid(WELL.tx * TILE + 8, WELL.ty * TILE + 10, 18, 10);
     const pithos = { x: (HUT.tx + 4.3) * TILE, y: (HUT.ty + 3) * TILE };
-    this.add.image(pithos.x, pithos.y, "pithos").setDepth(pithos.y + 6);
+    this.add.image(pithos.x, pithos.y, "pithos").setDepth(standDepth(pithos.y + 7));
     solid(pithos.x, pithos.y + 4, 10, 6);
 
     // The goats' manger and trough, and the hive.
-    this.manger = this.add.image((PEN.x0 + 1) * TILE + 8, (PEN.y0 + 1) * TILE + 6, "manger", 0).setDepth((PEN.y0 + 1) * TILE + 10);
+    this.manger = this.add.image((PEN.x0 + 1) * TILE + 8, (PEN.y0 + 1) * TILE + 6, "manger", 0).setDepth(standDepth((PEN.y0 + 1) * TILE + 12));
     solid(this.manger.x, this.manger.y + 2, 14, 8);
-    this.trough = this.add.image((PEN.x1 - 1) * TILE + 8, (PEN.y0 + 1) * TILE + 6, "trough", 0).setDepth((PEN.y0 + 1) * TILE + 10);
+    this.trough = this.add.image((PEN.x1 - 1) * TILE + 8, (PEN.y0 + 1) * TILE + 6, "trough", 0).setDepth(standDepth((PEN.y0 + 1) * TILE + 11.5));
     solid(this.trough.x, this.trough.y + 2, 14, 7);
-    const hive = this.add.image(HIVE.tx * TILE + 8, HIVE.ty * TILE + 4, "hive").setDepth(HIVE.ty * TILE + 12);
+    const hive = this.add.image(HIVE.tx * TILE + 8, HIVE.ty * TILE + 4, "hive").setDepth(standDepth(HIVE.ty * TILE + 14));
     solid(hive.x, hive.y + 6, 12, 8);
     this.bees = this.add.graphics().setDepth(HIVE.ty * TILE + 13);
 
     // The old vine beside the hut, and whatever is growing in the soil.
-    this.vine = this.add.image(20 * TILE + 8, 10 * TILE + 4, "vine", 0).setDepth(11 * TILE);
+    this.vine = this.add.image(20 * TILE + 8, 10 * TILE + 4, "vine", 0).setDepth(standDepth(10 * TILE + 15));
     solid(this.vine.x, this.vine.y + 8, 14, 6);
     this.cropSprites.clear();
     for (const k of Object.keys(G.data.crops)) this.drawCrop(k);
@@ -8740,7 +8747,7 @@ class WildScene extends PlayScene {
 
   placeCaveMouth() {
     const mx = CAVE_AT.x * TILE + 8, my = CAVE_AT.y * TILE + 8;
-    this.add.image(mx, my, "cavemouth").setDepth(my + 4);
+    this.add.image(mx, my, "cavemouth").setDepth(standDepth(my + 5)); // (its solid ends 5 px below its middle)
     const blocks = this.physics.add.staticGroup();
     const b = blocks.create(mx, my - 2, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(30, 14);
     this.physics.add.collider(this.player, blocks);
@@ -9143,7 +9150,7 @@ class WildScene extends PlayScene {
       const t = this.objects.getTileAt(x, y)?.index ?? -1;
       if (t !== -1 && t !== T.EDGE && t !== T.WATER) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); }
     }
-    const img = this.add.image(hut.tx * TILE, hut.ty * TILE, "wildhut").setOrigin(0, 0).setDepth((hut.ty + 2.1) * TILE);
+    const img = this.add.image(hut.tx * TILE, hut.ty * TILE, "wildhut").setOrigin(0, 0).setDepth(standDepth(hut.ty * TILE + 33));
     const solids = this.physics.add.staticGroup(), b = solids.create(img.x + 20, img.y + 24, "") as Phaser.Physics.Arcade.Sprite;
     b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(34, 18);
     this.physics.add.collider(this.player, solids);
@@ -9213,7 +9220,7 @@ class WildScene extends PlayScene {
     const prop = (key: string, x: number, y: number, frame?: string | number, sw = 0, sh = 0) => { const im = this.add.image(x, y, key, frame).setOrigin(0.5, 1).setDepth(footDepth(y)); if (sw) solid(x, y - sh / 2 - 1, sw, sh); return im; };
     // The house, its door, its smoke.
     const hx = (f.tx + 1) * TILE, hy = (f.ty + 1) * TILE;
-    this.add.image(hx, hy, `cottage${f.seed % 3}`).setOrigin(0, 0).setDepth(hy + 42);
+    this.add.image(hx, hy, `cottage${f.seed % 3}`).setOrigin(0, 0).setDepth(standDepth(hy + 40));
     solid(hx + 24, hy + 30, 44, 20);
     if (this.ambience) (this.ambience.o.chimneys ??= []).push([hx + 36, hy + 4]);
     const door: [number, number] = [hx + 24, hy + 48];
@@ -13418,7 +13425,7 @@ class VillageScene extends PlayScene {
     this.targets = [];
     this.people = [];
     for (const b of BUILDINGS) {
-      const img = this.add.image(b.tx * TILE, b.ty * TILE, b.key).setOrigin(0, 0).setDepth((b.ty + 3.3) * TILE);
+      const img = this.add.image(b.tx * TILE, b.ty * TILE, b.key).setOrigin(0, 0).setDepth(standDepth(b.ty * TILE + 53));
       solid(img.x + b.w / 2, img.y + 38, b.w - 6, 30);
       chimneys.push([img.x + b.w * 0.72, img.y + 6]);
       const doorX = img.x + b.w / 2, doorY = img.y + 56;
@@ -13433,13 +13440,13 @@ class VillageScene extends PlayScene {
     }
     // The cottages of the ordinary households.
     for (const h of this.households) {
-      const img = this.add.image(h.house.tx * TILE, h.house.ty * TILE, h.house.key).setOrigin(0, 0).setDepth((h.house.ty + 2.4) * TILE);
+      const img = this.add.image(h.house.tx * TILE, h.house.ty * TILE, h.house.key).setOrigin(0, 0).setDepth(standDepth(h.house.ty * TILE + 41));
       solid(img.x + 24, img.y + 30, 42, 22);
       chimneys.push([img.x + 34, img.y + 4]);
     }
     // The village well, and the altar before the shrine.
-    this.add.image(16 * TILE + 8, 14 * TILE + 6, "well").setDepth(14 * TILE + 14); solid(16 * TILE + 8, 14 * TILE + 10, 18, 10);
-    this.add.image(31 * TILE + 8, 25 * TILE + 8, "altar").setDepth(25 * TILE + 12); solid(31 * TILE + 8, 25 * TILE + 10, 12, 6);
+    this.add.image(16 * TILE + 8, 14 * TILE + 6, "well").setDepth(standDepth(14 * TILE + 15)); solid(16 * TILE + 8, 14 * TILE + 10, 18, 10);
+    this.add.image(31 * TILE + 8, 25 * TILE + 8, "altar").setDepth(standDepth(25 * TILE + 13)); solid(31 * TILE + 8, 25 * TILE + 10, 12, 6);
     this.furnish(solid);
     if (isMarketDay(G.dayNumber) && G.isDay) this.time.delayedCall(600, () => G.say("Market day: the agora is full of folk from the hill farms, and two more stalls have gone up, a fishmonger's and a merchant's from over the sea."));
     this.targets.push(
