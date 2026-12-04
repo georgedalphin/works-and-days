@@ -51,4 +51,4 @@ async def main():
                 await go("Wild", f"G.data.wx={f['x0']+ix}; G.data.wy={f['y0']+iy}; G.data.entry='W'")
                 print(f"citadel {ix},{iy}:", await pg.evaluate(CHECK))
         print("errors:", errs[:3]); await b.close()
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

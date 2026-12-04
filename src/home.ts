@@ -7,16 +7,92 @@ import Phaser from "phaser";
  * other, the household altar in its niche, herbs and garlic hung from the beam, a shuttered window with a pot of
  * basil on the sill. The middle of the floor is left clear for what you make yourself.
  */
-export const HOME = { W: 19, H: 12, DOOR: 9 };
-/** Floor tiles that are taken by the fixed things (no furniture there), as "x,y". */
-export const HOME_FIXED = new Set<string>();
-for (const [x0, y0, x1, y1] of [[1, 3, 2, 5], [8, 3, 10, 4], [11, 3, 11, 3], [15, 3, 15, 3], [16, 3, 17, 4], [3, 4, 3, 5]] as number[][])
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) HOME_FIXED.add(`${x},${y}`);
-HOME_FIXED.add(`${HOME.DOOR},10`); // the way in stays clear
-/** Back-wall columns already hung with something (wall hangings go elsewhere). */
-export const HOME_WALL_BUSY = new Set([1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14]);
-/** Where the window is (pixels): its opening, for the sky behind it. */
-export const HOME_WINDOW = { x: 52, y: 19, w: 24, h: 17 };
+/** A fixed thing in the room: a picture at (x, y) (top-left), and the box that blocks you (centre x, y, w, h), if any. */
+export interface HomeProp { key: string; x: number; y: number; block?: [number, number, number, number]; wall?: boolean; flat?: boolean }
+export interface HomeWindow { x: number; y: number; w: number; h: number }
+/**
+ * One of the three homes: the hovel you start in, the cottage you build it into, and the house after that. Sizes
+ * in tiles (walls included; the back wall is three rows deep), everything else in pixels.
+ */
+export interface HomeLayout {
+  name: string; style: 0 | 1 | 2; W: number; H: number; DOOR: number;
+  windows: HomeWindow[];
+  /** The fire: an open pit in the floor (the hovel), or a hearth under a clay hood at the back wall. */
+  hearth: { kind: "pit" | "hood"; x: number; bottom: number; block: [number, number, number, number]; glowY: number; flameY: number; potY: number };
+  props: HomeProp[];
+  /** Where to stand to sleep, look in the jars, pray at the altar (and its lamp); where you wake. */
+  bed: { x: number; y: number }; jars: { x: number; y: number }; altar: { x: number; y: number; lampX: number; lampY: number }; wake: { x: number; y: number };
+}
+export const HOMES: HomeLayout[] = [
+  { name: "hovel", style: 0, W: 13, H: 10, DOOR: 6,
+    windows: [{ x: 64, y: 20, w: 14, h: 12 }],
+    hearth: { kind: "pit", x: 120, bottom: 78, block: [120, 71, 28, 12], glowY: 66, flameY: 72, potY: 0 },
+    props: [
+      { key: "home_pegs", x: 17, y: 16, wall: true }, { key: "home_herbs", x: 100, y: 12, wall: true }, { key: "home_altar", x: 166, y: 13, wall: true },
+      { key: "home_pallet", x: 18, y: 50, block: [27, 65, 18, 30] },
+      { key: "home_wood", x: 138, y: 48, block: [148, 60, 16, 10] },
+      { key: "home_jars0", x: 166, y: 50, block: [178, 67, 22, 16] },
+    ],
+    bed: { x: 42, y: 72 }, jars: { x: 178, y: 84 }, altar: { x: 177, y: 52, lampX: 177, lampY: 32 }, wake: { x: 44, y: 78 } },
+  { name: "cottage", style: 1, W: 19, H: 12, DOOR: 9,
+    windows: [{ x: 52, y: 19, w: 24, h: 17 }],
+    hearth: { kind: "hood", x: 152, bottom: 80, block: [152, 66, 48, 26], glowY: 60, flameY: 66, potY: 49 },
+    props: [
+      { key: "home_mat", x: 42, y: 62, flat: true },
+      { key: "home_pegs", x: 17, y: 16, wall: true }, { key: "home_shelf", x: 96, y: 14, wall: true }, { key: "home_herbs", x: 192, y: 12, wall: true }, { key: "home_altar", x: 225, y: 13, wall: true },
+      { key: "home_bed", x: 17, y: 48, block: [28, 66, 22, 36] },
+      { key: "home_wood", x: 176, y: 46, block: [184, 58, 16, 12] }, { key: "home_broom", x: 243, y: 38, block: [248, 60, 8, 8] },
+      { key: "home_pithoi", x: 260, y: 48, block: [274, 67, 26, 22] },
+    ],
+    bed: { x: 46, y: 74 }, jars: { x: 274, y: 86 }, altar: { x: 236, y: 52, lampX: 236, lampY: 32 }, wake: { x: 49, y: 80 } },
+  { name: "house", style: 2, W: 23, H: 13, DOOR: 11,
+    windows: [{ x: 52, y: 19, w: 24, h: 17 }, { x: 292, y: 19, w: 24, h: 17 }],
+    hearth: { kind: "hood", x: 184, bottom: 80, block: [184, 66, 48, 26], glowY: 60, flameY: 66, potY: 49 },
+    props: [
+      { key: "home_mat", x: 48, y: 62, flat: true },
+      { key: "home_pegs", x: 17, y: 16, wall: true }, { key: "home_shelf", x: 100, y: 14, wall: true }, { key: "home_herbs", x: 220, y: 12, wall: true }, { key: "home_altar", x: 256, y: 13, wall: true },
+      { key: "home_bed2", x: 17, y: 46, block: [30, 66, 26, 38] },
+      { key: "home_wood", x: 214, y: 46, block: [222, 58, 16, 12] },
+      { key: "home_jars0", x: 292, y: 52, block: [304, 69, 22, 16] },
+      { key: "home_pithoi", x: 322, y: 48, block: [336, 67, 26, 22] },
+    ],
+    bed: { x: 52, y: 74 }, jars: { x: 330, y: 86 }, altar: { x: 267, y: 52, lampX: 267, lampY: 32 }, wake: { x: 56, y: 80 } },
+];
+export const homeOf = (level: number): HomeLayout => HOMES[Math.max(0, Math.min(HOMES.length - 1, level))];
+/** What it costs to build the home up to the next level (from level n to n + 1), and how many hours of work. */
+export const HOME_BUILD: { needs: [string, number][]; hours: number; does: string }[] = [
+  { needs: [["Wood", 60], ["Stone", 40], ["Clay", 10]], hours: 6, does: "Knock out the back wall and build it again further back: a real cottage, with a hearth under a clay hood, a bed off the floor, shelves, and room for what you make." },
+  { needs: [["Wood", 120], ["Stone", 100], ["Clay", 30], ["Copper", 4]], hours: 8, does: "Raise the walls wider and higher, lay flagstones, cut a second window and paint a frieze below the beam: a house a household could be proud of." },
+];
+/** Floor tiles taken by the fixed things (no furniture there), as "x,y": every tile a block touches, and the doorway. */
+export function homeFixed(L: HomeLayout): Set<string> {
+  const out = new Set<string>();
+  for (const b of [L.hearth.block, ...L.props.filter((p) => p.block).map((p) => p.block!)]) {
+    const [cx, cy, w, h] = b;
+    for (let y = Math.floor((cy - h / 2) / 16); y <= Math.floor((cy + h / 2 - 1) / 16); y++) for (let x = Math.floor((cx - w / 2) / 16); x <= Math.floor((cx + w / 2 - 1) / 16); x++) out.add(`${x},${y}`);
+  }
+  out.add(`${L.DOOR},${L.H - 2}`); // the way in stays clear
+  return out;
+}
+/** Back-wall columns already hung with something (wall hangings go elsewhere): the hangings and the windows. */
+export function homeWallBusy(L: HomeLayout): Set<number> {
+  const out = new Set<number>(), span = (x0: number, x1: number) => { for (let x = Math.floor(x0 / 16); x <= Math.floor((x1 - 1) / 16); x++) out.add(x); };
+  for (const p of L.props) if (p.wall) span(p.x, p.x + ({ home_pegs: 30, home_shelf: 32, home_herbs: 32, home_altar: 22 } as Record<string, number>)[p.key]);
+  for (const w of L.windows) span(w.x - 8, w.x + w.w + 4); // the window and its folded shutters
+  if (L.hearth.kind === "hood") span(L.hearth.x - 26, L.hearth.x + 26);
+  return out;
+}
+/** Why a piece can't go on this tile of this home, or null (fixed things, walls, the doorway, the back wall for hangings). */
+export function homeBlocked(L: HomeLayout, tx: number, ty: number, wall: boolean): string | null {
+  if (wall) {
+    if (ty < 1 || ty > 2 || tx < 1 || tx > L.W - 2) return "Face the back wall to hang it.";
+    if (homeWallBusy(L).has(tx)) return "Something already hangs there.";
+    return null;
+  }
+  if (tx < 1 || tx > L.W - 2 || ty < 3 || ty > L.H - 2) return ty < 3 ? "That goes on the floor." : "Not in the wall.";
+  if (homeFixed(L).has(`${tx},${ty}`)) return tx === L.DOOR && ty === L.H - 2 ? "Leave the doorway clear." : "There's no room there.";
+  return null;
+}
 
 /**
  * Things you make and set down. Sizes are in tiles: the anchor is the tile you face, the piece reaching left and
@@ -71,78 +147,98 @@ function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, draw:
 }
 const sh = (c: Ctx, x: number, y: number, w: number, a = 0.22) => { px(c, x + 1, y, w - 2, 2, `rgba(0,0,0,${a})`); px(c, x, y + 1, w, 1, `rgba(0,0,0,${a * 0.6})`); };
 
-function drawRoom(c: Ctx) {
-  const PW = HOME.W * 16, PH = HOME.H * 16, img = c.createImageData(PW, PH), d = img.data;
+/**
+ * The room, drawn whole: wall tops round the edge, the reed thatch above the back wall, the back wall itself, the
+ * floor, the doorway. Three styles: the hovel (rough mud plaster, a bare earth floor, poles, straw everywhere), the
+ * cottage (lime plaster over a red dado and stone socle, timber posts, flagstones before the hearth) and the house
+ * (brighter plaster with a painted meander frieze, flagstones over the whole floor, painted posts).
+ */
+function drawRoom(c: Ctx, L: HomeLayout) {
+  const PW = L.W * 16, PH = L.H * 16, img = c.createImageData(PW, PH), d = img.data, st = L.style;
   const put = (x: number, y: number, [r, g, b]: number[], k = 1) => { const i = (y * PW + x) * 4; d[i] = Math.max(0, Math.min(255, r * k)); d[i + 1] = Math.max(0, Math.min(255, g * k)); d[i + 2] = Math.max(0, Math.min(255, b * k)); d[i + 3] = 255; };
-  const earth = hex("#9a7450"), earthHi = hex("#a47c56"), plaster = hex("#e2d2b0"), thatch = hex("#6e5532"), wallTop = hex("#b7a27c"), stone = hex("#a39b8a");
-  const doorX = HOME.DOOR * 16;
-  // Flat colors, like the tiles outdoors: a few calm tones, no grain.
+  const earth = hex(st === 0 ? "#8c6a48" : "#9a7450"), earthHi = hex(st === 0 ? "#967452" : "#a47c56");
+  const plaster = hex(st === 0 ? "#c4ad86" : st === 2 ? "#efe4ca" : "#e2d2b0"), thatch = hex(st === 2 ? "#7a5c36" : "#6e5532"), wallTop = hex(st === 0 ? "#a8936c" : "#b7a27c");
+  const doorX = L.DOOR * 16, hx = L.hearth.x;
   for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
     const side = x < 16 || x >= PW - 16, front = y >= PH - 16 && !(x >= doorX && x < doorX + 16);
-    if (side || front) { // wall tops, seen from above: plastered mudbrick, in courses
-      put(x, y, wallTop, (y & 7) === 0 ? 0.9 : 1);
-    } else if (y < 10) { // the reed thatch above, in shadow
-      put(x, y, thatch, (x + (y >> 1)) % 6 === 0 ? 0.62 : 0.7);
-    } else if (y < 48) { // the back wall: plaster
-      put(x, y, plaster, y < 14 ? 0.9 : 1);
-    } else if (y >= PH - 16) { // the doorway: daylight on the threshold
-      put(x, y, hex("#d6c49a"), 1);
-    } else { // the floor: packed earth, one flat tone like the paths outside, a little darker along the walls, worn lighter from door to hearth
-      const edge = y < 52 || x < 20 || x >= PW - 20 ? 0.9 : 1;
-      const worn = Math.abs(x - (doorX + 8)) < 10 && y > 100;
+    if (side || front) put(x, y, wallTop, (y & 7) === 0 ? 0.9 : 1); // wall tops, seen from above, in courses
+    else if (y < 10) put(x, y, thatch, (x + (y >> 1)) % 6 === 0 ? 0.62 : st === 0 && (x * 7 + y) % 11 === 0 ? 0.55 : 0.7); // the thatch, in shadow
+    else if (y < 48) put(x, y, plaster, y < 14 ? 0.9 : st === 0 && hsh(x >> 3, y >> 3, 9) < 0.18 ? 0.93 : 1); // the back wall (mud plaster patched in the hovel)
+    else if (y >= PH - 16) put(x, y, hex(st === 0 ? "#b8a47c" : "#d6c49a"), 1); // the doorway: daylight on the threshold
+    else { // the floor
+      const edge = y < 52 || x < 20 || x >= PW - 20 ? 0.9 : 1, worn = Math.abs(x - (doorX + 8)) < 10 && y > PH - 90;
       put(x, y, worn ? earthHi : earth, edge);
     }
   }
   c.putImageData(img, 0, 0);
-  // Specks of grit and a few pebbles, sparse as the specks in the grass outside.
-  for (let i = 0; i < 90; i++) {
+  // Grit and pebbles; straw (a lot of it in the hovel).
+  for (let i = 0; i < (st === 0 ? 50 : 90); i++) {
     const x = 20 + Math.floor(hsh(i, 3, 7) * (PW - 40)), y = 54 + Math.floor(hsh(i, 4, 7) * (PH - 74));
-    if (x > 110 && x < 196 && y < 92) continue;
     px(c, x, y, 1, 1, hsh(i, 5, 7) < 0.5 ? "#86643f" : "#b08a64");
   }
-  // Flagstones before the hearth: plain, even slabs.
-  for (let y = 50; y < 94; y += 10) for (let x = 112 + ((y / 10) & 1 ? 0 : 6); x < 192; x += 12) {
-    if (Math.hypot(x + 5 - 152, (y + 4 - 60) * 1.5) > 46) continue;
-    px(c, x, y, 11, 9, "#857c6c"); px(c, x + 1, y + 1, 9, 7, "#a39a88"); px(c, x + 1, y + 1, 9, 1, "#b8b09e");
+  if (st === 2) { // flagstones over the whole floor, pale and even, a darker border along the walls
+    for (let y = 50; y < PH - 18; y += 12) for (let x = 18 + ((y / 12) & 1 ? 0 : 7); x < PW - 18; x += 14) {
+      const w = Math.min(13, PW - 18 - x); if (w < 4) continue;
+      px(c, x, y, w, 11, "#a8a08c"); px(c, x + 1, y + 1, w - 2, 9, "#b6ae9a"); // flat slabs, the joints only a shade darker
+    }
+  } else if (st === 1) { // flagstones before the hearth
+    for (let y = 50; y < 94; y += 10) for (let x = hx - 40 + ((y / 10) & 1 ? 0 : 6); x < hx + 40; x += 12) {
+      if (Math.hypot(x + 5 - hx, (y + 4 - 60) * 1.5) > 46) continue;
+      px(c, x, y, 11, 9, "#857c6c"); px(c, x + 1, y + 1, 9, 7, "#a39a88"); px(c, x + 1, y + 1, 9, 1, "#b8b09e");
+    }
   }
-  // A little straw strewn by the bed and the door.
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (st === 0 ? 34 : st === 1 ? 12 : 4); i++) {
     const x = 24 + Math.floor(hsh(i, 7, 6) * (PW - 48)), y = 60 + Math.floor(hsh(i, 8, 6) * (PH - 84));
-    if (x > 110 && x < 196 && y < 92) continue;
-    px(c, x, y, 3, 1, "#c8aa66");
+    if (st === 1 && Math.abs(x - hx) < 42 && y < 92) continue;
+    px(c, x, y, 3, 1, "#c8aa66"); if (st === 0 && i % 3 === 0) px(c, x + 1, y + 1, 2, 1, "#b8964f");
   }
-  // The wall: red-ochre dado, a stone socle, timber posts, the ceiling beam, a crack or two.
-  px(c, 16, 35, PW - 32, 1, "#7e3a24"); px(c, 16, 36, PW - 32, 3, "#9c4a2e"); px(c, 16, 39, PW - 32, 1, "#7e3a24");
-  for (let x = 16, k = 0; x < PW - 16; k++) {
-    const w = 7 + Math.floor(hsh(k, 1, 10) * 6);
-    px(c, x, 40, w, 8, "#8f8676"); px(c, x + 1, 40, w - 1, 7, k % 2 ? "#a49c8a" : "#aca492");
-    px(c, x + 1, 40, w - 1, 1, "#c2baa8"); x += w;
+  // The wall's foot: a red-ochre dado and a stone socle (the cottage and the house); a darker mud band (the hovel).
+  if (st === 0) { px(c, 16, 41, PW - 32, 7, "#a08860"); px(c, 16, 41, PW - 32, 1, "#8c7450"); for (let x = 20; x < PW - 20; x += 23) px(c, x, 20 + (x % 13), 1, 9, "#a8916c"); } // and a crack or two
+  else {
+    px(c, 16, 35, PW - 32, 1, "#7e3a24"); px(c, 16, 36, PW - 32, 3, "#9c4a2e"); px(c, 16, 39, PW - 32, 1, "#7e3a24");
+    for (let x = 16, k = 0; x < PW - 16; k++) {
+      const w = Math.min(7 + Math.floor(hsh(k, 1, 10) * 6), PW - 16 - x);
+      px(c, x, 40, w, 8, "#8f8676"); px(c, x + 1, 40, Math.max(1, w - 1), 7, k % 2 ? "#a49c8a" : "#aca492"); px(c, x + 1, 40, Math.max(1, w - 1), 1, "#c2baa8"); x += w;
+    }
+    px(c, 16, 47, PW - 32, 1, "#6e665a");
   }
-  px(c, 16, 47, PW - 32, 1, "#6e665a");
-  for (const x of [88, 184, 250]) { px(c, x - 2, 10, 5, 30, "#5e4026"); px(c, x - 2, 10, 1, 30, "#7a5a33"); px(c, x + 2, 10, 1, 30, "#4a3220"); px(c, x - 3, 38, 7, 2, "#4a3220"); }
-  px(c, 16, 8, PW - 32, 5, "#5e4026"); px(c, 16, 8, PW - 32, 1, "#7f5c38"); px(c, 16, 12, PW - 32, 1, "#3e2a18");
-  for (let x = 30; x < PW - 20; x += 34) { px(c, x, 0, 6, 8, "#4a3220"); px(c, x, 0, 1, 8, "#5e4026"); } // rafters going back
-  // Side walls: their inner edge, and the corners where they meet the back wall.
-  for (const x of [15, PW - 16]) { px(c, x, 0, 1, PH - 16, "#8a7a5c"); }
+  if (st === 2) { // a painted meander under the beam, red and black on cream
+    px(c, 16, 15, PW - 32, 8, "#e8dcc0"); px(c, 16, 15, PW - 32, 1, "#2a221c"); px(c, 16, 22, PW - 32, 1, "#2a221c");
+    for (let x = 18; x < PW - 22; x += 8) { px(c, x, 17, 6, 1, "#9c3a24"); px(c, x + 5, 17, 1, 4, "#9c3a24"); px(c, x + 2, 20, 4, 1, "#9c3a24"); px(c, x + 2, 19, 1, 1, "#9c3a24"); }
+  }
+  // Posts, the ceiling beam, rafters going back.
+  const posts = st === 0 ? [Math.round(PW * 0.38), Math.round(PW * 0.76)] : st === 1 ? [88, 184, 250] : [Math.round(PW * 0.26), Math.round(PW * 0.62), Math.round(PW * 0.86)];
+  const postC = st === 2 ? ["#7e3a24", "#9c4a2e", "#5a2818"] : ["#5e4026", "#7a5a33", "#4a3220"];
+  for (const x of posts) { if (st === 0) { px(c, x - 1, 10, 3, 32, "#6a4a2a"); px(c, x - 1, 10, 1, 32, "#7e5c36"); continue; } px(c, x - 2, 10, 5, 30, postC[0]); px(c, x - 2, 10, 1, 30, postC[1]); px(c, x + 2, 10, 1, 30, postC[2]); px(c, x - 3, 38, 7, 2, postC[2]); }
+  if (st === 0) { px(c, 16, 8, PW - 32, 3, "#5e4026"); px(c, 16, 8, PW - 32, 1, "#7a5a33"); }
+  else { px(c, 16, 8, PW - 32, 5, "#5e4026"); px(c, 16, 8, PW - 32, 1, "#7f5c38"); px(c, 16, 12, PW - 32, 1, "#3e2a18"); }
+  for (let x = 30; x < PW - 20; x += st === 0 ? 40 : 34) { px(c, x, 0, st === 0 ? 4 : 6, 8, "#4a3220"); px(c, x, 0, 1, 8, "#5e4026"); }
+  if (st === 0) for (let x = 22; x < PW - 22; x += 9) px(c, x, 10 + (x % 3), 1, 2 + (x % 4), "#5a4428"); // reed ends hanging down
+  // Side walls' inner edges, the corners, the line of the front wall.
+  for (const x of [15, PW - 16]) px(c, x, 0, 1, PH - 16, "#8a7a5c");
   px(c, 16, 10, 2, 38, "rgba(0,0,0,0.12)"); px(c, PW - 18, 10, 2, 38, "rgba(0,0,0,0.12)");
   px(c, 0, PH - 17, doorX, 1, "#d2c2a0"); px(c, doorX + 16, PH - 17, PW - doorX - 16, 1, "#d2c2a0");
-  // The door: a stone threshold, door jambs, the wooden door swung open against the wall.
-  px(c, doorX, PH - 16, 16, 5, "#a49c8c"); px(c, doorX, PH - 16, 16, 1, "#c4bcac"); px(c, doorX, PH - 12, 16, 1, "#7f786c");
+  // The door: a threshold (stone, but for the hovel), jambs, the door swung open.
+  if (st > 0) { px(c, doorX, PH - 16, 16, 5, "#a49c8c"); px(c, doorX, PH - 16, 16, 1, "#c4bcac"); px(c, doorX, PH - 12, 16, 1, "#7f786c"); }
   px(c, doorX - 2, PH - 17, 2, 17, "#5e4026"); px(c, doorX + 16, PH - 17, 2, 17, "#5e4026");
-  px(c, doorX + 18, PH - 15, 3, 14, "#7a5a33"); px(c, doorX + 18, PH - 15, 1, 14, "#9c7445");
-  // The window: a timber frame, a bar across, shutters folded back, a pot of basil on the sill.
-  const { x: wx, y: wy, w: ww, h: wh } = HOME_WINDOW;
-  px(c, wx - 3, wy - 3, ww + 6, wh + 6, "#5e4026"); px(c, wx - 3, wy - 3, ww + 6, 1, "#7f5c38");
-  c.clearRect(wx, wy, ww, wh);
-  px(c, wx, wy + 7, ww, 2, "#5e4026"); px(c, wx + 11, wy, 2, wh, "#5e4026");
-  for (const sx of [wx - 11, wx + ww + 3]) { px(c, sx, wy - 2, 8, wh + 4, "#7a5a33"); px(c, sx, wy - 2, 8, 1, "#9c7445"); px(c, sx + 2, wy - 2, 1, wh + 4, "#5e4026"); px(c, sx + 5, wy - 2, 1, wh + 4, "#5e4026"); px(c, sx + (sx < wx ? 7 : 0), wy + 5, 1, 2, "#c98a55"); }
-  px(c, wx - 4, wy + wh, ww + 8, 3, "#c9b48f"); px(c, wx - 4, wy + wh, ww + 8, 1, "#e0d0ac"); px(c, wx - 4, wy + wh + 3, ww + 8, 1, "rgba(0,0,0,0.25)");
-  px(c, wx + 15, wy + wh - 4, 6, 4, "#b5643b"); px(c, wx + 14, wy + wh - 5, 8, 2, "#c4703f");
-  for (const [x, y] of [[15, -9], [17, -10], [19, -8], [16, -7], [18, -6], [20, -6], [14, -6], [17, -8]]) px(c, wx + x, wy + wh + y, 2, 2, (x + y) % 2 ? "#5e8f3a" : "#79a84a");
+  px(c, doorX + 18, PH - 15, 3, 14, st === 0 ? "#6a4a2a" : "#7a5a33"); px(c, doorX + 18, PH - 15, 1, 14, "#9c7445");
+  // The windows: a timber frame, a bar across, shutters folded back; the cottage's and the house's first has a pot of basil.
+  L.windows.forEach((Wn, i) => {
+    const { x: wx, y: wy, w: ww, h: wh } = Wn;
+    px(c, wx - 3, wy - 3, ww + 6, wh + 6, "#5e4026"); px(c, wx - 3, wy - 3, ww + 6, 1, "#7f5c38");
+    c.clearRect(wx, wy, ww, wh);
+    px(c, wx, wy + Math.floor(wh / 2) - 1, ww, 2, "#5e4026"); px(c, wx + Math.floor(ww / 2) - 1, wy, 2, wh, "#5e4026");
+    for (const sx of [wx - 11, wx + ww + 3]) { px(c, sx, wy - 2, 8, wh + 4, st === 0 ? "#6a4a2a" : "#7a5a33"); px(c, sx, wy - 2, 8, 1, "#9c7445"); px(c, sx + 2, wy - 2, 1, wh + 4, "#5e4026"); px(c, sx + 5, wy - 2, 1, wh + 4, "#5e4026"); }
+    px(c, wx - 4, wy + wh, ww + 8, 3, "#c9b48f"); px(c, wx - 4, wy + wh, ww + 8, 1, "#e0d0ac"); px(c, wx - 4, wy + wh + 3, ww + 8, 1, "rgba(0,0,0,0.25)");
+    if (st > 0 && i === 0) {
+      px(c, wx + 15, wy + wh - 4, 6, 4, "#b5643b"); px(c, wx + 14, wy + wh - 5, 8, 2, "#c4703f");
+      for (const [x, y] of [[15, -9], [17, -10], [19, -8], [16, -7], [18, -6], [20, -6], [14, -6], [17, -8]]) px(c, wx + x, wy + wh + y, 2, 2, (x + y) % 2 ? "#5e8f3a" : "#79a84a");
+    }
+  });
 }
 
 export function makeHomeTextures(scene: Phaser.Scene) {
-  canvasTex(scene, "home_room", HOME.W * 16, HOME.H * 16, drawRoom);
+  HOMES.forEach((L, i) => canvasTex(scene, `home_room${i}`, L.W * 16, L.H * 16, (c) => drawRoom(c, L)));
 
   // A soft round light, for cutting holes in the dark.
   canvasTex(scene, "softLight", 128, 128, (c) => {
@@ -193,16 +289,42 @@ export function makeHomeTextures(scene: Phaser.Scene) {
     px(c, 4, 1, 10, 1, "#c8c0b0"); px(c, 8, 0, 1, 1, "rgba(220,220,220,0.6)");
   });
 
-  canvasTex(scene, "home_bed", 28, 46, (c) => {
-    sh(c, 0, 44, 28, 0.25);
-    px(c, 0, 0, 28, 44, "#4a3220"); px(c, 1, 1, 26, 42, "#6b4a2b"); px(c, 0, 0, 3, 9, "#5e4026"); px(c, 25, 0, 3, 9, "#5e4026"); px(c, 0, 0, 28, 2, "#7f5c38");
-    px(c, 3, 5, 22, 37, "#d8ccb0"); // the linen-covered mattress
-    px(c, 4, 6, 20, 7, "#ece4d0"); px(c, 4, 12, 20, 1, "#c8bc9e"); px(c, 6, 8, 16, 1, "#f6f0e0");
-    px(c, 3, 15, 22, 27, "#a8412f"); px(c, 3, 15, 22, 3, "#c45a40"); px(c, 3, 18, 22, 1, "#7e2e20");
-    for (const y of [23, 31]) { px(c, 3, y, 22, 2, "#d39a3a"); px(c, 3, y + 2, 22, 1, "#5a2418"); }
-    px(c, 8, 20, 1, 18, "#93382a"); px(c, 18, 26, 1, 12, "#93382a");
-    for (let x = 4; x < 24; x += 3) px(c, x, 38 + (x % 2), 2, 3, "#f0e8d8"); px(c, 3, 37, 22, 1, "#e4dccb"); // a fleece across the foot
-    px(c, 1, 42, 3, 4, "#4a3220"); px(c, 24, 42, 3, 4, "#4a3220");
+  // The cottage's bed: a wooden frame, a linen-covered mattress, a red coverlet, a fleece at the foot (sized to a person).
+  canvasTex(scene, "home_bed", 22, 36, (c) => {
+    sh(c, 0, 34, 22, 0.25);
+    px(c, 0, 0, 22, 34, "#4a3220"); px(c, 1, 1, 20, 32, "#6b4a2b"); px(c, 0, 0, 3, 7, "#5e4026"); px(c, 19, 0, 3, 7, "#5e4026"); px(c, 0, 0, 22, 2, "#7f5c38");
+    px(c, 3, 4, 16, 28, "#d8ccb0"); px(c, 4, 5, 14, 5, "#ece4d0"); px(c, 4, 9, 14, 1, "#c8bc9e"); // mattress and pillow
+    px(c, 3, 12, 16, 20, "#a8412f"); px(c, 3, 12, 16, 2, "#c45a40"); px(c, 3, 14, 16, 1, "#7e2e20");
+    for (const y of [19, 25]) { px(c, 3, y, 16, 2, "#d39a3a"); px(c, 3, y + 2, 16, 1, "#5a2418"); }
+    for (let x = 4; x < 18; x += 3) px(c, x, 29 + (x % 2), 2, 3, "#f0e8d8"); px(c, 3, 28, 16, 1, "#e4dccb");
+    px(c, 1, 32, 3, 4, "#4a3220"); px(c, 18, 32, 3, 4, "#4a3220");
+  });
+  // The hovel's bed: a straw pallet on the floor, a rough blanket thrown over it.
+  canvasTex(scene, "home_pallet", 18, 30, (c) => {
+    sh(c, 0, 28, 18, 0.2);
+    px(c, 0, 1, 18, 28, "#b0924f"); for (let y = 2; y < 28; y++) for (let x = 1; x < 17; x++) if ((x * 3 + y * 5) % 7 === 0) px(c, x, y, 1, 1, "#c8aa66");
+    for (let x = 0; x < 18; x += 3) { px(c, x, 0, 2, 1, "#c8aa66"); px(c, x + 1, 29, 2, 1, "#c8aa66"); }
+    px(c, 2, 3, 14, 5, "#cfc4a8"); px(c, 3, 4, 12, 1, "#ddd4bc"); // a sacking pillow
+    px(c, 1, 11, 16, 16, "#7a6a54"); px(c, 1, 11, 16, 1, "#8c7c64"); for (let y = 14; y < 27; y += 4) px(c, 1, y, 16, 1, "#6a5a46"); px(c, 13, 24, 4, 4, "#7a6a54"); // the blanket, rumpled
+  });
+  // The house's bed: a carved kline with a high headboard, a fine coverlet, a pillow and a fleece.
+  canvasTex(scene, "home_bed2", 26, 40, (c) => {
+    sh(c, 0, 38, 26, 0.25);
+    px(c, 0, 0, 26, 38, "#5e3a20"); px(c, 1, 1, 24, 36, "#7a4e2c"); px(c, 0, 0, 26, 5, "#8a5a32"); px(c, 0, 0, 26, 1, "#a8743e");
+    for (let x = 3; x < 24; x += 5) px(c, x, 1, 2, 3, "#5e3a20"); // the headboard's carving
+    px(c, 3, 6, 20, 30, "#e8dcc4"); px(c, 4, 7, 18, 5, "#f6f0e2"); px(c, 4, 11, 18, 1, "#d8ccb0");
+    px(c, 3, 14, 20, 22, "#3e4a6a"); px(c, 3, 14, 20, 2, "#56628a"); for (let x = 5; x < 22; x += 4) px(c, x, 16, 1, 20, "#d39a3a"); // a striped blue coverlet
+    for (let x = 4; x < 22; x += 3) px(c, x, 32 + (x % 2), 2, 3, "#f0e8d8"); px(c, 3, 31, 20, 1, "#e4dccb");
+    px(c, 1, 36, 3, 4, "#5e3a20"); px(c, 22, 36, 3, 4, "#5e3a20"); px(c, 0, 37, 4, 1, "#a8743e"); px(c, 22, 37, 4, 1, "#a8743e");
+  });
+  // The hovel's fire: a ring of stones in the floor, ash and embers, a tripod and a little pot.
+  canvasTex(scene, "home_pit", 36, 22, (c) => {
+    sh(c, 1, 20, 34, 0.25);
+    px(c, 3, 9, 30, 11, "#3a2e24"); px(c, 5, 10, 26, 9, "#2a2018");
+    for (let i = 0; i < 14; i++) px(c, 6 + Math.floor(hsh(i, 1, 21) * 24), 11 + Math.floor(hsh(i, 2, 21) * 7), 1, 1, hsh(i, 3, 21) < 0.5 ? "#e8862e" : "#b0412f");
+    for (const [x, y] of [[1, 10], [6, 7], [13, 6], [21, 6], [28, 7], [32, 10], [32, 15], [27, 19], [19, 19], [11, 19], [3, 17]]) { px(c, x, y, 5, 4, "#7a7264"); px(c, x, y, 5, 1, "#a39c8c"); }
+    px(c, 8, 0, 1, 12, "#4a3220"); px(c, 27, 0, 1, 12, "#4a3220"); px(c, 8, 0, 20, 1, "#5e4026"); px(c, 17, 1, 1, 3, "#3a3530"); // the tripod and its chain
+    px(c, 13, 4, 10, 5, "#4a3c30"); px(c, 12, 5, 12, 3, "#3a2e24"); px(c, 13, 4, 10, 1, "#6a5a48"); // a blackened pot
   });
   canvasTex(scene, "home_mat", 14, 26, (c) => {
     px(c, 1, 1, 12, 24, "#b0924f");
@@ -263,17 +385,24 @@ export function makeHomeTextures(scene: Phaser.Scene) {
     for (let y = 0; y < 18; y++) px(c, 7 - Math.floor(y / 6), y, 1, 1, "#8a6440");
     px(c, 2, 17, 6, 9, "#c8aa66"); px(c, 1, 20, 8, 6, "#b8964f"); for (let x = 1; x < 9; x += 2) px(c, x, 25, 1, 2, "#d8bc78"); px(c, 2, 18, 6, 1, "#8a3a2a");
   });
-  canvasTex(scene, "home_pithoi", 36, 38, (c) => {
-    sh(c, 1, 35, 34, 0.25);
+  // Storage jars, sized to a person: a lidded pithos, a smaller one, an amphora against the wall, a little jug.
+  canvasTex(scene, "home_pithoi", 28, 30, (c) => {
+    sh(c, 1, 28, 26, 0.25);
     const jar = (x: number, y: number, w: number, h: number) => {
-      px(c, x + 2, y + 2, w - 4, h - 3, "#b5643b"); px(c, x, y + 6, w, h - 12, "#c4703f"); px(c, x + 3, y, w - 6, 3, "#9c5532"); px(c, x + 2, y + 1, w - 4, 1, "#d0844f");
-      for (const by of [y + 9, y + h - 9]) { px(c, x + 1, by, w - 2, 2, "#9c5532"); for (let k = x + 2; k < x + w - 2; k += 3) px(c, k, by, 1, 1, "#d0844f"); }
-      px(c, x + 3, y + 7, 2, h - 14, "#d0844f");
+      px(c, x + 2, y + 2, w - 4, h - 3, "#b5643b"); px(c, x, y + 5, w, h - 10, "#c4703f"); px(c, x + 2, y, w - 4, 3, "#9c5532"); px(c, x + 2, y + 1, w - 4, 1, "#d0844f");
+      for (const by of [y + 7, y + h - 7]) { px(c, x + 1, by, w - 2, 1, "#9c5532"); for (let k = x + 2; k < x + w - 2; k += 3) px(c, k, by, 1, 1, "#d0844f"); }
+      px(c, x + 2, y + 5, 2, h - 11, "#d0844f");
     };
-    px(c, 26, 2, 8, 28, "#c4703f"); px(c, 27, 0, 6, 3, "#9c5532"); px(c, 25, 6, 1, 6, "#9c5532"); px(c, 34, 6, 1, 6, "#9c5532"); px(c, 27, 8, 6, 1, "#2a221c"); // an amphora against the wall
-    jar(1, 4, 16, 32); px(c, 3, 3, 12, 2, "#8a6440"); px(c, 7, 2, 4, 1, "#6b4a2b"); // a lidded pithos
-    jar(15, 14, 13, 22);
-    px(c, 28, 30, 6, 6, "#e0d6c0"); px(c, 29, 28, 4, 2, "#d0c6ae"); px(c, 28, 32, 6, 1, "#2a221c"); // a little white jug
+    px(c, 21, 2, 6, 21, "#c4703f"); px(c, 22, 0, 4, 3, "#9c5532"); px(c, 20, 5, 1, 4, "#9c5532"); px(c, 27, 5, 1, 4, "#9c5532"); px(c, 22, 7, 4, 1, "#2a221c");
+    jar(1, 3, 13, 25); px(c, 3, 2, 9, 2, "#8a6440"); px(c, 6, 1, 3, 1, "#6b4a2b");
+    jar(12, 11, 10, 17);
+    px(c, 22, 24, 5, 5, "#e0d6c0"); px(c, 23, 22, 3, 2, "#d0c6ae"); px(c, 22, 26, 5, 1, "#2a221c");
+  });
+  // The hovel's jars: one small pithos and an amphora.
+  canvasTex(scene, "home_jars0", 24, 26, (c) => {
+    sh(c, 1, 24, 22, 0.22);
+    px(c, 3, 4, 10, 19, "#b5643b"); px(c, 2, 8, 12, 11, "#c4703f"); px(c, 4, 2, 8, 3, "#9c5532"); px(c, 4, 3, 8, 1, "#d0844f"); px(c, 3, 10, 10, 1, "#9c5532"); px(c, 4, 8, 2, 10, "#d0844f");
+    px(c, 16, 3, 6, 18, "#c4703f"); px(c, 17, 1, 4, 3, "#9c5532"); px(c, 15, 6, 1, 4, "#9c5532"); px(c, 22, 6, 1, 4, "#9c5532"); px(c, 17, 21, 4, 2, "#9c5532"); px(c, 17, 9, 4, 1, "#2a221c");
   });
 
   // ---- what you make ----

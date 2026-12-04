@@ -320,14 +320,32 @@ export function makeTextures(scene: Phaser.Scene) {
   makeFenceTextures(scene);
   makeHomeTextures(scene);
 
-  // The one-room hut: limestone walls, reed thatch, a door.
-  canvasTex(scene, "hut", 64, 56, (c) => {
+  // Your home from outside, as it grows (the door always in the same place). hut0: the hovel, mud walls under a
+  // ragged reed roof, a hide over the doorway, no window. hut1: the cottage, limestone walls, a neat thatch, two
+  // windows. hut2: the house, whitewashed walls on a stone course under a roof of red tiles, shuttered windows.
+  canvasTex(scene, "hut0", 64, 56, (c) => {
+    px(c, 8, 28, 48, 26, "#b8a07a"); px(c, 8, 50, 48, 4, "#9a8462"); for (const [x, y] of [[12, 34], [22, 40], [44, 36], [50, 44], [16, 46]]) px(c, x, y, 4, 2, "#a8906a");
+    px(c, 4, 14, 56, 16, "#a88a4a"); px(c, 10, 8, 44, 8, "#b8964f"); px(c, 4, 28, 56, 2, "#8a6e38");
+    for (let x = 5; x < 60; x += 4) { px(c, x, 16, 1, 12, "#94783e"); px(c, x + 1, 29, 1, 2 + (x % 3), "#8a6e38"); } // ragged eaves
+    px(c, 18, 6, 6, 4, "#8a6e38"); px(c, 40, 7, 5, 3, "#8a6e38"); // patches
+    px(c, 27, 34, 10, 20, "#6a5a44"); px(c, 28, 35, 8, 18, "#7e6c52"); px(c, 28, 35, 8, 2, "#5e4e3a"); // a hide over the doorway
+  });
+  canvasTex(scene, "hut1", 64, 56, (c) => {
     px(c, 4, 22, 56, 32, "#e8dcc2"); px(c, 4, 48, 56, 6, "#c9b48f");
     px(c, 0, 8, 64, 18, "#c9a35a"); px(c, 4, 2, 56, 8, "#d8b468"); px(c, 0, 24, 64, 3, "#a9853f");
     for (let x = 2; x < 64; x += 5) px(c, x, 10, 1, 14, "#b38f48");
     px(c, 26, 32, 12, 22, "#6b4a2b"); px(c, 28, 34, 8, 18, "#5a3d22"); px(c, 34, 43, 1, 2, "#e6c74a");
     px(c, 10, 32, 8, 7, "#5a4632"); px(c, 46, 32, 8, 7, "#5a4632");
   });
+  canvasTex(scene, "hut2", 64, 56, (c) => {
+    px(c, 2, 20, 60, 34, "#f2ead6"); px(c, 2, 46, 60, 8, "#a39b8a"); for (let x = 2; x < 62; x += 9) px(c, x, 46, 1, 8, "#8a8274"); px(c, 2, 46, 60, 1, "#c4bcac"); // a stone course
+    px(c, 0, 6, 64, 16, "#b8563a"); px(c, 6, 1, 52, 6, "#c4643f"); px(c, 0, 20, 64, 3, "#8a3a24"); // red tiles
+    for (let y = 8; y < 20; y += 4) for (let x = (y / 4) % 2 ? 0 : 3; x < 64; x += 6) px(c, x, y, 5, 1, "#9c4a30");
+    px(c, 28, 0, 8, 2, "#8a3a24"); // the ridge
+    px(c, 26, 30, 12, 24, "#7a3a24"); px(c, 28, 32, 8, 20, "#8a4a2e"); px(c, 34, 42, 1, 2, "#e6c74a"); px(c, 25, 29, 14, 2, "#5e4026"); // a red door under a lintel
+    for (const x of [8, 46]) { px(c, x, 29, 10, 9, "#4a3a2a"); px(c, x + 4, 29, 2, 9, "#6b4a2b"); px(c, x - 3, 28, 3, 11, "#3e5a7a"); px(c, x + 10, 28, 3, 11, "#3e5a7a"); px(c, x - 1, 38, 12, 2, "#c9b48f"); } // blue shutters
+  });
+  canvasTex(scene, "hut", 64, 56, (c) => { c.drawImage(scene.textures.get("hut1").getSourceImage() as HTMLCanvasElement, 0, 0); }); // (the old name)
 
   // Village cottages, three ways: thatch, weathered thatch, and a flat clay roof.
   const cottage = (key: string, roof: string, roofD: string, wall: string, flat: boolean) => canvasTex(scene, key, 48, 44, (c) => {

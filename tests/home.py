@@ -20,7 +20,7 @@ async def main():
         await pg.mouse.click(480,320); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1500)
         if await pg.evaluate("game.scene.isActive('Creation')"):
             await pg.evaluate("(()=>{const c=game.scene.getScene('Creation'); for(const a of Object.keys(c.aretai))c.aretai[a]=3; c.finish();})()"); await pg.wait_for_timeout(1800)
-        await pg.evaluate(f"{U}.help.setVisible(false); {U}.modal=false; G.data.clock=4; G.data.weather='clear'"); await pg.wait_for_timeout(600)
+        await pg.evaluate(f"{U}.help.setVisible(false); {U}.modal=false; G.data.clock=4; G.data.weather='clear'; G.data.homeLevel=1; {Ho}.scene.restart()"); await pg.wait_for_timeout(2500)  # (these positions are the cottage's: a new life starts in the hovel)
         await pg.evaluate(f"{Ho}.player.setPosition(9*16+8, 8*16+8)"); await pg.wait_for_timeout(500)
         await pg.screenshot(path="/home/claude/test/home_day.png")
         await pg.evaluate("G.data.clock=G.daylight+3"); await pg.wait_for_timeout(600)

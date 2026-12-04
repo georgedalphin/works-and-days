@@ -5,7 +5,7 @@ import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, 
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
-import { HOME, HOME_FIXED, HOME_WALL_BUSY, HOME_WINDOW, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
+import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
 import { fillShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
@@ -4411,7 +4411,7 @@ abstract class PlayScene extends Phaser.Scene {
     const key = this.scene.key, out = ["Farm", "Wild", "Village", "Gym"].includes(key);
     let k = 0;
     for (const f of G.data.friends ?? []) {
-      if (key === "House" && f.role === "spouse") this.addMate(f, "wander", 9 * TILE + 8, 7 * TILE);
+      if (key === "House" && f.role === "spouse") this.addMate(f, "wander", Math.floor(homeNow().W / 2) * TILE + 8, (homeNow().H - 4) * TILE);
       else if (out && f.role === "follow" && f.with) { if (!this.boat && !this.underfoot()) this.addMate(f, "follow", this.player.x + (k % 2 ? 16 : -16), this.player.y + 10 + 6 * k); k++; }
       else if (key === "Farm" && G.isDay && f.role !== "follow" || key === "Farm" && G.isDay && f.role === "follow" && !f.with) this.addMate(f, "wander", DOOR_X + (Math.random() - 0.5) * 120, (DOOR.ty + 3) * TILE + Math.random() * 60);
     }
@@ -4456,7 +4456,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (d > 3) { vx = (m.tx - s.x) / d * 20; vy = (m.ty - s.y) / d * 20; }
         else if (m.wait <= 0) {
           m.wait = 3 + Math.random() * 6;
-          if (this.scene.key === "House") { m.tx = (3 + Math.random() * 13) * TILE; m.ty = (5.5 + Math.random() * 4.5) * TILE; }
+          if (this.scene.key === "House") { const HL = homeNow(); m.tx = (2.5 + Math.random() * (HL.W - 6)) * TILE; m.ty = (5.5 + Math.random() * (HL.H - 7.5)) * TILE; }
           else { m.tx = Phaser.Math.Clamp(s.x + (Math.random() - 0.5) * 90, 3 * TILE, 45 * TILE); m.ty = Phaser.Math.Clamp(s.y + (Math.random() - 0.5) * 60, 12 * TILE, 28 * TILE); }
         }
       }
@@ -4602,7 +4602,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (!inHouse && !onFarm) return;
       const tex = `parent_${p.id}_${f.elder ? "e" : "a"}`;
       if (!this.textures.exists(tex)) makeFigureTexture(this, tex, p.look, { ...p.extras, stage: f.elder ? "elder" : "adult" });
-      const x = inHouse ? (5 + i * 7) * TILE + 8 : DOOR_X + (i ? 44 : -44), y = inHouse ? 8 * TILE : (DOOR.ty + 3 + i) * TILE;
+      const HL = homeNow(), x = inHouse ? (3 + i * (HL.W - 7)) * TILE + 8 : DOOR_X + (i ? 44 : -44), y = inHouse ? (HL.H - 3) * TILE : (DOOR.ty + 3 + i) * TILE;
       const s = this.add.sprite(x, y, tex, 0).setDepth(y);
       const sc = this;
       const t: Target = { get x() { return s.x; }, get y() { return s.y + 2; }, get label() { return s.visible ? `Talk to ${p.name} (${p.female ? "your mother" : "your father"})` : ""; }, act: () => sc.talkParent(p) };
@@ -4624,7 +4624,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (d > 3) { vx = (k.tx - s.x) / d * slow; vy = (k.ty - s.y) / d * slow; }
       else if (k.wait <= 0) {
         k.wait = 4 + Math.random() * 7;
-        if (this.scene.key === "House") { k.tx = (3 + Math.random() * 13) * TILE; k.ty = (5.5 + Math.random() * 4.5) * TILE; }
+        if (this.scene.key === "House") { const HL = homeNow(); k.tx = (2.5 + Math.random() * (HL.W - 6)) * TILE; k.ty = (5.5 + Math.random() * (HL.H - 7.5)) * TILE; }
         else { const r = f.elder ? 40 : 150; k.tx = Phaser.Math.Clamp(k.hx + (Math.random() - 0.5) * r * 2, 3 * TILE, 45 * TILE); k.ty = Phaser.Math.Clamp(k.hy + (Math.random() - 0.5) * r, 12 * TILE, 28 * TILE); }
       }
       if (Math.hypot(this.player.x - s.x, this.player.y - s.y) < 22) { vx = 0; vy = 0; k.facing = Math.abs(this.player.x - s.x) > Math.abs(this.player.y - s.y) ? (this.player.x < s.x ? 1 : 2) : this.player.y < s.y ? 3 : 0; } // they stop to look at you
@@ -6151,6 +6151,7 @@ const TIR_HUB: [number, number] = [24, 12];
 const d12 = () => 1 + Math.floor(Math.random() * 12);
 
 class FarmScene extends PlayScene {
+  hutImg?: Phaser.GameObjects.Image;
   map!: Phaser.Tilemaps.Tilemap;
   groundLayer!: Phaser.Tilemaps.TilemapLayer;
   objects!: Phaser.Tilemaps.TilemapLayer;
@@ -6252,7 +6253,7 @@ class FarmScene extends PlayScene {
     varyLayers(G, this.groundLayer, this.objects);
 
     // The hut, the well, the storage jar and the signposts.
-    const hut = this.add.image(HUT.tx * TILE, HUT.ty * TILE, "hut").setOrigin(0, 0).setDepth(standDepth(HUT.ty * TILE + 53)); // (its solid ends 53 px down)
+    const hut = (this.hutImg = this.add.image(HUT.tx * TILE, HUT.ty * TILE, `hut${G.data.homeLevel ?? 1}`).setOrigin(0, 0).setDepth(standDepth(HUT.ty * TILE + 53))); // (its solid ends 53 px down)
     const solids = this.physics.add.staticGroup();
     this.reserved = new Set([`${Math.floor(DOOR_X / TILE)},${DOOR.ty + 1}`, ...TIR_SPOTS.map(([x, y]) => `${x},${y}`)]);
     const solid = (x: number, y: number, w: number, h: number) => {
@@ -6300,7 +6301,8 @@ class FarmScene extends PlayScene {
     const at = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
     const farm = this;
     this.targets = [
-      { x: DOOR_X, y: (DOOR.ty + 1) * TILE, label: "Enter the hut", act: () => this.enterHouse() },
+      { x: DOOR_X, y: (DOOR.ty + 1) * TILE, get label() { return `Enter the ${homeNow().name === "house" ? "house" : homeNow().name}`; }, act: () => this.enterHouse() },
+      { x: HUT.tx * TILE - 6, y: (HUT.ty + 3) * TILE + 6, get label() { return (G.data.homeLevel ?? 1) < HOMES.length - 1 ? `Build onto your ${homeNow().name}` : ""; }, act: () => this.buildHome() },
       { ...at(WELL.tx, WELL.ty), label: "Look at the well", act: () => G.say("A stone-lined well. With your water jar in hand, press Space here to fill it.") },
       { x: pithos.x, y: pithos.y + 6, label: "Trade with the miller's cart", act: () => ui(this).openMarket() },
       { x: this.vat.x, y: this.vat.y - 2, get label() { return farm.vatLabel(); }, act: () => this.useVat() },
@@ -6831,6 +6833,40 @@ class FarmScene extends PlayScene {
     this.goTo("Wild");
   }
 
+  /** Wood, stone and the rest, in your pack and in every chest at home (in the house, and out on the farm). */
+  homeStock(id: string) { return G.count(id) + G.data.placed.filter((p) => p.id === "Chest" && (p.where === "house" || p.where === "farm") && p.store).reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
+  takeHome(id: string, n: number) {
+    const fromPack = Math.min(n, G.count(id)); if (fromPack) G.removeItem(id, fromPack); n -= fromPack;
+    for (const p of G.data.placed) {
+      if (n <= 0) break;
+      if (p.id !== "Chest" || (p.where !== "house" && p.where !== "farm") || !p.store) continue;
+      p.store.forEach((sl, i) => { if (n > 0 && sl && sl.id === id) { const k = Math.min(n, sl.qty); sl.qty -= k; n -= k; if (!sl.qty) p.store![i] = null; } });
+    }
+  }
+  /**
+   * Building your home up: the hovel into a cottage, the cottage into a house. A lot of wood and stone (and clay;
+   * copper for the house), from your pack and the chests at home, and a long day's work: begun by midday.
+   */
+  buildHome(said?: string) {
+    const lvl = G.data.homeLevel ?? 1, u = ui(this);
+    if (lvl >= HOMES.length - 1) return;
+    const b = HOME_BUILD[lvl], now = HOMES[lvl], next = HOMES[lvl + 1];
+    const ok = b.needs.every(([id, n]) => this.homeStock(id) >= n);
+    const need = b.needs.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()} (you have ${this.homeStock(id)})`).join(", ");
+    const opts: { label: string; fn: () => void }[] = [];
+    if (ok) opts.push({ label: `Build it (${b.hours} hours of hard work)`, fn: () => {
+      if (!G.isDay || G.data.clock + b.hours > G.daylight + 0.5) { this.buildHome("Not enough daylight left for it. Begin in the morning."); return; }
+      const cost = labor(EFFORT.station, 45, "Kratos"); if (cost === null) { u.closeTalk(); return; }
+      for (const [id, n] of b.needs) this.takeHome(id, n);
+      G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + b.hours);
+      G.data.homeLevel = lvl + 1;
+      const moved = refitHome(next);
+      this.hutImg?.setTexture(`hut${lvl + 1}`);
+      G.note("build"); SOUND.sfx("find");
+      u.showTalk(`Your ${next.name}`, "built with your own hands", `${b.hours} hours of carrying, cutting, laying and lifting, and it's done: your ${now.name} is a ${next.name} now. ${next.name === "cottage" ? "A hearth under a clay hood instead of a fire on the floor, a proper bed, shelves, and room to live in." : "Flagstones underfoot, a painted frieze under the beam, a second window, a bed fit for a guest of honor."} You rest better in it, too.${moved.length ? `\n\n(${moved.join(" ")})` : ""}${cost}`, []);
+    } });
+    u.showTalk(`Build onto your ${now.name}`, `into a ${next.name}`, `${said ? said + "\n\n" : ""}${b.does}\n\nIt takes ${need}, from your pack and the chests at home, and ${b.hours} hours of hard work by daylight.${ok ? "" : "\n\nYou haven't enough yet."}`, opts);
+  }
   enterHouse() {
     if (this.leaving) return;
     G.data.scene = "House";
@@ -6906,24 +6942,45 @@ class FarmScene extends PlayScene {
 }
 
 // ------------------------------------------------------------------ inside the hut
-const RW = HOME.W, RH = HOME.H, HDOOR = HOME.DOOR;
-/** Where you wake: on the reed mat beside the bed. */
-const HOUSE_WAKE = { x: 3.5 * TILE, y: 5 * TILE + 6 };
-const HEARTH = { x: 9.5 * TILE, y: 60 };
+/**
+ * After building: everything set down in the house stays where it was if it still fits; what doesn't (a fixed thing
+ * now stands there, or the doorway moved) goes to the nearest place it fits, or back to you. Returns words for it.
+ */
+function refitHome(L: HomeLayout): string[] {
+  const kept: Placed[] = [], out: string[] = [], layer = (id: string) => (furn(id).flat ? 0 : furn(id).wall ? 2 : 1);
+  const fits = (p: Placed, x: number, y: number) => footprint(p.id, x, y).every(([a, b]) => !homeBlocked(L, a, b, !!furn(p.id).wall)
+    && !kept.some((k) => layer(k.id) === layer(p.id) && footprint(k.id, k.x, k.y).some(([c, d]) => c === a && d === b)));
+  for (const p of G.data.placed.filter((q) => q.where === "house")) {
+    if (fits(p, p.x, p.y)) { kept.push(p); continue; }
+    let best: [number, number] | null = null, bd = 1e9;
+    for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) if (fits(p, x, y)) { const d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = [x, y]; } }
+    if (best) { p.x = best[0]; p.y = best[1]; kept.push(p); out.push(`The ${ITEMS[p.id].name.toLowerCase()} was in the way; it's moved a little.`); continue; }
+    G.data.placed.splice(G.data.placed.indexOf(p), 1);
+    G.addOrDrop(p.id, 1, p.q); for (const sl of p.store ?? []) if (sl) G.addOrDrop(sl.id, sl.qty, sl.q);
+    out.push(`There was no room for the ${ITEMS[p.id].name.toLowerCase()}: you have it back.`);
+  }
+  return out;
+}
+/** Your home as it stands now: the hovel, the cottage or the house (home.ts HOMES). */
+const homeNow = (): HomeLayout => homeOf(G.data.homeLevel ?? 1);
+/** Where you wake: beside the bed. */
+const houseWake = () => homeNow().wake;
 class HouseScene extends PlayScene {
   constructor() { super("House"); }
   dark!: Phaser.GameObjects.RenderTexture;
-  sky!: Phaser.GameObjects.Rectangle;
+  sky: Phaser.GameObjects.Rectangle[] = [];
   stars: Phaser.GameObjects.Rectangle[] = [];
-  shaft!: Phaser.GameObjects.Image;
+  shafts: Phaser.GameObjects.Image[] = [];
   hearthGlow!: Phaser.GameObjects.Image;
   flame!: Phaser.GameObjects.Image;
-  motes: { r: Phaser.GameObjects.Rectangle; t: number; v: number }[] = [];
-  lightT = 0; fxT = 0; clock = 0;
+  motes: { r: Phaser.GameObjects.Rectangle; t: number; v: number; w: number }[] = [];
+  lightT = 0; fxT = 0; clock = 0; hearthDepth = 0;
+  L: HomeLayout = homeOf(1);
 
   create() {
     this.leaving = false;
-    this.placedObjs = []; this.ghost = undefined; this.motes = []; this.stars = [];
+    const L = (this.L = homeNow()), RW = L.W, RH = L.H, HDOOR = L.DOOR, HE = L.hearth;
+    this.placedObjs = []; this.ghost = undefined; this.motes = []; this.stars = []; this.sky = []; this.shafts = [];
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: RW, height: RH });
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
     const floor = map.createBlankLayer("floor", ts)!;
@@ -6933,46 +6990,55 @@ class HouseScene extends PlayScene {
     floor.setCollision([T.WALL]); floor.setVisible(false);
     this.cameras.main.setBackgroundColor("#170f0a");
 
-    // The sky through the window, behind the room; the room itself; the fixed things.
-    const Wn = HOME_WINDOW;
-    this.sky = this.add.rectangle(Wn.x, Wn.y, Wn.w, Wn.h, 0x9cc8e0).setOrigin(0, 0).setDepth(-2);
-    for (const [x, y] of [[4, 3], [17, 5], [9, 12], [20, 11], [14, 2]]) this.stars.push(this.add.rectangle(Wn.x + x, Wn.y + y, 1, 1, 0xf2ecd8).setOrigin(0, 0).setDepth(-1));
-    this.add.image(0, 0, "home_room").setOrigin(0, 0).setDepth(0);
-    this.add.image(49, 62, "home_mat").setOrigin(0, 0).setDepth(1);
-    for (const [k, x, y] of [["home_pegs", 17, 16], ["home_shelf", 96, 14], ["home_herbs", 192, 12], ["home_altar", 225, 13]] as [string, number, number][]) this.add.image(x, y, k).setOrigin(0, 0).setDepth(3);
-    this.shaft = this.add.image(Wn.x, Wn.y + Wn.h + 1, "home_shaft").setOrigin(0, 0).setDepth(4).setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0c8);
-    this.add.image(HEARTH.x, 5 * TILE, "home_hearth").setOrigin(0.5, 1).setDepth(5 * TILE);
-    this.flame = this.add.image(HEARTH.x, 66, "home_flame", 0).setOrigin(0.5, 1).setDepth(5 * TILE + 0.2);
-    this.add.image(HEARTH.x, 49, "home_pot").setOrigin(0.5, 0).setDepth(5 * TILE + 0.4);
-    this.hearthGlow = this.add.image(HEARTH.x, HEARTH.y, "focusGlow").setTint(0xff9040).setAlpha(0.4).setScale(2.8).setBlendMode(Phaser.BlendModes.ADD).setDepth(99902);
-    this.add.image(17, 48, "home_bed").setOrigin(0, 0).setDepth(94);
-    this.add.image(176, 46, "home_wood").setOrigin(0, 0).setDepth(66);
-    this.add.image(243, 38, "home_broom").setOrigin(0, 0).setDepth(66);
-    this.add.image(256, 44, "home_pithoi").setOrigin(0, 0).setDepth(82);
-    this.time.addEvent({ delay: 130, loop: true, callback: () => this.flame.setFrame(Math.floor(Math.random() * 3)) });
-    // Motes of dust turning in the window's light.
-    for (let i = 0; i < 9; i++) this.motes.push({ r: this.add.rectangle(0, 0, 1, 1, 0xfff4d0).setDepth(99905).setBlendMode(Phaser.BlendModes.ADD), t: Math.random(), v: 0.03 + Math.random() * 0.04 });
-
+    // The sky through the windows, behind the room; the room itself; the fixed things.
+    L.windows.forEach((Wn, i) => {
+      this.sky.push(this.add.rectangle(Wn.x, Wn.y, Wn.w, Wn.h, 0x9cc8e0).setOrigin(0, 0).setDepth(-2));
+      for (const [x, y] of [[4, 3], [17, 5], [9, 12], [20, 11], [14, 2]]) if (x < Wn.w && y < Wn.h) this.stars.push(this.add.rectangle(Wn.x + x, Wn.y + y, 1, 1, 0xf2ecd8).setOrigin(0, 0).setDepth(-1));
+      this.shafts.push(this.add.image(Wn.x, Wn.y + Wn.h + 1, "home_shaft").setOrigin(0, 0).setDepth(4).setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0c8).setScale(Wn.w / 24, 1));
+      for (let k = 0; k < 6; k++) this.motes.push({ r: this.add.rectangle(0, 0, 1, 1, 0xfff4d0).setDepth(99905).setBlendMode(Phaser.BlendModes.ADD), t: Math.random(), v: 0.03 + Math.random() * 0.04, w: i });
+    });
+    this.add.image(0, 0, `home_room${G.data.homeLevel ?? 1}`).setOrigin(0, 0).setDepth(0);
     const blocks = this.physics.add.staticGroup();
     const block = (x: number, y: number, w: number, h: number) => {
       const b = blocks.create(x, y, "") as Phaser.Physics.Arcade.Sprite;
       b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(w, h);
     };
-    block(HEARTH.x, 66, 48, 26); block(31, 70, 28, 44); block(184, 58, 16, 12); block(248, 60, 8, 8); block(274, 66, 34, 28);
+    // Each standing thing is drawn just above where you stop in front of it (standDepth), so it never hides you there.
+    for (const pr of L.props) {
+      const img = this.add.image(pr.x, pr.y, pr.key).setOrigin(0, 0);
+      if (pr.wall) img.setDepth(3); else if (pr.flat) img.setDepth(1);
+      else if (pr.block) { const [bx, by, bw, bh] = pr.block; block(bx, by, bw, bh); img.setDepth(standDepth(by + bh / 2)); }
+    }
+    const hb = HE.block, hDepth = (this.hearthDepth = standDepth(hb[1] + hb[3] / 2));
+    block(hb[0], hb[1], hb[2], hb[3]);
+    if (HE.kind === "hood") {
+      this.add.image(HE.x, HE.bottom, "home_hearth").setOrigin(0.5, 1).setDepth(hDepth);
+      this.flame = this.add.image(HE.x, HE.flameY, "home_flame", 0).setOrigin(0.5, 1).setDepth(hDepth + 0.2);
+      this.add.image(HE.x, HE.potY, "home_pot").setOrigin(0.5, 0).setDepth(hDepth + 0.4);
+    } else {
+      this.add.image(HE.x, HE.bottom, "home_pit").setOrigin(0.5, 1).setDepth(hDepth);
+      this.flame = this.add.image(HE.x, HE.flameY, "home_flame", 0).setOrigin(0.5, 1).setScale(0.7).setDepth(hDepth - 0.1);
+    }
+    this.hearthGlow = this.add.image(HE.x, HE.glowY, "focusGlow").setTint(0xff9040).setAlpha(0.4).setScale(HE.kind === "pit" ? 2.2 : 2.8).setBlendMode(Phaser.BlendModes.ADD).setDepth(99902);
+    this.time.addEvent({ delay: 130, loop: true, callback: () => this.flame.setFrame(Math.floor(Math.random() * 3)) });
 
+    const Wn = L.windows[0], word = L.style === 0 ? "A pithos and an amphora, both empty" : "Pithoi for grain and oil, an amphora, a little jug. Empty, for now";
     this.targets = [
-      { x: 47, y: 78, label: "Sleep", act: () => this.askSleep() },
-      { x: HEARTH.x, y: 5 * TILE + 4, label: "The hearth: tend it, or cook", act: () => ui(this).hearthMenu(() => this.tendHearth()) },
-      { x: 236, y: 3 * TILE + 4, label: "The household altar", act: () => ui(this).openAltar("home") },
-      { x: 272, y: 5 * TILE + 6, label: "Look in the storage jars", act: () => G.say("Pithoi for grain and oil, an amphora, a little jug. Empty, for now: what you'd store, you keep in a chest.") },
-      { x: Wn.x + Wn.w / 2, y: 3 * TILE + 4, label: "Look out of the window", act: () => this.lookOut() },
+      { x: L.bed.x, y: L.bed.y, label: "Sleep", act: () => this.askSleep() },
+      { x: HE.x, y: HE.bottom + 4, label: HE.kind === "pit" ? "The fire: tend it, or cook" : "The hearth: tend it, or cook", act: () => ui(this).hearthMenu(() => this.tendHearth()) },
+      { x: L.altar.x, y: L.altar.y - 4, label: "The household altar", act: () => ui(this).openAltar("home") },
+      { x: L.jars.x, y: L.jars.y, label: "Look in the storage jars", act: () => G.say(`${word}: what you'd store, you keep in a chest.`) },
+      ...L.windows.map((w) => ({ x: w.x + w.w / 2, y: 3 * TILE + 4, label: "Look out of the window", act: () => this.lookOut() })),
     ];
+    void Wn;
 
     this.physics.world.setBounds(0, 0, RW * TILE, RH * TILE);
-    const vw = W / ZOOM, vh = H / ZOOM;
-    this.cameras.main.setBounds((RW * TILE - vw) / 2, RH * TILE - vh + 4, vw, vh); // the room sits low, so the panels above hide less of the back wall
+    const vw = W / ZOOM, vh = H / ZOOM, PW = RW * TILE;
+    // The room sits low, so the panels above hide less of the back wall; a room wider than the view scrolls with you.
+    if (PW <= vw) this.cameras.main.setBounds((PW - vw) / 2, RH * TILE - vh + 4, vw, vh);
+    else this.cameras.main.setBounds(0, RH * TILE - vh + 4, PW, vh);
     this.setupInput();
-    const inside = G.data.px > 0 && G.data.px < RW * TILE && G.data.py > 3 * TILE && G.data.py < RH * TILE;
+    const inside = G.data.px > 16 && G.data.px < (RW - 1) * TILE && G.data.py > 3 * TILE && G.data.py < (RH - 1) * TILE;
     G.data.scene = "House";
     this.makePlayer(inside ? G.data.px : HDOOR * TILE + 8, inside ? G.data.py : (RH - 2) * TILE + 8);
     this.physics.add.collider(this.player, floor);
@@ -6984,20 +7050,11 @@ class HouseScene extends PlayScene {
   }
 
   placeKey() { return "house"; }
-  placeBlocked(tx: number, ty: number, id?: string) {
-    if (id && furn(id).wall) {
-      if (ty < 1 || ty > 2 || tx < 1 || tx > RW - 2) return "Face the back wall to hang it.";
-      if (HOME_WALL_BUSY.has(tx)) return "Something already hangs there.";
-      return null;
-    }
-    if (tx < 1 || tx > RW - 2 || ty < 3 || ty > RH - 2) return ty < 3 ? "That goes on the floor." : "Not in the wall.";
-    if (HOME_FIXED.has(`${tx},${ty}`)) return tx === HDOOR && ty === RH - 2 ? "Leave the doorway clear." : "There's no room there.";
-    return null;
-  }
+  placeBlocked(tx: number, ty: number, id?: string) { return homeBlocked(this.L, tx, ty, !!id && !!furn(id).wall); }
   /** The hearth's fire, and the lamps on their stands at night, count as firelight (for resting). */
   fireLights() {
     const out = super.fireLights();
-    out.push({ x: HEARTH.x, y: HEARTH.y, r: 84 });
+    out.push({ x: this.L.hearth.x, y: this.L.hearth.glowY, r: this.L.hearth.kind === "pit" ? 70 : 84 });
     if (this.dayness() < 0.6) for (const o of this.placedObjs) if (furn(o.p.id).light && o.img) out.push({ x: o.img.x, y: o.img.y - 24, r: furn(o.p.id).light! });
     return out;
   }
@@ -7011,21 +7068,22 @@ class HouseScene extends PlayScene {
     return 1;
   }
   /**
-   * The room's light: a warm dark over everything, cut away where the light falls (the hearth always,
-   * the window and the door by day, lamps on their stands and in your hand by night).
+   * The room's light: a warm dark over everything, cut away where the light falls (the fire always,
+   * the windows and the door by day, lamps on their stands and in your hand by night).
    */
   light(dt: number) {
     this.clock += dt;
-    const dn = this.dayness(), grey = G.data.weather === "rain" ? 0.12 : G.data.weather === "cloudy" ? 0.06 : 0, t = this.clock;
+    const L = this.L, HE = L.hearth, dn = this.dayness(), grey = G.data.weather === "rain" ? 0.12 : G.data.weather === "cloudy" ? 0.06 : 0, t = this.clock;
     const rt = this.dark;
-    rt.clear(); rt.fill(0x120904, Math.min(0.62, 0.05 + (1 - dn) * 0.55 + grey * dn)); // light by day, warm and dim (not black) by night, as outdoors
+    rt.clear(); rt.fill(0x120904, Math.min(0.62, 0.05 + (1 - dn) * 0.55 + grey * dn) + (L.style === 0 ? 0.04 : 0)); // light by day, warm and dim (not black) by night; a little dimmer in the hovel
     const cut = (x: number, y: number, r: number, a: number) => { if (a > 0.02) rt.stamp("softLight", undefined, x, y, { scale: r / 64, alpha: Math.min(1, a), erase: true }); };
     const fl = 1 + 0.05 * Math.sin(t * 7.3) + 0.03 * Math.sin(t * 13.1) + 0.03 * (Math.random() - 0.5);
-    cut(HEARTH.x, HEARTH.y + 6, 104 * fl, 0.9); cut(HEARTH.x, HEARTH.y + 4, 56 * fl, 1);
-    cut(236, 32, 22, 0.8); // the altar lamp
-    const Wn = HOME_WINDOW, sun = dn * (1 - grey * 2.5);
-    cut(Wn.x + 40, 104, 62, sun * 0.9); cut(Wn.x + Wn.w / 2, Wn.y + 10, 40, dn * 0.8);
-    cut(HDOOR * TILE + 8, RH * TILE - 4, 40, dn * 0.75);
+    const big = HE.kind === "pit" ? 0.85 : 1;
+    cut(HE.x, HE.glowY + 6, 104 * fl * big, 0.9); cut(HE.x, HE.glowY + 4, 56 * fl * big, 1);
+    cut(L.altar.lampX, L.altar.lampY, 22, 0.8); // the altar lamp
+    const sun = dn * (1 - grey * 2.5);
+    for (const Wn of L.windows) { const k = Wn.w / 24; cut(Wn.x + 40 * k, 104, 62 * k, sun * 0.9); cut(Wn.x + Wn.w / 2, Wn.y + 10, 40 * k, dn * 0.8); }
+    cut(L.DOOR * TILE + 8, L.H * TILE - 4, 40, dn * 0.75);
     const night = Math.max(0, 1 - dn / 0.6);
     for (const o of this.placedObjs) {
       const f = furn(o.p.id), g = (o as { glow?: Phaser.GameObjects.Image }).glow;
@@ -7034,39 +7092,41 @@ class HouseScene extends PlayScene {
       cut(o.img.x + 3, o.img.y - 24, f.light * fl2, night); cut(o.img.x + 3, o.img.y - 8, f.light * 0.6, night * 0.7);
       g?.setAlpha(0.32 * night * fl2);
     }
-    for (const L of super.fireLights()) cut(L.x, L.y, L.r * 1.2, 0.9);
-    this.hearthGlow.setAlpha((0.22 + 0.3 * (1 - dn)) * fl).setScale(2.8 * fl);
-    this.shaft.setAlpha(0.55 * sun).setVisible(sun > 0.02);
+    for (const Lt of super.fireLights()) cut(Lt.x, Lt.y, Lt.r * 1.2, 0.9);
+    this.hearthGlow.setAlpha((0.22 + 0.3 * (1 - dn)) * fl).setScale((HE.kind === "pit" ? 2.2 : 2.8) * fl);
+    for (const sh of this.shafts) sh.setAlpha(0.55 * sun).setVisible(sun > 0.02);
     // The sky: dawn, day, dusk, night; grey under cloud.
     const c = G.data.clock, day = G.daylight;
     const sky = c >= day ? 0x16203a : c < 0.8 ? 0xe8b0b8 : c > day - 1.2 ? 0xe09058 : grey > 0.1 ? 0x8a929a : grey > 0 ? 0xa8b8c4 : 0x9cc8e0;
-    this.sky.setFillStyle(sky);
+    for (const r of this.sky) r.setFillStyle(sky);
     for (const [i, s] of this.stars.entries()) s.setVisible(c >= day && G.data.weather !== "rain" && G.data.weather !== "cloudy").setAlpha(0.5 + 0.5 * Math.sin(t * 2 + i * 1.7));
-    // Dust in the window's light.
+    // Dust in each window's light.
     for (const m of this.motes) {
+      const Wn = L.windows[m.w]; if (!Wn) continue;
       m.t = (m.t + m.v * dt) % 1;
-      const y = Wn.y + Wn.h + 4 + m.t * 64, x = Wn.x + 2 + (y - Wn.y - Wn.h) * 0.42 + 11 + Math.sin(t * 0.7 + m.v * 90) * 9;
+      const y = Wn.y + Wn.h + 4 + m.t * 64, x = Wn.x + 2 + (y - Wn.y - Wn.h) * 0.42 + Wn.w / 2 - 1 + Math.sin(t * 0.7 + m.v * 90) * 9;
       m.r.setPosition(x, y).setAlpha(sun * 0.7 * Math.sin(m.t * Math.PI));
     }
   }
 
   update(_t: number, dms: number) {
-    const dt = dms / 1000;
+    const dt = dms / 1000, HE = this.L.hearth;
     this.lightT += dt;
     if (this.lightT >= 0.05) { this.light(this.lightT); this.lightT = 0; }
-    // Sparks and smoke from the fire, rising into the hood.
+    // Sparks and smoke from the fire, rising into the hood (or up to the smoke hole).
     if ((this.fxT -= dt) <= 0) {
       this.fxT = 0.18 + Math.random() * 0.3;
+      const top = HE.kind === "pit" ? HE.flameY - 10 : 58;
       if (Math.random() < 0.45) {
-        const s = this.add.rectangle(HEARTH.x + (Math.random() - 0.5) * 14, 58, 1, 1, Math.random() < 0.5 ? 0xf2a03a : 0xfbe39a).setDepth(99903).setBlendMode(Phaser.BlendModes.ADD);
-        this.tweens.add({ targets: s, y: 34 + Math.random() * 8, x: s.x + (Math.random() - 0.5) * 8, alpha: 0, duration: 700 + Math.random() * 500, onComplete: () => s.destroy() });
+        const s = this.add.rectangle(HE.x + (Math.random() - 0.5) * 14, top, 1, 1, Math.random() < 0.5 ? 0xf2a03a : 0xfbe39a).setDepth(99903).setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({ targets: s, y: top - 24 + Math.random() * 8, x: s.x + (Math.random() - 0.5) * 8, alpha: 0, duration: 700 + Math.random() * 500, onComplete: () => s.destroy() });
       } else {
-        const p = this.add.image(HEARTH.x + (Math.random() - 0.5) * 8, 50, "puff").setDepth(5 * TILE + 0.1).setAlpha(0.22).setScale(0.35).setTint(0x8a8078);
-        this.tweens.add({ targets: p, y: 26, scale: 0.7, alpha: 0, duration: 1600, onComplete: () => p.destroy() });
+        const p = this.add.image(HE.x + (Math.random() - 0.5) * 8, top - 8, "puff").setDepth(this.hearthDepth + 0.1).setAlpha(HE.kind === "pit" ? 0.3 : 0.22).setScale(0.35).setTint(0x8a8078);
+        this.tweens.add({ targets: p, y: top - (HE.kind === "pit" ? 50 : 32), scale: 0.7, alpha: 0, duration: 1600, onComplete: () => p.destroy() });
       }
     }
     if (!this.common(dt)) return;
-    if (this.player.y > (RH - 1) * TILE - 4 && Math.floor(this.player.x / TILE) === HDOOR) {
+    if (this.player.y > (this.L.H - 1) * TILE - 4 && Math.floor(this.player.x / TILE) === this.L.DOOR) {
       G.data.scene = "House"; // FarmScene places us at the door
       this.goTo("Farm");
     }
@@ -17475,7 +17535,7 @@ class UIScene extends Phaser.Scene {
     // By a campfire you wake where you lay down; otherwise beside your own bed.
     const ps = from as PlayScene;
     const wakeScene = camp ? from.scene.key : "House";
-    const wakeX = camp ? ps.player.x : HOUSE_WAKE.x, wakeY = camp ? ps.player.y : HOUSE_WAKE.y;
+    const wakeX = camp ? ps.player.x : houseWake().x, wakeY = camp ? ps.player.y : houseWake().y;
     G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp) G.data.entry = "";
     const saved = G.save();
     const cover = this.add.rectangle(0, 0, W, H, 0x0b1630, 0).setOrigin(0, 0).setDepth(30);
