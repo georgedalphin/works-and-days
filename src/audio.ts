@@ -8,6 +8,7 @@
  *
  * M mutes everything; N turns the music alone off and on.
  */
+import { SETTINGS } from "./settings";
 
 export interface SoundState {
   scene: string; // Farm, Wild, Village, House, Cave, Title…
@@ -33,6 +34,8 @@ const CRITTER_GAIN = 6;
 export class SoundScape {
   ctx?: BaseAudioContext;
   master?: GainNode; music?: GainNode; amb?: GainNode; fx?: GainNode; danger?: GainNode; verb?: DelayNode;
+  /** The settings' volume for each kind of sound (between its buses and the master). */
+  vol: { music?: GainNode; amb?: GainNode; fx?: GainNode } = {};
   noise?: AudioBuffer;
   layers: Record<string, GainNode> = {};
   muted = false; musicOn = true;
@@ -46,12 +49,15 @@ export class SoundScape {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC && !given) return;
     const ctx = (this.ctx = given ?? new AC());
-    this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 1; this.master.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = this.masterLevel(); this.master.connect(ctx.destination);
     // A simple echo stands in for a room, a valley, a cave.
     this.verb = ctx.createDelay(1); this.verb.delayTime.value = 0.23;
     const fb = ctx.createGain(); fb.gain.value = 0.28; const vlp = ctx.createBiquadFilter(); vlp.type = "lowpass"; vlp.frequency.value = 2200;
     this.verb.connect(vlp); vlp.connect(fb); fb.connect(this.verb); vlp.connect(this.master);
-    this.music = this.bus(0.9); this.amb = this.bus(0.5); this.fx = this.bus(0.6);
+    // Each kind of sound passes through its own volume (from the settings) and its share of the echo.
+    for (const k of ["music", "amb", "fx"] as const) { const v = (this.vol[k] = ctx.createGain()); v.connect(this.master); const s = ctx.createGain(); s.gain.value = 0.22; v.connect(s); s.connect(this.verb); }
+    this.applyVolumes();
+    this.music = this.bus(0.9, "music"); this.amb = this.bus(0.5, "amb"); this.fx = this.bus(0.6, "fx");
     this.danger = ctx.createGain(); this.danger.gain.value = 0; this.danger.connect(this.music);
     // A shared buffer of noise for wind, rain, waves, insects and drums.
     const len = ctx.sampleRate * 2, buf = (this.noise = ctx.createBuffer(1, len, ctx.sampleRate)), d = buf.getChannelData(0);
@@ -59,8 +65,19 @@ export class SoundScape {
     this.makeLayers();
   }
 
-  bus(level: number) { const g = this.ctx!.createGain(); g.gain.value = level; g.connect(this.master!); const s = this.ctx!.createGain(); s.gain.value = 0.22; g.connect(s); s.connect(this.verb!); return g; }
-  toggleMute() { this.muted = !this.muted; if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.1); return this.muted; }
+  bus(level: number, kind: "music" | "amb" | "fx" = "fx") { const g = this.ctx!.createGain(); g.gain.value = level; g.connect(this.vol[kind] ?? this.master!); return g; }
+  /** The master level: nothing when muted, else the settings' master volume. */
+  masterLevel() { return this.muted ? 0 : SETTINGS.master / 10; }
+  /** Bring every volume into line with the settings (called when they change). */
+  applyVolumes() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, curve = (n: number) => Math.pow(n / 10, 1.6); // ears hear loudness on a curve
+    this.master?.gain.setTargetAtTime(this.masterLevel(), t, 0.05);
+    this.vol.music?.gain.setTargetAtTime(curve(SETTINGS.music) / curve(8), t, 0.05);
+    this.vol.amb?.gain.setTargetAtTime(curve(SETTINGS.ambience) / curve(8), t, 0.05);
+    this.vol.fx?.gain.setTargetAtTime(curve(SETTINGS.effects) / curve(8), t, 0.05);
+  }
+  toggleMute() { this.muted = !this.muted; if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.masterLevel(), this.ctx.currentTime, 0.1); return this.muted; }
   toggleMusic() { this.musicOn = !this.musicOn; if (this.music && this.ctx) this.music.gain.setTargetAtTime(this.musicOn ? 0.9 : 0, this.ctx.currentTime, 0.3); return this.musicOn; }
 
   /** Continuous beds of sound: noise shaped into wind, rain, waves and cicadas, faded in and out as needed. */
@@ -187,7 +204,7 @@ export class SoundScape {
     if (!this.ctx || this.ctx.state !== "running" || !this.musicOn) return;
     const ctx = this.ctx, t0 = ctx.currentTime + 0.15, b = 0.78; // seventy-odd beats a minute
     this.stopOverture(true);
-    const out = (this.theme = this.bus(0.95));
+    const out = (this.theme = this.bus(0.95, "music"));
     const at = (beat: number) => t0 + beat * b;
     const roll = (notes: number[], beat: number, vol: number, len = 3.2) => notes.forEach((n, i) => this.pluck(midi(n), at(beat) + i * 0.07, vol, out, len));
     // The drone, and the first chord.

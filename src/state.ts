@@ -69,6 +69,10 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   roads?: string[]; crossroads?: boolean; hecateNight?: number; hecateHome?: boolean; met?: boolean; graveyard?: [number, number] | null; shrine?: { tx: number; ty: number; god: string; seed: number } | null }
 
 const SAVE_KEY = "worksanddays.save.v1";
+/** Three lives can be kept at once; the last one played is remembered. */
+export const SLOTS = 3;
+const LAST_KEY = "worksanddays.lastSlot";
+const slotKey = (i: number) => i === 0 ? SAVE_KEY : `${SAVE_KEY}.${i + 1}`;
 
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
@@ -175,6 +179,8 @@ export interface SaveData {
   seedsGiven?: boolean;
   archeryXp: number;
   name: string;
+  /** When this life was last saved (ms since 1970), for the list of lives. */
+  savedAt?: number;
   look: { tunic: string; hair: string; skin: string };
   birth: { sign: string; birthright: string; training: string; hamartia: [string, string]; astheneia: [string, string]; moros: [string, string] } | null;
   health: number; // Resources: your Vitality is 6 per point of Health (4 is the baseline: 24 Vitality)
@@ -1109,13 +1115,25 @@ export class GameState {
   }
 
   // ---- saving ----
+  /** Which of the three threads (save slots) this life is kept in. Slot 0 keeps the old key, so older saves carry on. */
+  static slot = (() => { try { const n = Number(localStorage.getItem(LAST_KEY)); return n >= 0 && n < SLOTS ? n : 0; } catch { return 0; } })();
   save(): boolean {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); return true; } catch { return false; }
+    this.data.savedAt = Date.now();
+    try { localStorage.setItem(slotKey(GameState.slot), JSON.stringify(this.data)); localStorage.setItem(LAST_KEY, String(GameState.slot)); return true; } catch { return false; }
   }
-  static load(): SaveData | null {
-    try { const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) as SaveData : null; } catch { return null; }
+  static load(slot = GameState.slot): SaveData | null {
+    try { const s = localStorage.getItem(slotKey(slot)); return s ? JSON.parse(s) as SaveData : null; } catch { return null; }
   }
-  static clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* storage unavailable */ } }
+  static clearSave(slot = GameState.slot) { try { localStorage.removeItem(slotKey(slot)); } catch { /* storage unavailable */ } }
+  /** A line for the list of lives: who, how old, when in their life, and when last played. */
+  static slotInfo(slot: number): { name: string; line: string; savedAt: number } | null {
+    const d = GameState.load(slot); if (!d) return null;
+    try {
+      const g = new GameState(d), when = d.savedAt ? new Date(d.savedAt) : null;
+      return { name: g.data.name || "Someone", savedAt: d.savedAt ?? 0,
+        line: `${g.stage.name}, ${g.age}  ·  ${g.dateLabel().split(" · ").slice(0, 3).join(" · ")}${when ? `  ·  played ${when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}` };
+    } catch { return { name: d.name || "Someone", line: "(an older life)", savedAt: d.savedAt ?? 0 }; }
+  }
 }
 
 export function rng(seed: number) {

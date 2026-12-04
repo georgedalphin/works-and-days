@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { GameState, cartValue, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
+import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
@@ -39,6 +39,7 @@ import { makeVillageProps } from "./villageprops";
 import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
+import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
@@ -5073,6 +5074,12 @@ class TitleScene extends Phaser.Scene {
   menu?: Phaser.GameObjects.Container;
   gate?: Phaser.GameObjects.Text;
   farewell?: Phaser.GameObjects.Container;
+  /** The list of lives (save slots), when open over the menu. */
+  lives?: Phaser.GameObjects.Container;
+  /** A click that needs a second to be sure (beginning again over a life, or forgetting one). */
+  livesConfirm?: { slot: number; what: "over" | "forget" };
+  livesKeys = false;
+  livesNav?: { up: () => void; down: () => void; pick: () => void };
   constructor() { super("Title"); }
 
   /**
@@ -5170,7 +5177,7 @@ class TitleScene extends Phaser.Scene {
   }
 
   create() {
-    this.starting = false; this.menu = undefined; this.farewell = undefined;
+    this.starting = false; this.menu = undefined; this.farewell = undefined; this.lives = undefined; this.livesKeys = false; this.livesConfirm = undefined;
     const save = GameState.load();
     this.paint();
     this.cameras.main.setBackgroundColor("#141a33").fadeIn(900, 20, 26, 51);
@@ -5258,30 +5265,105 @@ class TitleScene extends Phaser.Scene {
 
   showMenu(save: ReturnType<typeof GameState.load>, byKey = false) {
     const options: { label: string; go: () => void }[] = [];
-    if (save) options.push({ label: "Continue", go: () => this.begin(new GameState(save)) });
-    options.push({ label: "New life", go: () => { if (this.starting) return; this.starting = true; SOUND.stopOverture(); this.cameras.main.fadeOut(500, 20, 26, 51); this.time.delayedCall(520, () => this.scene.start("Creation")); } });
+    const any = [...Array(SLOTS).keys()].some((i) => GameState.load(i));
+    if (save) options.push({ label: `Continue${save.name ? `: ${save.name}` : ""}`, go: () => this.begin(new GameState(save)) });
+    if (any) options.push({ label: "Your lives", go: () => this.showLives("load") });
+    options.push({ label: "New life", go: () => {
+      const empty = [...Array(SLOTS).keys()].find((i) => !GameState.load(i));
+      if (empty === undefined) this.showLives("new"); else this.newLife(empty);
+    } });
+    options.push({ label: "Settings", go: () => openSettings(this) });
     options.push({ label: "Exit", go: () => this.exit() });
     const root = (this.menu = this.add.container(0, 0).setAlpha(0));
-    const ph = 34 + options.length * 50, py = 455 - ph / 2;
-    root.add(this.add.rectangle(W / 2, py + ph / 2, 300, ph, 0x120d08, 0.62).setStrokeStyle(1, 0xc9963f, 0.7));
+    const step = options.length > 4 ? 42 : 50, ph = 30 + options.length * step, py = 455 - ph / 2;
+    root.add(this.add.rectangle(W / 2, py + ph / 2, 340, ph, 0x120d08, 0.62).setStrokeStyle(1, 0xc9963f, 0.7));
     let sel = 0;
     const texts = options.map((o, i) => {
-      const t = this.add.text(W / 2, py + 34 + i * 50, o.label, { fontFamily: FONT, fontSize: "30px", color: "#f2e6c9" }).setOrigin(0.5).setShadow(1, 1, "#000", 3)
+      const t = this.add.text(W / 2, py + 15 + step / 2 + i * step, o.label, { fontFamily: FONT, fontSize: options.length > 4 ? "26px" : "30px", color: "#f2e6c9" }).setOrigin(0.5).setShadow(1, 1, "#000", 3)
         .setInteractive({ useHandCursor: true })
-        .on("pointerover", () => { if (sel !== i) { sel = i; draw(); SOUND.sfx("talk"); } })
-        .on("pointerdown", () => o.go());
+        .on("pointerover", () => { if (!live()) return; if (sel !== i) { sel = i; draw(); SOUND.sfx("talk"); } })
+        .on("pointerdown", () => { if (live()) o.go(); });
       root.add(t); return t;
     });
     const draw = () => texts.forEach((t, i) => t.setColor(i === sel ? "#f2c14e" : "#f2e6c9").setText(i === sel ? `❧  ${options[i].label}  ` : options[i].label));
     draw();
     this.tweens.add({ targets: root, alpha: 1, duration: 900, delay: 200 });
-    const shownAt = this.time.now, kb = this.input.keyboard!, live = () => !!this.menu && !this.farewell && !this.starting && (!byKey || this.time.now - shownAt > 250); // the key that opened the menu doesn't also choose from it
+    const shownAt = this.time.now, kb = this.input.keyboard!, live = () => !!this.menu && this.menu.visible && !this.lives && !settingsOpen() && !this.farewell && !this.starting && (!byKey || this.time.now - shownAt > 250); // the key that opened the menu doesn't also choose from it
     kb.on("keydown-UP", () => { if (!live()) return; sel = (sel + options.length - 1) % options.length; draw(); });
     kb.on("keydown-DOWN", () => { if (!live()) return; sel = (sel + 1) % options.length; draw(); });
     kb.on("keydown-ENTER", () => { if (live()) options[sel].go(); });
     kb.on("keydown-SPACE", () => { if (live()) options[sel].go(); });
     kb.on("keydown-ESC", () => { if (live()) this.exit(); });
   }
+
+  /** Begin a new life in this thread (save slot). */
+  newLife(slot: number) {
+    if (this.starting) return; this.starting = true;
+    GameState.slot = slot;
+    SOUND.stopOverture(); this.cameras.main.fadeOut(500, 20, 26, 51); this.time.delayedCall(520, () => this.scene.start("Creation"));
+  }
+
+  /**
+   * The three threads: each kept life (who, how old, when, last played) or an empty one. In "load" a kept life is taken
+   * up and an empty one begun; in "new" a kept one may be begun again (a second click, since it will be lost).
+   * "Forget" lets a life go, also on a second click.
+   */
+  showLives(mode: "load" | "new", note = "") {
+    this.lives?.destroy();
+    this.menu?.setVisible(false);
+    const root = (this.lives = this.add.container(0, 0).setDepth(20));
+    const pw = 620, rowH = 74, ph = 120 + SLOTS * rowH + 40, px = W / 2 - pw / 2, py = 455 - ph / 2 - 40;
+    root.add(this.add.rectangle(W / 2, py + ph / 2, pw, ph, 0x120d08, 0.86).setStrokeStyle(1, 0xc9963f, 0.8));
+    root.add(this.add.text(W / 2, py + 18, mode === "new" ? "Which thread will the new life be spun on?" : "The threads of your lives", { fontFamily: FONT, fontSize: "24px", color: "#f6e3b4" }).setOrigin(0.5, 0).setShadow(1, 1, "#000", 3));
+    root.add(this.add.text(W / 2, py + 54, note || (mode === "new" ? "Every thread holds a life. Choose one to begin again: that life will be lost." : "Click a life to take it up again, or an empty thread to begin a new one."), { fontFamily: FONT, fontSize: "14px", color: "#d8c49c", align: "center", wordWrap: { width: pw - 40 } }).setOrigin(0.5, 0));
+    const ROMAN = ["I", "II", "III"];
+    const confirm = this.livesConfirm ?? { slot: -1, what: "" }; this.livesConfirm = undefined;
+    const rows: (() => void)[] = [];
+    let sel = Math.max(0, GameState.slot);
+    const texts: Phaser.GameObjects.Text[] = [];
+    for (let i = 0; i < SLOTS; i++) {
+      const info = GameState.slotInfo(i), y = py + 96 + i * rowH;
+      const box = this.add.rectangle(W / 2, y + rowH / 2 - 6, pw - 40, rowH - 10, 0x2a1f15, 0.75).setStrokeStyle(1, 0x6a5232, 0.8).setInteractive({ useHandCursor: true });
+      root.add(box);
+      const head = this.add.text(px + 40, y + 6, `${ROMAN[i]}.   ${info ? info.name : "An empty thread"}`, { fontFamily: FONT, fontSize: "21px", color: info ? "#f2e6c9" : "#a89878" });
+      const sub = this.add.text(px + 78, y + 36, info ? info.line : "Begin a new life here.", { fontFamily: FONT, fontSize: "13px", color: "#c9b48f" });
+      root.add([head, sub]); texts.push(head);
+      const go = () => {
+        if (!info) { this.lives?.destroy(); this.lives = undefined; this.newLife(i); return; }
+        if (mode === "load") { GameState.slot = i; this.lives?.destroy(); this.lives = undefined; this.begin(new GameState(GameState.load(i)!)); return; }
+        if (confirm.slot === i && confirm.what === "over") { GameState.clearSave(i); this.lives?.destroy(); this.lives = undefined; this.newLife(i); return; }
+        this.showLivesConfirm(mode, { slot: i, what: "over" }, `Begin again on thread ${ROMAN[i]}? ${poss(info.name)} life will be lost. Click it again to be sure.`);
+      };
+      rows.push(go);
+      box.on("pointerdown", go).on("pointerover", () => { sel = i; draw(); });
+      if (info) {
+        const f = this.add.text(px + pw - 40, y + 8, "forget", { fontFamily: FONT, fontSize: "13px", color: "#a07858" }).setOrigin(1, 0).setInteractive({ useHandCursor: true })
+          .on("pointerover", () => f.setColor("#e0905a")).on("pointerout", () => f.setColor("#a07858"))
+          .on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
+            ev?.stopPropagation?.();
+            if (confirm.slot === i && confirm.what === "forget") { GameState.clearSave(i); this.showLives(mode, `${poss(info.name)} thread is cut, and the life forgotten.`); return; }
+            this.showLivesConfirm(mode, { slot: i, what: "forget" }, `Forget ${poss(info.name)} life for good? Click "forget" again to be sure.`);
+          });
+        root.add(f);
+      }
+    }
+    const back = this.add.text(W / 2, py + ph - 30, "Back", { fontFamily: FONT, fontSize: "18px", color: "#f2e6c9" }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+      .on("pointerover", () => back.setColor("#f2c14e")).on("pointerout", () => back.setColor("#f2e6c9")).on("pointerdown", () => this.closeLives());
+    root.add(back);
+    const draw = () => texts.forEach((t, i) => t.setColor(i === sel ? "#f2c14e" : GameState.slotInfo(i) ? "#f2e6c9" : "#a89878"));
+    draw();
+    this.livesNav = { up: () => { sel = (sel + SLOTS - 1) % SLOTS; draw(); }, down: () => { sel = (sel + 1) % SLOTS; draw(); }, pick: () => rows[sel]() };
+    if (!this.livesKeys) {
+      this.livesKeys = true;
+      const kb = this.input.keyboard!, on = () => !!this.lives && !this.starting && !settingsOpen();
+      kb.on("keydown-UP", () => { if (on()) this.livesNav?.up(); });
+      kb.on("keydown-DOWN", () => { if (on()) this.livesNav?.down(); });
+      kb.on("keydown-ENTER", () => { if (on()) this.livesNav?.pick(); });
+      kb.on("keydown-ESC", () => { if (on()) this.closeLives(); });
+    }
+  }
+  showLivesConfirm(mode: "load" | "new", c: { slot: number; what: "over" | "forget" }, note: string) { this.livesConfirm = c; this.showLives(mode, note); }
+  closeLives() { this.lives?.destroy(); this.lives = undefined; this.menu?.setVisible(true); }
 
   /** Leave: the music fades, the screen darkens to a farewell. A browser tab can't always be closed by the page itself, so it says so. */
   exit() {
@@ -5297,7 +5379,7 @@ class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: root, alpha: 1, duration: 800 });
     try { window.close(); } catch { /* the page may not close itself */ }
     this.time.delayedCall(900, () => {
-      const back = () => { if (SOUND.ctx && SOUND.master && !SOUND.muted) SOUND.master.gain.setTargetAtTime(1, SOUND.ctx.currentTime, 0.3); this.scene.restart(); };
+      const back = () => { if (SOUND.ctx && SOUND.master && !SOUND.muted) SOUND.master.gain.setTargetAtTime(SOUND.masterLevel(), SOUND.ctx.currentTime, 0.3); this.scene.restart(); };
       this.input.keyboard!.once("keydown", back); this.input.once("pointerdown", back);
     });
   }
@@ -14011,7 +14093,7 @@ class UIScene extends Phaser.Scene {
     this.itemName = this.add.text(W / 2, HOTBAR_Y - 12, "", { ...font, fontSize: "14px", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(0.5, 1);
     this.promptText = this.add.text(W / 2, HOTBAR_Y - 36, "", { ...font, fontSize: "16px", color: "#fbe39a", stroke: "#1f1712", strokeThickness: 4 }).setOrigin(0.5, 1);
 
-    for (let i = 0; i < 4; i++) this.log.push(this.add.text(W / 2, MSG_TOP + i * 22, "", { ...font, fontSize: "15px", stroke: "#1f1712", strokeThickness: 4, align: "center", wordWrap: { width: MSG_WIDTH } }).setOrigin(0.5, 0).setDepth(3));
+    for (let i = 0; i < 4; i++) this.log.push(this.add.text(W / 2, MSG_TOP + i * 22, "", { ...font, fontSize: textPx(15), stroke: "#1f1712", strokeThickness: 4, align: "center", wordWrap: { width: MSG_WIDTH } }).setOrigin(0.5, 0).setDepth(3));
 
     // Keys: 1-0 choose a hotbar slot, the wheel cycles, I or Tab opens the inventory.
     const kb = this.input.keyboard!;
@@ -14657,7 +14739,7 @@ class UIScene extends Phaser.Scene {
     this.talkOpts = opts;
     // Size the card to its words: measure the text first, then lay out the options beneath it.
     const long = text.length > 500;
-    const body = this.add.text(0, 0, text, { ...font, fontSize: long ? "13px" : "15px", wordWrap: { width: (long ? 760 : 680) - 40 }, lineSpacing: 2 });
+    const body = this.add.text(0, 0, text, { ...font, fontSize: textPx(long ? 13 : 15), wordWrap: { width: (long ? 760 : 680) - 40 }, lineSpacing: 2 });
     const optsH = 14 + opts.length * 24 + 10, room = H - 20 - 86 - optsH - 14; // what's left for the words, at most
     const fits = body.height <= room;
     const w = long ? 760 : 680, h = Math.min(H - 20, 100 + (fits ? body.height : room) + optsH), x0 = (W - w) / 2, y0 = Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
@@ -14671,7 +14753,7 @@ class UIScene extends Phaser.Scene {
     if (fits) { body.setPosition(x0 + 20, y0 + 86); root.add(body); }
     else { body.setWordWrapWidth(w - 64); const sc = this.makeScroll(root, x0 + 20, y0 + 86, w - 52, room); body.setPosition(0, 0); sc.content.add(body); sc.done(); }
     opts.forEach((o, i) => {
-      const t = this.add.text(x0 + 24, y0 + h - 14 - (opts.length - i) * 24, `${i + 1}.  ${o.label}`, { ...font, fontSize: "15px" })
+      const t = this.add.text(x0 + 24, y0 + h - 14 - (opts.length - i) * 24, `${i + 1}.  ${o.label}`, { ...font, fontSize: textPx(15) })
         .setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => o.fn());
       root.add(t);
     });
@@ -15483,10 +15565,13 @@ class UIScene extends Phaser.Scene {
     return `${thanks}\n\n(You get ${got.join(", ")}.${rel})`;
   }
 
+  /** The settings' text size, applied to the message lines (talk panels pick it up when next drawn). */
+  applyTextSize() { for (const t of this.log) t.setFontSize(textPx(15)); }
   openPause() {
     const ps = this.playScene(); if (!ps) return;
     this.showTalk("Paused", G.dateLabel(), "Your life is saved each dawn. You can also save now and leave, and pick up exactly here.", [
       { label: "The keys", fn: () => { this.closeTalk(); this.help.setVisible(true); this.modal = true; this.helpPage?.(0); } },
+      { label: "Settings", fn: () => { this.closeTalk(); this.modal = true; this.events.once("settingsClosed", () => { this.modal = this.help.visible || !!this.inv; }); openSettings(this); } },
       { label: "Save and quit to the title", fn: () => this.quitToTitle(true) },
       { label: "Quit without saving (back to the last save)", fn: () => this.choose("Quit without saving? Anything since your last save will be lost.", () => this.quitToTitle(false)) },
     ]);
@@ -17347,6 +17432,89 @@ class UIScene extends Phaser.Scene {
   }
 }
 
+// ------------------------------------------------------------------ settings
+/** The camera only shakes and flashes when the settings allow it. */
+{
+  const Cam = Phaser.Cameras.Scene2D.Camera.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const shake = Cam.shake, flash = Cam.flash;
+  Cam.shake = function (this: unknown, ...a: unknown[]) { return SETTINGS.shake ? shake.apply(this, a) : this; };
+  Cam.flash = function (this: unknown, ...a: unknown[]) { return SETTINGS.shake ? flash.apply(this, a) : this; };
+}
+const settingsOpen = () => !!SettingsScene.open;
+/** Open the settings over any scene: everything else stops listening until it's closed. */
+function openSettings(from: Phaser.Scene) {
+  if (SettingsScene.open) return;
+  from.scene.launch("Settings");
+  from.scene.bringToTop("Settings");
+}
+
+/**
+ * The settings page, over the title or the game: the four volumes, the text size of messages and conversations,
+ * and screen shake. Arrow keys or clicks; Esc or "Done" closes. Kept in this browser for every life.
+ */
+class SettingsScene extends Phaser.Scene {
+  static open = false;
+  sel = 0;
+  quiet: { s: Phaser.Scene; kb: boolean; ptr: boolean }[] = [];
+  constructor() { super("Settings"); }
+  create() {
+    SettingsScene.open = true; this.sel = 0;
+    // Everything else stops listening while this is open.
+    this.quiet = this.scene.manager.getScenes(true).filter((s) => s !== this).map((s) => ({ s, kb: s.input.keyboard?.enabled ?? false, ptr: s.input.enabled }));
+    for (const q of this.quiet) { if (q.s.input.keyboard) q.s.input.keyboard.enabled = false; q.s.input.enabled = false; }
+    this.events.once("shutdown", () => { SettingsScene.open = false; for (const q of this.quiet) { if (q.s.input.keyboard) q.s.input.keyboard.enabled = q.kb; q.s.input.enabled = q.ptr; } });
+    const kb = this.input.keyboard!;
+    kb.on("keydown-UP", () => { this.sel = (this.sel + ROWS.length) % (ROWS.length + 1); this.sel = this.sel === ROWS.length ? ROWS.length - 1 : this.sel; this.draw(); });
+    kb.on("keydown-DOWN", () => { this.sel = Math.min(ROWS.length, this.sel + 1); this.draw(); });
+    kb.on("keydown-LEFT", () => this.nudge(-1));
+    kb.on("keydown-RIGHT", () => this.nudge(1));
+    kb.on("keydown-ENTER", () => { if (this.sel >= ROWS.length) this.close(); else this.nudge(1); });
+    kb.on("keydown-ESC", () => this.close());
+    this.draw();
+  }
+  root?: Phaser.GameObjects.Container;
+  nudge(d: number) {
+    const r = ROWS[this.sel]; if (!r) return;
+    r.step(d); saveSettings(); SOUND.applyVolumes(); SOUND.sfx("talk");
+    const ui = this.scene.get("UI") as UIScene | undefined; ui?.applyTextSize?.();
+    this.draw();
+  }
+  draw() {
+    this.root?.destroy();
+    const root = (this.root = this.add.container(0, 0));
+    const font = { fontFamily: FONT, color: "#f2e6c9" };
+    root.add(this.add.rectangle(0, 0, W, H, 0x0a0806, 0.6).setOrigin(0, 0).setInteractive());
+    const pw = 560, ph = 110 + ROWS.length * 44 + 70, x0 = W / 2 - pw / 2, y0 = H / 2 - ph / 2;
+    root.add(this.add.rectangle(x0, y0, pw, ph, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    root.add(this.add.text(W / 2, y0 + 16, "Settings", { ...font, fontSize: "24px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 50, "Kept in this browser, for every life.  ↑ ↓ to choose, ← → to change.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    ROWS.forEach((r, i) => {
+      const y = y0 + 92 + i * 44, on = i === this.sel, col = on ? "#f2c14e" : "#f2e6c9";
+      const lab = this.add.text(x0 + 36, y, r.label, { ...font, fontSize: "17px", color: col }).setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.sel = i; this.nudge(1); }).on("pointerover", () => { if (this.sel !== i) { this.sel = i; this.draw(); } });
+      const left = this.add.text(x0 + 300, y, "◀", { ...font, fontSize: "17px", color: col }).setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.sel = i; this.nudge(-1); });
+      const val = this.add.text(x0 + 390, y, r.value(), { ...font, fontSize: "17px", color: col }).setOrigin(0.5, 0);
+      const right = this.add.text(x0 + 470, y, "▶", { ...font, fontSize: "17px", color: col }).setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.sel = i; this.nudge(1); });
+      root.add([lab, left, val, right]);
+      if (r.note && on) root.add(this.add.text(x0 + 36, y + 21, r.note, { ...font, fontSize: "11px", color: "#a8987a" }));
+    });
+    const dy = y0 + ph - 46, done = this.sel >= ROWS.length;
+    const btn = this.add.text(W / 2 - 70, dy, done ? "❧ Done" : "Done", { ...font, fontSize: "18px", color: done ? "#f2c14e" : "#f2e6c9" }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true }).on("pointerdown", () => this.close());
+    const reset = this.add.text(W / 2 + 70, dy + 2, "Defaults", { ...font, fontSize: "15px", color: "#c9b48f" }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { resetSettings(); SOUND.applyVolumes(); (this.scene.get("UI") as UIScene | undefined)?.applyTextSize?.(); this.draw(); });
+    root.add([btn, reset]);
+  }
+  close() { SOUND.sfx("talk"); this.scene.get("UI")?.events.emit("settingsClosed"); this.scene.stop(); }
+}
+const vol = (k: "master" | "music" | "ambience" | "effects") => ({ value: () => SETTINGS[k] ? `${SETTINGS[k] * 10}%` : "off", step: (d: number) => { SETTINGS[k] = Math.max(0, Math.min(10, SETTINGS[k] + d)); } });
+const ROWS: { label: string; value: () => string; step: (d: number) => void; note?: string }[] = [
+  { label: "Volume", ...vol("master"), note: "Everything. (M still mutes and unmutes.)" },
+  { label: "Music", ...vol("music"), note: "The lyre, the festival tunes, the drums of danger. (N still turns it off.)" },
+  { label: "The world around", ...vol("ambience"), note: "Wind, rain, waves, birds, insects, the hearth." },
+  { label: "Sound effects", ...vol("effects"), note: "Blows, tools, footfalls, creatures' calls." },
+  { label: "Text size", value: () => SETTINGS.textSize === "large" ? "Larger" : "Normal", step: () => { SETTINGS.textSize = SETTINGS.textSize === "large" ? "normal" : "large"; }, note: "Messages and conversations." },
+  { label: "Screen shake", value: () => SETTINGS.shake ? "On" : "Off", step: () => { SETTINGS.shake = !SETTINGS.shake; }, note: "The shake of heavy blows and the flash of lightning." },
+];
+
 // ------------------------------------------------------------------ boot the game
 // Sound can only begin after the player presses a key or clicks.
 for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => SOUND.start());
@@ -17359,7 +17527,7 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
   pixelArt: true,
   physics: { default: "arcade", arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UIScene],
+  scene: [BootScene, TitleScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UIScene, SettingsScene],
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
