@@ -73,7 +73,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // The wild bull of the plains and valleys: grazes in peace, but come too close and he lowers his horns. Poseidon's beast.
   bull: { name: "wild bull", walk: 12, flee: 70, scare: 58, notice: 84, idle: [2, 5], body: [13, 5, 2, 10], frameRate: 5, aggression: 4, charge: 116, damage: 17, temper: "defender" },
   // The viper: lies still in the warm grass and rocks, and strikes at the foot that comes too close. Gone below in winter.
-  snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 26, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 6, charge: 72, damage: 9, temper: "defender" },
+  snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 32, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 8, charge: 72, damage: 9, temper: "defender" },
   // Pegasus, the winged horse sprung from Medusa's blood: wild and shy past anything on earth. Only the gods' favored come near.
   pegasus: { name: "pegasus", walk: 22, flee: 170, scare: 150, notice: 160, idle: [1.5, 4], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // One of the Hydra's heads (main.ts setupHydra/hydraTick): it never leaves the body, and the scene does its biting.

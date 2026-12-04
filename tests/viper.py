@@ -20,6 +20,10 @@ async def main():
                   v.sprite.setPosition(s.player.x+{d}, s.player.y); let seen=0; for (let i=0;i<300;i++) {{ v.sightT=0; v.seenUntil=0; v.hidden=true; s.sightTick(0.01); if(!v.hidden) seen++; }} return seen; }})()""")
                 row.append(f"{d}px {n}/300")
             print(f"Ourania {our}:", " | ".join(row))
+        rate = await pg.evaluate(f"""(()=>{{ const s={Wd}, v=window._v, out=[]; window._quiet=true;
+          for (const c of [3, G.daylight+2]) {{ G.data.clock=c; let n=0; for (let i=0;i<300;i++) {{ v.state='idle'; v.ambushT=0; if (s.aggressionRoll(v)) n++; }} out.push((c<G.daylight?'day ':'night ')+n+'/300'); }}
+          G.data.clock=3; v.state='idle'; v.timer=99; v.fightPhase='close'; v.sprite.body.setVelocity(0,0); return out.join(' | '); }})()""")
+        print("strikes when it rolls:", rate)
         # Walk toward it: step 4 px a frame-ish by teleporting the player, letting the scene run.
         await pg.evaluate("(()=>{ const v=window._v; v.ambushT=0; v.state='idle'; v.timer=99; v.spotSaid=false; G.data.aretai.Ourania=3; window._log=[]; })()")
         hit = await pg.evaluate(f"""(async()=>{{ const s={Wd}, v=window._v; const vit0=G.data.vitality; let at=null;
