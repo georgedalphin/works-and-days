@@ -16333,31 +16333,42 @@ class UIScene extends Phaser.Scene {
     const list = RECIPES.filter((r) => (r.at ?? "hand") === at && (!r.upgrade || G.toolLevel(r.out) < r.upgrade));
     if (at === "dyevat") list.push(...UIScene.garmentDyes());
     const font = { fontFamily: FONT, color: "#f2e6c9" };
-    const row = 50, w = 600, rowsH = Math.min(list.length * row, H - 16 - 84 - 36), h = 84 + rowsH + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
+    const w = 600, textW = w - 64 - 30;
     const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0; // rebuilt after making something: stay where you were
     this.craft?.destroy();
-    const root = this.add.container(0, 0).setDepth(23);
-    this.craft = root;
-    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
-    root.add(this.add.text(W / 2, y0 + 12, STATION_NAME[at], { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
+    // Each recipe's lines wrap to the window, and its row grows to fit them: measure them all first.
+    const made = list.map((r) => {
+      const ok = needsOf(r).every(([id, n]) => this.haveNear(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
+      const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)}${this.inChests(id) ? ` + ${this.inChests(id)} in chests` : ""})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
+      const label = r.label ?? (r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name);
+      const t = this.add.text(64, 0, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b", wordWrap: { width: textW } });
+      const dsc = this.add.text(64, 0, r.desc + (r.quality ? " ★" : ""), { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: textW } });
+      return { r, ok, t, dsc, h: Math.max(50, t.height + dsc.height + 12) };
+    });
+    const total = made.reduce((n, m) => n + m.h, 0);
+    // The line under the title, which may run to two lines: the list starts below it.
     const nc = this.nearChests().length, chests = nc ? ` Also from ${nc === 1 ? "the chest" : `the ${nc} chests`} close by.` : "";
     const sub = at === "hand" ? `Click a recipe to make it from what you carry.${chests} Larger work needs a workbench.`
       : `Click a recipe to make it.${chests} Fine work: a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
     const tm = techneCost(), costNote = tm === 1 ? "" : ` Costs ×${tm.toFixed(2).replace(/0$/, "")} (Techne).`;
-    root.add(this.add.text(W / 2, y0 + 40, sub + costNote, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
-    const sc = this.makeScroll(root, x0, y0 + 68, w - 14, rowsH + 4, keep), rows = sc.content;
-    list.forEach((r, i) => {
-      const y = i * row;
-      const ok = needsOf(r).every(([id, n]) => this.haveNear(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
+    const subT = this.add.text(W / 2, 0, sub + costNote, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0);
+    const top = 40 + subT.height + 10; // the list's top, from the window's
+    const rowsH = Math.min(total, H - 16 - top - 36), h = top + rowsH + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
+    const root = this.add.container(0, 0).setDepth(23);
+    this.craft = root;
+    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    root.add(this.add.text(W / 2, y0 + 12, STATION_NAME[at], { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
+    root.add(subT.setY(y0 + 40));
+    const sc = this.makeScroll(root, x0, y0 + top, w - 14, rowsH + 4, keep), rows = sc.content;
+    let y = 0;
+    for (const { r, ok, t, dsc, h: rh } of made) {
       rows.add(this.add.image(34, y + 16, "items", r.out).setScale(2));
       if (r.dye) rows.add(this.add.rectangle(46, y + 26, 8, 8, Phaser.Display.Color.HexStringToColor(r.dye).color).setStrokeStyle(1, 0x1f1712));
-      const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)}${this.inChests(id) ? ` + ${this.inChests(id)} in chests` : ""})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
-      const label = r.label ?? (r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name);
-      const t = this.add.text(64, y, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b" });
-      rows.add(t);
-      rows.add(this.add.text(64, y + 21, r.desc + (r.quality ? " ★" : ""), { ...font, fontSize: "12px", color: "#c9b48f" }));
+      t.setY(y); dsc.setY(y + t.height + 3);
+      rows.add([t, dsc]);
+      y += rh;
       if (ok) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => this.makeRecipe(r));
-    });
+    }
     const more = sc.done();
     root.add(this.add.text(W / 2, y0 + h - 26, `${at === "hand" ? "C" : "E"} or Esc to close${more ? "   ·   wheel or arrow keys to scroll" : ""}${list.some((r) => r.quality) ? "   ·   ★ quality depends on your hands" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
