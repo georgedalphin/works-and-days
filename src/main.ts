@@ -5442,7 +5442,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS } }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -14105,7 +14105,7 @@ class UIScene extends Phaser.Scene {
       if (SING.on && e.key >= "1" && e.key <= "8") { if (!e.repeat) { this.singNote(Number(e.key)); if (e.key === "8") this.playScene()?.whistle(); } return; }
       if (SING.on && (e.key === "9" || e.key === "0")) return;
       if (this.scroller && this.modal && ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) {
-        this.scroller.scroll(({ ArrowDown: 40, ArrowUp: -40, PageDown: 300, PageUp: -300, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key]); return;
+        (this.scrollUnder() ?? this.scroller).scroll(({ ArrowDown: 40, ArrowUp: -40, PageDown: 300, PageUp: -300, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key]); return;
       }
       if (this.talkPanel && e.key >= "1" && e.key <= "9") { const o = this.talkOpts[Number(e.key) - 1]; if (o) o.fn(); return; }
       if (e.key >= "0" && e.key <= "9" && !this.modal) G.data.selected = (Number(e.key) + 9) % 10;
@@ -14125,9 +14125,11 @@ class UIScene extends Phaser.Scene {
       if ((e.key === "r" || e.key === "R") && !this.market && !this.inv && !this.craft && !this.loreBook && !this.chestPanel && !this.ritual) { if (this.talkPanel) this.closeTalk(); else if (this.playScene()) this.openArts(); }
     });
     kb.on("keyup", (e: KeyboardEvent) => { if (e.key === "v" || e.key === "V") this.singStop(); });
-    this.input.on("wheel", (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+    this.input.on("wheel", (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       if (this.help?.visible) { this.helpScroll?.(dy * 0.5); return; }
-      if (this.scroller && this.modal) { this.scroller.scroll(dy * 0.5); return; }
+      // The list under the pointer, or else the last one made.
+      const under = this.scrollUnder(p);
+      if ((under || this.scroller) && this.modal) { (under ?? this.scroller)!.scroll(dy * 0.5); return; }
       if (SING.on) { SING.mode = (SING.mode + (dy > 0 ? 1 : HARMONIAI.length - 1)) % HARMONIAI.length; SING.buf = []; return; }
       if (this.modal) return;
       G.data.selected = (G.data.selected + (dy > 0 ? 1 : 9)) % 10;
@@ -14684,7 +14686,20 @@ class UIScene extends Phaser.Scene {
    * The rows are masked to (x, y, w, h); a thin bar at the right shows where you are, with ▲ / ▼ when there's more.
    * Rows scrolled out of view stop taking clicks. `start` is where to open (pixels down), kept across rebuilds.
    */
-  makeScroll(root: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, start = 0) {
+  /** Every scrolling list now shown (a panel may have several: the wheel scrolls the one under the pointer). */
+  scrollers: { root: Phaser.GameObjects.Container; offset: number; scroll: (dy: number) => void; x: number; y: number; w: number; h: number }[] = [];
+  /** The scrolling list under the pointer, if any. */
+  scrollUnder(p: { x: number; y: number } = this.input.activePointer) {
+    return this.scrollers.filter((o) => o.root.active && p.x >= o.x - 4 && p.x <= o.x + o.w && p.y >= o.y - 4 && p.y <= o.y + o.h + 4).pop();
+  }
+  /** Where each named list was scrolled to, so a panel rebuilt after a click stays where it was. */
+  scrollMem: Record<string, number> = {};
+  /**
+   * A scrolling list inside a panel: add rows to `content` (local coordinates), then call done(). With an `id`, the
+   * list remembers how far it was scrolled the next time a list of that id is made (unless `start` says otherwise).
+   */
+  makeScroll(root: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, start = 0, id?: string) {
+    if (id && !start) start = this.scrollMem[id] ?? 0;
     // (Not inside root: Phaser can't mask a container nested in another. It lives beside it and goes with it.)
     const content = this.add.container(x, y).setDepth(root.depth + 0.5);
     root.once("destroy", () => content.destroy());
@@ -14692,7 +14707,7 @@ class UIScene extends Phaser.Scene {
       let ch = 0;
       for (const c of content.list as (Phaser.GameObjects.GameObject & { y: number; height?: number; displayHeight?: number })[]) ch = Math.max(ch, c.y + (c.displayHeight ?? c.height ?? 0));
       ch += 6;
-      if (ch <= h) { if (this.scroller?.root === root) this.scroller = undefined; return 0; }
+      if (ch <= h) { if (id) this.scrollMem[id] = 0; return 0; }
       const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(x, y, w, h);
       content.setMask(mg.createGeometryMask());
       const bar = this.add.graphics(); root.add(bar);
@@ -14700,9 +14715,10 @@ class UIScene extends Phaser.Scene {
       const up = this.add.text(x + w + 4, y - 2, "▲", font).setOrigin(0.5, 1), down = this.add.text(x + w + 4, y + h + 2, "▼", font).setOrigin(0.5, 0);
       root.add([up, down]);
       const max = ch - h, bx = x + w + 2;
-      const sc = { root, offset: 0, scroll: (dy: number) => set(sc.offset + dy) };
+      const sc = { root, offset: 0, scroll: (dy: number) => set(sc.offset + dy), x, y, w: w + 12, h };
       const set = (v: number) => {
         sc.offset = Math.round(Math.max(0, Math.min(max, v)));
+        if (id) this.scrollMem[id] = sc.offset;
         content.y = y - sc.offset;
         bar.clear().fillStyle(0x3a2c22).fillRect(bx, y, 4, h);
         const th = Math.max(16, Math.round(h * h / ch)), ty = y + Math.round((h - th) * sc.offset / max);
@@ -14719,8 +14735,8 @@ class UIScene extends Phaser.Scene {
       root.add(track);
       const jump = (py: number) => set((py - y) / h * ch - h / 2);
       track.on("pointerdown", (p: Phaser.Input.Pointer) => jump(p.y)).on("pointermove", (p: Phaser.Input.Pointer) => { if (p.isDown) jump(p.y); });
-      this.scroller = sc;
-      root.once("destroy", () => { mg.destroy(); if (this.scroller === sc) this.scroller = undefined; });
+      this.scroller = sc; this.scrollers.push(sc);
+      root.once("destroy", () => { mg.destroy(); if (this.scroller === sc) this.scroller = undefined; this.scrollers = this.scrollers.filter((o) => o !== sc); });
       set(start);
       return max;
     };
@@ -14740,7 +14756,8 @@ class UIScene extends Phaser.Scene {
     // Size the card to its words: measure the text first, then lay out the options beneath it.
     const long = text.length > 500;
     const body = this.add.text(0, 0, text, { ...font, fontSize: textPx(long ? 13 : 15), wordWrap: { width: (long ? 760 : 680) - 40 }, lineSpacing: 2 });
-    const optsH = 14 + opts.length * 24 + 10, room = H - 20 - 86 - optsH - 14; // what's left for the words, at most
+    const shownOpts = Math.min(opts.length, 9); // past nine choices, they scroll
+    const optsH = 14 + shownOpts * 24 + 10, room = H - 20 - 86 - optsH - 14; // what's left for the words, at most
     const fits = body.height <= room;
     const w = long ? 760 : 680, h = Math.min(H - 20, 100 + (fits ? body.height : room) + optsH), x0 = (W - w) / 2, y0 = Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
     const root = this.add.container(0, 0).setDepth(24);
@@ -14752,11 +14769,14 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(tx, y0 + 42, sub, { ...font, fontSize: "13px", color: "#fbe39a" }));
     if (fits) { body.setPosition(x0 + 20, y0 + 86); root.add(body); }
     else { body.setWordWrapWidth(w - 64); const sc = this.makeScroll(root, x0 + 20, y0 + 86, w - 52, room); body.setPosition(0, 0); sc.content.add(body); sc.done(); }
+    const many = opts.length > shownOpts, oy = y0 + h - 14 - shownOpts * 24;
+    const osc = many ? this.makeScroll(root, x0 + 24, oy, w - 60, shownOpts * 24) : undefined;
     opts.forEach((o, i) => {
-      const t = this.add.text(x0 + 24, y0 + h - 14 - (opts.length - i) * 24, `${i + 1}.  ${o.label}`, { ...font, fontSize: textPx(15) })
+      const t = this.add.text(many ? 0 : x0 + 24, many ? i * 24 : oy + i * 24, `${i + 1}.  ${o.label}`, { ...font, fontSize: textPx(15) })
         .setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => o.fn());
-      root.add(t);
+      if (osc) osc.content.add(t); else root.add(t);
     });
+    osc?.done();
   }
   closeTalk() { if (!this.talkPanel) return; this.talkPanel.destroy(); this.talkPanel = undefined; this.talkOpts = []; this.modal = this.help.visible || !!this.inv || !!this.market || !!this.loreBook || !!this.craft; }
 
@@ -16430,15 +16450,14 @@ class UIScene extends Phaser.Scene {
   /** How many things go in the pot: three at a campfire, four at the hearth. */
   potSize() { return this.cookAt === "hearth" ? 4 : 3; }
   buildCook() {
-    const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0;
     this.craft?.destroy();
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const size = this.potSize();
     const have = Object.keys(INGREDIENTS).filter((id) => ITEMS[id] && G.count(id) > 0);
     const inPot = (id: string) => this.pot.filter((x) => x === id).length;
-    const cols = 4, cw = 160, rows = Math.max(1, Math.ceil(have.length / cols));
+    const cols = 4, cw = 160, rows = Math.max(1, Math.ceil(have.length / cols)), shown = Math.min(rows, 5); // past five rows, the ingredients scroll
     const w = 700, x0 = (W - w) / 2;
-    const py = 74 + rows * 26; // the pot's row, from the top of the panel
+    const py = 74 + shown * 26; // the pot's row, from the top of the panel
     const bookY = py + 112, bookH = Math.min(220, H - 40 - bookY - 30);
     const h = bookY + bookH + 34, y0 = Math.max(6, (H - h) / 2 - 20);
     const root = this.add.container(0, 0).setDepth(23); this.craft = root;
@@ -16446,14 +16465,16 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 10, this.cookAt === "hearth" ? "Cooking at the hearth" : "Cooking at the campfire", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 36, `Put up to ${size} things in the pot (click to add, click the pot to take out). Only real recipes make real dishes.${this.cookAt === "hearth" ? "" : " Baking wants the hearth's oven."}`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
     if (!have.length) root.add(this.add.text(W / 2, y0 + 66, "You carry nothing to cook: meat, fish, grain, greens, herbs, fruit, milk, honey, oil or wine.", { ...font, fontSize: "14px", color: "#8d877b" }).setOrigin(0.5, 0));
+    const grid = this.makeScroll(root, x0 + 20, y0 + 64, w - 52, shown * 26, 0, "cook:have");
     have.forEach((id, i) => {
-      const x = x0 + 20 + (i % cols) * cw, y = y0 + 64 + Math.floor(i / cols) * 26, left = G.count(id) - inPot(id), ing = INGREDIENTS[id];
+      const x = (i % cols) * cw, y = Math.floor(i / cols) * 26, left = G.count(id) - inPot(id), ing = INGREDIENTS[id];
       const can = left > 0 && this.pot.length < size;
-      root.add(this.add.image(x + 8, y + 9, "items", id).setScale(1.25));
+      grid.content.add(this.add.image(x + 8, y + 9, "items", id).setScale(1.25));
       const t = this.add.text(x + 22, y + 1, `${ITEMS[id].name} ${left}${ing.rarity > 1 ? " " + "★".repeat(ing.rarity - 1) : ""}`, { ...font, fontSize: "13px", color: can ? "#f2e6c9" : "#8d877b" });
-      root.add(t);
+      grid.content.add(t);
       if (can) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => { this.pot.push(id); this.buildCook(); });
     });
+    grid.done();
     // The pot.
     const pty = y0 + py;
     root.add(this.add.text(x0 + 20, pty + 10, "The pot:", { ...font, fontSize: "15px" }));
@@ -16493,7 +16514,7 @@ class UIScene extends Phaser.Scene {
     const by = y0 + bookY - 26;
     const knownR = COOK_RECIPES.filter((r) => knowsRecipe(r)), heardR = COOK_RECIPES.filter((r) => !knowsRecipe(r) && heardOf(r));
     root.add(this.add.text(x0 + 20, by, `Recipes you know (${knownR.length})${heardR.length ? ` and have heard of (${heardR.length})` : ""}. Click one you have everything for to fill the pot.`, { ...font, fontSize: "12px", color: "#c9b48f" }));
-    const sc = this.makeScroll(root, x0 + 16, y0 + bookY, w - 40, bookH, keep), book = sc.content;
+    const sc = this.makeScroll(root, x0 + 16, y0 + bookY, w - 40, bookH, 0, "cook:book"), book = sc.content;
     let ry = 0;
     if (!knownR.length && !heardR.length) book.add(this.add.text(4, 0, "None yet. Try things together and watch what the pot tells you, or ask people what they cook: Eudora at the inn, the households, folk on the road and in the huts.", { ...font, fontSize: "12px", color: "#8d877b", wordWrap: { width: w - 60 } }));
     const fill = (r: Recipe): string[] | null => {
@@ -16727,12 +16748,14 @@ class UIScene extends Phaser.Scene {
     const items = UIScene.wonderItems();
     if (!items.includes(this.wSel)) this.wSel = items[0] ?? "";
     root.add(this.add.text(x0 + 20, y0 + 54, "Your things:", { ...font, fontSize: "13px", color: "#c9b48f" }));
+    const things = this.makeScroll(root, x0 + 20, y0 + 74, 330, Math.min(items.length, 8) * 20 + 2, 0, "wonders:items"); // past eight, your things scroll
     items.forEach((id, i) => {
-      const y = y0 + 74 + i * 20, on = id === this.wSel, ench = G.data.wonders.on[id] ?? [];
-      root.add(this.add.image(x0 + 28, y + 7, "items", id));
-      const t = this.add.text(x0 + 40, y, `${on ? "▸ " : ""}${ITEMS[id].name}${Object.values(G.data.worn).includes(id) ? " (worn)" : ""}${ench.length ? ` · ${ench.map((e) => `${WONDERS[e.id].name}${e.settleUntil !== undefined ? " (settling)" : ""}`).join(", ")}` : ""}`, { ...font, fontSize: "11px", color: on ? "#f2c14e" : "#f2e6c9", wordWrap: { width: 300 } });
-      root.add(t); t.setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.wSel = id; this.wWid = ""; this.buildWonders(); });
+      const y = i * 20, on = id === this.wSel, ench = G.data.wonders.on[id] ?? [];
+      things.content.add(this.add.image(8, y + 7, "items", id));
+      const t = this.add.text(20, y, `${on ? "▸ " : ""}${ITEMS[id].name}${Object.values(G.data.worn).includes(id) ? " (worn)" : ""}${ench.length ? ` · ${ench.map((e) => `${WONDERS[e.id].name}${e.settleUntil !== undefined ? " (settling)" : ""}`).join(", ")}` : ""}`, { ...font, fontSize: "11px", color: on ? "#f2c14e" : "#f2e6c9", wordWrap: { width: 300 } });
+      things.content.add(t); t.setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.wSel = id; this.wWid = ""; this.buildWonders(); });
     });
+    things.done();
     if (!items.length) root.add(this.add.text(x0 + 20, y0 + 74, "You carry nothing a working could go into: a weapon, armor, or a tool.", { ...font, fontSize: "11px", color: "#8d877b" }));
     // The workings.
     const ws = WONDER_ORDER.filter((id) => UIScene.wonderKnown(id) && this.wSel && fits(WONDERS[id], this.wSel));
@@ -16749,7 +16772,7 @@ class UIScene extends Phaser.Scene {
     if (!this.wWid) { root.add(this.add.text(W / 2, y0 + h - 20, "E or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0)); return; }
     const wd = WONDERS[this.wWid as WonderId];
     // The bane's creature, or the kind of harm warded.
-    let ty = Math.max(y0 + 250, y0 + 84 + items.length * 20);
+    let ty = Math.max(y0 + 250, y0 + 84 + Math.min(items.length, 8) * 20);
     let choices: { id: string; label: string }[] = [];
     if (wd.id === "bane") choices = UIScene.baneKinds().map((b) => ({ id: b.kind, label: beast(b.kind) }));
     if (wd.id === "warding") choices = [{ id: "beast", label: "beasts" }, { id: "weapon", label: "weapons" }];
@@ -16867,7 +16890,7 @@ class UIScene extends Phaser.Scene {
     const ctx = this.brewAt!, font = { fontFamily: FONT, color: "#f2e6c9" };
     const have = Object.keys(HERBS).filter((id) => ITEMS[id] && G.count(id) > 0);
     const inM = (id: string) => this.mortar.filter((m) => m.id === id).length;
-    const cols = 3, cw = 214, rows = Math.max(1, Math.ceil(have.length / cols));
+    const cols = 3, cw = 214, rows = Math.min(6, Math.max(1, Math.ceil(have.length / cols))); // past six rows, the herbs scroll
     const w = 680, h = Math.min(H - 12, 330 + rows * 22), x0 = (W - w) / 2, y0 = Math.max(6, (H - h) / 2 - 20);
     const root = this.add.container(0, 0).setDepth(23); this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0x7aa04a));
@@ -16875,16 +16898,18 @@ class UIScene extends Phaser.Scene {
     const where = ctx.site === "delphi" ? "at Delphi" : ctx.scene === "House" ? "in your house" : ctx.scene === "Farm" ? "on your homestead" : ctx.scene === "Village" ? "in the village" : ctx.scene === "Cave" ? "underground" : ctx.roads >= 3 ? "at a crossroads" : `in the ${ctx.terrain ? TERRAINS[ctx.terrain - 1]?.name.toLowerCase() : "wild"}`;
     root.add(this.add.text(W / 2, y0 + 32, `${where} · ${G.timeLabel()} · ${G.moon} · ${G.month.season}${G.pharm.taught ? "" : " · untaught (every CR +2)"}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
     if (!have.length) root.add(this.add.text(W / 2, y0 + 58, "You carry nothing for the mortar: herbs, honey, oil, wine, roots, or charms like tusks and feathers.", { ...font, fontSize: "13px", color: "#8d877b" }).setOrigin(0.5, 0));
+    const herbs = this.makeScroll(root, x0 + 16, y0 + 54, w - 44, rows * 22 + 4, 0, "brew:have");
     have.forEach((id, i) => {
-      const x = x0 + 16 + (i % cols) * cw, y = y0 + 54 + Math.floor(i / cols) * 22, left = G.count(id) - inM(id), can = left > 0 && this.mortar.length < 4;
-      root.add(this.add.image(x + 8, y + 8, "items", id));
+      const x = (i % cols) * cw, y = Math.floor(i / cols) * 22, left = G.count(id) - inM(id), can = left > 0 && this.mortar.length < 4;
+      herbs.content.add(this.add.image(x + 8, y + 8, "items", id));
       const t = this.add.text(x + 20, y, `${ITEMS[id].name} ${left} · ${UIScene.aspectText(id)}`, { ...font, fontSize: "11px", color: can ? "#f2e6c9" : "#8d877b", wordWrap: { width: cw - 24 } });
-      root.add(t);
+      herbs.content.add(t);
       if (can) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
         const best = UIScene.countQ(id, 2) > this.mortar.filter((m) => m.id === id && m.q >= 2).length ? 2 : 1;
         this.mortar.push({ id, q: best }); this.buildBrew();
       });
     });
+    herbs.done();
     // The mortar.
     const my = y0 + 64 + rows * 22;
     root.add(this.add.text(x0 + 16, my + 10, "The mortar:", { ...font, fontSize: "14px" }));
@@ -17025,6 +17050,7 @@ class UIScene extends Phaser.Scene {
     this.buildLore();
   }
   loreClosedAt = -1e9;
+  loreBodyOf = "";
   closeLore() { this.loreBook?.destroy(); this.loreBook = undefined; this.modal = this.help.visible || !!this.inv || !!this.market; }
 
   /** The book of what you know: every kind of thing you've met, and how well you understand it. */
@@ -17041,18 +17067,19 @@ class UIScene extends Phaser.Scene {
     ids.sort((a, b) => LORE[a].category.localeCompare(LORE[b].category) || LORE[a].name.localeCompare(LORE[b].name));
     if (!this.loreSel || !ids.includes(this.loreSel)) this.loreSel = ids[0] ?? "";
     const pips = (t: number) => "●".repeat(t) + "○".repeat(3 - t);
-    let y = y0 + 66, cat = "";
-    const lx = x0 + 20;
+    // The subjects, by kind, in a list that scrolls.
+    const list = this.makeScroll(root, x0 + 20, y0 + 66, 250, h - 100, 0, "lore:list");
+    let y = 0, cat = "";
     for (const id of ids) {
       const d = LORE[id], t = G.lore(id);
       const label = t >= 1 ? d.category : "Not yet known";
-      if (label !== cat) { cat = label; root.add(this.add.text(lx, y, cat, { ...font, fontSize: "12px", color: "#fbe39a" })); y += 17; }
+      if (label !== cat) { cat = label; list.content.add(this.add.text(0, y, cat, { ...font, fontSize: "12px", color: "#fbe39a" })); y += 17; }
       const name = t >= 1 ? d.name : d.vague[0].toUpperCase() + d.vague.slice(1);
-      const tx = this.add.text(lx + 8, y, `${pips(t)}  ${name}`, { ...font, fontSize: "13px", color: id === this.loreSel ? "#f2c14e" : "#f2e6c9" })
+      const tx = this.add.text(8, y, `${pips(t)}  ${name}`, { ...font, fontSize: "13px", color: id === this.loreSel ? "#f2c14e" : "#f2e6c9", wordWrap: { width: 236 } })
         .setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.loreSel = id; this.buildLore(); });
-      root.add(tx); y += 17;
-      if (y > y0 + h - 30) break;
+      list.content.add(tx); y += Math.max(17, tx.height + 2);
     }
+    list.done();
     // The selected subject.
     if (this.loreSel) {
       const d = LORE[this.loreSel], t = G.lore(this.loreSel);
@@ -17064,8 +17091,12 @@ class UIScene extends Phaser.Scene {
       const lines = t <= 0 ? [`You don't know what ${d.vague} is yet. Investigate one (Q), or listen to people talk.`] : known.map((f) => /^(habit|full)/.test(f.key) ? `${f.label}: ${f.text}` : f.text);
       const left = all.length - known.length;
       if (t > 0 && left) lines.push(`· · ·  ${left} thing${left === 1 ? "" : "s"} more to learn`);
-      const body = this.add.text(rx, y0 + 122, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 4, wordWrap: { width: rw } });
-      root.add(body);
+      // What you know of it, scrolling when there's a lot (back to the top for a new subject).
+      const fresh = this.loreBodyOf !== this.loreSel; this.loreBodyOf = this.loreSel;
+      if (fresh) this.scrollMem["lore:body"] = 0;
+      const sc = this.makeScroll(root, rx, y0 + 122, rw - 14, h - 182, 0, "lore:body");
+      sc.content.add(this.add.text(0, 0, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 4, wordWrap: { width: rw - 18 } }));
+      sc.done();
       const next = nextFact(this.loreSel, G.knownFacts(this.loreSel));
       if (next) {
         const gn = G.data.aretai.Gnosis ?? 3, target = Math.max(0, Math.min(12, gn + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + Math.min(MAX_PERSEVERANCE, G.data.lore.fails[this.loreSel] ?? 0)));
@@ -17153,7 +17184,6 @@ class UIScene extends Phaser.Scene {
     this.marketMode = "stall"; this.modal = true; this.buildStall();
   }
   buildStall() {
-    const keepScroll = this.market && this.scroller?.root === this.market ? this.scroller.offset : 0; // rebuilt after a sale: stay where you were
     this.market?.destroy();
     const st = this.stall!, isStall = st.id in STALLS, day = G.dayNumber, season = G.month.season as Season, mkt = isMarketDay(day) && isStall;
     const stock = isStall ? stockOf(G.data.market, st.id as StallId, day, G.data.seed, season) : {};
@@ -17170,26 +17200,29 @@ class UIScene extends Phaser.Scene {
       into.add(tx); return tx;
     };
     const say = (t: string) => { st.said = t; };
-    const lx = x0 + 24, colW = w / 2 - 44; let y = y0 + 84;
+    const lx = x0 + 24, colW = w / 2 - 44; let y = 0;
+    // Left: their wares (a stall's), then what they're after, in a list that scrolls.
+    const left = this.makeScroll(root, lx, y0 + 84, colW, h - 84 - 44, 0, `trader:${st.id}:left`), L = left.content;
+    const lhead = (yy: number, t: string) => L.add(this.add.text(0, yy, t, { ...font, fontSize: "15px", color: "#fbe39a" }));
     if (isStall) {
-      // Left: their wares.
-      head(lx, y, "Their wares (click to buy one)"); y += 24;
+      lhead(y, "Their wares (click to buy one)"); y += 24;
       const wares = Object.entries(stock);
-      if (!wares.some(([, n]) => n > 0)) { row(lx, y, "Sold out for today. Fresh stock at dawn.", false); y += 20; }
+      if (!wares.some(([, n]) => n > 0)) { row(0, y, "Sold out for today. Fresh stock at dawn.", false, undefined, L); y += 20; }
       for (const [id, n] of wares) {
         const price = charmBuy(askPrice(id, season, day)), ok = n > 0 && G.data.silver >= price;
-        row(lx, y, `${ITEMS[id].name}${n > 0 ? ` (${n} left)` : " (sold out)"}  ·  ${money(price)}`, ok, () => {
+        row(0, y, `${ITEMS[id].name}${n > 0 ? ` (${n} left)` : " (sold out)"}  ·  ${money(price)}`, ok, () => {
           if (G.addItem(id, 1)) { say("\"Your pack's full, friend. Make room.\""); return; }
           G.data.silver -= price; stock[id] = n - 1; SOUND.sfx("pickup");
           say(`"${pick(["A good choice.", "It's yours.", "You won't regret it.", "Mind how you carry it."])}" (You buy the ${ITEMS[id].name.toLowerCase()} for ${money(price)}.${WEAR[id] ? " Hold it and press Space to wear it." : ""})`);
-        });
+        }, L);
         y += 20;
       }
       y += 12;
     }
-    head(lx, y, "What they're after"); y += 24;
-    const t = row(lx, y, `Most of all ${keenWords(st.id)}. ${BUYERS[st.id]?.rest ? "Anything else of worth they'll take, but cheaply." : "Other things they'll only take cheaply, or not at all."}\n\n"wanted" marks a price they're keen to pay; "cheap", one they're not. Others may pay better: the miller for grain, the stalls for their trades, Eudora for food and drink, Lykos for ore, Myrrhine for holy things, the root-cutters out in the wild for herbs.`, false, undefined, root, colW);
+    lhead(y, "What they're after"); y += 24;
+    const t = row(0, y, `Most of all ${keenWords(st.id)}. ${BUYERS[st.id]?.rest ? "Anything else of worth they'll take, but cheaply." : "Other things they'll only take cheaply, or not at all."}\n\n"wanted" marks a price they're keen to pay; "cheap", one they're not. Others may pay better: the miller for grain, the stalls for their trades, Eudora for food and drink, Lykos for ore, Myrrhine for holy things, the root-cutters out in the wild for herbs.`, false, undefined, L, colW - 12);
     t.setColor("#c9b48f");
+    left.done();
     // Right: what they'll buy from you, and at what price.
     const rx = x0 + w / 2 + 20; y = y0 + 84;
     const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes")), scale = G.count("Scale") > 0 ? 7 / 6 : 1;
@@ -17215,7 +17248,7 @@ class UIScene extends Phaser.Scene {
       say(`${st.keeper} counts out ${money(got)} for ${k > 1 ? `${k} ${nm}` : `the ${nm}`}.${soldToday(G.data.market, st.id, id, day) >= 8 ? " \"That's plenty of that for one day.\"" : ""}`);
     };
     // All your goods they'd take, in a list that scrolls (wheel, arrows, or the bar) when it's long; then what they won't.
-    const sc = this.makeScroll(root, rx, y, x0 + w - 24 - rx, y0 + h - 44 - y, keepScroll);
+    const sc = this.makeScroll(root, rx, y, x0 + w - 24 - rx, y0 + h - 44 - y, 0, `trader:${st.id}:right`);
     let k = 0;
     for (const { sl, i } of goods) {
       const p = each(sl!), mark = keenness(interest(st.id, sl!.id));
@@ -17233,7 +17266,6 @@ class UIScene extends Phaser.Scene {
 
   /** The miller's cart: leave goods in the pithos to sell, and buy seeds. */
   buildMarket() {
-    const keepScroll = this.market && this.scroller?.root === this.market ? this.scroller.offset : 0; // rebuilt after a sale: stay where you were
     this.market?.destroy();
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 760, h = 470, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
@@ -17260,9 +17292,9 @@ class UIScene extends Phaser.Scene {
     const lx = x0 + 24; let y = y0 + 74;
     head(lx, y, mill ? "Your goods (click to sell a stack now)" : "Your goods (click to leave a stack in the pithos)"); y += 24;
     const goods = G.data.slots.map((s, i) => ({ s, i })).filter(({ s }) => s && interest("miller", s.id) > 0);
-    if (!goods.length) { row(lx, y, "Nothing the miller wants. (He buys grain, seed, greens, fruit, oil and wine, honey, milk.)", false); y += 20; }
+    if (!goods.length) { row(lx, y, "Nothing the miller wants. He buys grain, seed,\ngreens, fruit, oil and wine, honey and milk.", false); y += 40; }
     // All your goods, in a list that scrolls when it's long (the mill's fills the column; the cart's leaves room for the pithos).
-    const listH = mill ? y0 + h - 44 - y : 9 * 20, sc = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, listH, keepScroll);
+    const listH = mill ? y0 + h - 44 - y : 7 * 20, sc = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, listH, 0, `${this.marketMode}:goods`);
     goods.forEach(({ s, i }, k) => {
       row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))}${mill ? "" : " or so"} each${keenness(interest("miller", s!.id)) === "wanted" ? "  (wanted)" : ""}`, true, () => {
         if (mill) { let got = 0; for (let n = 0; n < s!.qty; n++) { got += each(s!); noteSold(G.data.market, "miller", s!.id, day); } G.data.silver += got; G.say(`Theron pays you ${money(got)} for the ${name(s!).toLowerCase()}.`); }
@@ -17276,30 +17308,36 @@ class UIScene extends Phaser.Scene {
     const total = cartValue(G.data.outbox, hermes, scale);
     head(lx, y, `In the pithos for the cart: ${money(total)} (click to take back)`); y += 24;
     if (!G.data.outbox.length) { row(lx, y, "Empty.", false); y += 20; }
-    G.data.outbox.slice(0, 7).forEach((s, j) => { row(lx, y, `${name(s)} × ${s.qty}`, true, () => { const left = G.addItem(s.id, s.qty, s.q); if (left) s.qty = left; else G.data.outbox.splice(j, 1); }); y += 20; });
+    // What's in the pithos, in its own list that scrolls.
+    const pit = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, y0 + h - 44 - y, 0, "cart:pithos");
+    G.data.outbox.forEach((s, j) => { row(0, j * 20, `${name(s)} × ${s.qty}`, true, () => { const left = G.addItem(s.id, s.qty, s.q); if (left) s.qty = left; else G.data.outbox.splice(j, 1); }, pit.content); });
+    pit.done();
     }
 
     // Right: seed orders.
     const rx = x0 + w / 2 + 30; y = y0 + 74;
     head(rx, y, mill ? "Buy seeds" : "Buy seeds (paid now, delivered at dawn)"); y += 24;
+    // The seeds, and what's coming with the cart, in one list that scrolls.
+    const seeds = this.makeScroll(root, rx, y, x0 + w - 24 - rx, y0 + h - 44 - y, 0, `${this.marketMode}:seeds`), into = seeds.content, top = y; y = 0;
     for (const c of Object.values(CROPS)) {
       const price = Math.max(1, Math.round(c.seedPrice * BUY_MARKUP * discount));
       const ok = G.data.silver >= price;
       const season = c.seasons.includes(G.month.season) ? "" : "  (out of season)";
-      row(rx, y, `${c.name} seed × ${c.packet}  ·  ${money(price)}${season}`, ok, () => {
+      row(0, y, `${c.name} seed × ${c.packet}  ·  ${money(price)}${season}`, ok, () => {
         G.data.silver -= price;
         if (mill) { const left = G.addItem(seedId(c.id), c.packet); if (left) { G.data.silver += price; G.say("Your pack is full."); } return; }
         const o = G.data.orders.find((o) => o.id === seedId(c.id));
         if (o) o.qty += c.packet; else G.data.orders.push({ id: seedId(c.id), qty: c.packet });
-      });
+      }, into);
       y += 20;
     }
     y += 10;
     if (!mill) {
-    head(rx, y, "Coming with the cart at dawn"); y += 24;
-    if (!G.data.orders.length) row(rx, y, "Nothing ordered.", false);
-    else for (const o of G.data.orders) { row(rx, y, `${ITEMS[o.id].name} × ${o.qty}`, false); y += 20; }
+      into.add(this.add.text(0, y, "Coming with the cart at dawn", { ...font, fontSize: "15px", color: "#fbe39a" })); y += 24;
+      if (!G.data.orders.length) row(0, y, "Nothing ordered.", false, undefined, into);
+      else for (const o of G.data.orders) { row(0, y, `${ITEMS[o.id].name} × ${o.qty}`, false, undefined, into); y += 20; }
     }
+    seeds.done(); void top;
 
     root.add(this.add.text(W / 2, y0 + h - 26, "E or Esc to close", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
