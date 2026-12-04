@@ -20,7 +20,8 @@ async def main():
         S = "game.scene.getScenes(true).find(s=>s.goTo)"
         sel = lambda id: pg.evaluate(f"(()=>{{ if(!G.count('{id}')) G.addItem('{id}', 1); G.data.selected=G.data.slots.findIndex(s=>s&&s.id==='{id}'); }})()")
         T = lambda: pg.keyboard.press("t")
-        await pg.evaluate("G.data.selected = G.data.slots.findIndex(s=>!s)"); await T(); await pg.wait_for_timeout(200); print("nothing held:", await log(pg, 1))
+        await pg.evaluate("G.removeItem('Torch',99); G.removeItem('Lamp',99); G.data.selected = G.data.slots.findIndex(s=>!s)"); await T(); await pg.wait_for_timeout(200); print("no light at all:", await log(pg, 1))
+        await pg.evaluate("G.addItem('Torch', 1)"); await T(); await pg.wait_for_timeout(200); print("T with a torch in the pack, nothing held:", await log(pg, 1), "| on", await pg.evaluate("G.data.light.on"), await pg.evaluate("G.data.light.which")); await T(); await pg.wait_for_timeout(200)
         await pg.evaluate("G.addItem('Torch', 2)"); await sel("Torch"); await T(); await pg.wait_for_timeout(300)
         print("torch lit:", await log(pg, 1), "| on", await pg.evaluate("G.data.light.on"), "| radius", await pg.evaluate(f"{S}.fireLights().map(f=>Math.round(f.r)).join(',')"), "| left", await pg.evaluate("G.data.light.torch.toFixed(1)"))
         await pg.wait_for_timeout(2000); print("after 2 s:", await pg.evaluate("G.data.light.torch.toFixed(1)"))
@@ -30,7 +31,7 @@ async def main():
         n0 = await pg.evaluate("G.count('Torch')"); await pg.evaluate("G.data.light.torch = 0.3"); await pg.wait_for_timeout(1200)
         print("burnt out:", await log(pg, 1), "| torches", n0, "->", await pg.evaluate("G.count('Torch')"), "| on", await pg.evaluate("G.data.light.on"), "| next torch", await pg.evaluate("G.data.light.torch"))
         await T(); await pg.wait_for_timeout(200); await pg.keyboard.press("1"); await pg.wait_for_timeout(300)
-        print("put away:", await log(pg, 1), "| on", await pg.evaluate("G.data.light.on"))
+        print("put away (keeps burning):", await pg.evaluate("G.data.light.on"), "| radius", await pg.evaluate(f"Math.round({S}.fireLights()[0]?.r ?? 0)")); await T(); await pg.wait_for_timeout(200)
         await pg.evaluate("G.data.light.oil = 0; G.addItem('OliveOil', 1)"); await sel("Lamp"); await T(); await pg.wait_for_timeout(300)
         print("lamp:", await pg.evaluate("window._log.slice(-2).join(' | ')"), "| oil", await pg.evaluate("Math.round(G.data.light.oil)"), "| radius", await pg.evaluate(f"Math.round({S}.fireLights()[0]?.r ?? 0)"), "| OliveOil left", await pg.evaluate("G.count('OliveOil')"))
         await pg.evaluate("G.data.light.oil = 0.3"); await pg.wait_for_timeout(1000); print("dry:", await log(pg, 1))

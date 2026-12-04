@@ -511,8 +511,8 @@ function livingTurns(): boolean {
 const flameCarried = () => G.data.slots.find((sl) => sl && wonderOn(sl.id, "flame"))?.id;
 /** How long a torch burns (seconds of play), and a full clay lamp. */
 const TORCH_LIFE = 120, LAMP_LIFE = 480;
-/** The light you hold, if it's burning: a torch or a lamp has to be in your hand and lit (T). */
-const heldLight = (): "Torch" | "Lamp" | null => { const id = G.selectedItem?.id; return G.data.light.on && (id === "Torch" || id === "Lamp") ? id : null; };
+/** The light you carry, if it's burning: a torch or a lamp, lit with T (it needn't be in your hand). */
+const heldLight = (): "Torch" | "Lamp" | null => { const L = G.data.light; return L.on && L.which && G.count(L.which) > 0 ? L.which : null; };
 /** Its last ten seconds: it gutters. */
 const lightFailing = () => { const h = heldLight(); return h === "Torch" ? G.data.light.torch < 10 : h === "Lamp" ? G.data.light.oil < 10 : false; };
 /** Any light at all to see by underground: your torch or lamp, a fire-bound weapon, Hecate's torch. */
@@ -1690,7 +1690,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
     if (self === "Lamp") { this.toggleLight(); return; }
-    if (heldLight() === "Torch") { this.torchSwing(); return; }
+    if (heldLight() === "Torch" && self === "Torch") { this.torchSwing(); return; }
     if (this.cursorMode && !this.cursorInReach()) {
       // A click far off with a weapon, or bare hands, swings that way at whatever is within reach.
       const sel = G.selectedItem?.id, [lx, ly] = this.lookPoint();
@@ -2464,18 +2464,46 @@ abstract class PlayScene extends Phaser.Scene {
   /** A warning when Vitality runs low. */
   lowWarn() { const v = G.data.vitality, m = G.vitalityMax; return v > 0 && v <= m * 0.3 ? " You're badly hurt: get away, or eat something." : ""; }
 
+  /**
+   * Knocked out: 1–6 things (one at a time, from random stacks) fall from your pack and lie scattered where you went
+   * down (there to be gathered again), and 0–2 are simply lost. Tools and gear can fall but are never lost. Returns the words for it.
+   */
+  knockoutLosses(): string {
+    const fell: Record<string, number> = {}, gone: Record<string, number> = {};
+    const filled = () => G.data.slots.map((sl, i) => ({ sl, i })).filter((o) => o.sl && o.sl.qty > 0) as { sl: { id: string; qty: number; q?: number }; i: number }[];
+    const take = (o: { sl: { id: string; qty: number }; i: number }) => { o.sl.qty -= 1; if (o.sl.qty <= 0) G.data.slots[o.i] = null; };
+    const nLost = Math.floor(Math.random() * 3), nDrop = 1 + Math.floor(Math.random() * 6);
+    for (let k = 0; k < nLost; k++) {
+      const can = filled().filter((o) => !["tool", "wear", "place"].includes(ITEMS[o.sl.id]?.kind ?? ""));
+      if (!can.length) break;
+      const o = pick(can); take(o); gone[o.sl.id] = (gone[o.sl.id] ?? 0) + 1;
+    }
+    for (let k = 0; k < nDrop; k++) {
+      const can = filled(); if (!can.length) break;
+      const o = pick(can); take(o);
+      let x = this.player.x, y = this.player.y + 6;
+      for (let t = 0; t < 8; t++) { const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 30, tx = this.player.x + Math.cos(a) * r, ty = this.player.y + 6 + Math.sin(a) * r * 0.7; if (this.openGround(tx, ty) && this.depthAt(tx, ty) < 2) { x = tx; y = ty; break; } }
+      this.leaveOnGround(o.sl.id, 1, o.sl.q, x, y);
+      fell[o.sl.id] = (fell[o.sl.id] ?? 0) + 1;
+    }
+    if (G.data.light.on && G.count(G.data.light.which ?? "Torch") <= 0) G.data.light.on = false;
+    G.data.knockedOut = true;
+    const words = (m: Record<string, number>) => Object.entries(m).map(([id, n]) => `${n > 1 ? `${n} ` : ""}${ITEMS[id].name.toLowerCase()}`).join(", ");
+    return `${Object.keys(fell).length ? `\nIn the fall your pack spilled: ${words(fell)} lie where you went down.` : ""}${Object.keys(gone).length ? `\nLost for good: ${words(gone)}.` : ""}`;
+  }
   struckDown(a: Animal | string) {
     if (this.spareFromBelow()) return;
+    const spilled = this.knockoutLosses();
     G.data.vitality = 0; // knocked out: the blow beyond your Vitality goes into your Life Thread
     G.data.lifeThread = Math.max(0, G.data.lifeThread - 1);
     G.data.currencies.Pathos++; // what suffering teaches
     for (const b of this.animals) if (b.state === "charge" || b.state === "recoil") { b.state = "idle"; b.sprite.setVelocity(0, 0); }
     if (typeof a === "string") {
       if (G.data.lifeThread <= 0) { ui(this).death(a); return; }
-      ui(this).sleep(this, true, `You are struck down by ${a}. ${homeRescue("Someone")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`); return;
+      ui(this).sleep(this, true, `You are struck down by ${a}. ${homeRescue("Someone")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`); return;
     }
     if (G.data.lifeThread <= 0) { ui(this).death(`${LORE[a.kind]?.name ?? a.kind}`); return; }
-    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. ${homeRescue("A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.`);
+    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. ${homeRescue("A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`);
   }
 
   /** Space with a tool (or bare hands) at a creature right in front of you: a Thymos check to land a blow. */
@@ -2497,7 +2525,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   tryStrike(tool: string | null): boolean {
-    const torch = heldLight() === "Torch";
+    const torch = heldLight() === "Torch" && G.selectedItem?.id === "Torch";
     if (!tool && G.selectedItem && G.selectedItem.id in MELEE) tool = G.selectedItem.id; // the golden labrys, a javelin in hand
     let cestus = false;
     if (tool === "Cestus") { tool = null; cestus = true; } // boxer's thongs: the fist, harder
@@ -4443,11 +4471,17 @@ abstract class PlayScene extends Phaser.Scene {
     u.showTalk(f.name, `${f.title} · ${role} · ${relLabel(G.rel(f.id))} (${G.rel(f.id) >= 0 ? "+" : ""}${G.rel(f.id)})`, line, opts);
   }
   // ---------------------------------------------------------------- torches and lamps
-  /** T: light or put out the torch or lamp in your hand; an empty lamp is filled with olive oil if you carry any. */
+  /**
+   * T: light or put out your light. Lighting takes the torch or lamp in your hand, else a lamp (with oil, or oil to
+   * fill it) before a torch. An empty lamp is filled with olive oil if you carry any. It burns on whatever you hold.
+   */
   toggleLight() {
-    const id = G.selectedItem?.id, L = G.data.light;
-    if (id !== "Torch" && id !== "Lamp") { G.say("Hold a torch or a lamp (its number key) to light it."); return; }
-    if (L.on) { L.on = false; G.say(`You put out the ${id === "Torch" ? "torch" : "lamp"}.`); return; }
+    const L = G.data.light;
+    if (L.on) { L.on = false; G.say(`You put out the ${L.which === "Lamp" ? "lamp" : "torch"}.`); return; }
+    const sel = G.selectedItem?.id;
+    const id: "Torch" | "Lamp" | null = sel === "Torch" || sel === "Lamp" ? sel : G.count("Lamp") && (L.oil > 0 || G.count("OliveOil")) ? "Lamp" : G.count("Torch") ? "Torch" : G.count("Lamp") ? "Lamp" : null;
+    if (!id) { G.say("You have no torch or lamp to light. (Make torches with C; the potter's stall sells lamps.)"); return; }
+    L.which = id;
     if (G.doomed("Hecate") && G.data.divine.day.hecateLight !== G.dayNumber && !this.outdoors) { G.say("Your light will not catch. Hecate denies you fire in the dark."); return; }
     if (id === "Lamp" && L.oil <= 0) {
       if (!G.count("OliveOil")) { G.say("The lamp is dry. It wants olive oil."); return; }
@@ -4489,10 +4523,10 @@ abstract class PlayScene extends Phaser.Scene {
     const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
     if (a.state === "charge" || a.state === "recoil" || a.state === "stalk" || (d < 110 && a.state !== "flee")) a.bolt(this.player);
   }
-  /** A lit torch or lamp burns down while you hold it; put it away and it goes out (what's left keeps). */
+  /** A lit torch or lamp burns down, whatever you have in hand, till you put it out (T) or it's spent. */
   lightTick(dt: number) {
-    const L = G.data.light, id = G.selectedItem?.id;
-    if (L.on && id !== "Torch" && id !== "Lamp") { L.on = false; G.say("You put out your light to free your hand."); }
+    const L = G.data.light, id = L.which;
+    if (L.on && (!id || G.count(id) <= 0)) L.on = false; // given away, dropped, sold
     if (L.on && !this.paused) {
       if (id === "Torch") {
         if ((L.torch -= dt) <= 0) { G.removeItem("Torch", 1); L.torch = TORCH_LIFE; L.on = false; G.say(`Your torch gutters and goes out.${G.count("Torch") ? " (T lights another.)" : ""}`); }
@@ -14094,7 +14128,7 @@ class UIScene extends Phaser.Scene {
       ["F", "The gods"],
       ["P", "Who you are"],
       ["H, /, ?", "This help (← → turn the page)"],
-      ["T", "Light or put out the torch or lamp you hold"],
+      ["T", "Light or put out your torch or lamp"],
       ["M", "Sound on or off"],
       ["N", "Music on or off"],
       ["Esc", "Close a window; with none open, pause and save"],
@@ -17119,6 +17153,11 @@ class UIScene extends Phaser.Scene {
     this.modal = true;
     const away = from.scene.key === "Wild" && !camp;
     const { hoursSlept, recovered, healed, notes } = G.sleep(collapsed, camp);
+    if (G.data.knockedOut) { // a hard waking: half your Vitality and half your Energy, whatever the night gave
+      G.data.knockedOut = false;
+      G.data.vitality = Math.ceil(G.vitalityMax / 2); G.data.fatigue = Math.max(G.data.fatigue, 50);
+      notes.unshift("You wake aching and slow: half your Vitality and half your Energy.");
+    }
     if (away && !cause) notes.unshift(underRoof(G) ? `${G.data.family!.parents.find((p) => !p.female)?.name ?? "Your father"} comes looking with a torch, finds you, and carries you home.` : "A passing shepherd finds you and helps you home.");
     dressPlayer(from); // a year older, perhaps
     const ft = festToday(), next = festUpcoming(2).find((x) => x.d === 1);

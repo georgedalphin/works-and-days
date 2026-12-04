@@ -202,7 +202,9 @@ export interface SaveData {
   cave: { key: string; level: number }; // where you are underground
   torchLit: boolean; // some light is burning (your torch or lamp, a fire-bound weapon, Hecate's torch): set each frame
   /** Your torch or lamp: lit or not; seconds left on the torch you're burning, and oil in the lamp. */
-  light: { on: boolean; torch: number; oil: number };
+  light: { on: boolean; torch: number; oil: number; which?: "Torch" | "Lamp" };
+  /** Struck down: the next waking is a hard one (half Vitality and Energy). */
+  knockedOut?: boolean;
   myth: Record<string, { days: number; last: number; gone: number; name: string; stolen?: string; gift: number }>;
   /** How many times you have met each kind of wandering monster. */
   met: Record<string, number>;
