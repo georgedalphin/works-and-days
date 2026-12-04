@@ -6301,7 +6301,8 @@ class FarmScene extends PlayScene {
     const at = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
     const farm = this;
     this.targets = [
-      { x: DOOR_X, y: (DOOR.ty + 1) * TILE, get label() { return `Enter the ${homeNow().name === "house" ? "house" : homeNow().name}`; }, act: () => this.enterHouse() },
+      { x: DOOR_X, y: (DOOR.ty + 1) * TILE, get label() { return `Enter the ${homeNow().name}`; }, act: () => this.enterHouse() },
+      { x: DOOR_X, y: DOOR.ty * TILE - 8, get label() { return `Enter the ${homeNow().name}`; }, act: () => this.enterHouse() }, // (the door's upper half, too)
       { x: HUT.tx * TILE - 6, y: (HUT.ty + 3) * TILE + 6, get label() { return (G.data.homeLevel ?? 1) < HOMES.length - 1 ? `Build onto your ${homeNow().name}` : ""; }, act: () => this.buildHome() },
       { ...at(WELL.tx, WELL.ty), label: "Look at the well", act: () => G.say("A stone-lined well. With your water jar in hand, press Space here to fill it.") },
       { x: pithos.x, y: pithos.y + 6, label: "Trade with the miller's cart", act: () => ui(this).openMarket() },
