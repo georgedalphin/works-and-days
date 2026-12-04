@@ -6635,11 +6635,7 @@ class FarmScene extends PlayScene {
     else if (this.player.x < 7) this.leaveFor(-1, 0, "E");
     else if (this.player.y < 6) this.leaveFor(0, -1, "S");
     else if (this.player.y > MH * TILE - 12) this.toVillage();
-    // Walking up into the doorway enters the hut.
-    const pty = Math.floor((this.player.y + 4) / TILE);
-    if (Math.abs(this.player.x - DOOR_X) < 10 && pty <= DOOR.ty + 1 && this.facing === 3 && (this.keys.W.isDown || this.cursors.up.isDown || heldDir("up")) && this.player.y < (DOOR.ty + 1) * TILE + 6) {
-      this.enterHouse();
-    }
+    // (The hut is entered only by choosing to, E at the door: walking past it no longer pulls you in.)
   }
 
   drawBees(dt: number) {
@@ -13992,6 +13988,8 @@ class GymScene extends PlayScene {
   }
 }
 
+/** The UI scene, once made (for static helpers that need the chests near you). */
+let UI_NOW: UIScene | undefined;
 class UIScene extends Phaser.Scene {
   rainGfx?: Phaser.GameObjects.Graphics;
   drops: { x: number; y: number; v: number }[] = [];
@@ -14038,6 +14036,7 @@ class UIScene extends Phaser.Scene {
   constructor() { super("UI"); }
 
   create() {
+    UI_NOW = this;
     // A scene object is reused when it restarts: start every list and panel fresh.
     this.hotbar = []; this.labels = {}; this.log = []; this.modal = false;
     this.inv = undefined; this.market = undefined; this.loreBook = undefined; this.craft = undefined; this.talkPanel = undefined; this.talkOpts = []; this.vitText = undefined; this.hudScene = "";
@@ -16160,8 +16159,8 @@ class UIScene extends Phaser.Scene {
       if (it === "@blood" && G.data.vitality > 2) return it;
       if (it === "@pipes" && G.count("Syrinx") > 0) return it;
       if (it === "@coin" && G.data.silver >= 1) return it;
-      if (it === "@dish") { const d = DISH_IDS.find((id) => G.count(id) > 0); if (d) return d; continue; }
-      if (!it.startsWith("@") && G.count(it) > 0) return it;
+      if (it === "@dish") { const d = DISH_IDS.find((id) => UIScene.near(id) > 0); if (d) return d; continue; }
+      if (!it.startsWith("@") && UIScene.near(it) > 0) return it;
     }
     return null;
   }
@@ -16170,7 +16169,7 @@ class UIScene extends Phaser.Scene {
     else if (it === "@springwater") G.data.jarWater--;
     else if (it === "@blood") G.heal(-2);
     else if (it === "@coin") G.data.silver -= 1;
-    else if (!it.startsWith("@")) G.removeItem(it, 1);
+    else if (!it.startsWith("@")) UIScene.takeNear(it, 1);
   }
   /** The CR of each check after components, timing, place, and your heart poured in. */
   ritualCRs(art: Art, use: Set<string>, heart = false, stone = false) {
@@ -16210,7 +16209,7 @@ class UIScene extends Phaser.Scene {
     const pathos = G.data.currencies.Pathos ?? 0, need = (art.cost.Pathos ?? 0) + 1;
     opts.push({ label: `${this.ritualHeart ? "[x]" : "[ ]"} Pour your heart in (1 Pathos)  -2 CR`, fn: () => { if (!this.ritualHeart && pathos < need) return; this.ritualHeart = !this.ritualHeart; this.planRitual(art, sel); } });
     // A stone sacred to the rite's god, laid on the altar or in the fire: one at a time, any of the god's you carry.
-    const stones = (STONES_OF[art.patron] ?? []).filter((id) => G.count(id) > 0);
+    const stones = (STONES_OF[art.patron] ?? []).filter((id) => UIScene.near(id) > 0);
     if (this.ritualStone && !stones.includes(this.ritualStone)) this.ritualStone = null;
     for (const st of stones) {
       const on = this.ritualStone === st, kept = KEPT_STONES.has(st);
@@ -16225,8 +16224,8 @@ class UIScene extends Phaser.Scene {
     for (const [k, v] of Object.entries(art.cost)) G.data.currencies[k as keyof typeof G.data.currencies] += k === "Hubris" ? (v ?? 0) : -(v ?? 0);
     if (art.cost.Hubris) G.say(`+${art.cost.Hubris} Hubris: ${art.name} is no small thing to ask.`);
     const heart = this.ritualHeart; if (heart) G.data.currencies.Pathos -= 1;
-    const stone = this.ritualStone && G.count(this.ritualStone) > 0 ? this.ritualStone : null;
-    if (stone && !KEPT_STONES.has(stone)) G.removeItem(stone, 1);
+    const stone = this.ritualStone && UIScene.near(this.ritualStone) > 0 ? this.ritualStone : null;
+    if (stone && !KEPT_STONES.has(stone)) UIScene.takeNear(stone, 1);
     for (const i of use) { const c = art.components[Number(i)]; if (!c || c.keep) continue; const it = UIScene.compHave(c); if (it) UIScene.compTake(it); }
     this.closeTalk();
     this.modal = true;
@@ -16385,6 +16384,24 @@ class UIScene extends Phaser.Scene {
   inChests(id: string) { return this.nearChests().reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
   /** What you could work with: in your pack and in the chests close by. */
   haveNear(id: string) { return G.count(id) + this.inChests(id); }
+  /** The same, counting only what's at or above a quality (for fine ingredients). */
+  countNear(id: string, minQ = 1) {
+    return UIScene.countQ(id, minQ) + this.nearChests().reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id && (sl.q ?? 1) >= minQ ? sl.qty : 0), 0), 0);
+  }
+  /** Take n at or above a quality: from your pack first, then the chests close by (the plainest first). */
+  takeNearQ(id: string, n: number, minQ = 1) {
+    const fromPack = Math.min(n, UIScene.countQ(id, minQ)); if (fromPack) UIScene.takeQ(id, fromPack, minQ); n -= fromPack;
+    for (const p of this.nearChests()) {
+      if (n <= 0) break;
+      const st = p.store!, idx = st.map((sl, i) => [sl, i] as const).filter(([sl]) => sl && sl.id === id && (sl.q ?? 1) >= minQ).sort((a, b) => (a[0]!.q ?? 1) - (b[0]!.q ?? 1));
+      for (const [sl, i] of idx) { const k = Math.min(n, sl!.qty); sl!.qty -= k; n -= k; if (!sl!.qty) st[i] = null; if (n <= 0) break; }
+    }
+  }
+  /** The UI scene's chests, for static helpers (rites, wonders). */
+  static near(id: string) { const u = UI_NOW; return u ? u.haveNear(id) : G.count(id); }
+  static takeNear(id: string, n: number) { const u = UI_NOW; if (u) u.takeNear(id, n); else G.removeItem(id, n); }
+  /** A line for a work window when chests close by add to what you have. */
+  chestsNote() { const nc = this.nearChests().length; return nc ? ` Also from ${nc === 1 ? "the chest" : `the ${nc} chests`} close by.` : ""; }
   /** Take for the work: from your pack first, then from the chests close by (the plainest first). */
   takeNear(id: string, n: number) {
     const fromPack = Math.min(n, G.count(id)); if (fromPack) G.removeItem(id, fromPack); n -= fromPack;
@@ -16457,7 +16474,7 @@ class UIScene extends Phaser.Scene {
     this.craft?.destroy();
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const size = this.potSize();
-    const have = Object.keys(INGREDIENTS).filter((id) => ITEMS[id] && G.count(id) > 0);
+    const have = Object.keys(INGREDIENTS).filter((id) => ITEMS[id] && this.countNear(id) > 0);
     const inPot = (id: string) => this.pot.filter((x) => x === id).length;
     const cols = 4, cw = 160, rows = Math.max(1, Math.ceil(have.length / cols)), shown = Math.min(rows, 5); // past five rows, the ingredients scroll
     const w = 700, x0 = (W - w) / 2;
@@ -16467,11 +16484,11 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(23); this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 10, this.cookAt === "hearth" ? "Cooking at the hearth" : "Cooking at the campfire", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 36, `Put up to ${size} things in the pot (click to add, click the pot to take out). Only real recipes make real dishes.${this.cookAt === "hearth" ? "" : " Baking wants the hearth's oven."}`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 36, `Put up to ${size} things in the pot (click to add, click the pot to take out). Only real recipes make real dishes.${this.chestsNote()}${this.cookAt === "hearth" ? "" : " Baking wants the hearth's oven."}`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
     if (!have.length) root.add(this.add.text(W / 2, y0 + 66, "You carry nothing to cook: meat, fish, grain, greens, herbs, fruit, milk, honey, oil or wine.", { ...font, fontSize: "14px", color: "#8d877b" }).setOrigin(0.5, 0));
     const grid = this.makeScroll(root, x0 + 20, y0 + 64, w - 52, shown * 26, 0, "cook:have");
     have.forEach((id, i) => {
-      const x = (i % cols) * cw, y = Math.floor(i / cols) * 26, left = G.count(id) - inPot(id), ing = INGREDIENTS[id];
+      const x = (i % cols) * cw, y = Math.floor(i / cols) * 26, left = this.countNear(id) - inPot(id), ing = INGREDIENTS[id];
       const can = left > 0 && this.pot.length < size;
       grid.content.add(this.add.image(x + 8, y + 9, "items", id).setScale(1.25));
       const t = this.add.text(x + 22, y + 1, `${ITEMS[id].name} ${left}${ing.rarity > 1 ? " " + "★".repeat(ing.rarity - 1) : ""}`, { ...font, fontSize: "13px", color: can ? "#f2e6c9" : "#8d877b" });
@@ -16526,7 +16543,7 @@ class UIScene extends Phaser.Scene {
       const out: string[] = [];
       for (const n of r.needs) {
         const opts = Array.isArray(n) ? n : [n];
-        const id = opts.find((o) => G.count(o) > out.filter((x) => x === o).length);
+        const id = opts.find((o) => this.countNear(o) > out.filter((x) => x === o).length);
         if (!id) return null; out.push(id);
       }
       return out.length <= size ? out : null;
@@ -16551,13 +16568,13 @@ class UIScene extends Phaser.Scene {
   }
   cook() {
     const pot = [...this.pot];
-    if (pot.some((id) => G.count(id) < pot.filter((x) => x === id).length)) { this.pot = []; this.buildCook(); return; }
+    if (pot.some((id) => this.countNear(id) < pot.filter((x) => x === id).length)) { this.pot = []; this.buildCook(); return; }
     const r = cookResult(pot), rec = r.recipe;
     if (rec?.hearth && this.cookAt !== "hearth") return;
     const b = labor(EFFORT.hand, 1, "Oikos"); if (b === null) return;
     // Fine ingredients make a finer dish: if every one can come from your better stock, use it.
-    const fine = pot.every((id) => UIScene.countQ(id, 2) >= pot.filter((x) => x === id).length);
-    for (const id of pot) UIScene.takeQ(id, 1, fine ? 2 : 1);
+    const fine = pot.every((id) => this.countNear(id, 2) >= pot.filter((x) => x === id).length);
+    for (const id of pot) this.takeNearQ(id, 1, fine ? 2 : 1);
     const skill = UIScene.cookSkill(), roll = d12(), well = !!rec && roll <= Math.ceil(skill / 2);
     const blest = !!rec && this.cookAt === "hearth" && (G.blessed("hearth") || G.wreathHas("barley")); // a blessed hearth, a barley wreath
     const tier = rec ? Math.min(3, r.tier + (fine ? 1 : 0) + (well ? 1 : 0) + (blest ? 1 : 0)) : 1;
@@ -16626,7 +16643,7 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(23); this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0x6a9a4a));
     root.add(this.add.text(W / 2, y0 + 8, "Wreaths and Crowns", { ...font, fontSize: "19px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 32, "Fresh plants only (gathered today). Each material is a check, and every one must hold. A crown is worn at once; a wreath hangs at home.", { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 32, `Fresh plants only (gathered today). Each material is a check, and every one must hold. A crown is worn at once; a wreath hangs at home.${this.chestsNote()}`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0));
     // Crown or wreath.
     const kindBtn = (x: number, k: "crown" | "wreath", ok: boolean) => {
       const t = this.add.text(x, y0 + 56, `${this.weaveKind === k ? "●" : "○"} ${k === "crown" ? "A crown, to wear" : "A wreath, to hang at home"}`, { ...font, fontSize: "13px", color: ok ? (this.weaveKind === k ? "#f2c14e" : "#f2e6c9") : "#6d675b" });
@@ -16637,7 +16654,7 @@ class UIScene extends Phaser.Scene {
     // The materials.
     MATERIALS.forEach((m, i) => {
       const x = x0 + 20 + (i % 2) * 340, y = y0 + 84 + Math.floor(i / 2) * 22;
-      const have = G.count(m.item), fresh = have > 0 && G.isFresh(m.item), on = this.weaveSel.includes(m.id);
+      const have = this.haveNear(m.item), fresh = have > 0 && G.isFresh(m.item), on = this.weaveSel.includes(m.id);
       const can = fresh && (on || this.weaveSel.length < 4);
       if (have) root.add(this.add.image(x + 8, y + 8, "items", m.item));
       const t = this.add.text(x + 20, y, `${on ? "[x]" : "[ ]"} ${m.name} (${m.god}) · ${m.check.aretai} ${m.check.cr}${m.cost ? ` · ${Object.entries(m.cost).map(([k, v]) => `${k === "Hubris" ? "+" : ""}${v} ${k}`).join(", ")}` : ""} · ${have ? (fresh ? `${have} fresh` : "wilted") : "none"}`, { ...font, fontSize: "11px", color: on ? "#f2c14e" : can ? "#f2e6c9" : "#6d675b" });
@@ -16666,10 +16683,10 @@ class UIScene extends Phaser.Scene {
   }
   weave() {
     const ctx = this.weaveAt!, sel = this.weaveSel.map(material), kind = this.weaveKind;
-    if (!sel.length || sel.some((m) => !G.isFresh(m.item) || G.count(m.item) < 1)) { this.weaveSel = []; this.buildWeave(); return; }
+    if (!sel.length || sel.some((m) => !G.isFresh(m.item) || this.haveNear(m.item) < 1)) { this.weaveSel = []; this.buildWeave(); return; }
     const plan = UIScene.weavePlan(sel, kind, ctx);
     const b0 = labor(EFFORT.hand, plan.hours, "Techne"); if (b0 === null) return;
-    for (const m of sel) G.removeItem(m.item, 1);
+    for (const m of sel) this.takeNear(m.item, 1);
     for (const [k, v] of Object.entries(plan.cost)) G.data.currencies[k as keyof typeof G.data.currencies] += k === "Hubris" ? v : -v;
     G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + plan.hours);
     const rolls = plan.checks.map((c) => { const a = G.data.aretai[c.aretai] ?? 3, roll = d12(); return { c, a, roll, ok: roll + a + plan.bonus >= c.cr }; });
@@ -16718,13 +16735,13 @@ class UIScene extends Phaser.Scene {
   static wonderPlan(w: Wonder, ctx: WonderCtx, choice: string, laid = false) {
     const comps: [string, number][] = [...w.comps];
     // A stone that suits the working (stones.ts WONDER_STONE), if you carry one: laid in, +2 to its checks.
-    const st = WONDER_STONE[w.id], stoneIn = !!st && (laid || G.count(st) > (w.comps.some(([id]) => id === st) ? 1 : 0));
+    const st = WONDER_STONE[w.id], stoneIn = !!st && (laid || UIScene.near(st) > (w.comps.some(([id]) => id === st) ? 1 : 0));
     if (st && stoneIn && !laid && !KEPT_STONES.has(st)) comps.push([st, 1]);
     if (w.id === "bane") { const b = UIScene.baneKinds().find((x) => x.kind === choice); if (b?.part) comps.push([b.part, 1]); }
     if (w.id === "warding") comps.push(choice === "weapon" ? ["Copper", 1] : ["Hide", 1]);
     const conds = [...w.bonus(ctx), ...(WORKSHOP[ctx.where].n ? [{ label: WORKSHOP[ctx.where].name, n: WORKSHOP[ctx.where].n }] : []), ...(st && stoneIn ? [{ label: `${ITEMS[st].name.toLowerCase()} laid in`, n: 2 }] : [])];
     const bonus = conds.reduce((n, c) => n + c.n, 0);
-    const haveComps = comps.every(([id, n]) => G.count(id) >= n);
+    const haveComps = comps.every(([id, n]) => UIScene.near(id) >= n);
     const canPay = G.data.silver >= w.silver && Object.entries(w.cost).every(([k, v]) => k === "Hubris" || (G.data.currencies[k as Currency] ?? 0) >= (v ?? 0));
     return { comps, conds, bonus, haveComps, canPay, stone: st && stoneIn ? st : null };
   }
@@ -16796,7 +16813,7 @@ class UIScene extends Phaser.Scene {
     const already = (G.data.wonders.on[this.wSel] ?? []).find((e) => e.id === wd.id);
     const lines = [
       `${wd.name}: ${wd.does}. Weakly: ${wd.tiers[0]}; as described: ${wd.tiers[1]}; enhanced: ${wd.tiers[2]}.${already ? " (Already bound into it: this would replace it.)" : ""}`,
-      `Components: ${plan.comps.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()} (${G.count(id)})`).join(", ") || "none"}${wd.silver ? `; ${money(wd.silver)} of silver and bronze for the work` : ""}.${Object.keys(wd.cost).length ? ` Cosmic cost: ${Object.entries(wd.cost).map(([k, v]) => `${k === "Hubris" ? "+" : ""}${v} ${k}`).join(", ")}.` : ""}`,
+      `Components: ${plan.comps.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()} (${UIScene.near(id)})`).join(", ") || "none"}${wd.silver ? `; ${money(wd.silver)} of silver and bronze for the work` : ""}.${Object.keys(wd.cost).length ? ` Cosmic cost: ${Object.entries(wd.cost).map(([k, v]) => `${k === "Hubris" ? "+" : ""}${v} ${k}`).join(", ")}.` : ""}`,
       `Time: ${wd.hours ? `${wd.hours} hour${wd.hours > 1 ? "s" : ""} at the forge` : `${wd.days} days, four hours each at the forge`}${wd.settle ? `; then it must settle ${wd.settle === 1 ? "a night" : "a week"} (a Pneuma check each night, 7)` : ""}.`,
       `Helping: ${plan.conds.length ? plan.conds.map((c) => `${c.label} +${c.n}`).join(" · ") : "nothing now"}.`,
       `Checks (d12 + Aretai + help vs CR; each passed is a success; all passed with 6 to spare in all, one more): ${wd.checks.map((c) => { const a = G.data.aretai[c.aretai] ?? 3; return `${c.aretai} ${a}+${plan.bonus} vs ${c.cr}${exact ? ` (${Math.round(this.odds(a + plan.bonus, c.cr) * 100)}%)` : ""}`; }).join("; ")}.`,
@@ -16814,7 +16831,7 @@ class UIScene extends Phaser.Scene {
     if (!plan.haveComps || !plan.canPay) { this.buildWonders(); return; }
     const hours = wd.hours ?? 4;
     const b0 = labor(EFFORT.station, Math.ceil(hours * 1.5), "Techne"); if (b0 === null) return;
-    for (const [id, n] of plan.comps) G.removeItem(id, n);
+    for (const [id, n] of plan.comps) this.takeNear(id, n);
     G.data.silver -= wd.silver;
     for (const [k, v] of Object.entries(wd.cost)) G.data.currencies[k as Currency] += k === "Hubris" ? v! : -v!;
     G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + hours);
@@ -16892,7 +16909,7 @@ class UIScene extends Phaser.Scene {
   buildBrew() {
     this.craft?.destroy();
     const ctx = this.brewAt!, font = { fontFamily: FONT, color: "#f2e6c9" };
-    const have = Object.keys(HERBS).filter((id) => ITEMS[id] && G.count(id) > 0);
+    const have = Object.keys(HERBS).filter((id) => ITEMS[id] && this.countNear(id) > 0);
     const inM = (id: string) => this.mortar.filter((m) => m.id === id).length;
     const cols = 3, cw = 214, rows = Math.min(6, Math.max(1, Math.ceil(have.length / cols))); // past six rows, the herbs scroll
     const w = 680, h = Math.min(H - 12, 330 + rows * 22), x0 = (W - w) / 2, y0 = Math.max(6, (H - h) / 2 - 20);
@@ -16900,16 +16917,16 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0x7aa04a));
     root.add(this.add.text(W / 2, y0 + 8, "Pharmakeia: the herb-Art", { ...font, fontSize: "19px" }).setOrigin(0.5, 0));
     const where = ctx.site === "delphi" ? "at Delphi" : ctx.scene === "House" ? "in your house" : ctx.scene === "Farm" ? "on your homestead" : ctx.scene === "Village" ? "in the village" : ctx.scene === "Cave" ? "underground" : ctx.roads >= 3 ? "at a crossroads" : `in the ${ctx.terrain ? TERRAINS[ctx.terrain - 1]?.name.toLowerCase() : "wild"}`;
-    root.add(this.add.text(W / 2, y0 + 32, `${where} · ${G.timeLabel()} · ${G.moon} · ${G.month.season}${G.pharm.taught ? "" : " · untaught (every CR +2)"}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 32, `${where} · ${G.timeLabel()} · ${G.moon} · ${G.month.season}${G.pharm.taught ? "" : " · untaught (every CR +2)"}${this.nearChests().length ? " · with the chests close by" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
     if (!have.length) root.add(this.add.text(W / 2, y0 + 58, "You carry nothing for the mortar: herbs, honey, oil, wine, roots, or charms like tusks and feathers.", { ...font, fontSize: "13px", color: "#8d877b" }).setOrigin(0.5, 0));
     const herbs = this.makeScroll(root, x0 + 16, y0 + 54, w - 44, rows * 22 + 4, 0, "brew:have");
     have.forEach((id, i) => {
-      const x = (i % cols) * cw, y = Math.floor(i / cols) * 22, left = G.count(id) - inM(id), can = left > 0 && this.mortar.length < 4;
+      const x = (i % cols) * cw, y = Math.floor(i / cols) * 22, left = this.countNear(id) - inM(id), can = left > 0 && this.mortar.length < 4;
       herbs.content.add(this.add.image(x + 8, y + 8, "items", id));
       const t = this.add.text(x + 20, y, `${ITEMS[id].name} ${left} · ${UIScene.aspectText(id)}`, { ...font, fontSize: "11px", color: can ? "#f2e6c9" : "#8d877b", wordWrap: { width: cw - 24 } });
       herbs.content.add(t);
       if (can) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
-        const best = UIScene.countQ(id, 2) > this.mortar.filter((m) => m.id === id && m.q >= 2).length ? 2 : 1;
+        const best = this.countNear(id, 2) > this.mortar.filter((m) => m.id === id && m.q >= 2).length ? 2 : 1;
         this.mortar.push({ id, q: best }); this.buildBrew();
       });
     });
@@ -16964,14 +16981,14 @@ class UIScene extends Phaser.Scene {
   }
   brew() {
     const mortar = [...this.mortar], ctx = this.brewAt!;
-    for (const id of new Set(mortar.map((m) => m.id))) if (G.count(id) < mortar.filter((m) => m.id === id).length) { this.mortar = []; this.buildBrew(); return; }
+    for (const id of new Set(mortar.map((m) => m.id))) if (this.countNear(id) < mortar.filter((m) => m.id === id).length) { this.mortar = []; this.buildBrew(); return; }
     if (this.brewHeart && (G.data.currencies.Pathos ?? 0) < 1) this.brewHeart = false;
     const plan = UIScene.brewPlan(mortar, ctx, this.brewSlow, this.brewHeart), b = plan.b;
     if (!b.aspect) return;
     const rid = REMEDIES[b.aspect].id, room = G.data.slots.some((sl) => !sl || (sl.id === rid && sl.qty < STACK_MAX));
     if (!room) { G.say("Your pack is full: make room for the remedy before you brew."); return; }
     const b0 = labor(EFFORT.hand, this.brewSlow ? 4 : 2, "Techne"); if (b0 === null) return;
-    for (const m of mortar) UIScene.takeQ(m.id, 1, m.q);
+    for (const m of mortar) this.takeNearQ(m.id, 1, m.q);
     if (this.brewHeart) G.data.currencies.Pathos -= 1;
     if (this.brewSlow) G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 2);
     const p = G.pharm, newHerbs = [...new Set(mortar.map((m) => m.id))].filter((id) => !UIScene.herbKnown(id));
