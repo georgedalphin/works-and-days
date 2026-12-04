@@ -66,7 +66,7 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   site?: string; corner?: [number, number];
   /** A coast's sea along each side, tile by tile ("0" land, "1" sea; one character for a whole side), so neighbours join up. */
   shore?: Record<"N" | "S" | "E" | "W", string>;
-  roads?: string[]; crossroads?: boolean; hecateNight?: number; met?: boolean; graveyard?: [number, number] | null; shrine?: { tx: number; ty: number; god: string; seed: number } | null }
+  roads?: string[]; crossroads?: boolean; hecateNight?: number; hecateHome?: boolean; met?: boolean; graveyard?: [number, number] | null; shrine?: { tx: number; ty: number; god: string; seed: number } | null }
 
 const SAVE_KEY = "worksanddays.save.v1";
 

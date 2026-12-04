@@ -180,6 +180,8 @@ export interface ArtCtx {
   moon: string; weather: string; terrain?: number; nearHome: number; cave: boolean; threatened: boolean;
   hostedDays: number; family: boolean; tended: boolean; festGod?: string; sprouted: boolean; years: number;
   spotKey: string; lastDawnSpot?: string;
+  /** The night of Noumenia (the last night of the month). */
+  noumenia?: boolean;
   /** For the Chthonic Arts: a shade before you (and whether it knows you, is willing, is hurt), a fresh body, ground of the dead, the household altar. */
   shade?: boolean; shadeKnows?: boolean; shadeWilling?: boolean; shadeHurt?: boolean; corpse?: boolean; deadGround?: boolean; crossroads?: boolean; altar?: boolean; ghostFest?: boolean;
 }
@@ -190,7 +192,7 @@ export function artCondition(id: string, c: ArtCtx): boolean {
   switch (id) {
     case "deepnight": return c.clock >= c.daylight + 2 && c.clock < 23.5;
     case "newmoon": return c.moon === "New moon";
-    case "noumenia": return c.day === 1;
+    case "noumenia": return !!c.noumenia;
     case "dusk": return dusk || dawn;
     case "shadeKnows": return !!c.shadeKnows;
     case "shadeWilling": return !!c.shadeWilling;

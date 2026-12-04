@@ -755,8 +755,8 @@ const festRec = (f: FestivalDef) => (G.data.fest[festKey(f)] ??= {});
 /** The next festivals, soonest first, with the days until each. */
 const festUpcoming = (n: number) => villageFests().map((f) => ({ f, d: daysUntil(G.data.month, G.data.day, f.month, f.day) })).sort((a, b) => a.d - b.d).slice(0, n);
 
-/** Noumenia: the first day of the month. That night the dead gather at the crossroads, and wander near the living. */
-const noumeniaNight = () => G.data.day === 1 && !G.isDay;
+/** Noumenia: the night before the first day of the month (the night of the month's last day: the Greek day began at dusk). The dead gather at the crossroads, and wander near the living. */
+const noumeniaNight = () => G.data.day === G.month.days && !G.isDay;
 
 /** Poseidon's favor deepens your water jar. */
 const jarCap = () => Math.max(10, JAR_CAPACITY + 5 * G.boon("Poseidon"));
@@ -1987,7 +1987,7 @@ abstract class PlayScene extends Phaser.Scene {
     const w = this.wildRec, wx = G.data.wx, wy = G.data.wy;
     const near = Math.min(Math.max(Math.abs(wx), Math.abs(wy)), Math.max(Math.abs(wx), Math.abs(wy - 1)));
     const threatened = this.animals.some((a) => a.state === "charge" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 260);
-    return { scene: this.scene.key, outdoors: this.outdoors, clock: G.data.clock, daylight: G.daylight, month: G.data.month, day: G.data.day, season: G.month.season,
+    return { noumenia: noumeniaNight(), scene: this.scene.key, outdoors: this.outdoors, clock: G.data.clock, daylight: G.daylight, month: G.data.month, day: G.data.day, season: G.month.season,
       moon: G.moon, weather: G.data.weather, terrain: w?.terrain, nearHome: w ? near : 0, cave: !!(this as unknown as { hasCave?: boolean }).hasCave, threatened,
       hostedDays: G.dayNumber - G.data.hostedDay, family: (G.data.friends ?? []).some((f) => f.role !== "follow"), tended: G.data.tendedHearthDay === G.dateKey,
       festGod: festToday()?.god, sprouted: Object.values(G.data.crops).some((c) => !c.withered && c.growth === 1), years: G.data.year - 1,
@@ -8831,7 +8831,7 @@ class WildScene extends PlayScene {
    * a crossroads in the mountains, Melinoe herself with her train of the dead.
    */
   rollNightThings() {
-    const rec = this.rec, nou = G.data.day === 1, R = Math.random;
+    const rec = this.rec, nou = G.data.day === G.month.days, R = Math.random; // (Noumenia: the last night of the month)
     const deep = this.water.filter(([x, y]) => this.depthAt(x * TILE + 8, y * TILE + 8) >= 2);
     if (deep.length > 4 && R() < (rec.terrain === 5 ? 0.4 : 0.05)) {
       const [wx, wy] = deep[Math.floor(R() * deep.length)];
@@ -8907,7 +8907,7 @@ class WildScene extends PlayScene {
     for (const a of m.train) if (a.sprite.active) this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1500, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } });
   }
   rollGhosts() {
-    const rec = this.rec, nou = G.data.day === 1, R = Math.random;
+    const rec = this.rec, nou = G.data.day === G.month.days, R = Math.random; // (Noumenia: the last night of the month)
     if (this.laidHere() && !nou) return; // the dead of this place were laid to rest
     this.rollNightThings();
     const site: [number, number] | null = rec.graveyard ? [rec.graveyard[0] * TILE + 24, rec.graveyard[1] * TILE + 34] : rec.crossroads ? [20 * TILE + 8, 15 * TILE + 8] : null;
@@ -8957,7 +8957,12 @@ class WildScene extends PlayScene {
       const hx = (cx + 1) * TILE + 6, hy = (cy - 1) * TILE + 14;
       this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy));
       this.solidAt(hx, hy - 3, 8, 6);
-      if (Math.abs(rec.hecateNight ?? 0) !== G.dayNumber) rec.hecateNight = Math.random() < 0.35 ? G.dayNumber : -G.dayNumber; // some nights she is there
+      // Hecate's wise woman keeps one crossroads of her own, with no other of her kind within two stadia; there she comes most nights.
+      if (rec.hecateHome === undefined) rec.hecateHome = !Object.entries(G.data.screens).some(([k, o]) => {
+        if (!o.hecateHome || k === this.key) return false;
+        const [x, y] = k.split(",").map(Number); return Math.max(Math.abs(x - G.data.wx), Math.abs(y - G.data.wy)) <= 2;
+      });
+      if (Math.abs(rec.hecateNight ?? 0) !== G.dayNumber) rec.hecateNight = rec.hecateHome && Math.random() < 0.75 ? G.dayNumber : -G.dayNumber;
       this.siteKeeper("Hecate", screenSeed(G.data.wx, G.data.wy) ^ 0x4ec, hx - 20, hy + 10, "night", "Hecate's wise woman");
       this.targets.push({ x: hx, y: hy - 6, get label() { return G.isDay ? "Add a stone to the herm" : "Leave a supper for Hecate"; }, act: () => sc.atHerm() });
       if (!rec.met) G.say("A crossroads, and a herm standing at it: roads to three or four lands.");
@@ -14124,7 +14129,7 @@ class UIScene extends Phaser.Scene {
       "Brigands on the far roads are mostly robbers: hurt you and they offer quarter for your purse, run and they let you go. Some bands are cutthroats, who take everything and chase far. Creatures that wander off the edge of the map are gone; others may wander in.",
       "Far out, monsters wander rarely. Caves need a torch or lamp (dark: every action -3).",
       "A Naiad's spring and a satyr band are out there: appease them on separate days.",
-      "The dead walk at night at crossroads and graveyards; on Noumenia, the first of the month, they gather.",
+      "The dead walk at night at crossroads and graveyards; on Noumenia, the night before the new month, they gather.",
       "",
       "FESTIVALS AND GAMES",
       "The village keeps the festivals of the year on their days (J lists the next three). On the day, go to the altar: walk in the rite, bring the feast what it wants, and enter the agon for prizes and Kleos. Offerings to the festival's god count double.",
