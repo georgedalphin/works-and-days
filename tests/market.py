@@ -12,10 +12,10 @@ async def go_village(pg):
     await pg.wait_for_timeout(1500)
 
 async def panel(pg):
-    return await pg.evaluate(f"{U}.market ? {U}.market.list.filter(o=>o.text).map(o=>o.text).join(' | ') : 'closed'")
+    return await pg.evaluate(f"{U}.market ? [...{U}.market.list, ...{U}.children.list.filter(c=>c.type==='Container'&&c.depth==={U}.market.depth+0.5).flatMap(c=>c.list)].filter(o=>o.text).map(o=>o.text).join(' | ') : 'closed'")
 
 async def click_row(pg, starts):
-    return await pg.evaluate(f"""(()=>{{ const t={U}.market.list.find(o=>o.text && o.text.startsWith({starts!r}) && o.input); if(!t) return false; t.emit('pointerdown'); return true; }})()""")
+    return await pg.evaluate(f"""(()=>{{ const t=[...{U}.market.list, ...{U}.children.list.filter(c=>c.type==='Container'&&c.depth==={U}.market.depth+0.5).flatMap(c=>c.list)].find(o=>o.text && o.text.startsWith({starts!r}) && o.input); if(!t) return false; t.emit('pointerdown'); return true; }})()""")
 
 async def main():
     async with async_playwright() as p:
@@ -42,8 +42,8 @@ async def main():
         p1 = await panel(pg); print(" clay row before:", [r for r in p1.split(" | ") if r.startswith("Clay ×")], flush=True)
         await click_row(pg, "Clay ×"); p2 = await panel(pg)
         print(" sold one clay:", [r for r in p2.split(" | ") if r.startswith("Clay ×")], "|", [r for r in p2.split(" | ") if "counts out" in r], flush=True)
-        await pg.evaluate(f"""(()=>{{ const t={U}.market.list.find(o=>o.text==='all' && o.input); t.emit('pointerdown'); }})()""")
-        print(" sold all clay:", [r for r in (await panel(pg)).split(" | ") if "counts out" in r], "| clay left", await pg.evaluate("G.count('Clay')"), "| sold today", await pg.evaluate("G.data.market.sold.pots"), flush=True)
+        await pg.evaluate(f"""(()=>{{ const t=[...{U}.market.list, ...{U}.children.list.filter(c=>c.type==='Container'&&c.depth==={U}.market.depth+0.5).flatMap(c=>c.list)].find(o=>o.text==='all' && o.input); t.emit('pointerdown'); }})()""")
+        print(" sold all clay:", [r for r in (await panel(pg)).split(" | ") if "counts out" in r], "| clay left", await pg.evaluate("G.count('Clay')"), "| sold today", await pg.evaluate("JSON.stringify(G.data.market.sold)"), flush=True)
         # buy out the lamps
         for i in range(8): await click_row(pg, "Lamp")
         print(" lamps after buying out:", [r for r in (await panel(pg)).split(" | ") if r.startswith("Lamp")], flush=True)

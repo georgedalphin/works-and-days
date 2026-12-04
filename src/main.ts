@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { GameState, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
+import { GameState, cartValue, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
@@ -37,7 +37,8 @@ import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wond
 import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, stealthOf, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
 import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
-import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, type StallId, type Season } from "./market";
+import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
+import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
@@ -456,7 +457,7 @@ function charmDiscount(relId?: string) {
   return Math.min(0.24, ph + fame + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0));
 }
 /** A price when you buy, and what you're paid when you sell, after charm. */
-const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 - charmDiscount(relId))));
+const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)))); // every shop asks a little over the odds
 const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 + charmDiscount(relId) / 2)));
 
 /**
@@ -5359,7 +5360,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state;
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS } }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -9231,13 +9232,14 @@ class WildScene extends PlayScene {
       f.hosted = today; G.addFatigue(-20);
       again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${talkLearn({ who: "the farmer", cook: "The farmer's wife", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, mod: 0, friend: (f.rel ?? 0) >= 3, pron: "she" })}`);
     } });
+    if (BUYERS[`farm:${f.kind}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`farm:${f.kind}`, names.split(/[,·]/)[0].trim() || "The farmer", def.title, `"We'll buy what the farm needs. Show us."`) });
     // The farm gate: today's stock, cheaper than the market.
     if (f.stockDay !== today) {
       f.stockDay = today; f.stock = {};
       const more = f.size === "medium" ? 1.5 : 1, season = G.month.season as "Spring" | "Summer" | "Autumn" | "Winter";
       for (const k of [f.kind, ...(f.second ? [f.second] : [])]) for (const [id, n] of FARM_KINDS[k].produce(season)) if (ITEMS[id] && (ITEMS[id].value ?? 0) > 0) f.stock[id] = (f.stock[id] ?? 0) + Math.max(1, Math.round(n * more * (k === f.kind ? 1 : 0.5)));
     }
-    const gate = (id: string) => charmBuy((ITEMS[id].value ?? 1) * (f.rel >= 3 ? 0.95 : 1.1));
+    const gate = (id: string) => charmBuy((ITEMS[id].value ?? 1) * (f.rel >= 3 ? 0.9 : 1.05)); // cheaper at the source than at the stalls, and cheaper still for a friend
     for (const [id, n] of Object.entries(f.stock ?? {})) if (n > 0) opts.push({ label: `Buy ${ITEMS[id].name.toLowerCase()} (${money(gate(id))}; ${n} to spare)`, fn: () => {
       const p = gate(id);
       if (G.data.silver < p) { again(`"${money(p)}, friend. Come back when you have it."`); return; }
@@ -9333,6 +9335,7 @@ class WildScene extends PlayScene {
     if (hs && !G.data.songs.includes(hs)) opts.push({ label: "Ask them for a song", fn: () => u.showTalk(kind.title, names, `They look at each other, then the eldest begins, and the others join in. It's an old song of their trade, and they sing it until you can sing it with them.\n\n${u.learnSong(melody(hs))}`, [{ label: "Back", fn: again }]) });
     if (hut.special !== today) opts.push({ label: kind.special, fn: () => { hut.special = today; this.hutSpecial(kind, names, again); } });
     for (const [id, price] of kind.goods) if (G.data.silver >= price) opts.push({ label: `Buy ${ITEMS[id].name.toLowerCase()} (${price} silver)`, fn: () => { G.data.silver -= price; give(id, 1); again(); } });
+    if (BUYERS[`hut:${kind.id}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`hut:${kind.id}`, names.split(/[,·]/)[0].trim() || kind.title, kind.title.toLowerCase(), `"Let's see it, then. Out here, we take what's useful to us, and pay what it's worth to us."`) });
     if (!hut.sensed) opts.push({ label: "Look closely at them (Pneuma)", fn: () => {
       hut.sensed = true;
       const roll = 1 + Math.floor(Math.random() * 12), target = Math.max(1, (G.data.aretai.Pneuma ?? 3) - 2 + G.boon("Dionysus"));
@@ -12018,7 +12021,7 @@ class WildScene extends PlayScene {
         news("I came by"); share("Zeus", 5, "\"Bless you. A stranger's bread tastes of the gods.\" Zeus Xenios sees it.");
         break;
       case "peddler":
-        buy("Torch", 3); buy("Wax", 4); buy("Arrow", 5, 3); buy("Fiber", 3, 4); buy("Cloth", 12); buy("Waterskin", 6); buy("Map", 20); if (screenSeed(G.data.wx, G.data.wy) % 4 === 0 && !G.count("Loadstone")) buy("Loadstone", 55); news("A carter told me of");
+        buy("Torch", 3); buy("Wax", 4); buy("Arrow", 5, 3); buy("Fiber", 3, 4); buy("Cloth", 12); buy("Waterskin", 6); buy("Map", 20); if (screenSeed(G.data.wx, G.data.wy) % 4 === 0 && !G.count("Loadstone")) buy("Loadstone", 55); news("A carter told me of"); opts.push({ label: "Offer him something you're carrying", fn: () => u.openTrader("peddler", w.folk.name, "a peddler", `"I'll take anything I can sell on, friend. At a price that lets me sell it on, mind."`) });
         break;
       case "pilgrim": case "pilgrims": {
         const known = Object.entries(G.data.screens).find(([k, s]) => s.shrine && k !== this.key);
@@ -13609,6 +13612,7 @@ class VillageScene extends PlayScene {
     const opts: { label: string; fn: () => void }[] = f.age === "child" ? [] : [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
     const shop = f.age === "child" ? undefined : HOUSE_WARES[h.trade.id];
     if (shop) opts.push({ label: h.trade.id === "weaver" ? "Buy clothes" : "Ask about the old gear on the wall", fn: () => this.houseShop(f.name, h, shop) });
+    if (f.age !== "child" && BUYERS[`house:${h.trade.id}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`house:${h.trade.id}`, f.name, h.trade.name, `"What have you got? We'll pay for what the work needs."`, f.id) });
     if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught && teachNear(G.rel(f.id), 5)) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
       if (G.rel(f.id) < 5) { again(`"Maybe, when I know you better." (Friendship +5 needed)`); return; }
       G.data.weaveTaught = true;
@@ -14742,6 +14746,13 @@ class UIScene extends Phaser.Scene {
     this.errandOptions({ type: "villager", id: v.id, name: v.name, female: ["eudora", "myrrhine"].includes(v.id) }, opts, (t) => this.talkTo(v, t), 25);
     this.rumorOptions(v, opts);
     if (v.id === "theron") opts.push({ label: "Trade at the mill", fn: () => this.openMarket("mill") });
+    const SELL_TO: Record<string, [string, string, string]> = {
+      eudora: ["Offer her food or drink for the inn", "the innkeeper", `"Food and drink, always: my guests are hungry and thirsty. Wine above all. Flowers for the tables, if they're cheap."`],
+      lykos: ["Offer him metal, or old gear", "the smith", `"Ore, copper, lead, old blades for the melt. Good wood for charcoal. I've no use for posies."`],
+      myrrhine: ["Offer her something for the shrine", "the priestess", `"Boughs and garlands for the god, flowers for the altar, honey, wine for libations, wax for the lamps. Healing things for the sick who come to us."`],
+    };
+    const sv = SELL_TO[v.id];
+    if (sv) opts.push({ label: sv[0], fn: () => this.openTrader(v.id, v.name, sv[1], sv[2], v.id) });
     if (v.id === "theron") opts.push({ label: "Ask about livestock", fn: () => this.livestock(v) });
     if (v.id === "lykos") this.smithOptions(v, opts);
     if (v.id === "myrrhine" && !G.data.arts.includes("hospitality") && teachNear(rec.rel, ARTS.hospitality.teachAt)) opts.push({ label: "Ask her to teach you an Art", fn: () => {
@@ -16975,7 +16986,8 @@ class UIScene extends Phaser.Scene {
   }
 
   marketMode: "cart" | "mill" | "stall" = "cart";
-  stall?: { id: StallId; keeper: string; said: string };
+  /** The trader whose panel is open: a stall (with wares) or anyone else who buys (trade.ts BUYERS id). */
+  stall?: { id: string; keeper: string; said: string; trade: string; relId?: string };
   /** The map: every screen you've walked, by its land, with the places you've found, your farm, and where you are. */
   mapPanel?: Phaser.GameObjects.Container;
   openMap() {
@@ -17037,71 +17049,96 @@ class UIScene extends Phaser.Scene {
 
   /** A stall in the agora (market.ts): buy from today's stock, sell them the goods of their trade. */
   openStall(id: StallId, keeper: string) {
+    const d = STALLS[id];
+    this.openTrader(id, keeper, d.trade, d.greet[Math.floor(Math.random() * d.greet.length)]);
+  }
+  /**
+   * Anyone who buys (trade.ts BUYERS): a stall shows its wares on the left; others show what they're after. On the
+   * right, everything in your pack, with what they'd give for it, and what they won't take.
+   */
+  openTrader(id: string, keeper: string, trade: string, said: string, relId?: string) {
     if (this.market || this.dialog) return;
     if (this.inv) this.toggleInventory(); this.closeTalk();
-    const d = STALLS[id];
-    this.stall = { id, keeper, said: d.greet[Math.floor(Math.random() * d.greet.length)] };
+    this.stall = { id, keeper, said, trade, relId };
     this.marketMode = "stall"; this.modal = true; this.buildStall();
   }
   buildStall() {
     const keepScroll = this.market && this.scroller?.root === this.market ? this.scroller.offset : 0; // rebuilt after a sale: stay where you were
     this.market?.destroy();
-    const st = this.stall!, d = STALLS[st.id], day = G.dayNumber, season = G.month.season as Season, mkt = isMarketDay(day);
-    const stock = stockOf(G.data.market, st.id, day, G.data.seed, season);
+    const st = this.stall!, isStall = st.id in STALLS, day = G.dayNumber, season = G.month.season as Season, mkt = isMarketDay(day) && isStall;
+    const stock = isStall ? stockOf(G.data.market, st.id as StallId, day, G.data.seed, season) : {};
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 760, h = 470, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
     const root = this.add.container(0, 0).setDepth(23); this.market = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
-    root.add(this.add.text(W / 2, y0 + 14, `${st.keeper}, ${d.trade}  ·  your purse: ${money(G.data.silver)}`, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 14, `${st.keeper}, ${st.trade}  ·  your purse: ${money(G.data.silver)}`, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 42, `${st.said}${mkt ? "  (Market day: everything's a little cheaper, and they pay a little more.)" : ""}`, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
     const head = (x: number, y: number, t: string) => root.add(this.add.text(x, y, t, { ...font, fontSize: "15px", color: "#fbe39a" }));
-    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void, into: Phaser.GameObjects.Container = root) => {
-      const tx = this.add.text(x, y, t, { ...font, fontSize: "14px", color: ok ? "#f2e6c9" : "#8d877b" });
+    const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void, into: Phaser.GameObjects.Container = root, wrap?: number) => {
+      const tx = this.add.text(x, y, t, { ...font, fontSize: "14px", color: ok ? "#f2e6c9" : "#8d877b", ...(wrap ? { wordWrap: { width: wrap } } : {}) });
       if (fn && ok) tx.setInteractive({ useHandCursor: true }).on("pointerover", () => tx.setColor("#f2c14e")).on("pointerout", () => tx.setColor("#f2e6c9")).on("pointerdown", () => { fn(); this.buildStall(); });
       into.add(tx); return tx;
     };
     const say = (t: string) => { st.said = t; };
-    // Left: their wares.
-    const lx = x0 + 24; let y = y0 + 84;
-    head(lx, y, "Their wares (click to buy one)"); y += 24;
-    const wares = Object.entries(stock);
-    if (!wares.some(([, n]) => n > 0)) { row(lx, y, "Sold out for today. Fresh stock at dawn.", false); y += 20; }
-    for (const [id, n] of wares) {
-      const price = charmBuy(askPrice(id, season, day)), ok = n > 0 && G.data.silver >= price;
-      row(lx, y, `${ITEMS[id].name}${n > 0 ? ` (${n} left)` : " (sold out)"}  ·  ${money(price)}`, ok, () => {
-        if (G.addItem(id, 1)) { say("\"Your pack's full, friend. Make room.\""); return; }
-        G.data.silver -= price; stock[id] = n - 1; SOUND.sfx("pickup");
-        say(`"${pick(["A good choice.", "It's yours.", "You won't regret it.", "Mind how you carry it."])}" (You buy the ${ITEMS[id].name.toLowerCase()} for ${money(price)}.${WEAR[id] ? " Hold it and press Space to wear it." : ""})`);
-      });
-      y += 20;
+    const lx = x0 + 24, colW = w / 2 - 44; let y = y0 + 84;
+    if (isStall) {
+      // Left: their wares.
+      head(lx, y, "Their wares (click to buy one)"); y += 24;
+      const wares = Object.entries(stock);
+      if (!wares.some(([, n]) => n > 0)) { row(lx, y, "Sold out for today. Fresh stock at dawn.", false); y += 20; }
+      for (const [id, n] of wares) {
+        const price = charmBuy(askPrice(id, season, day)), ok = n > 0 && G.data.silver >= price;
+        row(lx, y, `${ITEMS[id].name}${n > 0 ? ` (${n} left)` : " (sold out)"}  ·  ${money(price)}`, ok, () => {
+          if (G.addItem(id, 1)) { say("\"Your pack's full, friend. Make room.\""); return; }
+          G.data.silver -= price; stock[id] = n - 1; SOUND.sfx("pickup");
+          say(`"${pick(["A good choice.", "It's yours.", "You won't regret it.", "Mind how you carry it."])}" (You buy the ${ITEMS[id].name.toLowerCase()} for ${money(price)}.${WEAR[id] ? " Hold it and press Space to wear it." : ""})`);
+        });
+        y += 20;
+      }
+      y += 12;
     }
-    // Right: what they'll buy from you.
+    head(lx, y, "What they're after"); y += 24;
+    const t = row(lx, y, `Most of all ${keenWords(st.id)}. ${BUYERS[st.id]?.rest ? "Anything else of worth they'll take, but cheaply." : "Other things they'll only take cheaply, or not at all."}\n\n"wanted" marks a price they're keen to pay; "cheap", one they're not. Others may pay better: the miller for grain, the stalls for their trades, Eudora for food and drink, Lykos for ore, Myrrhine for holy things, the root-cutters out in the wild for herbs.`, false, undefined, root, colW);
+    t.setColor("#c9b48f");
+    // Right: what they'll buy from you, and at what price.
     const rx = x0 + w / 2 + 20; y = y0 + 84;
     const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes")), scale = G.count("Scale") > 0 ? 7 / 6 : 1;
-    head(rx, y, `What ${st.keeper} will buy (click: one; right side: all)`); y += 24;
-    const goods = G.data.slots.map((sl, i) => ({ sl, i })).filter(({ sl }) => sl && d.buys(sl.id) && (ITEMS[sl.id].value ?? 0) > 0);
-    if (!goods.length) { row(rx, y, `Nothing ${d.trade} wants.`, false); y += 20; }
+    const each = (sl: { id: string; q?: number }) => {
+      const p = offer(st.id, sl.id, sl.q ?? 1, soldToday(G.data.market, st.id, sl.id, day), { hermes, scale, market: mkt });
+      return p > 0 ? charmSell(p, st.relId) : 0;
+    };
+    head(rx, y, `What ${st.keeper} will buy (click: one; "all")`); y += 24;
+    const mine = G.data.slots.map((sl, i) => ({ sl, i })).filter(({ sl }) => sl && (ITEMS[sl.id].value ?? 0) > 0);
+    const goods = mine.filter(({ sl }) => each(sl!) > 0), not = mine.filter(({ sl }) => each(sl!) <= 0);
+    if (!goods.length) { row(rx, y, `Nothing you carry is any use to ${st.keeper}.`, false); y += 20; }
     const name = (sl: { id: string; q?: number }) => `${sl.q && sl.q > 1 ? QUALITY[sl.q] + " " : ""}${ITEMS[sl.id].name}`;
     const sellN = (i: number, n: number) => {
       let got = 0, k = 0; const sl = G.data.slots[i]; if (!sl) return;
-      const nm = name(sl).toLowerCase();
+      const nm = name(sl).toLowerCase(), id = sl.id;
       for (; k < n && G.data.slots[i]; k++) {
-        got += charmSell(bidPrice(st.id, sl.id, sl.q ?? 1, G.data.market, day, hermes, scale, season));
-        G.data.market.sold[st.id] = (G.data.market.sold[st.id] ?? 0) + 1;
+        const p = each(sl); if (p <= 0) break;
+        got += p; noteSold(G.data.market, st.id, id, day);
         sl.qty -= 1; if (sl.qty <= 0) G.data.slots[i] = null;
       }
+      if (!k) return;
       G.data.silver += got; SOUND.sfx("pickup");
-      say(`${st.keeper} counts out ${money(got)} for ${k > 1 ? `${k} ${nm}` : `the ${nm}`}.${(G.data.market.sold[st.id] ?? 0) >= 6 ? " \"That's plenty of that for one day.\"" : ""}`);
+      say(`${st.keeper} counts out ${money(got)} for ${k > 1 ? `${k} ${nm}` : `the ${nm}`}.${soldToday(G.data.market, st.id, id, day) >= 8 ? " \"That's plenty of that for one day.\"" : ""}`);
     };
-    // All your goods they'd take, in a list that scrolls (wheel, arrows, or the bar) when it's long.
+    // All your goods they'd take, in a list that scrolls (wheel, arrows, or the bar) when it's long; then what they won't.
     const sc = this.makeScroll(root, rx, y, x0 + w - 24 - rx, y0 + h - 44 - y, keepScroll);
-    goods.forEach(({ sl, i }, k) => {
-      const each = charmSell(bidPrice(st.id, sl!.id, sl!.q ?? 1, G.data.market, day, hermes, scale, season));
-      row(0, k * 20, `${name(sl!)} × ${sl!.qty}  ·  ${money(each)}`, true, () => sellN(i, 1), sc.content);
+    let k = 0;
+    for (const { sl, i } of goods) {
+      const p = each(sl!), mark = keenness(interest(st.id, sl!.id));
+      row(0, k * 20, `${name(sl!)} × ${sl!.qty}  ·  ${money(p)}${mark ? `  (${mark})` : ""}`, true, () => sellN(i, 1), sc.content);
       if (sl!.qty > 1) row(x0 + w - 60 - rx, k * 20, "all", true, () => sellN(i, sl!.qty), sc.content);
-    });
+      k++;
+    }
+    if (not.length) {
+      const nt = this.add.text(0, k * 20 + 8, `Not wanted: ${[...new Set(not.map(({ sl }) => ITEMS[sl!.id].name.toLowerCase()))].join(", ")}.`, { ...font, fontSize: "13px", color: "#8d877b", wordWrap: { width: x0 + w - 44 - rx } });
+      sc.content.add(nt);
+    }
     sc.done();
-    root.add(this.add.text(W / 2, y0 + h - 26, `They pay less as you sell them more in a day. ${mkt ? "" : `Next market day: ${daysToMarket(day) === 1 ? "tomorrow" : `in ${daysToMarket(day)} days`}.`}  ·  E or Esc to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 26, `They pay less for each one more they buy in a day.${isStall && !mkt ? `  Next market day: ${daysToMarket(day) === 1 ? "tomorrow" : `in ${daysToMarket(day)} days`}.` : ""}  ·  E or Esc to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   /** The miller's cart: leave goods in the pithos to sell, and buy seeds. */
@@ -17116,7 +17153,7 @@ class UIScene extends Phaser.Scene {
     const mill = this.marketMode === "mill";
     const discount = (mill && G.rel("theron") >= 4 ? 0.8 : 1) * (1 - charmDiscount()); // a friend of the miller pays less for seed; charm, a little less still
     root.add(this.add.text(W / 2, y0 + 14, `${mill ? "Theron's mill" : "The miller's cart"}  ·  your purse: ${money(G.data.silver)}`, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 42, mill ? `Theron pays on the spot, and seeds go straight into your pack.${discount < 1 ? " As a friend, you pay a fifth less for seed." : ""}` : "Leave goods in the pithos; his cart takes them at dawn and leaves the coin. Seeds you buy come with it.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 42, mill ? `Theron pays on the spot, and seeds go straight into your pack.${discount < 1 ? " As a friend, you pay a fifth less for seed." : ""}` : "Leave goods in the pithos; his cart takes them at dawn and leaves the coin, less the carter's cut. Seeds you buy come with it.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const head = (x: number, y: number, t: string) => root.add(this.add.text(x, y, t, { ...font, fontSize: "15px", color: "#fbe39a" }));
     const row = (x: number, y: number, t: string, ok: boolean, fn?: () => void, into: Phaser.GameObjects.Container = root) => {
       const tx = this.add.text(x, y, t, { ...font, fontSize: "14px", color: ok ? "#f2e6c9" : "#8d877b" });
@@ -17126,18 +17163,19 @@ class UIScene extends Phaser.Scene {
     const name = (s: { id: string; q?: number }) => `${s.q && s.q > 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name}`;
     const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes"));
     const scale = G.count("Scale") > 0 ? 7 / 6 : 1; // with your own scale, nobody shorts you
-    const each = (s: { id: string; q?: number }) => charmSell((ITEMS[s.id].value ?? 0) * QUALITY_MULT[s.q ?? 1] * hermes * scale, "theron");
+    const day = G.dayNumber;
+    const each = (s: { id: string; q?: number }) => { const p = offer("miller", s.id, s.q ?? 1, soldToday(G.data.market, "miller", s.id, day), { hermes, scale }); return p > 0 ? (mill ? charmSell(p, "theron") : Math.max(1, Math.round(p * 0.85))) : 0; };
 
     // Left: your goods, then what's already in the pithos.
     const lx = x0 + 24; let y = y0 + 74;
     head(lx, y, mill ? "Your goods (click to sell a stack now)" : "Your goods (click to leave a stack in the pithos)"); y += 24;
-    const goods = G.data.slots.map((s, i) => ({ s, i })).filter(({ s }) => s && (ITEMS[s.id].value ?? 0) > 0);
-    if (!goods.length) { row(lx, y, "Nothing the miller wants yet.", false); y += 20; }
+    const goods = G.data.slots.map((s, i) => ({ s, i })).filter(({ s }) => s && interest("miller", s.id) > 0);
+    if (!goods.length) { row(lx, y, "Nothing the miller wants. (He buys grain, seed, greens, fruit, oil and wine, honey, milk.)", false); y += 20; }
     // All your goods, in a list that scrolls when it's long (the mill's fills the column; the cart's leaves room for the pithos).
     const listH = mill ? y0 + h - 44 - y : 9 * 20, sc = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, listH, keepScroll);
     goods.forEach(({ s, i }, k) => {
-      row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))} each`, true, () => {
-        if (mill) { const got = each(s!) * s!.qty; G.data.silver += got; G.say(`Theron pays you ${money(got)} for the ${name(s!).toLowerCase()}.`); }
+      row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))}${mill ? "" : " or so"} each${keenness(interest("miller", s!.id)) === "wanted" ? "  (wanted)" : ""}`, true, () => {
+        if (mill) { let got = 0; for (let n = 0; n < s!.qty; n++) { got += each(s!); noteSold(G.data.market, "miller", s!.id, day); } G.data.silver += got; G.say(`Theron pays you ${money(got)} for the ${name(s!).toLowerCase()}.`); }
         else G.data.outbox.push({ ...s! });
         G.data.slots[i] = null;
       }, sc.content);
@@ -17145,7 +17183,7 @@ class UIScene extends Phaser.Scene {
     sc.done();
     y += (goods.length ? Math.min(listH, goods.length * 20) : 0) + 10;
     if (!mill) {
-    const total = G.data.outbox.reduce((n, s) => n + each(s) * s.qty, 0);
+    const total = cartValue(G.data.outbox, hermes, scale);
     head(lx, y, `In the pithos for the cart: ${money(total)} (click to take back)`); y += 24;
     if (!G.data.outbox.length) { row(lx, y, "Empty.", false); y += 20; }
     G.data.outbox.slice(0, 7).forEach((s, j) => { row(lx, y, `${name(s)} × ${s.qty}`, true, () => { const left = G.addItem(s.id, s.qty, s.q); if (left) s.qty = left; else G.data.outbox.splice(j, 1); }); y += 20; });
@@ -17155,7 +17193,7 @@ class UIScene extends Phaser.Scene {
     const rx = x0 + w / 2 + 30; y = y0 + 74;
     head(rx, y, mill ? "Buy seeds" : "Buy seeds (paid now, delivered at dawn)"); y += 24;
     for (const c of Object.values(CROPS)) {
-      const price = Math.max(1, Math.round(c.seedPrice * discount));
+      const price = Math.max(1, Math.round(c.seedPrice * BUY_MARKUP * discount));
       const ok = G.data.silver >= price;
       const season = c.seasons.includes(G.month.season) ? "" : "  (out of season)";
       row(rx, y, `${c.name} seed × ${c.packet}  ·  ${money(price)}${season}`, ok, () => {

@@ -5,6 +5,7 @@ import { tierOf, nextFact, factsForTier, type Fact } from "./knowledge";
 import { LORE } from "./lore";
 import type { FarmRec } from "./farmsteads";
 import { newMarket, isMarketDay, type MarketData } from "./market";
+import { offer, CART_CUT } from "./trade";
 import { BEASTS, type Beast } from "./herd";
 import { WONDERS, DISTORTIONS, type WonderData } from "./wonders";
 import { COMFORT_KIND } from "./home";
@@ -294,6 +295,13 @@ export interface SaveData {
   bowGiven?: boolean;
   /** What you know: each subject's facts (knowledge.ts), and its tier worked out from them (kept for listing). */
   lore: { tier: Record<string, number>; fails: Record<string, number>; studied: Record<string, number>; facts: Record<string, string[]> };
+}
+
+/** What the miller's cart pays for what's in the pithos: the miller's offer less the carter's cut, the price falling as the pile grows. */
+export function cartValue(goods: { id: string; qty: number; q?: number }[], hermes: number, scale = 1) {
+  const n: Record<string, number> = {}; let total = 0;
+  for (const s of goods) for (let k = 0; k < s.qty; k++) { total += Math.round(offer("miller", s.id, s.q ?? 1, n[s.id] ?? 0, { hermes, scale }) * CART_CUT); n[s.id] = (n[s.id] ?? 0) + 1; }
+  return total;
 }
 
 export class GameState {
@@ -992,7 +1000,7 @@ export class GameState {
     if (this.data.outbox.length) {
       let earned = 0;
       const hermes = Math.max(0.5, 1 + 0.05 * this.boon("Hermes")); // Hermes' favor in the market
-      for (const s of this.data.outbox) earned += Math.round((ITEMS[s.id].value ?? 0) * QUALITY_MULT[s.q ?? 1] * hermes) * s.qty;
+      earned = cartValue(this.data.outbox, hermes);
       this.data.silver += earned; this.data.outbox = [];
       notes.push(`The miller's cart took your goods and left ${money(earned)} in the pithos.`);
     }

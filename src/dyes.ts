@@ -17,22 +17,22 @@ interface NewPlant {
 
 /** The flowers: for gifts, offerings and garlands, and the eye. */
 const FLOWERS: NewPlant[] = [
-  { item: "Anemone", name: "Anemones", greek: "anemone", value: 3, desc: "Scarlet windflowers, which sprang where Adonis bled. They open with the spring wind and are gone with it.",
+  { item: "Anemone", name: "Anemones", greek: "anemone", value: 2, desc: "Scarlet windflowers, which sprang where Adonis bled. They open with the spring wind and are gone with it.",
     forage: { id: "anemone", qty: 2, regrow: 3, months: [9, 10], terrains: [1, 3, 10], bearsWhen: "early spring", weight: 2 },
     lore: { vague: "a scarlet flower with a dark eye", category: "Flower", rarity: "Common", found: "Flowering Valleys, Farmlands, Windswept Plains", patron: "Aphrodite", season: "Early spring", mundane: "Garlands", magical: "Grief and love: Aphrodite's tears for Adonis", habits: "The first bright flowers of the year, in the grass and among the stones. Picked, they wilt in a day." } },
-  { item: "Hyacinth", name: "Hyacinths", greek: "hyakinthos", value: 4, desc: "Deep blue, sweet-smelling: Apollo's grief for the boy Hyacinthus, whom his discus killed. AI AI is written on the petals.",
+  { item: "Hyacinth", name: "Hyacinths", greek: "hyakinthos", value: 2, desc: "Deep blue, sweet-smelling: Apollo's grief for the boy Hyacinthus, whom his discus killed. AI AI is written on the petals.",
     forage: { id: "hyacinth", qty: 2, regrow: 4, months: SPRING, terrains: [1, 2], bearsWhen: "spring", weight: 2 },
     lore: { vague: "a spike of deep blue bells", category: "Flower", rarity: "Common", found: "Flowering Valleys, Wild Forests", patron: "Apollo", season: "Spring", mundane: "Garlands; scent", magical: "Mourning; Apollo's favor", habits: "Flowers in spring in light woods and meadows. The Spartans keep a festival for him, the Hyakinthia." } },
-  { item: "Narcissus", name: "Narcissus", greek: "narkissos", value: 4, desc: "White petals round a yellow cup, heavy-scented. Persephone reached for one, and the earth opened.",
+  { item: "Narcissus", name: "Narcissus", greek: "narkissos", value: 2, desc: "White petals round a yellow cup, heavy-scented. Persephone reached for one, and the earth opened.",
     forage: { id: "narcissus", qty: 2, regrow: 4, months: [7, 8, 9], terrains: [5, 1], bearsWhen: "late winter and early spring", weight: 2 },
     lore: { vague: "a white flower with a yellow cup", category: "Flower", rarity: "Common", found: "Marshy Swamps, Flowering Valleys", patron: "Hades", season: "Late winter, early spring", mundane: "Scent; a numbing salve", magical: "The underworld's flower: crowns for the dead", habits: "Flowers by water as the winter ends. The name is the same as numbness (narke)." } },
-  { item: "Violets", name: "Violets", greek: "ion", value: 3, desc: "Small purple flowers from the shade. Athens is violet-crowned; Aphrodite too.",
+  { item: "Violets", name: "Violets", greek: "ion", value: 2, desc: "Small purple flowers from the shade. Athens is violet-crowned; Aphrodite too.",
     forage: { id: "violets", qty: 2, regrow: 3, months: [8, 9, 10], terrains: [2, 1], bearsWhen: "late winter and spring", weight: 3 },
     lore: { vague: "small purple flowers in the shade", category: "Flower", rarity: "Common", found: "Wild Forests, Flowering Valleys", patron: "Aphrodite", season: "Late winter, spring", mundane: "Garlands; a sweet syrup", magical: "Love; the violet crown", habits: "Low in the shade of trees and rocks, among the first flowers of the year." } },
-  { item: "Iris", name: "Irises", greek: "iris", value: 4, desc: "Tall flags in many colors, named for the rainbow and Hera's messenger. The root dries to sweet-smelling orris.",
+  { item: "Iris", name: "Irises", greek: "iris", value: 3, desc: "Tall flags in many colors, named for the rainbow and Hera's messenger. The root dries to sweet-smelling orris.",
     forage: { id: "iris", qty: 1, regrow: 4, months: [10, 11], terrains: [5, 1], bearsWhen: "late spring", weight: 2 },
     lore: { vague: "a tall flower like a flag", category: "Flower", rarity: "Common", found: "Marshy Swamps, Flowering Valleys", patron: "Hera", season: "Late spring", mundane: "Orris root: perfume", magical: "Messages between gods and mortals", habits: "Stands in wet ground in late spring, in more colors than any other flower." } },
-  { item: "Lily", name: "White lilies", greek: "krinon", value: 5, desc: "Tall, white, scented: they sprang from the drops of Hera's milk that made the Milky Way.",
+  { item: "Lily", name: "White lilies", greek: "krinon", value: 3, desc: "Tall, white, scented: they sprang from the drops of Hera's milk that made the Milky Way.",
     forage: { id: "lily", qty: 1, regrow: 5, months: [11, 0, 1], terrains: [1, 3], bearsWhen: "early summer", weight: 1 },
     lore: { vague: "a tall white trumpet flower", category: "Flower", rarity: "Uncommon", found: "Flowering Valleys, Farmlands", patron: "Hera", season: "Early summer", mundane: "Perfume", magical: "Purity; Hera's own", habits: "Flowers at the start of summer, on long stems, smelling of the evening." } },
 ];

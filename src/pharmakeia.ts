@@ -138,7 +138,7 @@ const NEW_HERBS: NewHerb[] = [
   { item: "Cyclamen", name: "Cyclamen root", greek: "kyklaminos", value: 15, desc: "A round root from a shady rock. Smeared on a threshold, those who cross it grow drowsy; it goes into love-charms too.",
     forage: { id: "cyclamen", qty: 1, regrow: 5, months: [...AUTUMN, ...WINTER], terrains: [2, 4], bearsWhen: "autumn and winter", weight: 2 },
     lore: { vague: "a small pink flower with swept-back petals", category: "Flower", rarity: "Uncommon", found: "Wild Forests, Mineral Hills (shaded limestone)", patron: "Hecate", season: "Flowers autumn, winter", mundane: "—", magical: "Sleep; love-charms", habits: "Flowers in the shade of rocks as the year turns cold." } },
-  { item: "WildRose", name: "Rose petals", greek: "rhodon", value: 8, desc: "Wild dog-rose petals, pink and sweet: Aphrodite's flower, which sprang from Adonis' blood.",
+  { item: "WildRose", name: "Rose petals", greek: "rhodon", value: 4, desc: "Wild dog-rose petals, pink and sweet: Aphrodite's flower, which sprang from Adonis' blood.",
     forage: { id: "wildrose", qty: 2, regrow: 4, months: [10, 11, 0], terrains: [1, 3], bearsWhen: "late spring and early summer", weight: 2 },
     lore: { vague: "a thorny, arching bush", category: "Flower", rarity: "Common", found: "Flowering Valleys, Farmlands", patron: "Aphrodite", season: "Flowers late spring", mundane: "Perfume; rose-oil", magical: "Love (strong); beauty", habits: "Flowers just as spring turns to summer, and then not again for a year." } },
   { item: "SeaHolly", name: "Sea holly", greek: "eryngion", value: 10, desc: "Blue-grey, spiny, from the dunes. Eros' plant: it goes into love-charms, and turns back curses.",
