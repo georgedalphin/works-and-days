@@ -122,7 +122,7 @@ export const DIVINE: Record<string, DivineDef> = {
     gifts: [["Olives", 6], ["OliveOil", 1], ["OwlFeather", 1], ["Cloth", 1]], treasure: ["OwlFeather", 3],
     trouble: "Your next study comes to nothing.",
     power: { name: "Owl-eyed", desc: "Your next five studies succeed." },
-    wrath: "You forget something you knew (a lore tier).",
+    wrath: "You forget something you knew.",
     ward: "You never misread an omen.",
     danger: "Each night you forget something you knew.",
     wants: [["OliveOil", 1], ["Cloth", 2], ["Olives", 8]],

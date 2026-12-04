@@ -1,6 +1,8 @@
 import { LIFE_STAGES, DEFAULT_STAGE } from "./creation";
 import { familyDawn, growUp, type FamilyRec } from "./family";
 import { advance, toNextWords } from "./steps";
+import { tierOf, nextFact, factsForTier, type Fact } from "./knowledge";
+import { LORE } from "./lore";
 import type { FarmRec } from "./farmsteads";
 import { newMarket, isMarketDay, type MarketData } from "./market";
 import { BEASTS, type Beast } from "./herd";
@@ -29,6 +31,22 @@ import {
 export interface Slot { id: string; qty: number; q?: number } // q: quality 1-3 for produce
 export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean }
 /** What a young farmer already knows on the first day. */
+/** What the gods notice, and how much (state.ts merit): [points, why, god, once-a-day key]. 30 points make a gift of Ambrosia. */
+const MERIT: Record<string, [number, string, string?, string?]> = {
+  offer: [1, "your daily devotion", undefined, "devotion"], pray: [1, "your daily devotion", undefined, "devotion"], graveOffer: [1, "your care for the dead", "Hades", "devotion"],
+  festRite: [6, "keeping the festival", undefined], festFeast: [2, "keeping the festival"], festAgon: [3, "your striving at the games", "Hermes"],
+  host: [5, "your hospitality to strangers", "Zeus"], rescue: [6, "the life you saved", "Artemis"], savedFlock: [4, "the flock you saved", "Hermes"],
+  guide: [4, "the shade you laid to rest", "Hades"], request: [4, "your kindness to your neighbors", "Hera"], errand: [4, "the errand you ran", "Hermes"],
+  marbleAltar: [4, "the altar you dressed", undefined], omen: [2, "heeding the signs", "Apollo"], learnSong: [2, "the song you learned", "Apollo"],
+  wonder: [4, "the wonder you made", "Hephaestus"], shrineKeeper: [2, "honoring the god's keeper"],
+};
+const MERIT_KILL: Record<string, [number, string, string?]> = {
+  sphinx: [8, "the monster you overcame", "Apollo"], minotaur: [10, "the monster you slew", "Poseidon"], cyclops: [6, "the giant you overcame", "Zeus"], hydra: [10, "the Hydra you slew", "Hera"],
+  gorgon: [10, "the Gorgon you slew", "Athena"], empousa: [5, "the monster you slew", "Hecate"], strix: [3, "the night-bird you slew", "Artemis"], stymphalian: [4, "the bronze bird you slew", "Ares"],
+  siren: [5, "the siren you overcame", "Poseidon"], lion: [4, "the lion you slew", "Zeus"], skeleton: [2, "the restless dead you laid down", "Hades"],
+};
+const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divine folk", "Dionysus"];
+const KHARIS_GIFT = 30, KHARIS_MONTH = 4;
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
   /** Regrowth: the screen's first count of plants, the day growth was last reckoned, the part-plant carried over, and felled trees grown back as saplings (day). */
@@ -181,6 +199,8 @@ export interface SaveData {
   favor: Record<string, number>; // divine favor, -12 to +12
   /** The moments of favor behind each god's level (steps.ts: level n takes n more moments than n − 1). */
   favorPts: Record<string, number>;
+  /** Kharis: grace building toward the next gift of Ambrosia (state.ts merit). best: each god's highest favor yet. */
+  kharis: { pts: number; month: number; gifts: number; days: Record<string, number>; why: string; god?: string; bestN: number; best: Record<string, number> };
   currencies: Record<Currency, number>;
   devotion: Record<string, number>; // days of household prayer per god
   prayedDay: number;
@@ -270,7 +290,8 @@ export interface SaveData {
   vines: Record<string, { planted: number; picked: number }>; // young vines on the homestead: picked = year last picked
   cuttings: Record<string, number>; // wild vines you have taken a cutting from ("screen:x,y" -> day) // forage gathered on the homestead: "x,y" -> day number
   bowGiven?: boolean;
-  lore: { tier: Record<string, number>; fails: Record<string, number>; studied: Record<string, number> };
+  /** What you know: each subject's facts (knowledge.ts), and its tier worked out from them (kept for listing). */
+  lore: { tier: Record<string, number>; fails: Record<string, number>; studied: Record<string, number>; facts: Record<string, string[]> };
 }
 
 export class GameState {
@@ -356,7 +377,43 @@ export class GameState {
   markFresh(id: string) { (this.data.fresh ??= {})[id] = this.dayNumber; }
 
   /** Something happened that Tiresias may ask after: count it. */
-  note(ev: string, n = 1) { this.data.tir.ev[ev] = (this.data.tir.ev[ev] ?? 0) + n; }
+  note(ev: string, n = 1) {
+    this.data.tir.ev[ev] = (this.data.tir.ev[ev] ?? 0) + n;
+    const m = MERIT[ev] ?? (ev.startsWith("kill:") ? MERIT_KILL[ev.slice(5)] : ev.startsWith("myth:") || ev.startsWith("lair:") ? MERIT_MEET : undefined);
+    if (m) this.merit(m[0], m[1], m[2], m[3]);
+  }
+  /** Gifts of Ambrosia waiting to be shown (UIScene.ambrosiaFx takes them one at a time). */
+  pendingGifts: { god: string; why: string }[] = [];
+  /**
+   * Kharis, the gods' grace: dutiful and glorious things you do add to it (MERIT), and each time it fills (KHARIS_GIFT)
+   * a god sends you a drop of Ambrosia. Devotion counts once a day; at most KHARIS_MONTH gifts a month come this way.
+   * Tuned so that playing well and dutifully brings one to three a month.
+   */
+  merit(n: number, why: string, god?: string, daily?: string) {
+    const k = this.data.kharis, today = this.dayNumber, month = this.data.year * 12 + this.data.month;
+    if (daily) { if (k.days[daily] === today) return; k.days[daily] = today; }
+    if (k.month !== month) { k.month = month; k.gifts = 0; }
+    k.pts += n;
+    if (n >= k.bestN || !k.why) { k.bestN = n; k.why = why; k.god = god; }
+    if (k.pts < KHARIS_GIFT || k.gifts >= KHARIS_MONTH) return;
+    k.pts -= KHARIS_GIFT; k.gifts++;
+    const who = k.god ?? this.dearestGod();
+    this.giftAmbrosia(who, k.why || "the way you live");
+    k.why = ""; k.god = undefined; k.bestN = 0;
+  }
+  /** The god who loves you best (favor), for a gift no one god earned. */
+  dearestGod() {
+    const gods = ["Zeus", "Hera", "Poseidon", "Demeter", "Athena", "Apollo", "Artemis", "Ares", "Aphrodite", "Hephaestus", "Hermes", "Dionysus"];
+    let best = gods[0], bv = -99;
+    for (const g of gods) { const v = this.favor(g) + Math.random() * 0.5; if (v > bv) { bv = v; best = g; } }
+    return best;
+  }
+  /** A drop of Ambrosia, the food of the gods: always a moment (UIScene shows it, with light and a chime). */
+  giftAmbrosia(god: string, why: string) {
+    this.data.currencies.Ambrosia++;
+    this.pendingGifts.push({ god, why });
+    this.say(`${god} sends you Ambrosia, for ${why}. (+1 Ambrosia: you have ${this.data.currencies.Ambrosia})`);
+  }
 
   static migrate(d: SaveData & { inventory?: Record<string, number> }): SaveData {
     if (!d.slots) {
@@ -372,7 +429,7 @@ export class GameState {
     d.manger ??= 2; d.beasts ??= []; d.wonders ??= { known: [], on: {} }; d.trough ??= 2; d.hiveDay ??= -1;
     d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); d.history ??= []; d.grows ??= {}; d.dyed ??= {};
     if (!d.seedsGiven) { d.seedsGiven = true; const g = Object.create(GameState.prototype) as GameState; g.data = d; for (const [c, n] of START_SEEDS) g.addItem(seedId(c), n); }
-    d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; d.favorPts ??= {}; d.light ??= { on: false, torch: 120, oil: 480 }; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
+    d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; if (d.lore) d.lore.facts ??= {}; d.kharis ??= { pts: 0, month: -1, gifts: 0, days: {}, why: "", bestN: 0, best: { ...(d.favor ?? {}) } }; d.favorPts ??= {}; d.light ??= { on: false, torch: 120, oil: 480 }; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
     if (!d.spearGiven) { d.spearGiven = true; if (!d.slots.some((s) => s?.id === "spear")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("spear", 1); } }
     // The spear belongs on the hotbar: an empty hotbar slot, or the last seed set there (which moves to the pack).
     if (!d.spearHotbar) {
@@ -386,7 +443,7 @@ export class GameState {
     }
     d.weather ??= "clear"; d.signs ??= {};
     if (!d.bowGiven) { d.bowGiven = true; if (!d.slots.some((s) => s?.id === "bow")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("bow", 1); g.addItem("Arrow", STARTING_ARROWS); } }
-    d.lore ??= { tier: { ...START_LORE }, fails: {}, studied: {} };
+    d.lore ??= { tier: { ...START_LORE }, fails: {}, studied: {}, facts: {} };
     // The cloak's place became "back", shared with the traveler's pack; a pack slung on in the old way is worn there now.
     { const w = d.worn as Record<string, string | null | undefined>, wq = (d.wornQ ??= {}) as Record<string, number | undefined>;
       if (w.cloak !== undefined) { if (!w.back) w.back = w.cloak; delete w.cloak; }
@@ -512,8 +569,8 @@ export class GameState {
       goats: START_GOATS.map((g) => ({ ...g })),
       manger: 2, trough: 2, beasts: [], wonders: { known: [], on: {} }, hiveDay: -1,
       wx: 0, wy: 0, entry: "", lastTerrain: HOME_TERRAIN, screens: {},
-      archeryXp: 0, name: "", look: { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }, birth: null, health: 4, stealth: 4, bowGiven: true, lifeThread: START_LIFE_THREAD, threadMax: START_LIFE_THREAD, lifeStage: DEFAULT_STAGE, startAge: LIFE_STAGES[DEFAULT_STAGE].age, family: null, growth: 0, favorPts: {}, light: { on: false, torch: 120, oil: 480 }, farmPicked: {}, npc: {}, stranger: null, tools: {}, smithJob: null, favor: {}, currencies: { ...START_CURRENCIES }, devotion: {}, prayedDay: -1, offered: {}, knownByName: {}, deerDebt: 0, wildOaks: 0, arts: [], blessing: null, hostedDay: -99, anchors: {}, sites: {}, caves: {}, cave: { key: "", level: 1 }, torchLit: false, myth: {}, jarSpring: false, vat: { repaired: false, must: 0, q: 1, sealed: -1 }, vines: {}, cuttings: {}, met: {}, placed: [], worn: { body: "Chiton" }, spearAt: null, requests: [], rumors: [], reqSeq: 0, askedReq: {}, askedRumor: {}, olives: {}, vitality: 24, meal: {}, dishes: [], fest: {}, songs: [], songUsed: {}, songBuff: {}, tir: { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }, divine: { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }, weather: "clear", signs: {},
-      lore: { tier: { ...START_LORE }, fails: {}, studied: {} },
+      archeryXp: 0, name: "", look: { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }, birth: null, health: 4, stealth: 4, bowGiven: true, lifeThread: START_LIFE_THREAD, threadMax: START_LIFE_THREAD, lifeStage: DEFAULT_STAGE, startAge: LIFE_STAGES[DEFAULT_STAGE].age, family: null, growth: 0, favorPts: {}, kharis: { pts: 0, month: -1, gifts: 0, days: {}, why: "", bestN: 0, best: {} }, light: { on: false, torch: 120, oil: 480 }, farmPicked: {}, npc: {}, stranger: null, tools: {}, smithJob: null, favor: {}, currencies: { ...START_CURRENCIES }, devotion: {}, prayedDay: -1, offered: {}, knownByName: {}, deerDebt: 0, wildOaks: 0, arts: [], blessing: null, hostedDay: -99, anchors: {}, sites: {}, caves: {}, cave: { key: "", level: 1 }, torchLit: false, myth: {}, jarSpring: false, vat: { repaired: false, must: 0, q: 1, sealed: -1 }, vines: {}, cuttings: {}, met: {}, placed: [], worn: { body: "Chiton" }, spearAt: null, requests: [], rumors: [], reqSeq: 0, askedReq: {}, askedRumor: {}, olives: {}, vitality: 24, meal: {}, dishes: [], fest: {}, songs: [], songUsed: {}, songBuff: {}, tir: { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }, divine: { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }, weather: "clear", signs: {},
+      lore: { tier: { ...START_LORE }, fails: {}, studied: {}, facts: {} },
       crops: {}, silver: START_SILVER, outbox: [], orders: [], vineYear: 0, market: newMarket(), grows: {}, dyed: {},
     };
   }
@@ -559,7 +616,8 @@ export class GameState {
     const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
     this.data.favor[god] = after; this.data.favorPts[god] = pts;
     if (after !== before && favorLabel(after) === favorLabel(before)) this.say(`${god}${/s$/.test(god) ? "'" : "'s"} favor ${after > before ? "rises" : "falls"} to ${after >= 0 ? "+" : ""}${after}. (${toNextWords(after, pts)})`);
-    if (after >= 4 && !this.data.knownByName[god]) { this.data.knownByName[god] = true; this.data.currencies.Ambrosia++; this.say(`${god} knows you by name now. (+1 Ambrosia)`); }
+    if (after >= 4 && !this.data.knownByName[god]) { this.data.knownByName[god] = true; this.say(`${god} knows you by name now.`); this.giftAmbrosia(god, "being known to them by name"); }
+    if (after > (this.data.kharis.best[god] ?? 0)) { this.data.kharis.best[god] = after; this.merit(2, "your faithfulness", god); }
     if (favorLabel(after) !== favorLabel(before)) this.say(`${god}: ${favorLabel(after).toLowerCase()} (favor ${after >= 0 ? "+" : ""}${after}).`);
     const gr = GRACES[god];
     if (gr) for (const [t, g] of [[4, gr.at4], [7, gr.at7]] as [number, { name: string; desc: string }][]) if (before < t && after >= t) this.say(`${god} grants you a grace: ${g.name}. ${g.desc}`);
@@ -605,7 +663,7 @@ export class GameState {
     }
     if (this.doomed("Athena")) {
       const known = Object.entries(this.data.lore.tier).filter(([, t]) => t > 0);
-      if (known.length) { const [id] = known[Math.floor(Math.random() * known.length)]; this.data.lore.tier[id]--; notes.push("You wake having forgotten something you knew. Athena's owl hoots once, far off."); }
+      if (known.length) { const [id] = known[Math.floor(Math.random() * known.length)]; this.forgetFact(id); notes.push("You wake having forgotten something you knew. Athena's owl hoots once, far off."); }
     }
     if (this.doomed("Aphrodite")) { for (const id of Object.keys(VILLAGERS)) this.addRel(id, -1); notes.push("The village thinks less of you again today (-1 with everyone)."); }
     void today;
@@ -630,10 +688,10 @@ export class GameState {
   }
   /** Is a sign's help running? (Seen in the last few days, and known well enough to read.) */
   signActive(effect: SignEffect) {
-    return Object.values(SIGNS).some((s) => s.effect === effect && (this.data.lore.tier[s.id] ?? 0) >= 1 && this.data.signs[s.id] !== undefined && this.dayNumber - this.data.signs[s.id] < SIGN_DAYS);
+    return Object.values(SIGNS).some((s) => s.effect === effect && this.lore(s.id) >= 1 && this.data.signs[s.id] !== undefined && this.dayNumber - this.data.signs[s.id] < SIGN_DAYS);
   }
   /** Was a sign seen (and understood) this year? */
-  signThisYear(id: string) { const d = this.data.signs[id]; return d !== undefined && this.yearOf(d) === this.data.year && (this.data.lore.tier[id] ?? 0) >= 1; }
+  signThisYear(id: string) { const d = this.data.signs[id]; return d !== undefined && this.yearOf(d) === this.data.year && this.lore(id) >= 1; }
   yearOf(day: number) { const yd = MONTHS.reduce((n, m) => n + m.days, 0); return Math.floor((day - 1) / yd) + 1; }
   earn(c: Currency, n = 1, why = "") { this.data.currencies[c] += n; this.say(`+${n} ${c}${why ? `: ${why}` : ""}.`); }
   blessed(id: string) {
@@ -656,7 +714,37 @@ export class GameState {
     this.data.crown = null;
   }
   toolLevel(id: string) { return this.data.tools[id] ?? 1; }
-  lore(id: string) { return this.data.lore.tier[id] ?? 0; }
+  /** How well you know a subject (0–3), from its facts (an older save's tier becomes the facts of that tier). */
+  lore(id: string) {
+    const L = this.data.lore;
+    if (L.facts[id] === undefined) { if (!(L.tier[id] > 0)) return 0; L.facts[id] = factsForTier(id, L.tier[id]); }
+    return tierOf(id, L.facts[id]);
+  }
+  /** The facts you know of a subject. */
+  knownFacts(id: string) { this.lore(id); return this.data.lore.facts[id] ?? []; }
+  /** Learn the next thing about a subject (up to a group: 1 what anyone knows, 2 what a knower knows, 3 all); the fact, or null. */
+  learnFact(id: string, maxGroup = 3): Fact | null {
+    this.lore(id);
+    const L = this.data.lore, f = nextFact(id, L.facts[id], maxGroup); if (!f) return null;
+    (L.facts[id] ??= []).push(f.key); const was = L.tier[id] ?? 0; L.tier[id] = tierOf(id, L.facts[id]);
+    if (L.tier[id] === 3 && was < 3) this.merit(3, "what you have come to understand", LORE[id]?.patron.split(/[ ,]/)[0] || undefined);
+    return f;
+  }
+  /** Know a subject to at least this tier (the facts it takes); true if you learned anything. */
+  learnTo(id: string, tier: number) {
+    if (this.lore(id) >= tier) return false;
+    const L = this.data.lore, has = new Set(L.facts[id] ?? []);
+    for (const k of factsForTier(id, tier)) has.add(k);
+    L.facts[id] = [...has]; L.tier[id] = tierOf(id, L.facts[id]);
+    return true;
+  }
+  /** Forget one thing you knew of a subject (never its name while you know anything else). */
+  forgetFact(id: string) {
+    const L = this.data.lore, k = this.knownFacts(id); if (!k.length) return;
+    const pool = k.length > 1 ? k.filter((x) => x !== "name") : k;
+    const gone = pool[Math.floor(Math.random() * pool.length)];
+    L.facts[id] = k.filter((x) => x !== gone); L.tier[id] = tierOf(id, L.facts[id]);
+  }
   get dateKey() { return `${this.data.year}-${this.data.month}-${this.data.day}`; }
 
   /** Real seconds per clock hour, so daylight always lasts DAYLIGHT_REAL_SECONDS. */

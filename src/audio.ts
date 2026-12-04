@@ -461,13 +461,19 @@ export class SoundScape {
     this.noiseHit(t, 2600, 0.5, 0.008, fx, "bandpass", 2);
   }
 
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle") {
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     switch (name) {
       case "pickup": this.pluck(midi(76), t, 0.08, fx, 0.5); break;
       case "grab": this.grab(t, fx); break;
       case "whistle": this.whistle(t, fx); break;
+      case "ambrosia": { // a rising, bell-bright arpeggio over a soft shimmer: the gods' gift
+        [72, 76, 79, 84, 88, 91].forEach((m, i) => this.pluck(midi(m), t + i * 0.11, 0.09, fx, 2.6));
+        for (const m of [60, 67, 72]) this.call(t, midi(m), midi(m), 2.4, 0.012, "sine", 0.004, 5, 3000);
+        this.noiseHit(t + 0.6, 7000, 1.4, 0.01, fx, "highpass", 0.5);
+        break;
+      }
       case "grunt": this.grunt(t, fx); break;
       case "bow": this.bowShot(t, fx); break;
       case "fumble": this.fumble(t, fx); break;

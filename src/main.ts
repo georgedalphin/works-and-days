@@ -19,6 +19,7 @@ import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import * as FAMILY from "./family";
 import { advance, toNext, toNextWords } from "./steps";
+import { factsOf, nextFact, registerFacts, type Fact } from "./knowledge";
 import { newFamily, underRoof, curfewAfterDark, choreProgress, choreDef, choreAsk, choreHow, giverName, setChore, finishChore, growUp, type Parent } from "./family";
 import { fishHere, fishDef, type FishDef } from "./fishing";
 import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festivals";
@@ -241,7 +242,7 @@ function tomorrowWords() { const sky: Record<string, string> = { clear: "fair we
 /** "Artemis' favor now +3": what a gift or slight left a god's favor at. */
 const favorNow = (god: string, v: number) => `${poss(god)} favor now ${v >= 0 ? "+" : ""}${v}`;
 /** Raise a lore subject to at least this tier; true if it rose. */
-function loreTo(id: string, tier: number) { if (!LORE[id] || G.lore(id) >= tier) return false; G.data.lore.tier[id] = tier; return true; }
+function loreTo(id: string, tier: number) { if (!LORE[id] || G.lore(id) >= tier) return false; return G.learnTo(id, tier); }
 /** What an excellent piece does better, in a word for the message (the effects: weapons in tryStrike, tools in labor, armor in landBlow, furniture in homeComfort). */
 function EXCELLENT_DOES(id: string): string | null {
   const d = ITEMS[id];
@@ -321,6 +322,25 @@ const CHILD_KIND: Record<string, { label: string; act: (v: Villager) => string }
   theron: { label: "Ask Theron about the old days", act: () => `Theron sits you on a sack and tells you about the year the river froze, and the wolf that came into the village, and your father as a boy.${hearsay({ who: "Theron", topics: "theron" })}` },
   myrrhine: { label: "Ask Myrrhine to teach you a prayer", act: () => { const a = G.addFavor("Artemis", 1, 4); return `Myrrhine kneels to your height and teaches you the little prayer to Artemis, who watches over children: hands up, palms open, and a promise to be brave. (Artemis ${a >= 0 ? "+" : ""}${a})`; } },
 };
+/**
+ * The game's own facts about a subject, for the knowledge system: what a beast yields when taken, what a thing is made
+ * into at the bench (two at most), its aspects in the herb-Art.
+ */
+registerFacts((id: string) => {
+  const out: Fact[] = [], items = new Set<string>();
+  const fd = (FORAGE as Record<string, ForageDef>)[id]; if (fd) items.add(fd.item);
+  if (ITEMS[id]) items.add(id);
+  const up = id.charAt(0).toUpperCase() + id.slice(1); if (ITEMS[up]) items.add(up);
+  const q = QUARRY[id];
+  if (q?.drops.length) out.push({ key: "yield", group: 2, label: "Yields", text: `Taken, it gives ${q.drops.map(([d, n]) => `${n > 1 ? `${n} ` : ""}${ITEMS[d]?.name.toLowerCase() ?? d}`).join(" and ")}.` });
+  for (const it of items) {
+    const uses = RECIPES.filter((r) => r.needs.some(([n]) => n === it) && ITEMS[r.out]).slice(0, 2);
+    uses.forEach((r, i) => out.push({ key: `makes${i}`, group: 2, label: "Made into", text: `${ITEMS[it].name} goes into ${ITEMS[r.out].name.toLowerCase()}.` }));
+    const h = HERBS[it];
+    if (h) out.push({ key: "herb", group: 2, label: "Herb-Art", text: `In the mortar it brings ${Object.entries(h.aspects).map(([a, n]) => `${ASPECTS[a as Aspect]?.name.toLowerCase() ?? a}${n && n > 1 ? ` (strongly)` : ""}`).join(" and ")}${h.toxic ? ", and it is poisonous" : ""}.` });
+  }
+  return out;
+});
 /** The stories parents tell. */
 const TALES = ["how Prometheus stole fire from the gods in a hollow fennel stalk", "how Demeter searched the whole world for Persephone, and why the winter comes", "of the great flood, and Deucalion and Pyrrha throwing stones over their shoulders that rose up as people",
   "of Arachne, who wove better than a goddess and was sorry for it", "how the baby Hermes stole Apollo's cattle and walked them home backwards", "how Heracles strangled two serpents in his cradle",
@@ -448,27 +468,24 @@ function hearsay(o: { who: string; topics?: string; god?: string; terrain?: numb
   const land = o.terrain ? terrain(o.terrain).name : "";
   const pool: { id: string; w: number; deep: boolean }[] = [];
   for (const id of Object.keys(LORE)) {
-    const t = G.lore(id), mine = topics.includes(id), d = LORE[id];
-    if (t >= (mine ? 2 : 1)) continue; // gossip tells you what a thing is; only someone who knows it tells you more
+    const mine = topics.includes(id), d = LORE[id];
+    if (!nextFact(id, G.knownFacts(id), mine ? 2 : 1)) continue; // gossip tells what anyone knows of a thing; only someone who knows it tells you more, and no one tells all
     let w = mine ? 6 : 0.4;
     if (o.god && d.patron.includes(o.god)) w += 1.5;
     if (land && d.found.includes(land)) w += 1.5;
-    pool.push({ id, w, deep: t === 1 });
+    pool.push({ id, w, deep: mine });
   }
   const total = pool.reduce((n, p) => n + p.w, 0); if (!total) return "";
   let r = Math.random() * total, pickd = pool[0];
   for (const p of pool) { if ((r -= p.w) <= 0) { pickd = p; break; } }
-  const d = LORE[pickd.id], tier = pickd.deep ? 2 : 1;
-  G.data.lore.tier[pickd.id] = tier; G.note("hearsay");
-  const has = (s: string) => s && s !== "—" && s !== "-";
-  let words: string;
-  const Who = cap1(o.who);
-  if (pickd.deep) words = `${Who} knows the ${d.name.toLowerCase()} well, and says so at length: "${d.habits}"`;
-  else if (d.category === "Sign") words = `${Who} says, apropos of nothing much: "When you see ${lc1(d.vague)}, that's ${d.name.replace(/^The /, "the ")}. ${has(d.mundane) ? d.mundane : ""}"`;
-  else if (d.category === "Mythic creature") words = `${Who} lowers their voice. "${cap1(d.vague)}? You mean the ${d.name.toLowerCase()}. Out in the ${d.found}, they say. ${has(d.magical) ? cap1(d.magical) : ""}${has(d.magical) ? "." : ""}"`;
-  else if (d.category === "Find") words = `${Who} once turned up ${d.vague}: "${d.name}, that was. ${has(d.mundane) ? cap1(d.mundane) : ""}."`;
-  else words = `Talk turns to ${d.vague}. "${d.name}," ${o.who} says. "You find it in the ${d.found.replace(/, /g, ", the ")}.${has(d.mundane) ? ` Good for ${lc1(d.mundane)}.` : ""}${has(d.magical) ? ` ${cap1(d.magical)}.` : ""}"`;
-  return `\n\n${words.replace(/\.\."/g, ".\"").replace(/ \."/g, ".\"")}\n\n(You know the ${d.name.toLowerCase()} better now: ${TIERS[tier]}. Press K for what you know.)`;
+  const d = LORE[pickd.id], before = G.lore(pickd.id);
+  const f = G.learnFact(pickd.id, pickd.deep ? 2 : 1); if (!f) return "";
+  G.note("hearsay");
+  const Who = cap1(o.who), nm = d.name.toLowerCase().replace(/^the /, "");
+  const words = f.key === "name" ? (d.category === "Sign" ? `${Who} says, apropos of nothing much: "When you see ${lc1(d.vague)}, that's ${d.name.replace(/^The /, "the ")}."`
+      : d.category === "Mythic creature" ? `${Who} lowers their voice. "${cap1(d.vague)}? You mean the ${nm}."` : `Talk turns to ${d.vague}. "That's ${d.name.toLowerCase().startsWith("the ") ? d.name : `the ${nm}`}," ${o.who} says.`)
+    : f.group === 2 ? `${Who} knows the ${nm} well, and says so: "${f.text}"` : `${Who} mentions the ${nm}: "${f.text}"`;
+  return `\n\n${words.replace(/\.\."/g, ".\"")}\n\n(You learn something of the ${nm}: ${G.knownFacts(pickd.id).length} of ${factsOf(pickd.id).length} known${G.lore(pickd.id) > before && G.lore(pickd.id) >= 2 ? `, ${TIERS[G.lore(pickd.id)]}` : ""}. K for what you know.)`;
 }
 // ---- Thaumatapoiia: what your wonder-made things do (wonders.ts)
 /** A working bound into a thing, once it has settled. */
@@ -653,20 +670,21 @@ const fightsBack = (k: string) => isMonster(k) || k === "brigand" || k === "mino
 const beast = (id: string) => id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
 
 /**
- * Investigate a kind of thing: a Gnosis check (d12 ≤ Gnosis + modifiers) that may raise
- * your understanding of it one tier. Once per kind per day; costs a little Water Essence.
+ * Investigate a kind of thing: a Gnosis check (d12 ≤ Gnosis + modifiers) that may teach you one thing more about it
+ * (knowledge.ts): its name first, then where it's found, its god, its uses, and so on; harder as you go deeper. A
+ * roll of a third of what you needed or less teaches two. Once per kind per day; costs a little Water Essence.
  */
 function study(id: string): boolean {
   const d = LORE[id];
   if (!d) return false;
-  const tier = G.lore(id);
-  if (tier >= 3) { G.say(`You know all there is to know about the ${d.name.toLowerCase()}.`); return false; }
+  const tier = G.lore(id), next = nextFact(id, G.knownFacts(id));
+  if (!next) { G.say(`You know all there is to know about the ${d.name.toLowerCase()}.`); return false; }
   if (G.data.lore.studied[id] === G.dayNumber) { G.say(`You've studied ${loreName(id)} all you can today. Come back tomorrow with fresh eyes.`); return false; }
   const gnosis = G.data.aretai.Gnosis ?? 3;
   const hera = G.patron?.aretai === "Gnosis" ? HERA_HOUR_BONUS : 0;
   const fails = Math.min(MAX_PERSEVERANCE, G.data.lore.fails[id] ?? 0);
-  const target = gnosis + TIER_MOD[tier + 1] + RARITY_MOD[d.rarity] + hera + fails + G.boon("Hera") - darkPen();
-  if (target <= 0) { G.say(`${d.name}: understanding this deeply is beyond your Gnosis for now.`); return false; }
+  const target = gnosis + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + hera + fails + G.boon("Hera") - darkPen();
+  if (target <= 0) { G.say(`${loreName(id)}: understanding this further is beyond your Gnosis for now.`); return false; }
   const b = labor(EFFORT.study, 1, "Gnosis"); if (b === null) return false;
   G.data.lore.studied[id] = G.dayNumber; G.note("study");
   const ch = G.data.divine.charges;
@@ -675,13 +693,22 @@ function study(id: string): boolean {
   if (ch.Athena) { ch.Athena--; roll = 1; G.say(`Athena's owl-eyed clarity: you see it whole.${ch.Athena ? ` (${ch.Athena} more)` : ""}`); }
   const odds = `d12 ${roll}, needed 1–${Math.min(12, target)}${hera ? ", Hera's hour +2" : ""}${fails ? `, perseverance +${fails}` : ""}`;
   if (roll <= target) {
-    G.data.lore.tier[id] = tier + 1; G.data.lore.fails[id] = 0;
-    G.say(`You understand ${d.name.toLowerCase()} better: ${TIERS[tier + 1]} (${odds}).`);
+    G.data.lore.fails[id] = 0;
+    const got = [G.learnFact(id)!];
+    if (roll <= Math.floor(Math.min(12, target) / 3)) { const f2 = G.learnFact(id); if (f2) got.push(f2); } // a third of the needed roll or better
+    G.say(`${learnedWords(id, got, tier)} (${odds}${got.length > 1 ? ": a fine insight, two things" : ""})`);
     return true;
   }
-  G.data.lore.tier[id] = tier; G.data.lore.fails[id] = (G.data.lore.fails[id] ?? 0) + 1;
+  G.data.lore.fails[id] = (G.data.lore.fails[id] ?? 0) + 1;
   G.say(`You study ${loreName(id)} closely, but nothing new comes clear (${odds}). Try again tomorrow.`);
   return false;
+}
+/** "You know it now: the hare." / "Of the hare: sacred to Aphrodite." with how much you know, and a word when it deepens. */
+function learnedWords(id: string, got: Fact[], before: number): string {
+  const d = LORE[id], known = G.knownFacts(id).length, all = factsOf(id).length, after = G.lore(id);
+  const said = got.map((f) => f.key === "name" ? `You know it now: ${d.name.toLowerCase().startsWith("the ") ? d.name : `the ${d.name.toLowerCase()}`}.` : f.text).join(" ");
+  const of = got[0].key === "name" ? "" : `Of the ${d.name.toLowerCase().replace(/^the /, "")}: `;
+  return `${of}${said} [${known} of ${all} known${after > before && after >= 2 ? `: ${TIERS[after]}` : ""}]`;
 }
 
 /** How far along the path of befriending a Mythborn neighbor is (0 Wary .. 4 Ally). */
@@ -728,8 +755,8 @@ const jarCap = () => Math.max(10, JAR_CAPACITY + 5 * G.boon("Poseidon"));
 function rollFind(table: keyof typeof FIND_TABLES, chance: number): boolean {
   if (Math.random() >= chance) return false;
   const id = pickFrom(FIND_TABLES[table]), lid = id.toLowerCase();
-  const first = (G.data.lore.tier[lid] ?? 0) < 1;
-  if (first) G.data.lore.tier[lid] = 1;
+  const first = G.lore(lid) < 1;
+  if (first) G.learnTo(lid, 1);
   SOUND.sfx("find");
   G.say(`A find! ${ITEMS[id].desc} ${give(id, 1, 3)}${first ? " (New in your lore book.)" : ""}`);
   return true;
@@ -1620,7 +1647,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Hephaestus": { const t = Object.entries(G.data.tools).filter(([, l]) => l >= 2); if (t.length) { const [id] = t[Math.floor(Math.random() * t.length)]; G.data.tools[id]--; G.say(`The edge of your ${ITEMS[id].name.toLowerCase()} chips and dulls: it is a lesser tool now. ${at}`); } else { const n = Math.floor(G.count("Arrow") / 2); G.removeItem("Arrow", n); G.say(`Your arrows warp and split${n ? ` (-${n})` : ""}. ${at}`); } break; }
       case "Poseidon": day.wellDry = today + 3; G.data.jarWater = 0; G.say(`The ground shudders underfoot. Your well will be dry for three days. ${at}`); break;
       case "Hera": { if (G.blessed("flock") || G.wreathHas("wheat")) { G.say(`Hera frowns on your household, but your goats are blessed and shrug it off. ${at}`); break; } const g = G.data.goats[Math.floor(Math.random() * G.data.goats.length)]; if (g) { day[`sick_${g.name}`] = today + 3; g.affection = Math.max(0, g.affection - 2); G.say(`${g.name} has fallen sick: no milk for three days. ${at}`); } break; }
-      case "Athena": { const k = Object.entries(G.data.lore.tier).filter(([, t]) => t > 0); if (k.length) { const [id] = k[Math.floor(Math.random() * k.length)]; G.data.lore.tier[id]--; G.say(`Something you knew about ${LORE[id]?.name.toLowerCase() ?? id} slips from your mind. ${at}`); } break; }
+      case "Athena": { const k = Object.entries(G.data.lore.tier).filter(([, t]) => t > 0); if (k.length) { const [id] = k[Math.floor(Math.random() * k.length)]; G.forgetFact(id); G.say(`Something you knew about ${LORE[id]?.name.toLowerCase() ?? id} slips from your mind. ${at}`); } break; }
       case "Apollo": this.harm(30, `A fever burns through you. ${at}`, "Apollo's fever"); break;
       case "Dionysus": if (G.data.vat.must > 0) { G.data.vat.must = 0; G.data.vat.sealed = -1; G.say(`The wine in your vat has soured to vinegar. ${at}`); } else this.harm(20, `The world tilts and roars like a feast gone wrong. ${at}`, "Dionysus' madness"); break;
       case "Hermes": { const n = Math.round(G.data.silver * 0.2); G.data.silver -= n; G.say(`Thieves! Your purse is lighter by ${money(n)}. ${at}`); break; }
@@ -1775,7 +1802,7 @@ abstract class PlayScene extends Phaser.Scene {
           G.earn("Kleos", 1, "you showed an empousa her own face");
           emp.state = "dead"; emp.sprite.setVelocity(0, 0);
           this.tweens.add({ targets: emp.sprite, alpha: 0, y: emp.sprite.y - 10, duration: 600, onComplete: () => { emp.sprite.destroy(); const i = this.animals.indexOf(emp); if (i >= 0) this.animals.splice(i, 1); } });
-          if (G.lore("empousa") < 1) G.data.lore.tier.empousa = 1;
+          if (G.lore("empousa") < 1) G.learnTo("empousa", 1);
           return true;
         }
         const g = G.data.worn, bits = WEAR_SLOTS.filter((sl) => g[sl] && sl !== "body").map((sl) => ITEMS[g[sl]!].name.toLowerCase());
@@ -1998,7 +2025,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "speak": {
         const a = this.nearShade(140); if (!a) return "But the shade has gone, and nothing answers.";
         const wisp = a.kind === "skiophos", n = this.addShadeFriend(a, wisp ? 2 : 1), name = a.shade ?? "the shade";
-        G.data.lore.tier[a.kind] = Math.max(2, G.lore(a.kind));
+        G.learnTo(a.kind, 2);
         const told: string[] = [];
         if (wisp) told.push("The light speaks in the voices of the drowned, all at once and very far away. They know where the things they took down with them lie. Follow it now: it will lead you there, not to the water.");
         else {
@@ -2342,8 +2369,8 @@ abstract class PlayScene extends Phaser.Scene {
   landed(fish: FishDef, ok: boolean, perfect: boolean) {
     if (!ok) { this.endFishing(fish.hits >= 4 ? "Something big tears free and is gone, line and all thrashing. Next time." : "It slips the hook and is gone."); return; }
     const q = Math.min(3, (perfect ? 2 : 1) + (G.boon("Poseidon") >= 4 ? 1 : 0));
-    const first = !G.data.lore.tier[fish.id.toLowerCase()];
-    G.data.lore.tier[fish.id.toLowerCase()] = Math.max(1, G.data.lore.tier[fish.id.toLowerCase()] ?? 0);
+    const first = G.lore(fish.id.toLowerCase()) < 1;
+    G.learnTo(fish.id.toLowerCase(), 1);
     G.note("fish"); G.note(`fish:${fish.id}`);
     this.endFishing("");
     SOUND.sfx("find");
@@ -4329,7 +4356,7 @@ abstract class PlayScene extends Phaser.Scene {
       const dx = a.sprite.x - this.player.x, dy = a.sprite.y - this.player.y, d = Math.hypot(dx, dy);
       if (d > 240) continue;
       this.warned.add(a);
-      if (a.kind === "empousa" && grey) { a.sprite.setTexture("empousaTrue", 0); if (G.lore("empousa") < 1) G.data.lore.tier.empousa = 1; G.say("Your grey eyes see through her: the lovely woman in the meadow is an empousa. Mock her, or show her a mirror."); }
+      if (a.kind === "empousa" && grey) { a.sprite.setTexture("empousaTrue", 0); if (G.lore("empousa") < 1) G.learnTo("empousa", 1); G.say("Your grey eyes see through her: the lovely woman in the meadow is an empousa. Mock her, or show her a mirror."); }
       if (!owl && !birds && !watcher) continue;
       const dir = Math.abs(dx) > Math.abs(dy) * 2 ? (dx > 0 ? "east" : "west") : Math.abs(dy) > Math.abs(dx) * 2 ? (dy > 0 ? "south" : "north") : `${dy > 0 ? "south" : "north"}-${dx > 0 ? "east" : "west"}`;
       const c = G.data.companion;
@@ -4706,7 +4733,7 @@ abstract class PlayScene extends Phaser.Scene {
       G.earn("Kleos", 1, "you laughed an empousa off the road");
       a.state = "dead"; a.sprite.setVelocity(0, 0);
       this.tweens.add({ targets: a.sprite, alpha: 0, y: a.sprite.y - 10, duration: 600, onComplete: () => { a.sprite.destroy(); this.animals.splice(this.animals.indexOf(a), 1); } });
-      if (G.lore("empousa") < 1) G.data.lore.tier.empousa = 1;
+      if (G.lore("empousa") < 1) G.learnTo("empousa", 1);
     } else { G.say(`Your mockery comes out thin and frightened, and she only smiles wider (${odds}).`); if (a.state !== "charge") a.charge(6); }
   }
 
@@ -4768,7 +4795,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (["boar", "wolf", "centaur", "bear", "siren", "stymphalian"].includes(a.kind)) G.earn("Kleos", 1, `you brought down a ${name}`);
     if (a.kind === "lion" || a.kind === "sphinx") G.earn("Kleos", 2, `you overcame a ${name}`);
     if (a.kind === "empousa") { G.say("She collapses into foul ash, and the meadow smells of flowers again."); G.earn("Kleos", 1, "you destroyed an empousa"); }
-    if (!known && LORE[a.kind]) { G.data.lore.tier[a.kind] = 1; G.say(`Up close, you know it now: a ${LORE[a.kind].name.toLowerCase()}.`); }
+    if (!known && LORE[a.kind]) { G.learnTo(a.kind, 1); G.say(`Up close, you know it now: a ${LORE[a.kind].name.toLowerCase()}.`); }
     if (a.flock.length) for (const b of a.flock) if (b !== a && b.state !== "dead" && b.state !== "gone") b.bolt(a.sprite);
     this.time.delayedCall(700, () => {
       const knife = G.count("Knife") > 0; // a good blade skins cleanly
@@ -6644,7 +6671,7 @@ class FarmScene extends PlayScene {
       const got = give("Wine", v.must, v.q);
       v.must = 0; v.sealed = -1;
       G.say(`You unseal the jars and draw off the wine: ${got}. Dionysus' gift.`);
-      if (!G.data.lore.tier.vine || G.data.lore.tier.vine < 2) { G.data.lore.tier.vine = 2; G.say("You understand the vine better now: Deep."); }
+      if (G.learnTo("vine", 2)) G.say("You understand the vine better now: Deep.");
       return;
     }
     const grapes = G.count("Grapes"), wild = G.count("WildGrapes");
@@ -8826,7 +8853,7 @@ class WildScene extends PlayScene {
     const sc = this;
     this.targets.push({ x, y: y - 8, get label() { return sc.melinoe ? "Face the woman at the crossroads" : ""; }, act: () => sc.melinoeTalk() });
     G.say(G.lore("melinoe") >= 1 ? "Melinoe is at the crossroads tonight, her ghosts wheeling about her." : "At the crossroads stands a woman, one side of her pale as the moon and one side dark as earth, and the dead go round and round her.");
-    if (G.lore("melinoe") < 1) G.data.lore.tier.melinoe = 1;
+    if (G.lore("melinoe") < 1) G.learnTo("melinoe", 1);
   }
   /** Facing Melinoe: Pneuma to stand before her; then words, offerings, and her darker Arts. */
   melinoeTalk(said?: string) {
@@ -8839,7 +8866,7 @@ class WildScene extends PlayScene {
         u.showTalk("Melinoe", "daughter of Persephone, mistress of the wandering dead", `She turns her face to you, the dark half and the pale half, and you see things in it: your own grave, your mother weeping, the river. You come to yourself some way off, shaking, with no memory of running. (Pneuma d12 ${roll}, needed 1–${pn}: Energy −25)`, []);
         return;
       }
-      m.faced = true; G.data.lore.tier.melinoe = Math.max(2, G.lore("melinoe"));
+      m.faced = true; G.learnTo("melinoe", 2);
       said = `She turns her two-sided face to you, and you hold steady, though the dead wheel close. "You can bear to look at me," she says. "Few can. What do you want of the dead?" (Pneuma d12 ${roll}, needed 1–${pn})`;
     }
     const held = G.selectedItem?.id ?? "", opts: { label: string; fn: () => void }[] = [];
@@ -9227,13 +9254,13 @@ class WildScene extends PlayScene {
     switch (kind) {
       case "flock":
         if (!G.data.arts.includes("flock")) { G.data.arts.push("flock"); return "\"Your goats? Then you'll want Pan on your side. Play him the pipes, out in the wild where he can hear; pour him wine, share a meal with him, bring him flowers off the hill. Spring at noon is best.\"\n\n(You learn Flock Thriving. Press R for the Arts.)"; }
-        G.data.lore.tier.goat = Math.max(G.lore("goat"), 2);
+        G.learnTo("goat", 2);
         return `"You know as much as I do about Pan. But here's a thing: a goat that won't eat is a goat that's going to die. Watch them at the trough." (Goats: Deep) ${give("Milk", 3)}.`;
       case "herbs": {
         if (!G.pharm.taught) { G.pharm.taught = true; G.addFavor("Hecate", 1, 4); return `"Every plant has its powers: some heal, some purify, some bring sleep or sight or love, and some kill. A thing's opposite spoils it. The moon and the hour matter." ${She} shows you ${her} mortar.${TEACH}`; }
         const unknown = Object.keys(FORAGE).filter((id) => G.lore(id) < 2 && LORE[id]);
         const id = unknown.length ? pick(unknown) : "";
-        if (id) G.data.lore.tier[id] = Math.max(G.lore(id), 2);
+        if (id) G.learnTo(id, 2);
         return id ? `${She} walks you along the beds and stops at one: ${LORE[id].name}. "${LORE[id].habits ?? LORE[id].mundane}" (${LORE[id].name}: Deep) ${give("Thyme", 2)}.` : `"You know the herbs better than I do now." ${give("Thyme", 2)}.`;
       }
       case "grain": {
@@ -9244,7 +9271,7 @@ class WildScene extends PlayScene {
       case "orchard":
         return `"Cut a cane in winter, a hand long, with three buds. Plant it deep in good soil and water it the first summer. In three years, wine." ${give("Cutting", 2)}, ${give("Wine", 1)}.`;
       case "bees":
-        G.data.lore.tier.bees = Math.max(G.lore("bees"), 2);
+        G.learnTo("bees", 2);
         return `"Smoke, not fire. Move slow. Never take the last of the honey: leave them enough for the winter, and they'll stay." (Bees: Deep) ${give("Honey", 2)}, ${give("Wax", 2)}.`;
     }
   }
@@ -9333,7 +9360,7 @@ class WildScene extends PlayScene {
           break;
         }
         const unknown = Object.keys(FORAGE).filter((id) => G.lore(id) < 1 && LORE[id]);
-        if (unknown.length) { const id = unknown[Math.floor(Math.random() * unknown.length)]; G.data.lore.tier[id] = 1; text = `She shows you ${LORE[id].vague}, and names it: ${LORE[id].name}. "Now you'll see what it bears." (${LORE[id].name}: Basics)`; }
+        if (unknown.length) { const id = unknown[Math.floor(Math.random() * unknown.length)]; G.learnTo(id, 1); text = `She shows you ${LORE[id].vague}, and names it: ${LORE[id].name}. "Now you'll see what it bears." (${LORE[id].name}: Basics)`; }
         else text = "\"You know the plants as well as I do already. Go on with you.\"";
         break;
       }
@@ -9485,7 +9512,7 @@ class WildScene extends PlayScene {
     this.chips(Math.floor(a.sprite.x / TILE), Math.floor(a.sprite.y / TILE), -1, 6);
     this.riseT = 20;
     G.say("It falls apart in a clatter of bones. Give them their rites (E, with a libation in hand) before they gather again.");
-    if (G.lore("skeleton") < 1) { G.data.lore.tier.skeleton = 1; G.say("Up close, you know it now: the restless dead, a skeleton."); }
+    if (G.lore("skeleton") < 1) { G.learnTo("skeleton", 1); G.say("Up close, you know it now: the restless dead, a skeleton."); }
     return true;
   }
 
@@ -9589,8 +9616,8 @@ class WildScene extends PlayScene {
       this.meeting = "done"; u.closeTalk();
       if (ans === r.answers[0]) {
         G.say(`"${ans.split(":")[0]}." She stares at you, and a cry tears out of her, and she throws herself from the rock and is gone like smoke.`);
-        G.earn("Kleos", 2, "you answered the Sphinx"); G.data.currencies.Ambrosia += 1;
-        if (G.lore("sphinx") < 1) G.data.lore.tier.sphinx = 1;
+        G.earn("Kleos", 2, "you answered the Sphinx"); G.giftAmbrosia("Apollo", "the riddle you answered");
+        if (G.lore("sphinx") < 1) G.learnTo("sphinx", 1);
         a.state = "dead"; this.tweens.add({ targets: a.sprite, alpha: 0, y: a.sprite.y + 20, duration: 900, onComplete: () => { a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); } });
       } else { G.say(`"${ans}." Wrong. The Sphinx smiles, and springs.`); a.charge(30); }
     } }));
@@ -10421,7 +10448,7 @@ class WildScene extends PlayScene {
     const g = (G.data.aretai.Gnosis ?? 3) + (G.lore("empousa") >= 2 ? 2 : 0), roll = 1 + Math.floor(Math.random() * 12);
     this.pierced = roll + g >= 10;
     const seen = this.pierced ? ` But as she turns, the last light catches her legs: one of bronze, one the hoof of an ass. (Gnosis: d12 ${roll} + ${g} vs 10.)` : "";
-    if (this.pierced && G.lore("empousa") < 1) G.data.lore.tier.empousa = 1;
+    if (this.pierced && G.lore("empousa") < 1) G.learnTo("empousa", 1);
     const opts: { label: string; fn: () => void }[] = [
       { label: "Go with her", fn: () => { this.meeting = "done"; u.closeTalk(); this.drained(a); } },
     ];
@@ -10892,7 +10919,7 @@ class WildScene extends PlayScene {
     r.told = true;
     const tier = G.data.lore.tier.ram ?? 0;
     let learn = "";
-    if (tier < 2) { G.data.lore.tier.ram = 2; learn = ` (You know the wild ram better for watching: ${tier < 1 ? "Basics, and how it behaves" : "how it behaves"}. Press K for what you know.)`; }
+    if (tier < 2) { G.learnTo("ram", 2); learn = ` (You know the wild ram better for watching: ${tier < 1 ? "Basics, and how it behaves" : "how it behaves"}. Press K for what you know.)`; }
     G.say(`Crack! Two wild rams crash horns, and the sound rolls off the rocks. They back off and wheel to come again. Keep out from between them.${learn}`);
   }
   endRut(r: WildScene["ruts"][number], close: boolean) {
@@ -12037,7 +12064,7 @@ class WildScene extends PlayScene {
         if (g.done.taught === undefined) opts.push({ label: "Ask her to show you a plant", fn: () => {
           g.done.taught = today;
           const unknown = Object.keys(FORAGE).filter((id) => G.lore(id) < 1 && LORE[id]);
-          if (unknown.length) { const id = unknown[Math.floor(Math.random() * unknown.length)]; G.data.lore.tier[id] = 1; again(`She shows you ${LORE[id].vague}, and names it: ${LORE[id].name}. "Now you'll know it when you see it." (${LORE[id].name}: Basics)`); }
+          if (unknown.length) { const id = unknown[Math.floor(Math.random() * unknown.length)]; G.learnTo(id, 1); again(`She shows you ${LORE[id].vague}, and names it: ${LORE[id].name}. "Now you'll know it when you see it." (${LORE[id].name}: Basics)`); }
           else again("\"You know them as well as I do. Who taught you? Never mind. Go on with you.\"");
         } });
         buy("Thyme", 3); buy("Mint", 4); buy("Sage", 5); buy("WillowBark", 4);
@@ -12895,7 +12922,7 @@ class CaveScene extends PlayScene {
     const k = a.kind;
     if (what === "appeased") {
       if (k === "eidolon") { G.data.currencies.Pathos += 2; G.addFavor("Hades", 1, 3); G.say("The shade drinks the offering, sighs, and is still. It is at rest at last. (+2 Pathos; something below is grateful.)"); }
-      if (k === "lampad") { G.data.currencies.Ambrosia += 1; G.addFavor("Hecate", 1, 3); G.say("The lampad raises her torch, and for a moment you see every hidden thing in the cave. (+1 Ambrosia; Hecate's hidden favor stirs.)"); }
+      if (k === "lampad") { G.giftAmbrosia("Hecate", "the honor you showed her nymph"); G.addFavor("Hecate", 1, 3); G.say("The lampad raises her torch, and for a moment you see every hidden thing in the cave. (+1 Ambrosia; Hecate's hidden favor stirs.)"); }
       if (k === "myrmex") G.say("The great ant tastes the honey, clicks its jaws, and lets you pass.");
     } else {
       if (k === "lampad") { G.addFavor("Hecate", -3); G.earn("Hubris", 2, "you struck down Hecate's torch-bearer"); }
@@ -12962,7 +12989,7 @@ class CaveScene extends PlayScene {
       if (!this.oreBlow(x, y, obj, "the vein", b)) return;
       this.clearObject(x, y);
       const n = v.qty() + Math.trunc(G.boon("Hades") / 3) + (G.grace("Hades") >= 7 ? 1 : 0);
-      const first = G.lore(v.lore) < 1; if (first) G.data.lore.tier[v.lore] = 1;
+      const first = G.lore(v.lore) < 1; if (first) G.learnTo(v.lore, 1);
       G.say(`${v.got}: ${give(v.item, n)}${inDark ? " (by feel, in the dark)" : ""}${first ? ` (You know ${LORE[v.lore].name.toLowerCase()} now: K to read of it.)` : ""}${b}`);
       return;
     }
@@ -14226,8 +14253,33 @@ class UIScene extends Phaser.Scene {
   helpScroll?: (dy: number) => void;
   prompt(label: string | null) { this.promptText.setText(label ? `E — ${label}` : ""); }
 
+  /** A gift of Ambrosia: the screen hushes, gold light rises, a chime, and the god's name. */
+  ambrosiaShowing = false;
+  ambrosiaFx(g: { god: string; why: string }) {
+    this.ambrosiaShowing = true; SOUND.sfx("ambrosia");
+    const root = this.add.container(0, 0).setDepth(40);
+    const veil = this.add.rectangle(0, 0, W, H, 0x120c04, 0).setOrigin(0, 0); root.add(veil);
+    this.tweens.add({ targets: veil, fillAlpha: 0.72, duration: 500 });
+    const glow = this.add.image(W / 2, H / 2 - 20, "lightHole").setScale(6).setTint(0xffc850).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD); root.add(glow);
+    this.tweens.add({ targets: glow, alpha: 0.22, duration: 900, yoyo: true, hold: 1800 });
+    for (let i = 0; i < 46; i++) { // motes of gold, rising
+      const m = this.add.rectangle(W / 2 + (Math.random() - 0.5) * 420, H / 2 + 80 + Math.random() * 120, 3, 3, Math.random() < 0.5 ? 0xffe9a0 : 0xf2c14e).setAlpha(0); root.add(m);
+      this.tweens.add({ targets: m, y: m.y - 160 - Math.random() * 140, alpha: { from: 0.95, to: 0 }, delay: Math.random() * 1400, duration: 1800 + Math.random() * 900 });
+    }
+    const title = this.add.text(W / 2, H / 2 - 54, "Ambrosia", { fontFamily: FONT, fontSize: "40px", color: "#ffe9a0", stroke: "#2a1a08", strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
+    const greek = this.add.text(W / 2, H / 2 - 18, "ἀμβροσία · the food of the gods", { fontFamily: FONT, fontSize: "15px", color: "#e8c878" }).setOrigin(0.5).setAlpha(0);
+    const line = this.add.text(W / 2, H / 2 + 22, `${g.god} is pleased by ${g.why}.\nA drop of ambrosia touches your lips, sweeter than honey, and you feel the gods near.`, { fontFamily: FONT, fontSize: "16px", color: "#f2e6c9", align: "center", wordWrap: { width: 560 }, stroke: "#1a1006", strokeThickness: 3 }).setOrigin(0.5, 0).setAlpha(0);
+    const foot = this.add.text(W / 2, H / 2 + 92, `+1 Ambrosia · you have ${G.data.currencies.Ambrosia} · spend it on your Aretai (the self sheet)`, { fontFamily: FONT, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0).setAlpha(0);
+    root.add([title, greek, line, foot]);
+    this.tweens.add({ targets: [title, greek], alpha: 1, duration: 700, delay: 200 });
+    this.tweens.add({ targets: [line, foot], alpha: 1, duration: 700, delay: 800 });
+    const done = () => { if (!root.active) return; this.tweens.add({ targets: root, alpha: 0, duration: 600, onComplete: () => { root.destroy(); this.ambrosiaShowing = false; } }); };
+    this.time.delayedCall(4600, done);
+    this.input.once("pointerdown", () => this.time.delayedCall(300, done));
+  }
   update(_t: number, dms: number) {
     const dt = dms / 1000;
+    if (G?.pendingGifts?.length && !this.ambrosiaShowing && !this.modal && !this.talkPanel) this.ambrosiaFx(G.pendingGifts.shift()!);
     if (SING.on && this.modal) this.singStop();
     this.drawSing(); this.drawReel(dt);
     this.date.setText(`${G.dateLabel()} · ${G.moon} · ${WEATHER_WORD[G.data.weather]}`);
@@ -14757,7 +14809,7 @@ class UIScene extends Phaser.Scene {
       G.data.silver -= EWE_PRICE; SOUND.sfx("pickup");
       const name = SHEEP_NAMES.find((n) => !G.data.goats.some((g) => g.name === n)) ?? `Ewe ${G.data.goats.length + 1}`;
       G.data.goats.push({ name, tint: 0xffffff, affection: 1, fed: true, pettedDay: -1, milkedDay: -1, sheep: true, shornDay: G.dayNumber - FLEECE_DAYS });
-      G.data.lore.tier.sheep = Math.max(G.lore("sheep"), 1);
+      G.learnTo("sheep", 1);
       this.livestock(v, `He drives a cream-coloured ewe out of the flock behind the mill. "${name}. She's in full fleece now: shear her with a knife or a sickle, and again when it grows back. Fodder and water like a goat." (${name} goes to your pen at home. −${money(EWE_PRICE)})`);
     } });
     if (!G.count("Crook") && G.data.goats.length) opts.push({ label: `Buy a shepherd's crook (${money(ITEMS.Crook.value!)})`, fn: () => {
@@ -14876,7 +14928,7 @@ class UIScene extends Phaser.Scene {
     const since = performance.now() - r.flash;
     if (since < 250) g.lineStyle(2, r.flashOk ? 0xf2e6c9 : 0xd8402a, 1 - since / 250).strokeRect(x0 - 2, y - 2, w + 4, 20);
     g.fillStyle(0xf2c14e).fillRect(x0 + w * r.pos - 2, y - 4, 4, 24);
-    const known = (G.data.lore.tier[r.fish.id.toLowerCase()] ?? 0) >= 1;
+    const known = G.lore(r.fish.id.toLowerCase()) >= 1;
     r.text.setText(`${known ? `A ${r.fish.name.toLowerCase()} is on the line!` : r.fish.hits >= 4 ? "Something heavy is on the line!" : "Something is on the line!"}  Press Space as the mark crosses the green.\nLanded: ${"●".repeat(r.hits)}${"○".repeat(r.fish.hits - r.hits)}    Slips: ${"✕".repeat(r.misses)}${"·".repeat(r.fish.misses - r.misses)}`);
   }
 
@@ -15014,7 +15066,7 @@ class UIScene extends Phaser.Scene {
       if (done) opts.push({ label: step.give ?? `Tell him: ${step.title.toLowerCase()}, done`, fn: () => {
         step.take?.(G);
         const got = step.reward(G);
-        t.step++; t.doneDay = today; t.base = {};
+        t.step++; t.doneDay = today; t.base = {}; G.merit(4, "your kindness to a blind old man", "Zeus");
         SOUND.sfx("find");
         const next = TIRESIAS[t.step] ? (this.tirCanAsk() ? "" : "\n\nHe settles back against the warm stone. \"Enough for one day. Come and see me tomorrow.\"") : "";
         this.talkTiresias(`${step.thanks}\n\n(${got}.)${next}`);
@@ -15126,7 +15178,7 @@ class UIScene extends Phaser.Scene {
     const open = G.data.rumors.find((r) => r.from === v.id && !r.told);
     if (open?.found) opts.push({ label: `Tell ${v.name} about the ${terrain(open.terrain).name.toLowerCase()}`, fn: () => {
       open.told = true; this.changeRel(v.id, 2);
-      const id = `t${open.terrain}`; if (LORE[id] && G.lore(id) < 1) G.data.lore.tier[id] = 1;
+      const id = `t${open.terrain}`; if (LORE[id] && G.lore(id) < 1) G.learnTo(id, 1);
       this.talkTo(v, `"You went? And it was true? Tell me everything." ${v.name} listens to every word, and adds a few things of their own about such places.\n\n(+2 with ${v.name}.)`);
     } });
     else if (open) opts.push({ label: "Where was that place again?", fn: () => { const [x, y] = open.key.split(",").map(Number); this.talkTo(v, `"${RUMOR_WORDS[open.terrain][0].toUpperCase() + RUMOR_WORDS[open.terrain].slice(1)}, ${directions(x, y)}. Count the stretches of country as you go."`); } });
@@ -15265,7 +15317,7 @@ class UIScene extends Phaser.Scene {
       opts.push({ label: `How do I stand with ${god}?`, fn: () => this.priestTalk2(god, who, UIScene.standing(god)) });
       const q = dv.quests[god];
       if (q && UIScene.countQ(q.item) >= q.qty) opts.push({ label: `Give the ${q.qty} ${ITEMS[q.item].name.toLowerCase()} for ${god}`, fn: () => {
-        UIScene.takeQ(q.item, q.qty); dv.quests[god] = undefined;
+        UIScene.takeQ(q.item, q.qty); dv.quests[god] = undefined; G.merit(8, "the task you did for them", god);
         const after = G.addFavor(god, 2, 10); G.data.currencies.Kleos += 1;
         this.priestTalk2(god, who, `"${god} will know of this." The gifts are laid before the god with the proper words.\n\n(${god} ${after >= 0 ? "+" : ""}${after}, +1 Kleos)`);
       } });
@@ -15341,7 +15393,7 @@ class UIScene extends Phaser.Scene {
           G.data.errand = ne; G.note("errand:take");
           let extra = "";
           if (ne.kind === "message") { G.addOrDrop(MESSAGE_ITEM, 1); extra = " They press a sealed tablet into your hands."; }
-          if (ne.kind === "fetch" && ne.forage && G.lore(ne.forage) < 1) { G.data.lore.tier[ne.forage] = 1; extra = ` ${g.female ? "She" : "He"} tells you how to know it when you see it. (You know ${LORE[ne.forage]?.name.toLowerCase() ?? "it"} now: K.)`; }
+          if (ne.kind === "fetch" && ne.forage && G.lore(ne.forage) < 1) { G.learnTo(ne.forage, 1); extra = ` ${g.female ? "She" : "He"} tells you how to know it when you see it. (You know ${LORE[ne.forage]?.name.toLowerCase() ?? "it"} now: K.)`; }
           if (ne.kind === "escort") { ne.state = "leading"; onTake?.(ne); this.closeTalk(); G.say(`${g.name} shoulders ${g.female ? "her" : "his"} bundle and falls in beside you. "Lead on, then. The village." (Walk there: they follow you.)`); return; }
           onTake?.(ne);
           back(`"Thank you! Thank you. ${ne.kind === "rescue" ? "Go quickly, and take a light." : "The gods go with you."}"${extra}\n\n(Your journal, J, notes it: ${errandWhere(ne)}.)`);
@@ -15601,7 +15653,7 @@ class UIScene extends Phaser.Scene {
     const boons: Record<string, () => string> = {
       Demeter: () => { G.addOrDrop(seedId("Millet"), 5); G.addOrDrop(seedId("Chickpeas"), 5); return "Your fields will remember this day. She leaves seed grain in your hands."; },
       Hera: () => { G.data.lifeThread = Math.min(G.data.threadMax, G.data.lifeThread + 1); return "Hera, queen of heaven. She touches your brow, and a frayed strand of your Life Thread is mended."; },
-      Athena: () => { for (const id of Object.keys(G.data.lore.tier)) if (G.data.lore.tier[id] === 0) G.data.lore.tier[id] = 1; return "Grey-eyed Athena. Things you had only glimpsed come suddenly clear."; },
+      Athena: () => { for (const id of Object.keys(G.data.lore.tier)) { G.learnTo(id, 1); G.learnFact(id); } return "Grey-eyed Athena. Things you had only glimpsed come suddenly clear."; },
       Hermes: () => { G.data.silver += 40; return "Quick Hermes, laughing. 2 gold glints in your palm, where you don't remember any."; },
       Zeus: () => { favor("Zeus", 1); return "The sky darkens, then clears. Zeus, father of gods and men, who keeps the law of guests. He is pleased."; },
       Apollo: () => { G.data.archeryXp += 40; return "Bright Apollo, the far-shooter. Your hands remember a bow better than they did."; },
@@ -16837,7 +16889,7 @@ class UIScene extends Phaser.Scene {
     this.loreBook = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 12, "What you know", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 38, "Investigate things in the world with Q. Each study is a Gnosis check that may deepen your understanding of that kind of thing.", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 38, "Investigate things with Q, and listen when people talk: each time, you may learn one thing more about that kind of thing.", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const ids = Object.keys(G.data.lore.tier).filter((id) => LORE[id]);
     ids.sort((a, b) => LORE[a].category.localeCompare(LORE[b].category) || LORE[a].name.localeCompare(LORE[b].name));
     if (!this.loreSel || !ids.includes(this.loreSel)) this.loreSel = ids[0] ?? "";
@@ -16860,11 +16912,17 @@ class UIScene extends Phaser.Scene {
       const rx = x0 + 290, rw = w - 310;
       root.add(this.add.rectangle(rx - 12, y0 + 64, 1, h - 90, 0x6b4a2b).setOrigin(0, 0));
       root.add(this.add.text(rx, y0 + 66, t >= 1 ? d.name : d.vague[0].toUpperCase() + d.vague.slice(1), { ...font, fontSize: "20px" }));
-      root.add(this.add.text(rx, y0 + 94, `Understanding: ${TIERS[t]}  ${pips(t)}`, { ...font, fontSize: "13px", color: "#fbe39a" }));
-      root.add(this.add.text(rx, y0 + 122, loreLines(d, t).join("\n\n"), { ...font, fontSize: "14px", lineSpacing: 2, wordWrap: { width: rw } }));
-      if (t < 3) {
-        const gn = G.data.aretai.Gnosis ?? 3, target = Math.max(0, Math.min(12, gn + TIER_MOD[t + 1] + RARITY_MOD[d.rarity] + Math.min(MAX_PERSEVERANCE, G.data.lore.fails[this.loreSel] ?? 0)));
-        root.add(this.add.text(rx, y0 + h - 50, `Next tier, ${TIERS[t + 1]}: a Gnosis check succeeds on 1–${target} of 12 (+2 in Hera's hour).`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: rw } }));
+      const all = factsOf(this.loreSel), has = new Set(G.knownFacts(this.loreSel)), known = all.filter((f) => has.has(f.key));
+      root.add(this.add.text(rx, y0 + 94, `${known.length} of ${all.length} things known · ${TIERS[t]}  ${pips(t)}`, { ...font, fontSize: "13px", color: "#fbe39a" }));
+      const lines = t <= 0 ? [`You don't know what ${d.vague} is yet. Investigate one (Q), or listen to people talk.`] : known.map((f) => /^(habit|full)/.test(f.key) ? `${f.label}: ${f.text}` : f.text);
+      const left = all.length - known.length;
+      if (t > 0 && left) lines.push(`· · ·  ${left} thing${left === 1 ? "" : "s"} more to learn`);
+      const body = this.add.text(rx, y0 + 122, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 4, wordWrap: { width: rw } });
+      root.add(body);
+      const next = nextFact(this.loreSel, G.knownFacts(this.loreSel));
+      if (next) {
+        const gn = G.data.aretai.Gnosis ?? 3, target = Math.max(0, Math.min(12, gn + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + Math.min(MAX_PERSEVERANCE, G.data.lore.fails[this.loreSel] ?? 0)));
+        root.add(this.add.text(rx, y0 + h - 50, `Studying it (Q) teaches one thing more on a Gnosis roll of 1–${target} of 12 (+2 in Hera's hour; deeper things come harder).`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: rw } }));
       }
     }
     root.add(this.add.text(W / 2, y0 + h - 22, "K or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
