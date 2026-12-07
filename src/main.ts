@@ -3090,8 +3090,11 @@ abstract class PlayScene extends Phaser.Scene {
    * Ourania (aim) and Archery practice narrow it; distance widens it; Apollo's hour steadies the hand.
    */
   spread(dist: number) {
-    const our = G.data.aretai.Ourania ?? 3;
-    let r = Math.max(2, 26 - 2 * our - 2 * G.archery) * (0.45 + dist / BOW_RANGE);
+    // Ourania is the eye; practice is worth at most one point of it. A near spread that tightens steadily with the eye,
+    // plus a growth with distance (as its square) that falls away as the eye sharpens: at Ourania 3 a shot is wild past
+    // a short throw; at 6 true at middle range and loose far out; at 10 true out to most of a bowshot; 12, true anywhere.
+    const s = (G.data.aretai.Ourania ?? 3) + 0.1 * G.archery, u = dist / 100;
+    let r = Math.max(2.5, 12.5 - 1.05 * s) + 26 * Math.pow(0.8, s) * u * u;
     if (G.patron?.aretai === "Ourania") r *= 0.75;
     r *= Math.max(0.5, 1 - 0.08 * G.boon("Apollo"));
     if (G.exhausted) r *= 1.4;
@@ -3198,8 +3201,8 @@ abstract class PlayScene extends Phaser.Scene {
       }
       again(`"Give me more, more!" He drains it in one swallow. "This is ambrosia and nectar! Our vines make nothing like it." (${3 - r.drunk} more and he's done for.)`);
     } });
-    opts.push({ label: "Sing to him of Galatea (Ourania)", fn: () => {
-      const inst = curInstrument(), need = Math.max(1, (G.data.aretai.Ourania ?? 3) + inst.power + (G.lore("nereid") >= 1 ? 1 : 0) - 1), roll = d12();
+    opts.push({ label: "Sing to him of Galatea (Pneuma)", fn: () => {
+      const inst = curInstrument(), need = Math.max(1, (G.data.aretai.Pneuma ?? 3) + inst.power + (G.lore("nereid") >= 1 ? 1 : 0) - 1), roll = d12();
       if (roll <= need) { r.calmDay = today; r.friend++; a.appeased = true; r.trapped = false; again(`You sing of the Nereid who walks on the foam, whiter than milk, and of the giant who sits on the cliff and calls to her. His great eye fills, and spills, and he weeps like rain off a roof. "Nobody has ever sung to me of her." He is gentle with you after that. (d12 ${roll}, needed 1–${need})${r.friend === 3 ? "\n\nHe calls you his friend now, the only one he has." : ""}`); }
       else { ui(this).closeTalk(); G.say(`"What do you know of her, little worm?" Your song has only made him angry. (d12 ${roll}, needed 1–${need})`); fight(); }
     } });
@@ -10460,8 +10463,8 @@ class WildScene extends PlayScene {
         } });
         break;
       case "piper": {
-        const inst = curInstrument(), skill = Math.max(1, (G.data.aretai.Ourania ?? 3) + inst.power + 1);
-        opts.push({ label: `Play against him (${inst === INSTRUMENTS.voice ? "your voice" : inst.name.toLowerCase()}; Ourania)`, fn: () => {
+        const inst = curInstrument(), skill = Math.max(1, (G.data.aretai.Pneuma ?? 3) + inst.power + 1);
+        opts.push({ label: `Play against him (${inst === INSTRUMENTS.voice ? "your voice" : inst.name.toLowerCase()}; Pneuma)`, fn: () => {
           const roll = d12();
           if (roll <= skill) { const v = G.addFavor("Dionysus", 1, 6); G.earn("Kleos", 1, "you outplayed a satyr"); end(`Your tune goes up and up and comes down just right. He throws his pipes in the grass, then picks them up again, and hands over the wine with a bow. (${give("Wine", 1)}; ${favorNow("Dionysus", v)}; d12 ${roll}, needed 1–${skill})`); }
           else { G.addFatigue(15); end(`He plays you into the ground, and then makes you dance to it until you drop. "Better than Marsyas did against Apollo," he says kindly. "At least I didn't skin you." (−15 Energy; d12 ${roll}, needed 1–${skill})`); }
@@ -10597,7 +10600,7 @@ class WildScene extends PlayScene {
         if (held.id === "Wine" && (kind === "satyr" || kind === "centaur")) { lair.rel++; welcome(`WINE! ${kind === "satyr" ? "The whole den roars" : "The centaurs stamp and cheer"}. It counts for two days of welcome.`); return; }
         welcome(`You set down your ${ITEMS[held.id].name.toLowerCase()}. ${kind === "satyr" ? "It vanishes into the den in a moment." : kind === "centaur" ? "The eldest takes it with a nod." : "It is taken gravely, and passed from hand to hand."}`);
       } });
-      const chk = { grotto: ["Pneuma", "Sit by the pool in silence (Pneuma)"], camp: ["Phoenix", "Ask to share their fire (Phoenix)"], den: ["Aiolos", "Join the carouse (Aiolos)"], seacave: ["Ourania", "Sing to them from the rocks (Ourania)"] }[lair.id];
+      const chk = { grotto: ["Pneuma", "Sit by the pool in silence (Pneuma)"], camp: ["Phoenix", "Ask to share their fire (Phoenix)"], den: ["Aiolos", "Join the carouse (Aiolos)"], seacave: ["Pneuma", "Sing to them from the rocks (Pneuma)"] }[lair.id];
       opts.push({ label: chk[1], fn: () => {
         const a = G.data.aretai[chk[0]] ?? 3, roll = d12(), need = a + 2 + rung, odds = `(d12 ${roll}, needed 1–${need})`;
         if (roll <= need) welcome({ grotto: "You sit by the dripping water until you forget yourself. When you look up, they are sitting with you.", camp: "They make room by the fire, and you trade stories until the meat is done.", den: "You dance until the cave spins. They carry you out on their shoulders.", seacave: "Your song goes into the cave, and after a long while their voices come back with it." }[lair.id] + ` ${odds}`);
@@ -15219,15 +15222,15 @@ class UIScene extends Phaser.Scene {
     SOUND.sfx("find"); G.note("learnSong");
     return `(You know ${songName(m)}: ${HARMONIAI[m.mode].name}, ${m.notes.join("-")}. ${m.desc} Hold V and play it.)`;
   }
-  /** Perform a melody you know: an Art. A d12 against Ourania, helped by the instrument, the god's hour, the Muses and Apollo. */
+  /** Perform a melody you know: an Art. A d12 against Pneuma, helped by the instrument, the god's hour, the Muses and Apollo. */
   performSong(m: Melody) {
     const inst = curInstrument(), today = G.dayNumber;
     const verb = inst.id === "voice" ? "sing" : `play ${inst.name}:`;
     if (G.data.songUsed[m.id] === today) { G.say(`You ${verb} ${songName(m)}. Today it is only a tune: its power is spent until tomorrow.`); return; }
-    const b = labor(EFFORT.hand, 1, "Ourania"); if (b === null) return;
+    const b = labor(EFFORT.hand, 1, "Pneuma"); if (b === null) return;
     const skill = UIScene.songSkill(m, inst);
     const roll = d12();
-    if (roll > skill) { G.say(`You ${verb} ${songName(m)}, but it doesn't quite come together (Ourania d12 ${roll}, needed 1–${skill}). Try again.${b}`); return; }
+    if (roll > skill) { G.say(`You ${verb} ${songName(m)}, but it doesn't quite come together (Pneuma d12 ${roll}, needed 1–${skill}). Try again.${b}`); return; }
     const strong = roll <= Math.ceil(skill / 2);
     const out = this.play()?.songEffect(m.id, strong) ?? null;
     if (out === null) { G.say(`You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
@@ -15235,7 +15238,7 @@ class UIScene extends Phaser.Scene {
     G.say(`You ${verb} ${songName(m)}${strong ? ", and it rings true" : ""} (d12 ${roll}, needed 1–${skill}). ${out}${b}`);
   }
   static songSkill(m: Melody, inst = curInstrument()) {
-    return Math.max(1, (G.data.aretai.Ourania ?? 3) + inst.power + (inst.gods.includes(m.god) ? 1 : 0) + (G.patron?.god === m.god ? 2 : 0) + (G.songOn("muse") ? 2 : 0) + (G.crownHas("laurel") ? 1 : 0) + (G.wreathHas("laurel") && (G.data.scene === "House" || G.data.scene === "Farm") ? 1 : 0) + Math.max(0, G.boon("Apollo")) - m.hard);
+    return Math.max(1, (G.data.aretai.Pneuma ?? 3) + inst.power + (inst.gods.includes(m.god) ? 1 : 0) + (G.patron?.god === m.god ? 2 : 0) + (G.songOn("muse") ? 2 : 0) + (G.crownHas("laurel") ? 1 : 0) + (G.wreathHas("laurel") && (G.data.scene === "House" || G.data.scene === "Farm") ? 1 : 0) + Math.max(0, G.boon("Apollo")) - m.hard);
   }
   /** While V is held: the harmonia, the eight steps, and the melodies you know. */
   drawSing() {
@@ -16221,7 +16224,7 @@ class UIScene extends Phaser.Scene {
     const worst = favors.filter(([, f]) => f <= -4).sort((x, y) => x[1] - y[1])[0] ?? null;
     const tier = best ? (best[1] >= 10 ? 4 : best[1] >= 8 ? 3 : best[1] >= 4 ? 2 : 1) : 0;
     makePortrait(this, "portrait", G.stage.look === "elder" ? { ...G.data.look, hair: greyHair(G.data.look.hair) } : G.data.look, first, second, best?.[0] ?? null, tier, worst?.[0] ?? null);
-    const EPITHET: Record<string, string> = { Phoenix: "the Charming", Kardia: "the Hunter", Oikos: "of the Hearth", Techne: "the Skilled", Metis: "the Cunning", Gnosis: "the Knowing", Logos: "the Well-spoken", Ourania: "the Sweet-voiced", Pneuma: "the Inspired", Aiolos: "the Swift-footed", Thymos: "the Bold", Kratos: "the Strong" };
+    const EPITHET: Record<string, string> = { Phoenix: "the Charming", Kardia: "the Hunter", Oikos: "of the Hearth", Techne: "the Skilled", Metis: "the Cunning", Gnosis: "the Knowing", Logos: "the Well-spoken", Ourania: "the Far-seeing", Pneuma: "the Inspired", Aiolos: "the Swift-footed", Thymos: "the Bold", Kratos: "the Strong" };
     const favorWord = best ? `${best[1] >= 10 ? "chosen of" : best[1] >= 8 ? "dear to" : best[1] >= 4 ? "beloved of" : "noticed by"} ${best[0]}` : "";
     const title = `${G.data.name || "You"} ${EPITHET[first]}${favorWord ? `, ${favorWord}` : ""}`;
     const { root, font, x0, y0, h } = this.sheetFrame(title, `${b ? `${b.sign} · born to ${b.birthright} · ${G.data.lifeStage < 3 ? "raised toward" : "trained in"} ${b.training} · ` : ""}${G.stage.name}, age ${G.age}`, 586);
