@@ -17,6 +17,7 @@ import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
+import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere } from "./deeds";
 import * as FAMILY from "./family";
 import { advance, toNext, toNextWords } from "./steps";
 import { factsOf, nextFact, registerFacts, type Fact } from "./knowledge";
@@ -5456,7 +5457,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -14280,6 +14281,7 @@ class UIScene extends Phaser.Scene {
       "",
       "ERRANDS",
       "Now and then someone looks troubled: a villager, a neighbor in the village, a traveler on the road, a farmer, the folk of a hut. Ask what's wrong. Something lost out in a certain stretch of country (it glints when you come near: nearer with Kardia); a goat or ewe strayed (hold out food, or a crook, and lead it home on a cord); someone gone into the cave who never came out (find them, and they follow your light up the ladder); a sealed tablet to carry to a farm or hut, and the answer back; something to gather fresh in a certain land; a traveler to walk safely to the village. Sometimes a beast or the dead are there first. One errand at a time; the journal (J) says where and how many days are left, and your map (use the Map item) marks it ✕. A traveler waits at the inn: give it to Eudora.",
+      "Great deeds: the four villagers have bigger things to ask, one at a time, each further out than the last: past the hills, into the caves, to the giants' walls and the citadels' treasuries, after the monsters of the far roads, to Delphi, the Cyclops, the Gorgon, the Hydra and at last the Minotaur. Ask them if anything wants doing out in the world; when one is done, the next is asked the day after (Theron, Lykos, Myrrhine and Eudora take turns). Your map marks the place ★ once anyone knows where it is; O lists the deed with your quests.",
       "",
       "HEARSAY",
       "People talk of what they know: chatting with villagers and neighbors, passing the time with travelers on the road, sitting by a hut's fire, talking with your friends. Now and then it teaches you what some plant, beast, sign or wonder is (Basics), and someone who knows it well (a hunter about deer, the beekeeper about bees) tells you how it behaves (Deep). Whether you take anything away is a Logos check, once a conversation: easiest by a fire or at a farm table, harder in passing chat in the village. A good listener (high Logos) learns often; others, now and then. Sometimes it's a recipe instead. Full understanding you must study yourself (Q).",
@@ -14353,7 +14355,7 @@ class UIScene extends Phaser.Scene {
       ["C", "Crafting by hand"],
       ["R", "The Arts: rites and weaving"],
       ["J", "Journal"],
-      ["O", "Your quests: errands, requests, favors"],
+      ["O", "Your quests: errands, requests, favors, great deeds"],
       ["L", "Past messages"],
       ["K", "Lore book (Q closes it too)"],
       ["F", "The gods"],
@@ -14945,6 +14947,7 @@ class UIScene extends Phaser.Scene {
     this.requestOptions(v, opts);
     this.errandOptions({ type: "villager", id: v.id, name: v.name, female: ["eudora", "myrrhine"].includes(v.id) }, opts, (t) => this.talkTo(v, t), 25);
     this.rumorOptions(v, opts);
+    this.deedOptions(v, opts);
     if (v.id === "theron") opts.push({ label: "Trade at the mill", fn: () => this.openMarket("mill") });
     const SELL_TO: Record<string, [string, string, string]> = {
       eudora: ["Offer her food or drink for the inn", "the innkeeper", `"Food and drink, always: my guests are hungry and thirsty. Wine above all. Flowers for the tables, if they're cheap."`],
@@ -15421,6 +15424,37 @@ class UIScene extends Phaser.Scene {
     ], v.id);
   }
 
+  /** The ladder of great deeds (deeds.ts): each asked by its own villager, the next the day after the last is done. */
+  deedOptions(v: Villager, opts: { label: string; fn: () => void }[]) {
+    const d = (G.data.deeds ??= newDeeds()), deed = DEEDS[d.step];
+    if (!deed || deed.from !== v.id) return;
+    const words = () => deed.ask.replace("{where}", deedWhere(G, deed));
+    if (d.said !== d.step) {
+      if (d.doneDay === G.dayNumber) return; // one deed a day: the next waits for tomorrow
+      opts.push({ label: `Ask ${v.name} if anything wants doing, out in the world`, fn: () => {
+        if (G.data.lifeStage < deed.stage) { this.talkTo(v, `${v.name} looks you up and down, kindly. "Not for you, not yet. Grow a little, and ask me again."`); return; }
+        d.said = d.step; d.base = deedBase(G, d.step); d.where = deed.place?.(G); G.note("deed:take");
+        this.talkTo(v, `${words()}
+
+(${cap1(TIER_NAME[deed.tier])}: ${deed.title}. ${deed.how}${deed.place?.(G) ? " Your map (use the Map item) marks the place ★." : ""} O lists it with your quests.)`);
+      } });
+      return;
+    }
+    const [ok, prog] = deed.check(deedCtx(G));
+    if (!ok) { opts.push({ label: `Ask ${v.name} about "${deed.title}"`, fn: () => this.talkTo(v, `${words()}
+
+(${deed.how} ${cap1(prog)}.)`) }); return; }
+    opts.push({ label: `Tell ${v.name}: ${deed.title}, done`, fn: () => {
+      const got = deed.reward(G); this.changeRel(v.id, 2);
+      d.step++; d.said = -1; d.base = {}; d.where = undefined; d.doneDay = G.dayNumber; G.note("deed"); G.merit(3, "a great deed done");
+      const next = DEEDS[d.step];
+      this.talkTo(v, `${deed.thanks}
+
+(${cap1(got)}. +2 with ${v.name}.)${next ? `
+
+(Tomorrow, ask ${VILLAGERS[next.from].name} if anything wants doing: ${TIER_NAME[next.tier]}.)` : "\n\n(There are no greater deeds the village can ask of you. The rest of the world is yours.)"}`);
+    } });
+  }
   rumorOptions(v: Villager, opts: { label: string; fn: () => void }[]) {
     const today = G.dayNumber;
     const open = G.data.rumors.find((r) => r.from === v.id && !r.told);
@@ -15728,6 +15762,8 @@ class UIScene extends Phaser.Scene {
     if (er) add("ERRAND", [`• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.${er.from?.name ? ` (For ${er.from.name}.)` : ""}`]);
     add("REQUESTS", G.data.requests.map((q) => `• ${UIScene.reqText(q)}`));
     add("THE GODS ASK", Object.entries(G.data.divine.quests).filter(([, q]) => q).map(([g, q]) => `• ${g}: ${q!.qty} ${ITEMS[q!.item].name.toLowerCase()}, to any shrine of ${g}. You have ${UIScene.countQ(q!.item)}.`));
+    { const dd = G.data.deeds, de = dd ? DEEDS[dd.step] : undefined;
+      if (dd && de && dd.said === dd.step) { const [ok, prog] = de.check(deedCtx(G)); add("A GREAT DEED", [`• ${de.title}, for ${VILLAGERS[de.from].name} (${TIER_NAME[de.tier]}). ${ok ? `Done: go and tell ${VILLAGERS[de.from].name}.` : `${cap1(prog)}.`} ${de.how}${de.place || de.rumor ? ` Where: ${deedWhere(G, de)}.` : ""}`]); } }
     const ts = G.data.tir, st = TIRESIAS[ts.step];
     add(G.data.family?.elder ? "FAMILY" : "AT HOME", familyLines());
     if (st && ts.said === ts.step) add("TIRESIAS", [`• ${st.title}. ${st.check(this.tirCtx())[0] ? "Done: go and tell him." : `${st.check(this.tirCtx())[1]}.`} ${st.how}`]);
@@ -17249,7 +17285,8 @@ class UIScene extends Phaser.Scene {
     for (const st of Object.values(G.data.sites)) for (let y = st.y0; y < st.y0 + st.h; y++) for (let x = st.x0; x < st.x0 + st.w; x++) if (!cells.has(`${x},${y}`)) cells.set(`${x},${y}`, st.kind === "isle" ? 7 : st.terrain);
     const here = G.data.scene === "Wild" ? [G.data.wx, G.data.wy] : G.data.scene === "Village" ? [0, 1] : [0, 0];
     const er = errandOn(), mark = er ? (er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found") ? null : er.where.split(",").map(Number) : null;
-    const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])).concat(mark ? [mark[0]] : []), ys = [...cells.keys()].map((k) => Number(k.split(",")[1])).concat(mark ? [mark[1]] : []);
+    const dd = G.data.deeds, dk = dd && dd.said === dd.step && DEEDS[dd.step] ? (DEEDS[dd.step].place?.(G) ?? dd.where) : undefined, dmark = dk ? dk.split(",").map(Number) : null;
+    const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])).concat(mark ? [mark[0]] : [], dmark ? [dmark[0]] : []), ys = [...cells.keys()].map((k) => Number(k.split(",")[1])).concat(mark ? [mark[1]] : [], dmark ? [dmark[1]] : []);
     const minX = Math.min(...xs, here[0]), maxX = Math.max(...xs, here[0]), minY = Math.min(...ys, here[1]), maxY = Math.max(...ys, here[1]);
     const aw = w - 40, ah = h - 150, c = Math.max(4, Math.min(48, Math.floor(aw / (maxX - minX + 1)), Math.floor(ah / (maxY - minY + 1))));
     const ox = x0 + 20 + (aw - c * (maxX - minX + 1)) / 2, oy = y0 + 54 + (ah - c * (maxY - minY + 1)) / 2;
@@ -17272,6 +17309,12 @@ class UIScene extends Phaser.Scene {
       if (!cells.has(`${mark[0]},${mark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
       root.add(this.add.text(mx + c / 2, my + c / 2, "✕", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#f2c14e", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
     }
+    // The great deed's place: a star.
+    if (dmark) {
+      const [mx, my] = at(dmark[0], dmark[1]);
+      if (!cells.has(`${dmark[0]},${dmark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
+      root.add(this.add.text(mx + c / 2, my + c / 2, "★", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#ffe9a0", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
+    }
     const [fx, fy] = at(0, 0);
     root.add(this.add.text(fx + c / 2, fy + c / 2, "⌂", { ...font, fontSize: `${Math.max(10, Math.min(20, c))}px`, color: "#3a1a10" }).setOrigin(0.5));
     const [hx, hy] = at(here[0], here[1]), home = !here[0] && !here[1], you = this.add.circle(hx + (home ? c * 0.8 : c / 2), hy + (home ? c * 0.2 : c / 2), Math.max(2, c / (home ? 6 : 4)), 0xd8402a).setStrokeStyle(1, 0xffffff);
@@ -17283,7 +17326,7 @@ class UIScene extends Phaser.Scene {
       root.add(this.add.rectangle(lx, ly + 2, 12, 12, COL[t] ?? 0x999999).setOrigin(0, 0));
       root.add(this.add.text(lx + 16, ly, terrain(t)?.name ?? "", { ...font, fontSize: "12px" }));
     });
-    root.add(this.add.text(W / 2, y0 + h - 24, `⌂ your farm  ·  red: you are here${mark ? "  ·  ✕ your errand" : ""}  ·  any key or click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 24, `⌂ your farm  ·  red: you are here${mark ? "  ·  ✕ your errand" : ""}${dmark ? "  ·  ★ your great deed" : ""}  ·  any key or click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const close = () => { this.mapPanel?.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", close); this.input.off("pointerdown", close); };
     this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", close); this.input.on("pointerdown", close); });
   }
