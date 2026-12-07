@@ -1,4 +1,4 @@
-"""The hoe turns tilled (or watered) soil back to grass; not under a crop."""
+"""Left click (useItem) on tilled soil leaves it; the hoe's right click (interactNow -> unhoe) rakes it back to grass, not under a crop."""
 import asyncio, sys
 sys.path.insert(0, "/home/claude/works-and-days/tests")
 from wayfarers import U
@@ -18,11 +18,11 @@ async def main():
         await pg.evaluate("window._log=[]; const s0=G.say.bind(G); G.say=(t)=>{window._log.push(t); s0(t)}; 0")
         r = await pg.evaluate(f"""(()=>{{ const s={F}; G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='hoe');
           const free=[]; for(let y=8;y<30&&free.length<2;y++) for(let x=26;x<44&&free.length<2;x++) if(s.objects.getTileAt(x,y)?.index==null||s.objects.getTileAt(x,y).index===-1) if(!G.data.ground[x+','+y]&&s.baseGround[y][x]!==s.baseGround[0][0]-999) free.push([x,y]);
-          const out=[]; const use=(x,y)=>{{ s.facingTile=()=>[x,y]; G.essence={{...G.essenceMax}}; G.data.fatigue=0; s.useItem(); return [G.data.ground[x+','+y]??'grass', s.groundLayer.getTileAt(x,y).index]; }};
+          const out=[]; const use=(x,y)=>{{ s.facingTile=()=>[x,y]; G.essence={{...G.essenceMax}}; G.data.fatigue=0; s.useItem(); return [G.data.ground[x+','+y]??'grass', s.groundLayer.getTileAt(x,y).index]; }}; const rc=(x,y)=>{{ s.facingTile=()=>[x,y]; s.current=null; G.essence={{...G.essenceMax}}; G.data.fatigue=0; s.interactNow(); return [G.data.ground[x+','+y]??'grass', s.groundLayer.getTileAt(x,y).index]; }};
           const a=free[0]; let c=null; for(let y=a[1]+2;y<30&&!c;y++) for(let x=26;x<44&&!c;x++){{ const o=s.objects.getTileAt(x,y)?.index??-1; if(o===-1&&!G.data.ground[x+','+y]&&s.baseGround[y][x]===s.baseGround[a[1]][a[0]]) c=[x,y]; }} const base=s.baseGround[a[1]][a[0]];
-          out.push(['till',use(...a)]); out.push(['untill',use(...a), 'base', base]);
-          use(...c); s.setGround(c[0],c[1],'wet'); out.push(['wet untill',use(...c)]);
-          use(...c); G.data.crops[c[0]+','+c[1]]={{id:'Millet',day:G.dayNumber,dryNights:0}}; out.push(['crop',use(...c)]);
+          out.push(['till',use(...a)]); out.push(['left again',use(...a)]); out.push(['right click',rc(...a), 'base', base]); out.push(['right on grass',rc(...a)]);
+          use(...c); s.setGround(c[0],c[1],'wet'); out.push(['wet right',rc(...c)]);
+          use(...c); G.data.crops[c[0]+','+c[1]]={{id:'Millet',day:G.dayNumber,dryNights:0}}; out.push(['crop right',rc(...c)]);
           return out; }})()""")
         for x in r: print(x)
         print(await pg.evaluate("window._log.join(' | ')"))

@@ -1726,6 +1726,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (performance.now() - ui(this).closedByE < 150) return; // that E press closed a panel
     if (this.boat) { this.disembark(); return; }
     if (this.current) { this.faceToward(this.current.x, this.current.y); this.current.act(); }
+    else if ((this as unknown as FarmScene).unhoe?.()) return; // the hoe's right click rakes a furrow flat
     else if (this.cursorMode && !this.cursorInReach()) this.tooFar();
   }
   /** Space or a left click: work with what you hold. */
@@ -6898,6 +6899,18 @@ class FarmScene extends PlayScene {
     G.data.cleared.push(`${x},${y}`);
   }
 
+  /** Right click with the hoe: rake bare tilled soil flat, back to grass. */
+  unhoe(): boolean {
+    if (G.selectedItem?.id !== "hoe") return false;
+    const [x, y] = this.facingTile();
+    if (x < 0 || y < 0 || x >= MW || y >= MH || !G.data.ground[`${x},${y}`]) return false;
+    if (this.cursorMode) { const [lx, ly] = this.lookPoint(); this.faceToward(lx, ly); }
+    this.gesture("act");
+    if (G.data.crops[`${x},${y}`]) { G.say("Something is growing there."); return true; }
+    const b = labor(EFFORT.till * 0.5, 1, "Oikos"); if (b === null) return true;
+    this.setGround(x, y, null); G.say(`You rake the furrow flat and let the grass have it back.${b}`); return true;
+  }
+
   useItem() {
     const [x, y] = this.facingTile();
     if (x < 0 || y < 0 || x >= MW || y >= MH) return;
@@ -6921,10 +6934,7 @@ class FarmScene extends PlayScene {
         if (obj !== -1 && obj !== T.FLOWERS) { G.say("Clear the ground first."); return; }
         if (this.baseGround[y][x] === T.PATH) { G.say("Leave the path to the road."); return; }
         if (inPen(x, y)) { G.say("Not in the goat pen."); return; }
-        if (soil) { // turn worked soil back to grass
-          if (G.data.crops[`${x},${y}`]) { G.say("Something is growing there."); return; }
-          const b = labor(EFFORT.till * 0.5, 1, "Oikos"); if (b === null) return;
-          this.setGround(x, y, null); G.say(`You rake the furrow flat and let the grass have it back.${b}`); return; }
+        if (soil) { G.say("This soil is already tilled. (Right click with the hoe to rake it back to grass.)"); return; }
         { const b = labor(EFFORT.till, 2, "Oikos"); if (b === null) return;
           if (obj === T.FLOWERS) this.clearObject(x, y);
           this.setGround(x, y, "tilled"); G.say(`You break the ground.${b}`); rollFind("hoe", FIND_CHANCE.hoe); }
@@ -14246,7 +14256,7 @@ class UIScene extends Phaser.Scene {
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [
       "THE HOMESTEAD",
-      "Hoe tills (and turns bare tilled soil back to grass), the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
+      "Hoe tills (right click rakes bare tilled soil back to grass), the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
       "Sow on tilled soil and water daily; crops watered every night or sown in their god's hour grow finer (★). Sell at the pithos.",
       "Working animals (Theron at the mill: hound, donkey, ox and ard; a horse-breeder on the windswept plains: a riding horse). E on one to bring it along or leave it home. The hound finds game, runs down hares, holds deer and boar at bay, guards you and keeps the fox off; the yoked ox ploughs where you walk; the donkey's panniers take what your pack can't; ride the horse. Those kept at home eat from the manger at night.",
       "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
@@ -14326,6 +14336,7 @@ class UIScene extends Phaser.Scene {
       ["", "DOING"],
       ["Space, left click", "Use what you hold: tool, weapon, food, clothes"],
       ["E, right click", "Talk, open, pick, take; calm a beast (food in hand)"],
+      ["", "With the hoe: rake tilled soil back to grass"],
       ["Q", "Study what is in front of you"],
       ["1 – 0, wheel", "Choose an item from the hotbar"],
       ["Hold Space, click", "Aim, then shoot or throw (bow, sling, spear)"],
