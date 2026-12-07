@@ -6921,7 +6921,10 @@ class FarmScene extends PlayScene {
         if (obj !== -1 && obj !== T.FLOWERS) { G.say("Clear the ground first."); return; }
         if (this.baseGround[y][x] === T.PATH) { G.say("Leave the path to the road."); return; }
         if (inPen(x, y)) { G.say("Not in the goat pen."); return; }
-        if (soil) { G.say("This soil is already tilled."); return; }
+        if (soil) { // turn worked soil back to grass
+          if (G.data.crops[`${x},${y}`]) { G.say("Something is growing there."); return; }
+          const b = labor(EFFORT.till * 0.5, 1, "Oikos"); if (b === null) return;
+          this.setGround(x, y, null); G.say(`You rake the furrow flat and let the grass have it back.${b}`); return; }
         { const b = labor(EFFORT.till, 2, "Oikos"); if (b === null) return;
           if (obj === T.FLOWERS) this.clearObject(x, y);
           this.setGround(x, y, "tilled"); G.say(`You break the ground.${b}`); rollFind("hoe", FIND_CHANCE.hoe); }
@@ -14243,7 +14246,7 @@ class UIScene extends Phaser.Scene {
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [
       "THE HOMESTEAD",
-      "Hoe tills, the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
+      "Hoe tills (and turns bare tilled soil back to grass), the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
       "Sow on tilled soil and water daily; crops watered every night or sown in their god's hour grow finer (★). Sell at the pithos.",
       "Working animals (Theron at the mill: hound, donkey, ox and ard; a horse-breeder on the windswept plains: a riding horse). E on one to bring it along or leave it home. The hound finds game, runs down hares, holds deer and boar at bay, guards you and keeps the fox off; the yoked ox ploughs where you walk; the donkey's panniers take what your pack can't; ride the horse. Those kept at home eat from the manger at night.",
       "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
