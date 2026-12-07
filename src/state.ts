@@ -1,3 +1,4 @@
+import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE } from "./creation";
 import { familyDawn, growUp, type FamilyRec } from "./family";
 import { advance, toNextWords } from "./steps";
@@ -230,6 +231,8 @@ export interface SaveData {
   foretold?: { key: string; text: string }[];
   /** Rowing on from the open sea: the next new screen is sea too. */
   fromSea?: boolean;
+  /** Expertises (expertise.ts): levels, practice toward the next, practice today. */
+  ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
   anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; tirShrine?: string; tirGrave?: string };
@@ -401,6 +404,9 @@ export class GameState {
   /** Something happened that Tiresias may ask after: count it. */
   note(ev: string, n = 1) {
     this.data.tir.ev[ev] = (this.data.tir.ev[ev] ?? 0) + n;
+    const ci = ev.indexOf(":"), exs = EX_EVENTS[ev] ?? (ci > 0 ? EX_EVENTS[ev.slice(0, ci + 1)] : undefined);
+    if (exs) for (const id of exs) this.practice(id, n);
+    if (ev.startsWith("kill:") && ev !== "kill:brigand") this.practice("hunting", 2);
     const m = MERIT[ev] ?? (ev.startsWith("kill:") ? MERIT_KILL[ev.slice(5)] : ev.startsWith("myth:") || ev.startsWith("lair:") ? MERIT_MEET : undefined);
     if (m) this.merit(m[0], m[1], m[2], m[3]);
     if (ev === "learnSong") this.earn("Pathos", 1, "a song learned by heart");
@@ -451,7 +457,7 @@ export class GameState {
     d.ground ??= {}; d.treeHits ??= {};
     d.goats ??= START_GOATS.map((g) => ({ ...g }));
     d.manger ??= 2; d.beasts ??= []; d.wonders ??= { known: [], on: {} }; d.trough ??= 2; d.hiveDay ??= -1;
-    d.homeLevel ??= 1; /* (an older life already has the cottage) */ d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); d.history ??= []; d.grows ??= {}; d.dyed ??= {};
+    d.homeLevel ??= 1; /* (an older life already has the cottage) */ d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); if (!d.ex) { d.ex = newEx(); let pts = d.archeryXp ?? 0, lv = 0; const cap = (d.aretai?.Ourania ?? 3) - 1; while (lv < cap && pts >= exNeed(lv + 1)) { pts -= exNeed(lv + 1); lv++; } if (lv) d.ex.lv.archery = lv; d.ex.pts.archery = pts; } /* old archery practice becomes the Archery Expertise */ d.history ??= []; d.grows ??= {}; d.dyed ??= {};
     if (!d.seedsGiven) { d.seedsGiven = true; const g = Object.create(GameState.prototype) as GameState; g.data = d; for (const [c, n] of START_SEEDS) g.addItem(seedId(c), n); }
     d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; if (d.lore) d.lore.facts ??= {}; d.untold ??= []; d.offended ??= {}; d.humble ??= 0; d.awe ??= {}; d.toldDay ??= -1; d.kharis ??= { pts: 0, month: -1, gifts: 0, days: {}, why: "", bestN: 0, best: { ...(d.favor ?? {}) } }; d.favorPts ??= {}; d.light ??= { on: false, torch: 120, oil: 480 }; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
     if (!d.spearGiven) { d.spearGiven = true; if (!d.slots.some((s) => s?.id === "spear")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("spear", 1); } }
@@ -623,7 +629,32 @@ export class GameState {
     return `${where} · ${dist === 1 ? "a stadion" : `${dist} stadia`} from home`;
   }
   /** Your understanding of a kind of thing: 0 Unknown, 1 Basics, 2 Deep, 3 Full. */
-  get archery() { return Math.min(ARCHERY.maxLevel, Math.floor(this.data.archeryXp / ARCHERY.perLevel)); }
+  get archery() { return this.ex("archery"); }
+  /** An Expertise's level as it counts now: never at or above its Arete. */
+  ex(id: string): number {
+    const d = EX[id], lv = this.data.ex?.lv[id] ?? 0; if (!d || !lv) return 0;
+    return Math.max(0, Math.min(lv, (this.data.aretai[d.arete] ?? 3) - 1));
+  }
+  /**
+   * Practice at an Expertise: from doing (a little a day at most), or from a teacher (teach: no daily limit).
+   * Enough practice raises it a level, unless its Arete holds it back.
+   */
+  practice(id: string, n = 1, teach = false): void {
+    const d = EX[id]; if (!d || n <= 0) return;
+    const x = (this.data.ex ??= newEx()), today = this.dayNumber;
+    if (!teach) {
+      const [day, got] = x.day[id] ?? [-1, 0], left = (d.day ?? EX_DAY) - (day === today ? got : 0);
+      n = Math.min(n, left); if (n <= 0) return;
+      x.day[id] = [today, (day === today ? got : 0) + n];
+    }
+    x.pts[id] = (x.pts[id] ?? 0) + n;
+    for (;;) {
+      const lv = x.lv[id] ?? 0, need = exNeed(lv + 1);
+      if (x.pts[id] < need) break;
+      if (lv + 1 >= (this.data.aretai[d.arete] ?? 3)) { x.pts[id] = need; if (x.capSaid[id] !== lv) { x.capSaid[id] = lv; this.say(`Your ${d.name} can grow no further than your ${d.arete} allows (${lv}).`); } break; }
+      x.pts[id] -= need; x.lv[id] = lv + 1; this.say(`Your ${d.name} grows to ${lv + 1}. (${d.does})`);
+    }
+  }
   /** How well a villager knows you, -12 to +12. */
   rel(id: string) { return this.data.npc[id]?.rel ?? 0; }
   /** Change a relationship by d moments (each level takes as many moments as its number), within −12…+12. */
@@ -1031,7 +1062,7 @@ export class GameState {
     if (bs && !bs.willing && Math.random() < 0.06) { this.data.boundShade = null; notes.push(`In the night, ${bs.name} slipped its binding and is gone. The vessel is cold and empty.`); }
     if (this.grace("Apollo") >= 4) notes.push(this.apolloDream());
     else if (!collapsed) { // Ourania: reading the dawn sky for tomorrow's weather
-      const our = this.data.aretai.Ourania ?? 3, roll = 1 + Math.floor(Math.random() * 12), need = Math.min(12, our + 1);
+      const our = this.data.aretai.Ourania ?? 3, roll = 1 + Math.floor(Math.random() * 12), need = Math.min(12, our + 1 + this.ex("meteorology")); this.practice("meteorology", 1);
       const sky: Record<string, string> = { clear: "fair weather", rain: "rain", cloudy: "a grey, overcast day", wind: "wind", mist: "morning mist", storm: "a storm" };
       if (roll <= need) notes.push(`You read the dawn sky: tomorrow will bring ${sky[this.data.nextWeather ?? "clear"] ?? "weather"}. (Ourania d12 ${roll}, needed 1–${need})`);
     }
