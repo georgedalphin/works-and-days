@@ -16,6 +16,8 @@ async def main():
           ("default", "c.suggestAretai(); c.res={Wealth:5,Health:4,Stealth:3}"),
           ("farmer, Demeter", "c.picks[3]=2; c.favor={Demeter:3, Ares:-2}; c.suggestAretai()"),
           ("child warrior", "c.setStage?c.setStage(0):(c.stage=0); c.picks[3]=10; c.favor={Ares:2, Athena:2}; c.suggestAretai()"),
+          ("four tied", "c.picks[3]=2; c.picks[0]=0; c.favor={Athena:1, Ares:1, Hera:1, Apollo:1}; c.suggestAretai()"),
+          ("two above", "c.picks[3]=2; c.picks[0]=0; c.favor={Athena:2, Ares:2, Hera:1}; c.suggestAretai()"),
           ("old scholar", "c.setStage?c.setStage(9):(c.stage=9); c.picks[3]=5; c.favor={Athena:4, Hermes:-1, Poseidon:-1}; c.suggestAretai()"),
         ]
         for tag, js in cases:
