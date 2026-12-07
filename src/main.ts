@@ -40,6 +40,7 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
+import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, type Elem } from "./chronos";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
@@ -843,12 +844,12 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
         else G.say("The sickle is for brush, flowers, and sprigs from trees.");
         return true;
       case "axe":
-        if (obj === T.SAPLING) { const b = labor(EFFORT.sapling, 4, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.say(`You fell the sapling: ${give("Wood", 2)}${b}`); }
+        if (obj === T.SAPLING) { const b = labor(EFFORT.sapling, 4, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.note("chop"); G.say(`You fell the sapling: ${give("Wood", 2)}${b}`); }
         else if (FELLED[obj]) {
           const f = FELLED[obj], b = labor(EFFORT.chop, 4, "Kratos"); if (b === null) return true;
           const k = hitKey; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
           const hits = G.toolLevel("axe") >= 2 ? 2 : TREE_HITS;
-          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`The ${f.name} comes down: ${give("Wood", f.wood + mastery(f.lore === "holm" ? "oak" : f.lore, 2))}${b}`); rollFind("tree", FIND_CHANCE.tree * (["Spring", "Summer"].includes(G.month.season) ? 1 : 0.5)); }
+          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.note("chop"); G.say(`The ${f.name} comes down: ${give("Wood", f.wood + mastery(f.lore === "holm" ? "oak" : f.lore, 2))}${b}`); rollFind("tree", FIND_CHANCE.tree * (["Spring", "Summer"].includes(G.month.season) ? 1 : 0.5)); }
           else { G.say(`You swing the axe into the ${f.name} (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, obj, 4); }
         }
         else if (obj === T.OLIVE) G.say("You would never cut an olive tree. Athena would not forgive it.");
@@ -856,7 +857,7 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
         else G.say("Nothing here for the axe.");
         return true;
       case "mattock":
-        if (obj === T.STONE) { const b = labor(EFFORT.stone, 4, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.say(`You break up the stone: ${give("Stone", 2 + mastery("stone"))}${b}`); rollFind("stone", FIND_CHANCE.stone); }
+        if (obj === T.STONE) { const b = labor(EFFORT.stone, 4, "Kratos"); if (b === null) return true; sc.clearObject(x, y); G.note("quarry"); G.say(`You break up the stone: ${give("Stone", 2 + mastery("stone"))}${b}`); rollFind("stone", FIND_CHANCE.stone); }
         else if (obj === T.BOULDER && G.toolLevel("mattock") >= 2) {
           const b = labor(EFFORT.boulder, 6, "Kratos"); if (b === null) return true;
           const k = hitKey; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
@@ -2911,7 +2912,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.isDay) { G.addFatigue(15); SOUND.sfx("hurt"); G.say("The root comes up screaming, a thin, terrible shriek that goes through your skull. (−15 Energy) The root-cutters dig it by night."); }
       else { const v = G.addFavor("Hecate", 1, 4); G.say(`You dig it by night, as the root-cutters do, and its scream is only a whisper in the dark. (Hecate ${v >= 0 ? "+" : ""}${v})`); }
     }
-    const gotN = d.qty + mastery(d.id) + extra, before = G.count(d.item), gotText = give(d.item, gotN, undefined, "grab");
+    const gotN = d.qty + mastery(d.id) + extra, before = G.count(d.item), gotText = give(d.item, gotN, undefined, "grab"); G.note("gather");
     // An errand to fetch this, fresh from this land: count what you've gathered for it.
     const fe = errandOn(); let fetchNote = "";
     if (fe && fe.kind === "fetch" && d.item === fe.item && (this as unknown as { rec?: { terrain: number } }).rec?.terrain === fe.terrain && this.scene.key === "Wild") {
@@ -3267,6 +3268,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** A crag piece broken: its image (and any streak, and a deposit in it) goes, and its neighbors are redrawn without it. */
   rockGone(x: number, y: number) {
+    G.note("quarry");
     const k = y * 1000 + x; this.crags.get(k)?.destroy(); this.crags.delete(k); this.cragVeins.get(k)?.destroy(); this.cragVeins.delete(k);
     const i = this.spots.findIndex((p) => p.crag && p.tx === x && p.ty === y);
     if (i >= 0) { this.spots[i].base.destroy(); this.spots[i].fruit.destroy(); this.spots.splice(i, 1); }
@@ -5450,10 +5452,10 @@ function dressPlayer(scene: Phaser.Scene) {
 }
 /** Begin (or resume) a life: dress the player in their colors and open the world. */
 function startLife(scene: Phaser.Scene, state: GameState) {
-  G = state;
+  G = state; bindChronos(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -6328,6 +6330,7 @@ class FarmScene extends PlayScene {
     G.data.entry = "";
     G.data.scene = "Farm";
     this.makePlayer(sx, sy);
+    if (CHRONOS_FOX.now) { CHRONOS_FOX.now = false; this.time.delayedCall(1200, () => { this.fox = null; this.maybeFox(); }); } // a routine day broken off: a fox at the fold
     this.ambience = new Ambience(this, G, { outdoor: true, terrain: 3, layer: this.objects, chimneys: this.chimneys });
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.objects); this.buildTrunks();
@@ -6576,13 +6579,13 @@ class FarmScene extends PlayScene {
     } else if (g.sheep && today - (g.shornDay ?? -999) >= FLEECE_DAYS) {
       // Shearing: a knife or a sickle, and a fleece grown back.
       if (!G.count("Knife") && !G.count("sickle")) { G.say(`${g.name}'s fleece is thick and ready, but you need a knife or a sickle to shear her.`); return; }
-      g.shornDay = today; G.addFatigue(3);
+      g.shornDay = today; G.addFatigue(3); G.note("milk");
       const kc = kardiaCheck(-3), n = 2 + (g.affection >= (G.lore("sheep") >= 3 ? 5 : 6) ? 1 : 0) + (G.blessed("flock") ? 1 : 0) + (kc.ok ? 1 : 0); // a good hand at the shears (Kardia)
       G.say(`You sit ${g.name} on her rump between your knees and shear her, the fleece coming away in one warm piece: ${give("Wool", n)}${n > 2 ? " (a contented ewe stands still for it)" : ""}. It will grow back in about four weeks.`);
     } else if (g.fed && g.milkedDay !== today && (G.data.divine.day[`sick_${g.name}`] ?? 0) > today) {
       G.say(`${g.name} is sick and off her milk. Hera's displeasure is on your household.`);
     } else if (g.fed && g.milkedDay !== today) {
-      g.milkedDay = today; G.addFatigue(1);
+      g.milkedDay = today; G.addFatigue(1); G.note("milk");
       const kc = kardiaCheck(-3), n = (g.sheep ? 1 + (G.blessed("flock") ? 1 : 0) : (g.affection >= (G.lore("goat") >= 3 ? 5 : 6) ? 2 : 1) + (G.blessed("flock") ? 1 : 0)) + (kc.ok ? 1 : 0); // Pan's blessing on the flock; a ewe gives less than a goat; a good hand (Kardia) more
       G.say(`You milk ${g.name}: ${give("Milk", n)}${n > 1 ? " (a contented goat gives more)" : ""}`);
     } else {
@@ -6613,7 +6616,7 @@ class FarmScene extends PlayScene {
     const ready = G.dayNumber - G.data.hiveDay >= HIVE_DAYS;
     if (!G.isDay) { G.say("The hive hums softly. The bees are asleep."); return; }
     if (!ready) { const left = HIVE_DAYS - (G.dayNumber - G.data.hiveDay); G.say(`The bees are busy. New comb in ${left} day${left > 1 ? "s" : ""}.`); return; }
-    G.data.hiveDay = G.dayNumber;
+    G.data.hiveDay = G.dayNumber; G.note("hive");
     let flowers = 0;
     for (let y = HIVE.ty - 5; y <= HIVE.ty + 5; y++) for (let x = HIVE.tx - 5; x <= HIVE.tx + 5; x++) if (this.objects.getTileAt(x, y)?.index === T.FLOWERS) flowers++;
     const honey = (flowers >= 4 ? 2 : 1) + mastery("bees");
@@ -6690,7 +6693,7 @@ class FarmScene extends PlayScene {
       const dem = G.boon("Demeter"); // Demeter's favor (or anger) at the harvest
       const extra = dem !== 0 && Math.random() < 0.15 * Math.abs(dem) ? Math.sign(dem) : 0;
       const blessed = G.blessed("crop") ? 1 : 0; // the Crop Blessing
-      const got = give(d.id, Math.max(1, d.yield + mastery(d.id) + extra + reap + blessed), q, "grab");
+      const got = give(d.id, Math.max(1, d.yield + mastery(d.id) + extra + reap + blessed), q, "grab"); G.note("harvest");
       if (blessed) G.say("The blessed field gives a measure more. Share the surplus.");
       G.markFresh(d.id);
       if (extra > 0) G.say("Demeter is generous: an extra measure.");
@@ -6962,6 +6965,8 @@ function refitHome(L: HomeLayout): string[] {
   }
   return out;
 }
+/** A routine day broken off by a fox at the fold: the farm lets it out when you get there. */
+const CHRONOS_FOX = { now: false };
 /** Your home as it stands now: the hovel, the cottage or the house (home.ts HOMES). */
 const homeNow = (): HomeLayout => homeOf(G.data.homeLevel ?? 1);
 /** Where you wake: beside the bed. */
@@ -7150,7 +7155,10 @@ class HouseScene extends PlayScene {
     const hours = G.sleepHours;
     const rec = Math.min(G.data.fatigue, hours * 12);
     const early = G.isDay && G.data.clock < G.daylight - 2 ? "\nIt is still day: the rest of today will pass, and only the night's sleep counts." : "";
-    ui(this).choose(`Sleep until dawn?${early}\n\nAbout ${hours.toFixed(1)} hours of real sleep, which would restore ${Math.round(rec)} Energy.`, () => ui(this).sleep(this, false));
+    const u = ui(this), opts = [{ label: "Sleep until dawn", fn: () => { u.closeTalk(); u.sleep(this, false); } }];
+    if (chronosOpen()) opts.push({ label: "Pass days in routine (Chronos)", fn: () => { u.closeTalk(); u.openChronos(this); } });
+    opts.push({ label: "Not yet", fn: () => u.closeTalk() });
+    u.showTalk("Your bed", G.isDay ? "the day still going" : "the night", `Sleep until dawn?${early}\n\nAbout ${hours.toFixed(1)} hours of real sleep, which would restore ${Math.round(rec)} Energy.${chronosOpen() ? "\n\nOr let days pass in routine: the work you know how to do, as much as your Essence allows each day." : "\n\n(Live here a week, and you can let days pass in routine.)"}`, opts);
   }
 
   tendHearth() {
@@ -17515,6 +17523,121 @@ class UIScene extends Phaser.Scene {
     this.add.text(W / 2, H / 2, [`Killed by a ${by.toLowerCase()}.`, "", "Your Life Thread is cut, and the Fates close their shears.", "In the full game your heir would take up the homestead.", "", "Press any key to begin a new life."].join("\n"),
       { fontFamily: FONT, fontSize: "20px", color: "#f2e6c9", align: "center", lineSpacing: 6 }).setOrigin(0.5).setDepth(41);
     this.time.delayedCall(1200, () => { this.input.keyboard!.once("keydown", () => window.location.reload()); this.input.once("pointerdown", () => window.location.reload()); });
+  }
+
+  // ---- Chronos: days in routine ----
+  chronosPanel?: Phaser.GameObjects.Container;
+  chronosSay = "";
+  /**
+   * The planning board for days in routine: your four Essences for a day, the routines you know (with what each
+   * costs), the god of the morning prayer, how many days (1–3). A routine you can't afford can't be chosen.
+   */
+  openChronos(from: PlayScene) {
+    this.chronosPanel?.destroy(); this.modal = true;
+    const cd = chronosData(), all = routines(), pools = G.essenceMax as Record<Elem, number>;
+    cd.on = cd.on.filter((id) => all.some((r) => r.id === id && r.known()));
+    while (!chronosFits(planCost(cd.on), pools) && cd.on.length) cd.on.pop(); // (if your Essence has fallen since)
+    const root = (this.chronosPanel = this.add.container(0, 0).setDepth(24));
+    const font = { fontFamily: FONT, color: "#f2e6c9" };
+    const w = 760, h = 560, x0 = (W - w) / 2, y0 = (H - h) / 2 - 10;
+    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f).setInteractive());
+    root.add(this.add.text(W / 2, y0 + 14, "Days in routine", { ...font, fontSize: "22px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 44, "Each day your four Essences fill, and each routine spends from them. What you can't afford, you can't choose. Routine work brings in a little less than a careful hand; discoveries, adventures and deep friendships are only had in person.", { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
+    // The four Essences: what's spent of each, of how much.
+    const cost = planCost(cd.on), cols: Record<Elem, number> = { Earth: 0x8a6e3a, Water: 0x3e6a9a, Air: 0x9ab8c8, Fire: 0xc4502e };
+    ELEMS.forEach((e, i) => {
+      const bx = x0 + 30 + i * 180, by = y0 + 92, bw = 150;
+      root.add(this.add.text(bx, by, `${e}  ${cost[e]} of ${pools[e]}`, { ...font, fontSize: "15px", color: cost[e] >= pools[e] ? "#f2c14e" : "#f2e6c9" }));
+      root.add(this.add.rectangle(bx, by + 22, bw, 8, 0x3a2e24).setOrigin(0, 0));
+      root.add(this.add.rectangle(bx, by + 22, Math.round(bw * Math.min(1, cost[e] / Math.max(1, pools[e]))), 8, cols[e]).setOrigin(0, 0));
+      root.add(this.add.text(bx, by + 33, ELEM_ARETAI[e], { ...font, fontSize: "10px", color: "#8d877b" }));
+    });
+    // The routines.
+    const sc = this.makeScroll(root, x0 + 24, y0 + 146, w - 60, h - 146 - 96, 0, "chronos:list");
+    let y = 0;
+    const known = all.filter((r) => r.known()), unknown = all.filter((r) => !r.known());
+    for (const r of known) {
+      const on = cd.on.includes(r.id), rc = r.cost(), idle = r.idle();
+      const costText = Object.entries(rc).map(([k, v]) => `${k} ${v}`).join(" + ");
+      const afford = on || chronosFits(planCost([...cd.on, r.id]), pools);
+      const t = this.add.text(0, y, `${on ? "☑" : "☐"}  ${r.name}  ·  ${costText}`, { ...font, fontSize: "16px", color: on ? "#f2c14e" : afford ? "#f2e6c9" : "#8d877b" }).setInteractive({ useHandCursor: true })
+        .on("pointerdown", () => {
+          if (on) cd.on = cd.on.filter((x) => x !== r.id);
+          else if (!afford) { const short = ELEMS.filter((e) => planCost([...cd.on, r.id])[e] > pools[e]); this.chronosSay = `Not enough ${short.join(" or ")} for that as well. Drop something, or grow stronger in ${short.map((e) => ELEM_ARETAI[e]).join("; ")}.`; }
+          else cd.on.push(r.id);
+          this.openChronos(from);
+        });
+      sc.content.add(t);
+      const sub = this.add.text(26, y + 21, `${r.does}${idle ? `  (Not today: ${idle})` : ""}`, { ...font, fontSize: "12px", color: idle ? "#a08060" : "#c9b48f", wordWrap: { width: w - 110 } });
+      sc.content.add(sub);
+      y += 26 + sub.height;
+      if (r.id === "pray") {
+        const gods = TWELVE as string[], gi = Math.max(0, gods.indexOf(cd.god));
+        const g = this.add.text(26, y - 2, `◀  to ${cd.god}  ▶`, { ...font, fontSize: "13px", color: "#f2e6c9" }).setInteractive({ useHandCursor: true })
+          .on("pointerdown", (p: Phaser.Input.Pointer) => { const left = p.x < g.getBounds().centerX; cd.god = gods[(gi + (left ? gods.length - 1 : 1)) % gods.length]; this.openChronos(from); });
+        sc.content.add(g); y += 20;
+      }
+      y += 6;
+    }
+    if (unknown.length) {
+      sc.content.add(this.add.text(0, y + 4, "Not yet learned", { ...font, fontSize: "14px", color: "#fbe39a" })); y += 26;
+      for (const r of unknown) { const t = this.add.text(0, y, `${r.name}: ${r.learn}`, { ...font, fontSize: "12px", color: "#8d877b", wordWrap: { width: w - 80 } }); sc.content.add(t); y += t.height + 4; }
+    }
+    sc.done();
+    // How many days, and go.
+    const by = y0 + h - 82;
+    if (this.chronosSay) root.add(this.add.text(W / 2, by - 4, this.chronosSay, { ...font, fontSize: "13px", color: "#e0905a", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
+    this.chronosSay = "";
+    root.add(this.add.text(x0 + 30, by + 30, "Days:", { ...font, fontSize: "16px" }));
+    [1, 2, 3].forEach((n) => {
+      const t = this.add.text(x0 + 90 + (n - 1) * 40, by + 30, n === cd.days ? `[${n}]` : ` ${n} `, { ...font, fontSize: "16px", color: n === cd.days ? "#f2c14e" : "#f2e6c9" }).setInteractive({ useHandCursor: true })
+        .on("pointerdown", () => { cd.days = n; this.openChronos(from); });
+      root.add(t);
+    });
+    const go = this.add.text(W / 2 + 80, by + 28, `Pass ${cd.days === 1 ? "the day" : `${cd.days} days`}`, { ...font, fontSize: "19px", color: "#f2c14e" }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { this.chronosPanel?.destroy(); this.chronosPanel = undefined; this.runChronos(from, cd.days); });
+    const back = this.add.text(x0 + w - 70, by + 30, "Not now", { ...font, fontSize: "15px", color: "#c9b48f" }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { this.chronosPanel?.destroy(); this.chronosPanel = undefined; this.modal = false; });
+    root.add([go, back]);
+  }
+  /**
+   * Days pass in routine: (after the night, if it's late) each day's routines run, as far as the day's Essence goes
+   * (more than that was never allowed), then the night's sleep. A festival day, or a fox at the fold at dusk, breaks
+   * the run off and puts you back in the day. At the end, the account of the days.
+   */
+  runChronos(from: PlayScene, days: number) {
+    const cd = chronosData(), lines: string[] = [];
+    let dawn: string[] = [], fox = false, stopped = "";
+    G.data.scene = "House";
+    const night = () => { if (G.data.clock < G.daylight + 1) G.data.clock = G.daylight + 1; const r = G.sleep(false, false); dawn = r.notes; };
+    if (!(G.isDay && G.data.clock < 2.5)) night(); // the evening: sleep first, and begin at dawn
+    for (let d = 0; d < days; d++) {
+      const ft = festToday();
+      if (ft) { stopped = `Today the village keeps the ${ft.name}, for ${ft.god}: you leave the routine and go down to the village.`; break; }
+      const pools = { ...(G.essenceMax as Record<Elem, number>) }, done: string[] = [];
+      let spent = 0;
+      for (const id of cd.on) {
+        const r = routines().find((x) => x.id === id); if (!r || !r.known()) continue;
+        const why = r.idle(); if (why) { done.push(`${r.name}: not today (${why})`); continue; }
+        const c = r.cost(); if (!ELEMS.every((e) => (c[e] ?? 0) <= pools[e])) continue; // (never more than the day's Essence)
+        for (const e of ELEMS) { pools[e] -= c[e] ?? 0; spent += c[e] ?? 0; }
+        done.push(r.run({ mastery, homeCap }));
+      }
+      if (!done.length) { G.heal(G.vitalityMax / 4); done.push("A quiet day at home, resting. (Vitality healed a little.)"); }
+      lines.push(`${G.dateLabel().split(" · ")[0]}:`, ...done.map((t) => `  ${t}`), "");
+      G.addFatigue(Math.min(70, spent * 2.5)); // the day's labor, slept off tonight
+      // A fox at the fold, at dusk: the routine breaks off and you're out there.
+      if ((G.data.goats ?? []).length && Math.random() < 0.08 && !(G.data.boundShade?.to === "farm")) { fox = true; G.data.clock = G.daylight - 1; stopped = "At dusk the goats cry out in the fold: a fox at the edge of the fields!"; break; }
+      night();
+    }
+    if (!fox) { G.data.scene = "House"; G.data.px = houseWake().x; G.data.py = houseWake().y; }
+    else { G.data.scene = "Farm"; G.data.px = (PEN.x1 + 2) * TILE; G.data.py = PEN.gateY * TILE + 8; G.data.entry = ""; CHRONOS_FOX.now = true; }
+    G.essence = { ...G.essenceMax };
+    const saved = G.save();
+    const text = [...lines, ...(stopped ? [stopped, ""] : []), ...(dawn.length && !fox ? ["This morning:", ...dawn.map((t) => `  ${t}`)] : []), saved ? "" : "(This browser would not let the game save.)"].join("\n").trim();
+    (from as PlayScene).leaving = true;
+    from.scene.start(fox ? "Farm" : "House");
+    this.time.delayedCall(700, () => { this.showTalk("The days pass", `${G.dateLabel().split(" · ").slice(0, 3).join(" · ")}`, text, [{ label: "Carry on", fn: () => this.closeTalk() }]); });
   }
 
   sleep(from: Phaser.Scene, collapsed: boolean, cause?: string, camp: boolean | "tent" = false) {
