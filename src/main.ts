@@ -28,7 +28,7 @@ import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_
 import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
-import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, ESSENCE_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, type TableEntry } from "./creation";
+import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, ESSENCE_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
 import type { CropRec } from "./state";
@@ -6021,6 +6021,9 @@ class CreationScene extends Phaser.Scene {
     const fav = Object.entries(this.favor).filter(([, v]) => v).map(([g, v]) => `${g} ${v > 0 ? "+" : ""}${v}`);
     const br2 = BIRTHRIGHTS[this.picks[1]], as = ASTHENEIAI[this.picks[10]];
     const silver = Math.max(0, this.res.Wealth + (br2.wealth ?? 0) + (as.wealth ?? 0)) * SILVER_PER_WEALTH, hp = 6 * Math.max(2, this.res.Health + (br2.health ?? 0) + (as.health ?? 0)) + this.ls.vit;
+    const favNow = { ...this.favor }; for (const [g, v] of Object.entries(sign.favor ?? {})) favNow[g] = (favNow[g] ?? 0) + v;
+    const tot: Record<string, number> = {}; for (const a of ARETAI_ORDER) tot[a] = total(a);
+    txt(px0, 84, epithet(tot, ARETAI_ORDER, tr.name, this.stage, favNow), 15, "#e8c98a", { fontStyle: "italic", wordWrap: { width: pw } });
     const lines: [string, string, string][] = [
       ["stage", "Age", `${this.ls.age}, ${aStage(this.ls.name)} (${this.ls.gift}): ${this.ls.thread} Life Thread`],
       ["sign", "Born", `under ${sign.name.replace(/^The /, "the ")} (+1 favor with ${SIGN_GOD[this.picks[0]]})`],
@@ -6031,7 +6034,7 @@ class CreationScene extends Phaser.Scene {
       ["means", "Means", `${silver} silver, ${hp} Vitality, Stealth ${this.res.Stealth + (br2.stealth ?? 0)}`],
       ["flaws", "Flaws", `${HAMARTIAI[this.picks[4]].name}; ${ASTHENEIAI[this.picks[10]].name.toLowerCase()}`],
     ];
-    let y = 96;
+    let y = 118;
     for (const [id, label, body] of lines) {
       txt(px0, y, label, 12, "#c9b48f");
       const b = button(px0 + 70, y, body, () => { this.page = id; this.note = ""; this.draw(); }, true, 13);

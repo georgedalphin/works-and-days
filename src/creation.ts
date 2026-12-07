@@ -165,3 +165,32 @@ export const TRAIN_FLAVOR: Record<string, string> = {
 };
 /** The god each Cosmic Sign belongs to (the sign gives +1 favor with them). */
 export const SIGN_GOD = ["Aphrodite", "Artemis", "Demeter", "Hephaestus", "Poseidon", "Hera", "Athena", "Apollo", "Hecate", "Hermes", "Ares", "Zeus"];
+
+// ------------------------------------------------------------------ the epithet
+/** A word for each Arete at its best: what folk would call you for it. */
+export const ARETE_WORD: Record<string, string> = {
+  Kardia: "hardy", Oikos: "steady", Techne: "deft", Metis: "cunning", Gnosis: "wise", Logos: "silver-tongued",
+  Ourania: "far-seeing", Pneuma: "devout", Aiolos: "swift", Thymos: "bold", Kratos: "strong", Phoenix: "charming",
+};
+/** What your training makes you, in a word. */
+export const TRAIN_WORD: Record<string, string> = {
+  Acting: "player", Hunting: "hunter", Farming: "farmer", Crafting: "maker", Marketplace: "trader", Scrolls: "scholar",
+  Politics: "speaker", Nature: "wanderer", Temple: "votary", Athletics: "athlete", Warfare: "warrior", Rulership: "leader",
+};
+/**
+ * The few words that sum a life up: the two best Aretai, what training made you (young or old by Life Stage),
+ * and the god who loves you most, and one who doesn't, if any. "Wise, swift farmer, beloved of Demeter."
+ */
+export function epithet(totals: Record<string, number>, order: string[], training: string, stage: number, favor: Record<string, number>): string {
+  const best = [...order].sort((a, b) => totals[b] - totals[a]).slice(0, 2);
+  const age = stage <= 2 ? "young " : stage >= 8 ? "old " : "";
+  let s = `${best.map((a) => ARETE_WORD[a]).join(", ")} ${age}${TRAIN_WORD[training] ?? "soul"}`;
+  s = s[0].toUpperCase() + s.slice(1);
+  const f = Object.entries(favor).filter(([, v]) => v);
+  const top = Math.max(0, ...f.map(([, v]) => v)), low = Math.min(0, ...f.map(([, v]) => v));
+  const loved = f.filter(([, v]) => v === top && top > 0).map(([g]) => g).slice(0, 2);
+  if (loved.length) s += `, ${top >= 4 ? "beloved of" : "favored by"} ${loved.join(" and ")}`;
+  const shun = f.filter(([, v]) => v === low && low <= -2).map(([g]) => g)[0];
+  if (shun) s += `${loved.length ? "; " : ", "}shunned by ${shun}`;
+  return s;
+}
