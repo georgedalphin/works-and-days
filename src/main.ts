@@ -5922,9 +5922,10 @@ class CreationScene extends Phaser.Scene {
     }
   }
 
-  /** The Fates' spread of the Aretai: each starts at 1, and every point left goes to one drawn at random (within the cap). */
+  /** The Fates' spread of the Aretai: each starts at 2 (fewer if the stage has too few points), and every point left goes to one drawn at random (within the cap). */
   fatesAretai() {
-    this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 1]));
+    this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 2]));
+    for (let guard = 0; guard < 500 && this.pointsLeft() < 0; guard++) { const a = ARETAI_ORDER[d12i()]; if (this.aretai[a] > 1) this.aretai[a]--; }
     for (let guard = 0; guard < 500 && this.pointsLeft() > 0; guard++) { const a = ARETAI_ORDER[d12i()]; if (this.aretai[a] < ARETAI_MAX_AT_CREATION) this.aretai[a]++; }
     this.fitAretai();
   }
