@@ -10909,9 +10909,9 @@ class WildScene extends PlayScene {
   get nearHome() { return Math.min(Math.max(Math.abs(G.data.wx), Math.abs(G.data.wy)), Math.max(Math.abs(G.data.wx), Math.abs(G.data.wy - 1))); }
   get peopleChance() { return wayChance(this.nearHome, this.rec.roads?.length ?? 0); }
   /** How likely a band of brigands is cutthroats rather than robbers: one in eight near the settled lands, more farther out and by night. */
-  get cutthroatChance() { return Math.min(0.5, 0.12 + 0.06 * Math.max(0, this.depth - 2)) * (G.isDay ? 1 : 1.5); }
+  get cutthroatChance() { return Math.min(0.6, 0.12 + 0.06 * Math.max(0, this.depth - 2) + (G.data.birth?.astheneia[0] === "Hero" ? 0.15 : 0)) * (G.isDay ? 1 : 1.5); } // a Hero's name draws killers
   /** How likely brigands are waiting on this screen's road: more the farther it is from home. */
-  get ambushChance() { return brigandChance(this.nearHome, this.rec.roads?.length ?? 0, G.isDay) * (G.blessed("curse") ? 0.25 : 1) * (G.notorious ? 1.5 : 1); } // Notoriety: robbers seek out the famous // a curse tablet binds them
+  get ambushChance() { return brigandChance(this.nearHome, this.rec.roads?.length ?? 0, G.isDay) * (G.blessed("curse") ? 0.25 : 1) * (G.notorious ? 1.5 : 1) * (G.data.birth?.astheneia[0] === "Hero" ? 1.6 : 1); } // Hero: your name draws them // Notoriety: robbers seek out the famous // a curse tablet binds them
   /** On arrival: perhaps someone is here, on the road or at their work. */
   setupWayfarers() {
     this.ways = []; this.chase = new Map(); this.wayT = 50 + Math.random() * 60;

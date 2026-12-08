@@ -1,7 +1,7 @@
 import { th, thUse, newThaum } from "./thaumata";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
-import { LIFE_STAGES, DEFAULT_STAGE } from "./creation";
+import { LIFE_STAGES, DEFAULT_STAGE, ASTHENEIAI } from "./creation";
 import { familyDawn, growUp, type FamilyRec } from "./family";
 import { advance, toNextWords } from "./steps";
 import { tierOf, nextFact, factsForTier, type Fact } from "./knowledge";
@@ -468,7 +468,7 @@ export class GameState {
     d.ground ??= {}; d.treeHits ??= {};
     d.goats ??= START_GOATS.map((g) => ({ ...g }));
     d.manger ??= 2; d.beasts ??= []; d.wonders ??= { known: [], on: {} }; d.trough ??= 2; d.hiveDay ??= -1;
-    d.homeLevel ??= 1; /* (an older life already has the cottage) */ d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); if (!d.ex) { d.ex = newEx(); let pts = d.archeryXp ?? 0, lv = 0; const cap = (d.aretai?.Ourania ?? 3) - 1; while (lv < cap && pts >= exNeed(lv + 1)) { pts -= exNeed(lv + 1); lv++; } if (lv) d.ex.lv.archery = lv; d.ex.pts.archery = pts; } /* old archery practice becomes the Archery Expertise */ d.history ??= []; d.grows ??= {}; d.dyed ??= {};
+    d.homeLevel ??= 1; /* (an older life already has the cottage) */ d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); if (d.birth) { const at = ASTHENEIAI.find((a) => a.name === d.birth!.astheneia[0]); if (at) d.birth.astheneia[1] = at.text; } // the Astheneia's words as they now stand if (!d.ex) { d.ex = newEx(); let pts = d.archeryXp ?? 0, lv = 0; const cap = (d.aretai?.Ourania ?? 3) - 1; while (lv < cap && pts >= exNeed(lv + 1)) { pts -= exNeed(lv + 1); lv++; } if (lv) d.ex.lv.archery = lv; d.ex.pts.archery = pts; } /* old archery practice becomes the Archery Expertise */ d.history ??= []; d.grows ??= {}; d.dyed ??= {};
     if (!d.seedsGiven) { d.seedsGiven = true; const g = Object.create(GameState.prototype) as GameState; g.data = d; for (const [c, n] of START_SEEDS) g.addItem(seedId(c), n); }
     d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; if (d.lore) d.lore.facts ??= {}; d.untold ??= []; d.offended ??= {}; d.humble ??= 0; d.awe ??= {}; d.toldDay ??= -1; d.kharis ??= { pts: 0, month: -1, gifts: 0, days: {}, why: "", bestN: 0, best: { ...(d.favor ?? {}) } }; d.favorPts ??= {}; d.light ??= { on: false, torch: 120, oil: 480 }; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
     if (!d.spearGiven) { d.spearGiven = true; if (!d.slots.some((s) => s?.id === "spear")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("spear", 1); } }
@@ -683,6 +683,7 @@ export class GameState {
    */
   addFavor(god: string, d: number, cap = 12): number {
     if (d > 0 && th("resonance")) d *= 2; // Divine Resonance
+    if (d < 0 && this.data.birth?.astheneia[0] === "Priest") d *= 2; // Priest: the gods hold their own to a harder law
     const before = this.favor(god);
     const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
     this.data.favor[god] = after; this.data.favorPts[god] = pts;

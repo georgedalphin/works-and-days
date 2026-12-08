@@ -71,9 +71,9 @@ export const ASTHENEIAI: TableEntry[] = [
   { name: "Speech and arrows", text: "+2 damage from arrows when you have just spoken." },
   { name: "Silence and spears", text: "+2 damage from spears when no one has spoken for a while." },
   { name: "The open sky", text: "+2 damage from thirst and disease under a clear sky." },
-  { name: "Priest", text: "+3 standing with the priestess and those of her cult.", rel: 3, relWith: "myrrhine" },
+  { name: "Priest", text: "Vowed to the gods: +3 standing with the priestess and her cult, but the gods hold their own to a harder law: every loss of favor falls twice as hard.", rel: 3, relWith: "myrrhine" },
   { name: "Foreigner", text: "-2 standing with locals.", rel: -2 },
-  { name: "Hero", text: "+1 Health; veterans and Ares' supplicants honor you.", health: 1 },
+  { name: "Hero", text: "Known for a deed of arms: +1 Health, and veterans honor you, but your name draws the wrong men: brigands find you far more often, and more of them are cutthroats.", health: 1 },
   { name: "Royalty", text: "+6 Wealth; -1 standing with those not of noble birth.", wealth: 6, rel: -1 },
 ];
 
