@@ -30,6 +30,20 @@ async def main():
             await go(pg, 6, 0)
             await pg.evaluate(f"(()=>{{const s={Wd}; if(s.boat){{s.boat=undefined; s.player.setCrop();}} s.player.setPosition(300, 30*16-6); }})()"); await pg.wait_for_timeout(700)
             print("walk into the sea:", await pg.evaluate("[G.data.wx,G.data.wy]"), await log(pg,1))
+        if "reserve" in which:
+            # A coast whose east side is all sea claims the next two screens east; reached later from dry land, the
+            # second becomes a shore with its sea toward the west, not plain land.
+            await pg.evaluate(f"G.data.screens['8,4']={{terrain:7,special:false,feature:'Beach',cleared:[],shore:{{N:'0',S:'0',W:'0',E:'1'}}}}; {Wd}.reserveSea(8,4,G.data.screens['8,4'].shore)")
+            print("reserved:", await pg.evaluate("JSON.stringify(G.data.seaReserved)"))
+            await pg.evaluate("G.data.screens['10,3']={terrain:3,special:false,feature:'Fields',cleared:[]}")
+            await go(pg, 10, 4, "", "N")
+            rec = await pg.evaluate("G.data.screens['10,4']"); print("10,4 from the north:", rec["terrain"], json.dumps(rec.get("shore")), "| still reserved:", await pg.evaluate("!!G.data.seaReserved['10,4']"))
+            await go(pg, 9, 4, "", "E")
+            r9 = await pg.evaluate("G.data.screens['9,4']"); print("9,4 between:", r9["terrain"], json.dumps(r9.get("shore")))
+            print("edges join: 8E/9W", await pg.evaluate("(()=>{const a=G.data.screens['8,4'],b=G.data.screens['9,4'],c=G.data.screens['10,4']; const s=(r,k)=>r.terrain===6?'1':r.terrain===7?r.shore[k]:'0'; return [s(a,'E')===s(b,'W'), s(b,'E')===s(c,'W')]; })()"))
+            # Room for a sea: a side hemmed by found land scores low.
+            await pg.evaluate("for (const k of ['13,-1','13,0','13,1','14,-1','14,0','14,1']) G.data.screens[k]={terrain:3,special:false,feature:'x',cleared:[]}")
+            print("seaRoom at 12,0: E (hemmed)", await pg.evaluate(f"{Wd}.seaRoom(12,0,'E')"), "W (open)", await pg.evaluate(f"{Wd}.seaRoom(12,0,'W')"))
         if "crete" in which:
             a = await pg.evaluate("[G.data.anchors.crete, G.data.anchors.knossosAt, G.data.anchors.delphi]"); print("crete", a, flush=True)
             x0, y0 = map(int, a[0].split(",")); kx, ky = map(int, a[1].split(","))

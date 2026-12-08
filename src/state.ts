@@ -237,6 +237,8 @@ export interface SaveData {
   fromSea?: boolean;
   /** The day your own bees swarmed (a cluster hangs by the hive until caught or the day ends); the season you bought a swarm from a farm. */
   farmSwarm?: number; swarmBought?: string;
+  /** Screens a coast's open sea has claimed before they were walked: key → the side facing that sea. */
+  seaReserved?: Record<string, "N" | "S" | "E" | "W">;
   /** Hamartia and Astheneia at work (flaws.ts). */
   flaw?: FlawData;
   /** When you last ate (absolute hours): Meals and blades. */

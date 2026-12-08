@@ -7915,9 +7915,11 @@ class WildScene extends PlayScene {
       if (roll.terrain === 7) G.data.screens[this.key].shore = fillShore(this.knownSides(wx, wy).known, WW, WH, r, "free", this.freeSide);
     }
     this.landOnly = false; this.freeSide = undefined;
+    if (G.data.seaReserved?.[this.key]) delete G.data.seaReserved[this.key]; // found now: it is what it is
     // A coast from before shores were kept: work its shore out now from its neighbours, and keep it.
     if (G.data.screens[this.key].terrain === 7 && !G.data.screens[this.key].shore && !G.data.screens[this.key].site) G.data.screens[this.key].shore = this.shoreFor(wx, wy, r, true).shore ?? fillShore(this.knownSides(wx, wy).known, WW, WH, r, "free");
     this.rec = G.data.screens[this.key];
+    if (this.rec.terrain === 7 && this.rec.shore && firstVisit) this.reserveSea(wx, wy, this.rec.shore);
     this.isSea = this.rec.terrain === 6;
     this.site = this.rec.site ? G.data.sites[this.rec.site] : undefined;
     this.siteInfo = this.site ? (this.site.kind === "fortress" ? fortressAt(G.data.seed, wx, wy) : this.site.kind === "isle" ? (this.site.isle === "crete" ? creteAt(G.data.anchors, wx, wy) : isleAt(G.data.seed, wx, wy)) : uniqueAt(G.data.anchors, wx, wy)) ?? undefined : undefined;
@@ -8246,8 +8248,17 @@ class WildScene extends PlayScene {
     const full = sides.filter((sd) => known[sd] === "1"), dry = sides.filter((sd) => known[sd] === "0");
     const fullFromCoast = full.some((sd) => from[sd] === "coast"), coastDry = dry.some((sd) => from[sd] === "coast");
     const unknown = sides.filter((sd) => known[sd] === undefined);
+    // Where a new shore may put its sea: only toward open, unwalked country, judged two screens out and to either side,
+    // so the sea isn't penned in by land already found. The way you're walking wins a tie.
     const ahead = ({ N: "S", S: "N", E: "W", W: "E", "": undefined } as Record<string, Side | undefined>)[G.data.entry];
-    const free = ahead && unknown.includes(ahead) ? ahead : unknown[Math.floor(r() * unknown.length)];
+    const reservedSide = G.data.seaReserved?.[`${wx},${wy}`];
+    const scored = unknown.map((sd) => [sd, this.seaRoom(wx, wy, sd) + (sd === ahead ? 0.5 : 0) + (sd === reservedSide ? 3 : 0) + r() * 0.3] as [Side, number]).sort((a, b) => b[1] - a[1]);
+    const free = scored.length && scored[0][1] >= 2 ? scored[0][0] : undefined;
+    // A screen a coast's open sea has claimed: reached from the land, it is a shore with its sea toward that sea.
+    if (reservedSide && !forceCoast && known[reservedSide] === undefined && !sides.some((sd) => known[sd] !== undefined && known[sd] !== "0")) {
+      const sh = fillShore(known, WW, WH, r, "free", reservedSide);
+      if (sides.some((sd) => someSea(sh[sd]))) return { kind: "coast", shore: sh };
+    }
     const coast = (intent: Intent) => {
       const sh = fillShore(known, WW, WH, r, intent, free);
       return allSea(sh) ? { kind: "ocean" as const } : sides.some((sd) => someSea(sh[sd])) ? { kind: "coast" as const, shore: sh } : { kind: "land" as const };
@@ -8262,6 +8273,32 @@ class WildScene extends PlayScene {
     }
     if (coastDry) return { kind: "land" };
     return { kind: "roll", free };
+  }
+  /**
+   * How much open room lies beyond a side for a sea: the screens one and two out, and to either side of them.
+   * Unwalked country counts for it, open sea more; land already found counts hard against, home's own country more.
+   */
+  seaRoom(wx: number, wy: number, sd: Side): number {
+    const [dx, dy] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[sd], [px, py] = [dy, dx];
+    let score = 0;
+    for (let d = 1; d <= 2; d++) for (let l = -1; l <= 1; l++) {
+      const x = wx + dx * d + px * l, y = wy + dy * d + py * l, k = `${x},${y}`, n = G.data.screens[k], w = d === 1 && l === 0 ? 2 : 1;
+      if (HOME_RING.has(k) || (x === 0 && (y === 0 || y === 1))) score -= 3 * w;
+      else if (n) score += (n.terrain === 6 ? 2 : n.terrain === 7 ? (n.shore && Object.values(n.shore).some((q) => q === "1") ? 0.5 : -1) : -2) * w;
+      else if (G.data.seaReserved?.[k]) score += 1.5 * w;
+      else if (fortressAt(G.data.seed, x, y) || uniqueAt(G.data.anchors, x, y)) score -= 2 * w;
+      else score += 1 * w;
+    }
+    return score;
+  }
+  /** A coast's all-sea sides claim the screens beyond (one and two out) for the sea, so land found later bends to it. */
+  reserveSea(wx: number, wy: number, shore: Shore) {
+    const res = (G.data.seaReserved ??= {}), opp: Record<Side, Side> = { N: "S", S: "N", E: "W", W: "E" };
+    for (const sd of ["N", "S", "E", "W"] as Side[]) {
+      if (shore[sd] !== "1") continue;
+      const [dx, dy] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[sd];
+      for (let d = 1; d <= 2; d++) { const k = `${wx + dx * d},${wy + dy * d}`; if (!G.data.screens[k] && !res[k] && !HOME_RING.has(k)) res[k] = opp[sd]; }
+    }
   }
   /** An isle shows only where all round it is open sea (or not yet walked), and never on Crete's waters. */
   isleFits(si: SiteInfo) {
