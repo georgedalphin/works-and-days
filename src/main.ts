@@ -439,6 +439,8 @@ const isShade = (k: string) => k === "eidolon" || k === "skiophos";
 // ---- Phoenix: charm. Chats that warm people, gifts that land, kinder prices.
 /** A compass word for a direction on the map. */
 const compass = (dx: number, dy: number) => ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][Math.round(((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360) / 45) % 8];
+/** Hephaestus' sparks: set by any labor, shown by the scene's signs. */
+const SPARK = { req: false };
 /** Weakened by your flaw: 1 off every check. */
 const wk = () => (weakNow() ? 1 : 0);
 /** Battlefield Genius and Phantom Speed run in real seconds: until when. */
@@ -662,7 +664,7 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
     if (performance.now() - lastSpentSay > 1500) { G.say(SPENT[el]); lastSpentSay = performance.now(); }
     return null;
   }
-  flawLabor();
+  flawLabor(); SPARK.req = true;
   const held = G.selectedItem?.id;
   if (held && SWING_ITEMS.has(held) && (["Kratos", "Oikos", "Thymos"].includes(aretai) || (aretai === "Kardia" && held === "Crook"))) swingReq = performance.now(); // the scene draws the swing
   const zeus = aretai === "Kratos" ? (G.warded("Zeus") ? 0 : 1 - 0.08 * G.boon("Zeus")) : 1; // Zeus eases heavy labor
@@ -1051,7 +1053,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.pet?.riding || this.riding) speed *= this.flying() ? 2.3 : this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75 * (1 + 0.04 * G.ex("horse"));
     if ((this.pet?.riding || this.riding) && moving && (this.rideT = (this.rideT ?? 0) + dt) >= 15) { this.rideT = 0; G.practice("horse", 1); } // on horseback (a hungry horse flags); on Pegasus, flying
     if (this.yoked) speed *= 0.55; // walking the plough at the ox's pace
-    if (moving && G.grace("Aphrodite") >= 4 && this.outdoors && Math.random() < dt * 1.2) this.bloom(); // flowers in your wake
+    this.godSigns(dt, moving); // the gods' small signs on you (Aphrodite's flowers in your wake, and the rest)
     this.player.setVelocity((vx / len) * speed, (vy / len) * speed);
     this.swim(dt, w);
     this.rest(dt, moving, w);
@@ -3690,6 +3692,149 @@ abstract class PlayScene extends Phaser.Scene {
   /** Is the player on a road or path? (Scenes with roads say so.) */
   onRoad(): boolean { return false; }
   /** A flower opens where you've just walked, and fades after a while (Aphrodite's grace). */
+  // ---------------------------------------------------------------- the gods' signs
+  /**
+   * Small, wordless signs of where you stand with the gods: at +4 a god's mark shows now and then, a little more at +7,
+   * and at −4 or worse it turns sour. Purely for the eye: nothing here changes play.
+   */
+  signSeen: Record<string, string> = {}; signStill = 0; signKills = 0; signKleos = 0;
+  godSigns(dt: number, moving: boolean) {
+    if (this.paused) return;
+    const lvl = (g: string) => { const f = G.favor(g); return f >= 7 ? 2 : f >= 4 ? 1 : f <= -4 ? -1 : 0; };
+    const roll = (perSec: number) => Math.random() < dt * perSec;
+    const out = this.outdoors, p = this.player, day = G.dayNumber, clk = G.data.clock, dusk = Math.abs(clk - G.daylight) < 1.2, dawn = clk < 1.2;
+    const once = (k: string) => { const here = `${this.scene.key}:${G.data.wx},${G.data.wy}:${day}`; if (this.signSeen[k] === here) return false; this.signSeen[k] = here; return true; };
+    this.signStill = moving ? 0 : this.signStill + dt;
+    // Aphrodite: flowers in your wake; at +7 a dove alights near you. Sour: what blooms near you wilts.
+    const aph = lvl("Aphrodite");
+    if (aph > 0 && moving && out && roll(1.2)) this.bloom();
+    if (aph > 1 && out && G.isDay && roll(1 / 45)) this.signBird("bird", 0xf4f0ea, true);
+    if (aph < 0 && moving && out && roll(0.5)) this.signMote(p.x + (Math.random() - 0.5) * 14, p.y + 4, 0x8a6a4a, 1, 1, 1600, 10);
+    // Zeus: an eagle's shadow passes over; far thunder after a deed of note. Sour: thunder mutters from a clear sky.
+    const zeus = lvl("Zeus");
+    if (zeus > 0 && out && G.isDay && roll(zeus > 1 ? 1 / 50 : 1 / 90)) this.signShadow();
+    if (zeus > 0 && G.data.currencies.Kleos > this.signKleos && this.signKleos > 0) this.cameras.main.shake(500, 0.0009);
+    this.signKleos = G.data.currencies.Kleos;
+    if (zeus < 0 && out && G.data.weather === "clear" && roll(1 / 150)) this.cameras.main.shake(700, 0.0014);
+    // Hera: a cuckoo calls when you come home. Sour: a crow's harsh voice instead.
+    const hera = lvl("Hera");
+    if (hera !== 0 && (this.scene.key === "Farm" || this.scene.key === "House") && G.isDay && once("hera")) this.time.delayedCall(1800, () => this.signVoice(hera > 0 ? "cu-ckoo" : "kraak"));
+    // Poseidon: water beside you ripples toward you; at sea, a dolphin breaks the surface. Sour: horses shy from you.
+    const pos = lvl("Poseidon");
+    if (pos > 0 && moving && out && roll(0.7)) { for (const [dx, dy] of [[24, 0], [-24, 0], [0, 24], [0, -20]]) if (this.depthAt(p.x + dx, p.y + 5 + dy) > 0) { this.signRing(p.x + dx * 0.8, p.y + 5 + dy * 0.8); break; } }
+    if (pos > 0 && this.boat && roll(1 / 30)) this.signDolphin();
+    if (pos !== 0 && roll(1 / 6)) for (const a of this.animals) if (a.kind === "horse" && !a.appeased && Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y) < 130) a.sprite.setFlipX(pos > 0 ? a.sprite.x > p.x : a.sprite.x < p.x);
+    // Demeter: green things stir as you pass. Sour: they droop and brown.
+    const dem = lvl("Demeter");
+    if (dem !== 0 && moving && out && roll(0.9)) { const tx = Math.floor(p.x / TILE), ty = Math.floor((p.y + 5) / TILE), o = this.objLayer()?.getTileAt(tx, ty)?.index ?? -1, soil = G.data.ground[`${tx},${ty}`] && this.scene.key === "Farm";
+      if (soil || o === T.BRUSH || o === T.FLOWERS || this.groundFactorAt(p.x, p.y + 5) === 1) this.signMote(p.x + (Math.random() - 0.5) * 12, p.y + 6, dem > 0 ? 0x8ac060 : 0x9a7a40, 1, dem > 0 ? -1 : 1, 1400, 8); }
+    // Athena: at dusk an owl watches from a tree; olive leaves flash silver as you pass. Sour: the owl hoots once and flies.
+    const ath = lvl("Athena");
+    if (ath !== 0 && out && dusk && once("owl") && (ath > 1 || Math.random() < 0.5)) this.signOwl(ath > 0);
+    if (ath > 0 && moving && out && roll(1.5)) { const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE); for (let y = ty - 1; y <= ty + 1; y++) for (let x = tx - 1; x <= tx + 1; x++) if (this.objLayer()?.getTileAt(x, y)?.index === T.OLIVE && Math.random() < 0.4) this.signMote(x * TILE + 4 + Math.random() * 8, y * TILE + Math.random() * 8, 0xe8f0f0, 1, 0.3, 700, 4); }
+    // Apollo: golden motes about you in the dawn and dusk light. Sour: a raven croaks over you once a day.
+    const apo = lvl("Apollo");
+    if (apo > 0 && out && (dawn || dusk) && roll(apo > 1 ? 3 : 1.6)) this.signMote(p.x + (Math.random() - 0.5) * 30, p.y - Math.random() * 18, 0xf2d060, 1, -0.5, 1800, 10);
+    if (apo < 0 && out && G.isDay && roll(1 / 200)) this.signBird("eagle", 0x26262e, false);
+    // Artemis: wild things pause and look at you; moonlight glints on your path. Sour: they bolt.
+    const art = lvl("Artemis");
+    if (art !== 0 && out && roll(1 / 12)) { const a = this.animals.find((a) => !a.appeased && !TAME.has(a.kind) && !isMonster(a.kind) && (a.state === "idle" || a.state === "walk") && Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y) < 160); if (a) { if (art > 0) { a.state = "idle"; a.timer = 2; a.sprite.setVelocity(0, 0); a.sprite.setFlipX(a.sprite.x > p.x); } else a.bolt(p); } }
+    if (art > 0 && out && !G.isDay && moving && roll(0.8)) this.signMote(p.x + (Math.random() - 0.5) * 10, p.y + 7, 0xc8d8ff, 1, 0, 1200, 0);
+    // Ares: a crow trails you in the wild; your blade gleams red after a kill. Sour: crows jeer at you.
+    const ares = lvl("Ares"), kills = Object.entries(G.data.tir.ev).filter(([k]) => k.startsWith("kill:")).reduce((n, [, v]) => n + v, 0);
+    if (ares > 0 && kills > this.signKills && this.signKills > 0) for (let i = 0; i < 4; i++) this.signMote(p.x + (this.facing === 1 ? -8 : 8), p.y - 2 - i, 0xe02020, 1, -0.2, 500 + i * 80, 3);
+    this.signKills = kills;
+    if (ares > 0 && this.scene.key === "Wild" && roll(1 / 120)) this.signBird("eagle", 0x2a2420, false);
+    if (ares < 0 && this.scene.key === "Wild" && roll(1 / 100)) this.signVoice("kraak");
+    // Hephaestus: sparks leap from your tools. Sour: soot.
+    const heph = lvl("Hephaestus");
+    if (heph !== 0 && SPARK.req) { for (let i = 0; i < (heph > 1 ? 6 : 4); i++) this.signMote(p.x + (this.facing === 1 ? -10 : this.facing === 2 ? 10 : 0) + (Math.random() - 0.5) * 6, p.y - 2, heph > 0 ? (Math.random() < 0.5 ? 0xffd060 : 0xff8a30) : 0x3a3430, 1, -1.5, 400 + Math.random() * 300, 10); }
+    SPARK.req = false;
+    // Hermes: little wind streaks when you run; once in a long while a coin glints on the road. Sour: the wind blows dust against you.
+    const her = lvl("Hermes");
+    if (her !== 0 && this.dashLvl > 0.3 && moving && roll(5)) { const v = this.player.body?.velocity as Phaser.Math.Vector2 | undefined; const st = this.add.image(p.x - (v?.x ?? 0) * 0.08 * (her > 0 ? 1 : -1), p.y - 4 + (Math.random() - 0.5) * 10, "streak").setAlpha(her > 0 ? 0.6 : 0.35).setDepth(p.y + 1).setTint(her > 0 ? 0xffffff : 0xb09878); if (v) st.setRotation(0).setFlipX(v.x < 0).setScale(Math.abs(v.x) > Math.abs(v.y) ? 1 : 0.5, 1); this.tweens.add({ targets: st, alpha: 0, x: st.x - (v?.x ?? 0) * 0.15, duration: 300, onComplete: () => st.destroy() }); }
+    if (her > 0 && out && moving && this.onRoad() && roll(her > 1 ? 1 / 200 : 1 / 400)) this.signCoin();
+    // Dionysus: ivy curls up where you stand a while; faint pipes at dusk. Sour: the ivy withers.
+    const dio = lvl("Dionysus");
+    if (dio !== 0 && out && this.signStill > 4 && once(`ivy${Math.floor(p.x / 48)},${Math.floor(p.y / 48)}`)) this.signIvy(dio > 0);
+    if (dio > 0 && out && dusk && once("pipes")) this.signVoice("♪ ♫");
+    // Hecate: dogs howl far off in the night, at a crossroads above all. Sour: they snarl.
+    const hec = lvl("Hecate");
+    if (hec !== 0 && out && !G.isDay && roll(this.wildRec?.crossroads ? 1 / 40 : 1 / 240)) this.signVoice(hec > 0 ? "a-oooo" : "grrr");
+    // Hades: the dead incline their heads to you. Sour: they turn to watch you.
+    const had = lvl("Hades");
+    if (had !== 0 && roll(1 / 5)) for (const a of this.animals) if (DEAD_KINDS.includes(a.kind) && a.sprite.active && Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y) < 140) {
+      if (had > 0) this.tweens.add({ targets: a.sprite, scaleY: 0.85, duration: 400, yoyo: true }); else a.sprite.setFlipX(a.sprite.x > p.x);
+    }
+  }
+  /** A pixel mote: drifts by (vx, vy) px a frame-ish over its life, fading. */
+  signMote(x: number, y: number, color: number, size: number, vy: number, ms: number, rise: number) {
+    const m = this.add.rectangle(Math.round(x), Math.round(y), size, size, color).setDepth(y + 2).setAlpha(0.9);
+    this.tweens.add({ targets: m, y: m.y + (vy < 0 ? -rise : vy > 0 ? rise : 0), x: m.x + (Math.random() - 0.5) * 4, alpha: 0, duration: ms, onComplete: () => m.destroy() });
+  }
+  /** A bird crossing high over the view: a dove (bird, tinted white) alights near you if `land`; others pass over. */
+  signBird(key: string, tint: number, land: boolean) {
+    const v = this.cameras.main.worldView, side = Math.random() < 0.5 ? -1 : 1, x0 = side < 0 ? v.left - 10 : v.right + 10;
+    const b = this.add.image(x0, v.top + 20 + Math.random() * 30, key, 0).setTint(tint).setDepth(99060).setFlipX(side > 0);
+    const tx = land ? this.player.x + (Math.random() - 0.5) * 50 : v.left + v.width * (side < 0 ? 1.1 : -0.1), ty = land ? this.player.y + 12 : v.top + 10;
+    const flap = this.time.addEvent({ delay: 160, loop: true, callback: () => b.active && this.textures.get(key).frameTotal > 2 && b.setFrame((Number(b.frame.name) + 1) % 2) });
+    this.tweens.add({ targets: b, x: tx, y: ty, duration: land ? 2600 : 4200, ease: land ? "Sine.easeOut" : "Linear", onComplete: () => {
+      if (!land) { flap.remove(); b.destroy(); return; }
+      b.setDepth(ty);
+      this.tweens.add({ targets: b, delay: 3500, x: tx + side * -200, y: ty - 160, alpha: 0, duration: 2500, onComplete: () => { flap.remove(); b.destroy(); } });
+    } });
+  }
+  /** An eagle's shadow sliding over the ground past you. */
+  signShadow() {
+    const v = this.cameras.main.worldView, y = this.player.y + (Math.random() - 0.5) * 40;
+    const sh = this.add.image(v.left - 20, y, "eagle", 0).setTint(0).setAlpha(0.13).setScale(1.6).setDepth(3);
+    this.tweens.add({ targets: sh, x: v.right + 20, y: y - 30, duration: 2600, onComplete: () => sh.destroy() });
+  }
+  /** A ring spreading on the water. */
+  signRing(x: number, y: number) {
+    const g = this.add.graphics().setDepth(2.5); let r = 2;
+    const ev = this.time.addEvent({ delay: 90, repeat: 6, callback: () => { g.clear(); g.lineStyle(1, 0xd8f0ff, 0.6 - r * 0.06); g.strokeRect(Math.round(x - r), Math.round(y - r / 2), r * 2, r); r += 1; if (ev.getRepeatCount() === 0) g.destroy(); } });
+  }
+  /** A dolphin's back breaking the surface near the boat. */
+  signDolphin() {
+    const p = this.player, x = p.x + (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 40), y = p.y + (Math.random() - 0.5) * 40;
+    const d = this.add.rectangle(x, y, 7, 2, 0x5a6a7a).setDepth(y); const fin = this.add.rectangle(x, y - 2, 2, 2, 0x5a6a7a).setDepth(y);
+    this.tweens.add({ targets: [d, fin], y: "-=4", duration: 350, yoyo: true, onComplete: () => { d.destroy(); fin.destroy(); this.signRing(x, y + 2); } });
+  }
+  /** An owl on a tree near you at dusk: it stays and watches (or, sour, hoots and goes). */
+  signOwl(kind: boolean) {
+    const p = this.player, tx0 = Math.floor(p.x / TILE), ty0 = Math.floor(p.y / TILE), L = this.objLayer();
+    let spot: [number, number] | null = null;
+    for (let r = 2; r <= 7 && !spot; r++) for (let y = ty0 - r; y <= ty0 + r && !spot; y++) for (let x = tx0 - r; x <= tx0 + r && !spot; x++) { const i = L?.getTileAt(x, y)?.index; if (i === T.TREE || i === T.OLIVE || i === T.PINE) spot = [x * TILE + 8, y * TILE + 1]; }
+    if (!spot) return;
+    const o = this.add.image(spot[0], spot[1], "owl", 0).setDepth(spot[1] + 30);
+    if (kind) { this.time.delayedCall(90000, () => o.active && this.tweens.add({ targets: o, alpha: 0, duration: 1500, onComplete: () => o.destroy() })); return; }
+    this.time.delayedCall(1500, () => { if (!o.active) return; this.signVoice("hoo", spot![0], spot![1] - 6); this.time.delayedCall(800, () => o.active && this.tweens.add({ targets: o, x: o.x + 160, y: o.y - 120, alpha: 0, duration: 1800, onComplete: () => o.destroy() })); });
+  }
+  /** A word in the air: a call, a howl, the pipes. */
+  signVoice(t: string, x?: number, y?: number) {
+    const v = this.cameras.main.worldView, px = x ?? (Math.random() < 0.5 ? v.left + 30 : v.right - 30), py = y ?? this.player.y - 26;
+    const tx = this.add.text(px, py, t, { fontFamily: FONT, fontSize: "7px", color: "#e8e0c8", stroke: "#1f1712", strokeThickness: 2 }).setOrigin(0.5).setDepth(99080).setAlpha(0.8);
+    this.tweens.add({ targets: tx, y: py - 10, alpha: 0, duration: 2400, onComplete: () => tx.destroy() });
+  }
+  /** Hermes' luck: a coin glinting on the road ahead; walk over it and it's yours. */
+  signCoin() {
+    const p = this.player, v = (this.player.body?.velocity ?? { x: 0, y: 0 }) as { x: number; y: number }, n = Math.hypot(v.x, v.y) || 1;
+    const x = p.x + (v.x / n) * 48, y = p.y + 6 + (v.y / n) * 48;
+    const g = this.add.image(x, y, "glint").setScale(0.5).setDepth(y);
+    this.tweens.add({ targets: g, alpha: 0.4, duration: 500, yoyo: true, repeat: -1 });
+    const ev = this.time.addEvent({ delay: 150, loop: true, callback: () => { if (!g.active) { ev.remove(); return; } if (Math.hypot(this.player.x - x, this.player.y + 6 - y) < 12) { g.destroy(); ev.remove(); G.data.silver += 1; G.say("A silver coin in the dust of the road, dropped by some traveler. You pocket it. (+1 silver)"); SOUND.sfx("pickup"); } } });
+    this.time.delayedCall(20000, () => { if (g.active) { g.destroy(); ev.remove(); } });
+  }
+  /** Dionysus: a sprig of ivy curling up at your feet (withered, if he is angry). */
+  signIvy(green: boolean) {
+    const p = this.player, x = Math.round(p.x + (Math.random() - 0.5) * 12), y = Math.round(p.y + 8), c = green ? 0x4a8a3a : 0x7a6a40, c2 = green ? 0x6aaa4a : 0x9a8a5a;
+    const g = this.add.graphics().setDepth(y - 6);
+    g.fillStyle(c, 1).fillRect(x, y - 4, 1, 4).fillRect(x + 1, y - 5, 1, 1).fillRect(x + 2, y - 6, 1, 1);
+    g.fillStyle(c2, 1).fillRect(x - 2, y - 3, 2, 2).fillRect(x + 2, y - 8, 2, 2).fillRect(x + 1, y - 2, 2, 1);
+    g.setAlpha(0); this.tweens.add({ targets: g, alpha: 1, duration: 1200, hold: 15000, yoyo: true, onComplete: () => g.destroy() });
+  }
+
   bloom() {
     const x = this.player.x + (Math.random() - 0.5) * 10, y = this.player.y + 6 + Math.random() * 3;
     const f = this.add.image(x, y, "tiles", "t12").setScale(0.45).setAlpha(0).setDepth(y - 8).setTint([0xffffff, 0xffc0d0, 0xfff0a0][Math.floor(Math.random() * 3)]);
