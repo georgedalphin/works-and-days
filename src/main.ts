@@ -5912,21 +5912,37 @@ class CreationScene extends Phaser.Scene {
   rollAll() {
     for (const k of Object.keys(TABLES)) this.rollTable(Number(k));
     this.chosen.clear();
-    this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 3]));
-    for (let i = 0; i < 14; i++) {
-      const from = ARETAI_ORDER[d12i()], to = ARETAI_ORDER[d12i()];
-      if (from !== to && this.aretai[from] > 1 && this.aretai[to] < ARETAI_MAX_AT_CREATION) { this.aretai[from]--; this.aretai[to]++; }
-    }
-    this.fitAretai();
-    this.favor = {};
-    const plus = this.favorPool();
-    for (let i = 0; i < plus; i++) { const g = WHEEL[d12i()].god; this.favor[g] = (this.favor[g] ?? 0) + 1; }
-    for (let i = 0; i < FAVOR_MINUS; i++) { const g = WHEEL[d12i()].god; this.favor[g] = (this.favor[g] ?? 0) - 1; }
-    this.suggestEx(); { const top = this.topTwo(), pool = THAUMATA.filter((t) => top.includes(t.arete)); this.gift = pool[Math.floor(Math.random() * pool.length)].id; }
+    this.fatesAretai();
+    this.fatesFavor();
+    this.fatesEx(); { const top = this.topTwo(), pool = THAUMATA.filter((t) => top.includes(t.arete)); this.gift = pool[Math.floor(Math.random() * pool.length)].id; }
     this.res = { Wealth: 4, Health: 4, Stealth: 4 };
     for (let i = 0; i < 5; i++) {
       const keys = ["Wealth", "Health", "Stealth"] as const, from = keys[d12i() % 3], to = keys[d12i() % 3];
       if (from !== to && this.res[from] > 1 && this.res[to] < RESOURCE_MAX[to]) { this.res[from]--; this.res[to]++; }
+    }
+  }
+
+  /** The Fates' spread of the Aretai: each starts at 1, and every point left goes to one drawn at random (within the cap). */
+  fatesAretai() {
+    this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 1]));
+    for (let guard = 0; guard < 500 && this.pointsLeft() > 0; guard++) { const a = ARETAI_ORDER[d12i()]; if (this.aretai[a] < ARETAI_MAX_AT_CREATION) this.aretai[a]++; }
+    this.fitAretai();
+  }
+  /** The Fates' spread of favor: every point given to a god drawn at random, the disfavor only to gods not already favored. */
+  fatesFavor() {
+    this.favor = {};
+    for (let i = 0; i < this.favorPool(); i++) { const g = WHEEL[d12i()].god; this.favor[g] = (this.favor[g] ?? 0) + 1; }
+    const cold = WHEEL.map((w) => w.god).filter((g) => !(this.favor[g] > 0));
+    for (let i = 0; i < FAVOR_MINUS && cold.length; i++) { const g = cold[Math.floor(Math.random() * cold.length)]; this.favor[g] = (this.favor[g] ?? 0) - 1; }
+  }
+  /** The Fates' spread of the Expertise points: each to one drawn at random among those with room (the Library's only to Water). */
+  fatesEx() {
+    this.exPts = {};
+    const water = (id: string) => ["Metis", "Gnosis", "Logos"].includes(EX[id].arete);
+    for (let guard = 0; guard < 200 && this.exLeft() > 0; guard++) {
+      const open = EXPERTISES.filter((e) => (this.exPts[e.id] ?? 0) + this.exFree(e.id) < this.exCap(e.id) && (water(e.id) || this.exDry() < this.ls.expertise));
+      if (!open.length) break;
+      const e = open[Math.floor(Math.random() * open.length)]; this.exPts[e.id] = (this.exPts[e.id] ?? 0) + 1;
     }
   }
 
@@ -6300,7 +6316,7 @@ class CreationScene extends Phaser.Scene {
         txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
         button(X + 160, 169, "Suggest for me", () => { this.suggestAretai(); this.note = ""; this.draw(); }, true, 12);
         button(X + 290, 169, "Even", () => { this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 1])); this.fitAretai(); this.draw(); }, true, 12);
-        button(X + 410, 169, "Let the Fates roll", () => { const keep = { ...this.picks }; const ch = new Set(this.chosen), f = { ...this.favor }, r = { ...this.res }; this.rollAll(); this.picks = keep; this.chosen = ch; this.favor = f; this.res = r; this.draw(); }, true, 12);
+        fates("Let the Fates choose", () => { this.fatesAretai(); this.fitEx(); this.note = ""; this.draw(); });
         ARETAI_ORDER.forEach((a, i) => {
           const y = 196 + i * 28, v = this.aretai[a], b = this.bonus(a);
           txt(X, y, a, 14, lighten(WHEEL[i].color, 0.45));
@@ -6320,6 +6336,7 @@ class CreationScene extends Phaser.Scene {
         txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
         button(X + 160, 169, "Suggest for me", () => { this.suggestEx(); this.note = ""; this.draw(); }, true, 12);
         button(X + 290, 169, "Clear", () => { this.exPts = {}; this.draw(); }, true, 12);
+        fates("Let the Fates choose", () => { this.fatesEx(); this.note = ""; this.draw(); });
         const colW = Math.floor(PW / 3), detail = txt(X, 520, "Point at an Expertise to see what it does.", 11, "#c9b48f", { wordWrap: { width: PW } });
         EXPERTISES.forEach((e, i) => {
           const col = Math.floor(i / 15), row = i % 15, x = X + col * colW, y = 196 + row * 21;
@@ -6357,7 +6374,7 @@ class CreationScene extends Phaser.Scene {
           button(X + 148, y - 1, "+", () => { if (v < 0 || pos < this.favorPool()) { this.favor[w.god] = v + 1; this.draw(); } }, v < 0 || pos < this.favorPool(), 16);
           txt(X + 180, y + 1, w.benefit, 11, "#c9b48f");
         });
-        fates("Let the Fates choose", () => { this.favor = {}; const plus = this.favorPool(); for (let i = 0; i < plus; i++) { const gd = WHEEL[d12i()].god; this.favor[gd] = (this.favor[gd] ?? 0) + 1; } for (let i = 0; i < FAVOR_MINUS; i++) { const gd = WHEEL[d12i()].god; this.favor[gd] = (this.favor[gd] ?? 0) - 1; } this.draw(); });
+        fates("Let the Fates choose", () => { this.fatesFavor(); this.note = ""; this.draw(); });
         break;
       }
       case "means": {
