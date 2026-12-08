@@ -73,7 +73,7 @@ export const STALLS: Record<StallId, StallDef> = {
     id: "merchant", trade: "the merchant", title: "A traveling merchant", marketDayOnly: true,
     greet: ["\"From Corinth, and before that Tyre. Things you won't see again this year.\"", "\"Copper from Cyprus, amber from the far north. For the right price.\""],
     cries: ["Goods from over the sea!", "Copper from Cyprus!", "Amber! Pearls! Rare things!"],
-    wares: (_s, r) => pick(r, MERCHANT, 5).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number]),
+    wares: (_s, r) => [["bow", 1], ["Arrow", some(r, 8, 16)], ...pick(r, MERCHANT, 4).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number])] as [string, number][], // always a bow and a quiver of arrows
   },
 };
 export const DAILY_STALLS: StallId[] = ["pots", "fruit", "cloth"];

@@ -1350,6 +1350,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (p.id === "Chest") o.t = { ...o.t, label: "Open the chest", act: () => ui(sc).openChest(p) };
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "Read the sundial", act: () => sc.readSundial() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
+    else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
     else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
     else if (p.id === "Campfire") {
       o.t = { ...o.t, get label() { return campLit(p) ? `The campfire (about ${Math.max(1, Math.round(p.fuel! - G.absHour))} h of fuel)` : "The campfire (cold)"; }, act: () => sc.campfireMenu(p) };
@@ -2296,6 +2297,43 @@ abstract class PlayScene extends Phaser.Scene {
     const left = extra.filter(Boolean) as { id: string; qty: number; q?: number }[];
     for (const sl of left) G.addOrDrop(sl.id, sl.qty, sl.q);
     G.say(`Your strength settles back to a mortal's: you can carry only what you could before.${left.length ? " What wouldn't fit is set down at your feet." : ""}`);
+  }
+
+  // ---- beehives of your own
+  /** First comb comes ten days after hiving; then every HIVE_DAYS. */
+  hiveReady(p: Placed) { return p.hived !== undefined && G.dayNumber - p.hived >= 10 && G.dayNumber - (p.combDay ?? -99) >= HIVE_DAYS; }
+  tendBeehive(p: Placed, img: Phaser.GameObjects.Image) {
+    if (p.hived === undefined) {
+      if (!G.count("BeeSwarm")) { G.say("An empty skep. Bees won't come to it on their own: it wants a swarm, and swarms come only in spring. Find a bee tree in the wild, wait for your own bees to swarm, or buy one from a beekeeper. You'll need a basket to carry it, and smoke helps."); return; }
+      if (labor(EFFORT.hand, 3, "Oikos") === null) return;
+      G.removeItem("BeeSwarm", 1); p.hived = G.dayNumber; p.combDay = undefined; img.setFrame(1); G.note("hive"); G.practice("husbandry", 6, true);
+      G.say("You shake the swarm into the skep in one dark, humming rush, and set it down on its stone. For a long moment nothing; then the first bees come out to the doorway and fan their wings, calling the rest home. (They'll have comb to take in ten days.)"); return;
+    }
+    if (!G.isDay) { G.say("The hive hums softly. The bees are asleep."); return; }
+    if (!this.hiveReady(p)) { const left = Math.max(10 - (G.dayNumber - p.hived), HIVE_DAYS - (G.dayNumber - (p.combDay ?? -99))); G.say(`The bees are building. Comb to take in ${left} day${left > 1 ? "s" : ""}.`); return; }
+    p.combDay = G.dayNumber; G.note("hive");
+    let flowers = 0; for (let y = p.y - 5; y <= p.y + 5; y++) for (let x = p.x - 5; x <= p.x + 5; x++) if (this.objLayer()?.getTileAt(x, y)?.index === T.FLOWERS) flowers++;
+    const honey = (flowers >= 4 ? 2 : 1) + mastery("bees"), got = `${give("Honey", honey)}, ${give("Wax", 1)}`, calm = G.patron?.aretai === "Oikos";
+    if (!calm && d12() <= 3) { G.addFatigue(6); this.cameras.main.shake(100, 0.003); G.say(`A bee stings you! ${got}.`); } else G.say(`You lift out the comb: ${got}${honey > 1 ? " (the flowers nearby feed them well)" : ""}.`);
+  }
+  /**
+   * Catching a swarm (spring only): you need a basket to carry it; a lit torch's smoke calms them. A Kardia check
+   * (Animal Husbandry helps, smoke +3): fail, and they sting you and fly. Returns true if caught.
+   */
+  catchSwarm(where: string): boolean {
+    if (G.month.season !== "Spring") { G.say("Swarms come only in spring."); return false; }
+    if (!G.count("Basket")) { G.say(`The bees hang ${where}, humming. You'd need a basket to take them in.`); return false; }
+    if (G.count("BeeSwarm")) { G.say("You've a swarm in your basket already: hive it first."); return false; }
+    if (labor(EFFORT.hand, 6, "Kardia") === null) return false;
+    const smoke = heldLight() === "Torch", c = kardiaCheck(-2 + G.ex("husbandry") + (smoke ? 3 : 0) + (G.patron?.aretai === "Oikos" ? 2 : 0));
+    this.gesture("act");
+    if (!c.ok) {
+      this.harm(smoke ? 2 : 4, `The swarm boils up around you. Stings everywhere: face, hands, neck. They are gone over the trees, and you're left slapping at the air.${smoke ? "" : " (Smoke would have calmed them: hold a lit torch.)"} (Kardia d12 ${c.roll}, needed 1–${c.need})`, "stings", true);
+      G.addFatigue(10); return false;
+    }
+    G.addOrDrop("BeeSwarm", 1); G.note("hive"); G.practice("husbandry", 4, true);
+    G.say(`${smoke ? "You waft the smoke over them until the hum drops low, then" : "Slowly, slowly,"} you shake the cluster into your basket and close the lid on a deep, angry hum. Hive it today, in an empty beehive on your land. (Kardia d12 ${c.roll}, needed 1–${c.need})`);
+    return true;
   }
 
   /** Per-frame upkeep shared by every play scene. Returns false if paused. */
@@ -5580,8 +5618,9 @@ const him = (w: { folk: { female: boolean } }) => (w.folk.female ? "her" : "him"
 const SMITH_ARMOR: [string, number, number][] = [["Kopis", 60, 2], ["Greaves", 40, 1], ["Corinthian", 70, 2], ["ScaleCuirass", 110, 2], ["Aspis", 60, 1], ["Cuirass", 170, 4]];
 /** What some village households sell: the weaver clothes, the old soldier his old gear. [item, silver] */
 const HOUSE_WARES: Record<string, { say: string; wares: [string, number][] }> = {
+  carpenter: { say: "\"Bows I make in the winter, when the wood is seasoned. Shafts too, if you want them fletched.\"", wares: [["bow", 14], ["Arrow", 1]] },
   weaver: { say: "\"Linen and wool, spun and woven in this house. What do you need?\"", wares: [["Chiton", 8], ["Exomis", 9], ["Peplos", 18], ["Himation", 20], ["Robes", 30], ["Cloak", 40], ["Petasos", 8], ["Sandals", 6]] },
-  oldsoldier: { say: "\"I've no use for it now. Better it keeps someone alive than hangs on my wall.\"", wares: [["Kynee", 12], ["LeatherShirt", 28], ["Pelte", 26], ["Linothorax", 60], ["Boots", 26]] },
+  oldsoldier: { say: "\"I've no use for it now. Better it keeps someone alive than hangs on my wall.\"", wares: [["bow", 16], ["Arrow", 1], ["Kynee", 12], ["LeatherShirt", 28], ["Pelte", 26], ["Linothorax", 60], ["Boots", 26]] },
 };
 /** How far you see in the dark: a torch, a lamp, and a bronze mirror to throw the light further. */
 const caveDark = () => { // a torch, a lamp; a bronze mirror and Hades' grace each throw the light a step further
@@ -6543,6 +6582,12 @@ class FarmScene extends PlayScene {
       { x: this.trough.x, y: this.trough.y + 4, get label() { return `Fill the trough from your jar (${G.data.trough}/${TROUGH_MAX})`; }, act: () => this.fillTrough() },
       { x: hive.x, y: hive.y + 6, get label() { return G.dayNumber - G.data.hiveDay >= HIVE_DAYS ? "Take honey from the hive" : "Look at the hive"; }, act: () => this.tendHive() },
     ];
+    if (G.data.farmSwarm === G.dayNumber) { // your bees have swarmed: a cluster hangs nearby until caught or the day is out
+      const sw = this.add.image((HIVE.tx + 2) * TILE + 8, (HIVE.ty - 1) * TILE + 4, "swarmcluster").setDepth((HIVE.ty + 1) * TILE);
+      this.tweens.add({ targets: sw, scaleX: 1.08, yoyo: true, repeat: -1, duration: 300 });
+      const sc = this;
+      this.targets.push({ x: sw.x, y: sw.y + 6, get label() { return sw.active && G.data.farmSwarm === G.dayNumber ? "Your bees have swarmed: take the cluster" : ""; }, act: () => { if (G.month.season !== "Spring" && G.data.farmSwarm === G.dayNumber) { G.data.farmSwarm = -1; sw.destroy(); return; } const ok = sc.catchSwarm("from the olive branch"); if (ok || G.count("Basket")) { G.data.farmSwarm = -1; sw.destroy(); } } });
+    }
 
     this.physics.world.setBounds(0, 0, MW * TILE, MH * TILE);
     this.cameras.main.setBounds(0, 0, MW * TILE, MH * TILE);
@@ -7279,9 +7324,11 @@ class HouseScene extends PlayScene {
 
     this.physics.world.setBounds(0, 0, RW * TILE, RH * TILE);
     const vw = W / ZOOM, vh = H / ZOOM, PW = RW * TILE;
-    // The room sits low, so the panels above hide less of the back wall; a room wider than the view scrolls with you.
-    if (PW <= vw) this.cameras.main.setBounds((PW - vw) / 2, RH * TILE - vh + 4, vw, vh);
-    else this.cameras.main.setBounds(0, RH * TILE - vh + 4, PW, vh);
+    // The room sits low, so the panels above hide less of the back wall, but its front wall and door stay clear of the
+    // hotbar (about 22 px of world above the screen's foot); a room wider than the view scrolls with you.
+    const lift = 22;
+    if (PW <= vw) this.cameras.main.setBounds((PW - vw) / 2, RH * TILE - vh + lift, vw, vh);
+    else this.cameras.main.setBounds(0, RH * TILE - vh + lift, PW, vh);
     this.setupInput();
     const inside = G.data.px > 16 && G.data.px < (RW - 1) * TILE && G.data.py > 3 * TILE && G.data.py < (RH - 1) * TILE;
     G.data.scene = "House";
@@ -8755,6 +8802,7 @@ class WildScene extends PlayScene {
     if (d.action === "dig") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 8, label: "Dig in the riverbed for water", act: () => sc.digWater() });
     if (d.action === "rest") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 8, get label() { return rec.lmRest === G.dayNumber ? "" : `Rest a while at the ${lm.name.toLowerCase()}`; }, act: () => sc.lmRest() });
     if (d.action === "drink") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 4, label: "Drink, and fill your water", act: () => sc.lmDrink() });
+    if (d.props.some((pr) => pr[0] === "beetree")) this.targets.push({ x: ax, y: ay - 6, get label() { return G.month.season === "Spring" && rec.swarmTaken !== `${G.data.year}` ? "A swarm hangs from the bee tree" : ""; }, act: () => { if (sc.catchSwarm("high in the old tree's hollow")) rec.swarmTaken = `${G.data.year}`; else if (G.month.season === "Spring" && G.count("Basket")) rec.swarmTaken = `${G.data.year}`; } });
     if (d.action === "scry") this.targets.push({ x: ax, y: ay - 2, get label() { return rec.lmScry === G.dayNumber ? "" : `Look into the ${lm.name.toLowerCase()}`; }, act: () => sc.lmScry() });
     for (const [key, dx, dy] of d.props) if (key === "cavemouth" || key === "hole") this.targets.push({ x: (lm.x + dx) * TILE + 8, y: (lm.y + dy) * TILE + 18, label: key === "hole" ? "Look down the shaft" : "Look into the opening", act: () => G.say(key === "hole" ? "The shaft drops away into darkness further than a stone's fall. Not a way down you can take." : "It goes only a little way into the rock before the roof comes down: a hollow, not a cave.") });
     if (d.action === "offer" && d.god) this.targets.push({ x: ax, y: ay - 2, label: `Make an offering to ${d.god} here`, act: () => ui(sc).priestTalk(d.god!, "", `the ${lm.name.toLowerCase()}`, true, 6) });
@@ -9630,6 +9678,16 @@ class WildScene extends PlayScene {
     const f = this.rec.farm!, def = FARM_KINDS[f.kind], u = ui(this), today = G.dayNumber, again = (t?: string) => this.visitFarm(names, t);
     const title = `${def.title[0].toUpperCase()}${def.title.slice(1)}${f.second ? `, with ${SIDELINE[f.second]}` : ""}`;
     const opts: { label: string; fn: () => void }[] = [];
+    if ((f.kind === "bees" || f.second === "bees") && G.month.season === "Spring" && f.rel >= 2 && G.data.swarmBought !== `${G.data.year}`) {
+      const price = charmBuy(30);
+      opts.push({ label: `Ask to buy a swarm for your own hive (${price} silver)`, fn: () => {
+        if (G.data.silver < price) { again(`"Thirty silver, and a basket to carry it." You haven't the silver.`); return; }
+        if (!G.count("Basket")) { again(`"Gladly. But in what? Bring a basket, a good tight one with a lid."`); return; }
+        if (G.count("BeeSwarm")) { again(`"You've one already, by the sound of your basket."`); return; }
+        G.data.silver -= price; G.data.swarmBought = `${G.data.year}`; G.addOrDrop("BeeSwarm", 1); G.practice("husbandry", 8, true);
+        again(`The beekeeper takes your basket and goes out among the skeps with a smoking pot. When the basket comes back it hums. "A young queen, and a good temper. Hive her before dark: on a stone, out of the wind, near flowers." (−${price} silver)`);
+      } });
+    }
     if (f.hosted !== today || th("kinship")) opts.push({ label: "Sit at their table", fn: () => {
       f.hosted = today; G.addFatigue(-20);
       again(`They feed you bread and cheese and whatever the farm has, and talk about the weather, the gods and the neighbors. (Energy +20)${talkLearn({ who: "the farmer", cook: "The farmer's wife", topics: `farm_${f.kind}`, god: def.patron, terrain: this.rec.terrain, mod: 0, friend: (f.rel ?? 0) >= 3, pron: "she" })}`);
@@ -14498,6 +14556,7 @@ class UIScene extends Phaser.Scene {
       "Expertises (G): particular skills under each Arete, 43 of them, from Hunting and Farming to Archery, Herbalism, Music and Spear Combat. Each point adds 1 to every check it fits, and counts a little on the smooth scales (a bow's spread, a price, a stroke of breath). They grow as you do the work, a little each day at most, so a level takes about a month of steady practice; teachers give more; Ambrosia buys a level (twice the new level). An Expertise can never reach its Arete.",
       "Thaumatai (Z): the gifts of a heroic soul, more than skill, not quite magic, four under each Arete (Irresistible Smile, Mighty Leap, Battlefield Genius, Voice of Thunder...). You begin with one from your two best Aretai. Call on it when it matters: each call costs 1 Hubris, and it rests until two dawns or dusks have passed. Some are a single feat, some hold for hours, some wait for their moment. Another gift costs 12 Ambrosia, at most one for each Element.",
       "Your flaws: your Hamartia weakens you when its trouble comes (a day without love, a fight lost, a place left unexplored, too long at home...): −1 to every check and slower Essence until its need is met or, for most, the next dawn. The HUD says so, and P says what mends it. Your Astheneia, if it is one of the body's, makes some blows cost 1 more Vitality (arrows in the rain, blades with coin at your belt...).",
+      "Bees: make a beehive at the workbench (fiber, clay, wax, wood) and set it on your land; it stands empty until you hive a swarm in it. Swarms come only in spring: at a bee tree in the wild, when your own bees swarm (a cluster by the hive, for one day), or bought from a beekeeper's farm. You need a basket to carry one; a lit torch's smoke calms them; hive it the same day. First comb ten days after.",
       "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [

@@ -102,6 +102,7 @@ export function homeBlocked(L: HomeLayout, tx: number, ty: number, wall: boolean
 export interface FurnDef { w: number; h: number; flat?: boolean; wall?: boolean; seat?: number; light?: number; frames?: number; indoor?: boolean; sitWord?: string }
 export const FURN: Record<string, FurnDef> = {
   Table: { w: 2, h: 1, frames: 3, indoor: true },
+  Beehive: { w: 1, h: 1, frames: 2 },
   Stool: { w: 1, h: 1, seat: 1.5, indoor: true, sitWord: "Sit on the stool" },
   Chair: { w: 1, h: 1, seat: 1.6, indoor: true, sitWord: "Sit in the chair" },
   Couch: { w: 2, h: 1, seat: 2, indoor: true, sitWord: "Lie back on the couch" },

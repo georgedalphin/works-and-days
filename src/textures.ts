@@ -852,6 +852,17 @@ export function makeTextures(scene: Phaser.Scene) {
   });
 
   // A straw skep hive, the goats' manger and water trough (empty, then full).
+  { const t = canvasTex(scene, "pl_Beehive", 32, 20, (c) => {
+      for (const [o, full] of [[0, false], [16, true]] as [number, boolean][]) {
+        px(c, o + 2, 18, 12, 2, "rgba(0,0,0,0.22)"); px(c, o + 1, 16, 14, 3, "#9a948a");
+        const straw = full ? "#d9b25e" : "#bfae86", band = full ? "#b38f48" : "#9a8a66";
+        px(c, o + 2, 6, 12, 10, straw); px(c, o + 4, 3, 8, 3, straw); px(c, o + 6, 1, 4, 2, straw);
+        for (const y of [4, 7, 10, 13]) px(c, o + 2, y, 12, 1, band);
+        px(c, o + 7, 13, 3, 3, full ? "#3a2c22" : "#5a4a3a");
+        if (full) { px(c, o + 4, 10, 1, 1, "#2a2016"); px(c, o + 12, 8, 1, 1, "#2a2016"); px(c, o + 9, 11, 1, 1, "#f2c14e"); }
+      } });
+    t.add(0, 0, 0, 0, 16, 20); t.add(1, 0, 16, 0, 16, 20); }
+  canvasTex(scene, "swarmcluster", 10, 12, (c) => { px(c, 4, 0, 2, 2, "#5a4a2a"); px(c, 2, 2, 6, 4, "#3a2c1a"); px(c, 1, 5, 8, 4, "#2e2214"); px(c, 3, 9, 4, 2, "#3a2c1a"); px(c, 3, 3, 1, 1, "#f2c14e"); px(c, 6, 6, 1, 1, "#f2c14e"); px(c, 4, 8, 1, 1, "#f2c14e"); });
   canvasTex(scene, "hive", 16, 20, (c) => {
     px(c, 2, 18, 12, 2, "rgba(0,0,0,0.22)"); px(c, 1, 16, 14, 3, "#8a5f35");
     px(c, 2, 6, 12, 10, "#d9b25e"); px(c, 4, 3, 8, 3, "#d9b25e"); px(c, 6, 1, 4, 2, "#d9b25e");
@@ -1503,7 +1514,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt",
-  "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Beehive", "BeeSwarm", "Workbench", "Kiln", "Loom", "Chest", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -1797,6 +1808,8 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Thunderstone": px(c, o + 4, 5, 8, 7, "#2e2c30"); px(c, o + 3, 7, 1, 3, "#2e2c30"); px(c, o + 6, 4, 4, 1, "#3e3c40"); px(c, o + 6, 6, 2, 1, "#8a8a9a"); px(c, o + 9, 8, 1, 2, "#6a6a7a"); px(c, o + 12, 3, 1, 3, "#f2e070"); px(c, o + 11, 5, 1, 2, "#f2e070"); break;
     case "HeliadTear": px(c, o + 6, 3, 4, 2, "#f0b040"); px(c, o + 5, 5, 6, 6, "#f0a830"); px(c, o + 6, 11, 4, 1, "#d88820"); px(c, o + 7, 6, 2, 3, "#fff0a0"); px(c, o + 7, 2, 2, 1, "#f8d070"); break;
     case "Boat": px(c, o + 1, 6, 14, 5, "#7a5a33"); px(c, o, 5, 16, 2, "#9c7445"); px(c, o + 2, 7, 12, 2, "#4a3220"); px(c, o + 3, 2, 1, 5, "#c4a070"); px(c, o + 1, 12, 14, 1, "#3f7fa0"); break;
+    case "Beehive": px(c, o + 3, 12, 10, 2, "#9a948a"); px(c, o + 4, 5, 8, 7, "#d9b25e"); px(c, o + 5, 3, 6, 2, "#d9b25e"); px(c, o + 7, 2, 2, 1, "#d9b25e"); for (const y of [5, 7, 9]) px(c, o + 4, y, 8, 1, "#b38f48"); px(c, o + 7, 10, 2, 2, "#3a2c22"); break;
+    case "BeeSwarm": px(c, o + 3, 9, 10, 5, "#a0784a"); px(c, o + 4, 10, 8, 3, "#8a6440"); px(c, o + 5, 4, 6, 6, "#2e2214"); px(c, o + 6, 3, 4, 1, "#3a2c1a"); px(c, o + 6, 5, 1, 1, "#f2c14e"); px(c, o + 9, 7, 1, 1, "#f2c14e"); px(c, o + 3, 3, 1, 1, "#f2c14e"); px(c, o + 12, 5, 1, 1, "#f2c14e"); break;
     case "Sundial": disc(c, o + 8, 8, 6, 4, "#d8d2c2"); px(c, o + 4, 11, 8, 3, "#8d877b"); px(c, o + 7, 3, 2, 6, "#b8823a"); pline(c, o + 8, 8, o + 3, 6, "#6a6458"); break;
     case "Campfire": for (const [x, y] of [[1, 12], [5, 13], [10, 13], [13, 11], [2, 9], [13, 8]] as [number, number][]) px(c, o + x, y, 3, 2, "#8a8780"); px(c, o + 6, 4, 5, 7, "#e0702a"); px(c, o + 7, 2, 3, 5, "#f2a03a"); px(c, o + 8, 6, 1, 3, "#fff3c0"); break;
     case "Press": px(c, o + 1, 10, 14, 5, "#a49e91"); px(c, o + 3, 11, 10, 2, "#7f7a70"); px(c, o + 2, 2, 2, 9, "#6b4a2b"); px(c, o, 4, 16, 2, "#8a5f35"); px(c, o + 6, 6, 4, 4, "#5e4026"); break;

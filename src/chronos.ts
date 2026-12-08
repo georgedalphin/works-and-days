@@ -119,11 +119,16 @@ export function routines(): Routine[] {
         const parts = [milk ? got("Milk", share(milk)) : "", wool ? got("Wool", wool) : ""].filter(Boolean);
         return `You saw to the flock${fodder.startsWith(" (") ? fodder : ""}.${parts.length ? ` ${parts.join(", ")}.` : ""}${fodder.startsWith(" The") ? fodder : ""}`;
       } },
-    { id: "hive", name: "Tend the hive", does: "Look in on the bees, and lift out the comb when it's ready.",
+    { id: "hive", name: "Tend the hives", does: "Look in on the bees, and lift out the comb when it's ready (every hive with bees in it).",
       learn: "Take comb from your hive yourself once.", known: () => ev("hive") >= 1,
-      cost: () => ({ Earth: 2 }),
-      idle: () => G.dayNumber - G.data.hiveDay >= HIVE_DAYS ? null : `New comb in ${HIVE_DAYS - (G.dayNumber - G.data.hiveDay)} day${HIVE_DAYS - (G.dayNumber - G.data.hiveDay) > 1 ? "s" : ""}.`,
-      run: (h) => { G.data.hiveDay = G.dayNumber; return `You lifted out the comb: ${got("Honey", share(1 + h.mastery("bees")))}, ${got("Wax", 1)}.`; } },
+      cost: () => ({ Earth: 1 + G.hives() }),
+      idle: () => G.dayNumber - G.data.hiveDay >= HIVE_DAYS || readyHives().length ? null : `New comb in ${HIVE_DAYS - (G.dayNumber - G.data.hiveDay)} day${HIVE_DAYS - (G.dayNumber - G.data.hiveDay) > 1 ? "s" : ""}.`,
+      run: (h) => {
+        let n = 0; const extra = readyHives();
+        if (G.dayNumber - G.data.hiveDay >= HIVE_DAYS) { G.data.hiveDay = G.dayNumber; n++; }
+        for (const p of extra) { p.combDay = G.dayNumber; n++; }
+        return `You lifted out the comb from ${n === 1 ? "the hive" : `${n} hives`}: ${got("Honey", share(n * (1 + h.mastery("bees"))))}, ${got("Wax", n)}.`;
+      } },
     { id: "forage", name: "Forage near home", does: "Walk the hedges and the edges of the fields for whatever the season gives.",
       learn: "Gather wild plants yourself, five or so times.", known: () => ev("gather") >= 5,
       cost: () => ({ Earth: 3 }), idle: () => null,
@@ -195,6 +200,8 @@ export function planCost(ids: string[]): Record<Elem, number> {
 }
 export const fits = (cost: Record<Elem, number>, pools: Record<Elem, number>) => ELEMS.every((e) => cost[e] <= pools[e]);
 
+/** Your own beehives with comb ready (ten days after hiving, then every HIVE_DAYS). */
+const readyHives = () => G.data.placed.filter((p) => p.id === "Beehive" && p.hived !== undefined && G.dayNumber - p.hived >= 10 && G.dayNumber - (p.combDay ?? -99) >= HIVE_DAYS);
 /** Chronos is opened by living a week in your home (and is never yours in the wild). */
 export const chronosOpen = () => G.dayNumber >= 8;
 export { TWELVE, seedId };

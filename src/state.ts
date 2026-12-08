@@ -53,6 +53,8 @@ const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divi
 const KHARIS_GIFT = 30, KHARIS_MONTH = 4;
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
+  /** A bee tree's swarm taken (or lost) this year. */
+  swarmTaken?: string;
   /** Regrowth: the screen's first count of plants, the day growth was last reckoned, the part-plant carried over, and felled trees grown back as saplings (day). */
   plants0?: number; grewDay?: number; growAcc?: number; young?: Record<string, number>; /** the day you last rested at, or looked into, this screen's place (places.ts) */ lmRest?: number; lmScry?: number; picked?: Record<string, number>; barrow?: [number, number]; laid?: boolean; glint?: number;
   /** A lonely hut on this screen: who lives there, and what you have done there today. */
@@ -80,7 +82,7 @@ const slotKey = (i: number) => i === 0 ? SAVE_KEY : `${SAVE_KEY}.${i + 1}`;
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
 /** Something you made and set down: a station, a chest, a fence, a snare. */
-export interface Placed { id: string; where: string; x: number; y: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean }
+export interface Placed { id: string; where: string; x: number; y: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean }
 export const CHEST_SIZE = 20;
 
 /** Something you set down and left lying (PlayScene.dropFromPack). */
@@ -233,6 +235,8 @@ export interface SaveData {
   foretold?: { key: string; text: string }[];
   /** Rowing on from the open sea: the next new screen is sea too. */
   fromSea?: boolean;
+  /** The day your own bees swarmed (a cluster hangs by the hive until caught or the day ends); the season you bought a swarm from a farm. */
+  farmSwarm?: number; swarmBought?: string;
   /** Hamartia and Astheneia at work (flaws.ts). */
   flaw?: FlawData;
   /** When you last ate (absolute hours): Meals and blades. */
@@ -350,7 +354,7 @@ export class GameState {
   static startingSlots(): (Slot | null)[] {
     const s: (Slot | null)[] = Array(INVENTORY_SIZE).fill(null);
     ["hoe", "jar", "sickle", "axe", "mattock"].forEach((id, i) => (s[i] = { id, qty: 1 }));
-    s[9] = { id: "bow", qty: 1 }; s[10] = { id: "Arrow", qty: STARTING_ARROWS };
+    // No bow to start (George): a spear, and the bow and arrows are bought or made.
     return s;
   }
 
@@ -974,6 +978,8 @@ export class GameState {
   }
   /** How many people will throw in their lot with you: your Phoenix, less 2. */
   get friendCap() { return Math.max(0, (this.data.aretai.Phoenix ?? 3) - 2); }
+  /** Hives with bees in them: the old one by the hut and any you have filled. */
+  hives() { return 1 + this.data.placed.filter((p) => p.id === "Beehive" && p.hived !== undefined).length; }
   get spouse() { return (this.data.friends ?? []).find((f) => f.role === "spouse"); }
   /** The household's work, done before you wake: by the people who live with you. */
   chores(notes: string[]) {
@@ -1033,6 +1039,9 @@ export class GameState {
     notes.push(...familyDawn(this, this.data.scene));
     notes.push(...this.reckonings());
     { const fd = flawDawn(); if (fd) notes.push(fd); }
+    // A swarm left in a basket overnight is gone; in spring your own bees may swarm.
+    if (this.count("BeeSwarm") > 0) { this.removeItem("BeeSwarm", this.count("BeeSwarm")); notes.push("The swarm you carried left your basket in the night, looking for a home of its own."); }
+    if (this.month.season === "Spring" && this.hives() > 0 && Math.random() < 0.12 + 0.03 * this.hives()) { this.data.farmSwarm = this.dayNumber; notes.push("Your bees are swarming! A dark cluster hangs in the olive by the hive. Catch it today with a basket (and smoke, if you're wise), or it will fly."); }
     if (legend) notes.push("You sleep as heroes sleep, and wake whole and rested. (Legendary Recovery)");
     if (haven) notes.push("Your home holds you close: you wake mended. (Healing Haven)");
     if (drugged) notes.push(drugHeal ? "The poppy's sleep held you all night, deep and dreamless. You wake wholly rested, and whole." : "The poppy's sleep held you all night, deep and dreamless. You wake wholly rested.");
