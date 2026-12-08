@@ -1,3 +1,4 @@
+import { th, thUse, newThaum } from "./thaumata";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE } from "./creation";
 import { familyDawn, growUp, type FamilyRec } from "./family";
@@ -231,6 +232,10 @@ export interface SaveData {
   foretold?: { key: string; text: string }[];
   /** Rowing on from the open sea: the next new screen is sea too. */
   fromSea?: boolean;
+  /** Natural Thaumatai (thaumata.ts): known, resting, running. */
+  thaum?: import("./thaumata").ThaumData;
+  /** Days of weather already read ahead (Weather Prophet, Analytical Sight): tomorrow's comes first. */
+  forecast?: Weather[];
   /** Expertises (expertise.ts): levels, practice toward the next, practice today. */
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
@@ -671,6 +676,7 @@ export class GameState {
    * time gives Ambrosia.
    */
   addFavor(god: string, d: number, cap = 12): number {
+    if (d > 0 && th("resonance")) d *= 2; // Divine Resonance
     const before = this.favor(god);
     const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
     this.data.favor[god] = after; this.data.favorPts[god] = pts;
@@ -757,7 +763,7 @@ export class GameState {
    * you tell it at the inn. Hubris remembers whose order you offended (god), for Nemesis.
    */
   earn(c: Currency, n = 1, why = "", god?: string) {
-    if (c === "Kleos" && n > 0 && !this.witnessed()) {
+    if (c === "Kleos" && n > 0 && !this.witnessed() && !th("presence")) {
       const now = Math.floor(n / 2), later = n - now;
       this.data.currencies.Kleos += now; this.data.untold.push({ why, n: later });
       this.say(`${now ? `+${now} Kleos: ${why}, though no one saw it.` : `No one saw it: ${why}.`} (Tell of it at the inn, to Eudora, for the rest.)`);
@@ -1002,6 +1008,8 @@ export class GameState {
     this.heal((hoursSlept / 8) * this.vitalityMax * credit * (hera === 100 ? 2 : hera) * (1 + 0.15 * this.boon("Apollo")) * (1 + 0.05 * comfort) * (this.grace("Apollo") >= 7 ? 2 : 1));
     if (drugHeal) this.heal(this.vitalityMax);
     if (this.crownHas("wheat") || (this.data.scene === "House" && this.wreathHas("wheat"))) this.heal((this.data.vitality - v0) * 0.5); // Demeter's wheat: health
+    const haven = this.data.scene === "House" && th("haven"); if (haven) this.heal(this.vitalityMax * 0.25); // Healing Haven
+    const legend = thUse("recovery"); if (legend) { this.heal(this.vitalityMax); this.data.fatigue = 0; } // Legendary Recovery
     const healed = this.data.vitality - v0;
     this.data.clock = 0;
     this.data.day += 1;
@@ -1016,6 +1024,8 @@ export class GameState {
     const grew = growUp(this); notes.push(...grew); if (grew.length) { this.essenceMax = essencePools(this.data.aretai); this.essence = { ...this.essenceMax }; }
     notes.push(...familyDawn(this, this.data.scene));
     notes.push(...this.reckonings());
+    if (legend) notes.push("You sleep as heroes sleep, and wake whole and rested. (Legendary Recovery)");
+    if (haven) notes.push("Your home holds you close: you wake mended. (Healing Haven)");
     if (drugged) notes.push(drugHeal ? "The poppy's sleep held you all night, deep and dreamless. You wake wholly rested, and whole." : "The poppy's sleep held you all night, deep and dreamless. You wake wholly rested.");
     if (comfort >= 3) notes.push(comfort >= 8 ? "Your home is warm and full of good things, and you wake deeply rested." : comfort >= 5 ? "Your home is snug, and you wake well rested." : "Your home is getting cozy, and you sleep a little better for it.");
     // Requests not met in time lapse, and the asker is a little let down.
@@ -1056,7 +1066,7 @@ export class GameState {
     for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "wet") this.data.ground[k] = "tilled";
     // The new day's weather. Rain waters every tilled bed for you.
     this.data.weather = this.data.nextWeather ?? rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
-    this.data.nextWeather = rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
+    this.data.nextWeather = this.data.forecast?.shift() ?? rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
     // An enthralled shade is always testing its binding.
     const bs = this.data.boundShade;
     if (bs && !bs.willing && Math.random() < 0.06) { this.data.boundShade = null; notes.push(`In the night, ${bs.name} slipped its binding and is gone. The vessel is cold and empty.`); }

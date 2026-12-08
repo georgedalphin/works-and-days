@@ -23,7 +23,7 @@ async def main():
         await pg.keyboard.type("Kallias"); await pg.wait_for_timeout(300)
         print("name:", await pg.evaluate(f"{C}.name"))
         await pg.screenshot(path=SHOT + "guide_name.png")
-        for page in ["stage", "sign", "birth", "training", "aretai", "skills", "gods", "means", "flaws"]:
+        for page in ["stage", "sign", "birth", "training", "aretai", "skills", "gift", "gods", "means", "flaws"]:
             await pg.keyboard.press("Enter"); await pg.wait_for_timeout(300)
             cur = await pg.evaluate(f"{C}.page")
             if cur != page:
