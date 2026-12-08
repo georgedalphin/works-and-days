@@ -16593,16 +16593,38 @@ class UIScene extends Phaser.Scene {
     const best = favors.filter(([, f]) => f >= 1).sort((x, y) => y[1] - x[1])[0] ?? null;
     const worst = favors.filter(([, f]) => f <= -4).sort((x, y) => x[1] - y[1])[0] ?? null;
     const tier = best ? (best[1] >= 10 ? 4 : best[1] >= 8 ? 3 : best[1] >= 4 ? 2 : 1) : 0;
-    makePortrait(this, "portrait", G.stage.look === "elder" ? { ...G.data.look, hair: greyHair(G.data.look.hair) } : G.data.look, first, second, best?.[0] ?? null, tier, worst?.[0] ?? null);
+    void tier;
     const EPITHET: Record<string, string> = { Phoenix: "the Charming", Kardia: "the Hunter", Oikos: "of the Hearth", Techne: "the Skilled", Metis: "the Cunning", Gnosis: "the Knowing", Logos: "the Well-spoken", Ourania: "the Far-seeing", Pneuma: "the Inspired", Aiolos: "the Swift-footed", Thymos: "the Bold", Kratos: "the Strong" };
     const favorWord = best ? `${best[1] >= 10 ? "chosen of" : best[1] >= 8 ? "dear to" : best[1] >= 4 ? "beloved of" : "noticed by"} ${best[0]}` : "";
     const title = `${G.data.name || "You"} ${EPITHET[first]}${favorWord ? `, ${favorWord}` : ""}`;
     const { root, font, x0, y0, h } = this.sheetFrame(title, `${b ? `${b.sign} · born to ${b.birthright} · ${G.data.lifeStage < 3 ? "raised toward" : "trained in"} ${b.training} · ` : ""}${G.stage.name}, age ${G.age}`, 586);
-    // The portrait and the body.
-    root.add(this.add.rectangle(x0 + 22, y0 + 62, 198, 198, 0x0d0a08).setOrigin(0, 0).setStrokeStyle(2, 0x8a6a4a));
-    root.add(this.add.image(x0 + 25, y0 + 65, "portrait").setOrigin(0, 0).setScale(3));
+    // Where you stand in the cosmos: the four currencies, each against the limit that, passed, brings trouble.
+    const cur = G.data.currencies, lx = x0 + 24, rx = x0 + 218;
+    root.add(this.add.text(lx, y0 + 60, "THE COSMOS", { ...font, fontSize: "12px", color: "#c9b48f" }));
+    const coin = (y: number, name: string, n: number, color: string, limit?: [number, string, boolean]) => {
+      root.add(this.add.text(lx, y, name, { ...font, fontSize: "14px", color }));
+      root.add(this.add.text(rx, y, limit ? `${n} / ${limit[0]}` : `${n}`, { ...font, fontSize: "14px", color: limit?.[2] ? "#ff8a70" : "#f2e6c9" }).setOrigin(1, 0));
+      if (limit) root.add(this.add.text(lx + 2, y + 16, limit[2] ? `past your ${limit[1]}: ${name === "Kleos" ? "Notoriety" : name === "Pathos" ? "Madness" : "Nemesis"}` : `limit: your ${limit[1]}`, { ...font, fontSize: "10px", color: limit[2] ? "#ff8a70" : "#8d877b" }));
+    };
+    coin(y0 + 80, "Ambrosia", cur.Ambrosia, "#fbe39a");
+    coin(y0 + 100, "Kleos", cur.Kleos, "#f2d08a", [G.erudition, "Erudition", G.notorious]);
+    coin(y0 + 132, "Pathos", cur.Pathos, "#b8c8e8", [G.will, "Will", G.maddened]);
+    coin(y0 + 164, "Hubris", cur.Hubris, "#e8a090", [G.drive, "Drive", G.jealousGods]);
+    { const untold = (G.data.untold ?? []).reduce((n, u) => n + u.n, 0); if (untold) root.add(this.add.text(lx + 2, y0 + 194, `${untold} Kleos untold (tell Eudora)`, { ...font, fontSize: "10px", color: "#c9b48f" })); }
+    // The gods who know you, strongest first.
+    root.add(this.add.text(lx, y0 + 210, "DIVINE FAVOR  (F for more)", { ...font, fontSize: "12px", color: "#c9b48f" }));
+    const known = favors.filter(([, f]) => f !== 0).sort((p, q) => q[1] - p[1]);
+    if (!known.length) root.add(this.add.text(lx, y0 + 228, "No god knows you yet.", { ...font, fontSize: "12px", color: "#8d877b" }));
+    const showN = Math.min(known.length, 6), shown = known.length > 6 && known[known.length - 1][1] < 0 ? [...known.slice(0, 5), known[known.length - 1]] : known.slice(0, showN); // the worst grudge always shows
+    shown.forEach(([g, f], i) => {
+      const y = y0 + 227 + i * 16;
+      root.add(this.add.text(lx, y, g, { ...font, fontSize: "12px", color: f > 0 ? "#f2e6c9" : "#e8a090" }));
+      root.add(this.add.text(rx - 34, y, TIER_WORDS[tierOf(f)], { ...font, fontSize: "10px", color: "#a89a80" }).setOrigin(1, 0));
+      root.add(this.add.text(rx, y, `${f > 0 ? "+" : ""}${f}`, { ...font, fontSize: "12px", color: f > 0 ? "#bfe0a0" : "#ff8a70" }).setOrigin(1, 0));
+    });
+    if (known.length > showN) root.add(this.add.text(lx, y0 + 227 + showN * 16, `and ${known.length - showN} more`, { ...font, fontSize: "10px", color: "#8d877b" }));
     const stat = (y: number, label: string, val: string, color = "#f2e6c9") => { root.add(this.add.text(x0 + 24, y, label, { ...font, fontSize: "12px", color: "#c9b48f" })); root.add(this.add.text(x0 + 218, y, val, { ...font, fontSize: "13px", color }).setOrigin(1, 0)); };
-    let sy = y0 + 270;
+    let sy = y0 + 346;
     stat(sy, "Vitality", `${Math.ceil(G.data.vitality)} / ${G.vitalityMax}`, "#e8a090"); sy += 18;
     stat(sy, "Energy", `${Math.round(100 - G.data.fatigue)} / 100`); sy += 18;
     stat(sy, "Life Thread", `${G.data.lifeThread} of ${G.data.threadMax}`, "#e8c0b0"); sy += 18;
@@ -16612,8 +16634,6 @@ class UIScene extends Phaser.Scene {
     const ml = G.data.meal;
     if (ml.aretai && ml.aretai.until > G.absHour) { stat(sy, "Fed", `${ml.aretai.ar} +${ml.aretai.n}`); sy += 18; }
     sy += 6;
-    const looks = [`In hand: the mark of ${first}`, `On the head: the mark of ${second}`, best ? `Behind: ${best[0]}'s light (${TIER_WORDS[tierOf(best[1])]})` : "No god stands behind you yet", worst ? `A shadow: ${worst[0]} (${TIER_WORDS[tierOf(worst[1])]})` : ""].filter(Boolean);
-    root.add(this.add.text(x0 + 24, sy, looks.join("\n"), { ...font, fontSize: "10.5px", color: "#a89a80", lineSpacing: 1, wordWrap: { width: 196 } }));
     // The Aretai, in the order of the Wheel, with the cost to raise each.
     const ax = x0 + 246;
     root.add(this.add.text(ax, y0 + 60, "ARETAI  (spend Ambrosia to raise)", { ...font, fontSize: "12px", color: "#c9b48f" }));
@@ -16635,9 +16655,6 @@ class UIScene extends Phaser.Scene {
     });
     // The cosmic currencies, and where you stand with the gods.
     let y = y0 + 80 + 12 * 22 + 8;
-    root.add(this.add.text(ax, y, currencyLine("     "), { ...font, fontSize: "14px", color: "#fbe39a" })); y += 22;
-    const top = favors.filter(([, f]) => f !== 0).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 6);
-    root.add(this.add.text(ax, y, top.length ? `The gods: ${top.map(([g, f]) => `${g} ${f > 0 ? "+" : ""}${f}`).join(" · ")}  (F for more)` : "No god knows you yet. (F for the gods)", { ...font, fontSize: "12px", color: "#e0d2b4", wordWrap: { width: 548 } })); y += 22;
     if (b) {
       root.add(this.add.text(ax, y, `Hamartia: ${b.hamartia[0]}. ${b.hamartia[1]}${G.data.flaw?.weak ? ` Weakened now: ${G.data.flaw.weak.why}; mended by ${G.data.flaw.weak.mend}.` : FLAW_RULES[b.hamartia[0]] ? ` (Mended by ${FLAW_RULES[b.hamartia[0]].mendWords}.)` : ""}\nAstheneia: ${b.astheneia[0]}. ${b.astheneia[1]}\nMoros: hidden by the Fates.`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 548 }, lineSpacing: 1 }));
     }
