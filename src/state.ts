@@ -1,4 +1,5 @@
 import { th, thUse, newThaum } from "./thaumata";
+import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE } from "./creation";
 import { familyDawn, growUp, type FamilyRec } from "./family";
@@ -232,6 +233,10 @@ export interface SaveData {
   foretold?: { key: string; text: string }[];
   /** Rowing on from the open sea: the next new screen is sea too. */
   fromSea?: boolean;
+  /** Hamartia and Astheneia at work (flaws.ts). */
+  flaw?: FlawData;
+  /** When you last ate (absolute hours): Meals and blades. */
+  ateAt?: number;
   /** Natural Thaumatai (thaumata.ts): known, resting, running. */
   thaum?: import("./thaumata").ThaumData;
   /** Days of weather already read ahead (Weather Prophet, Analytical Sight): tomorrow's comes first. */
@@ -411,6 +416,7 @@ export class GameState {
     this.data.tir.ev[ev] = (this.data.tir.ev[ev] ?? 0) + n;
     const ci = ev.indexOf(":"), exs = EX_EVENTS[ev] ?? (ci > 0 ? EX_EVENTS[ev.slice(0, ci + 1)] : undefined);
     if (exs) for (const id of exs) this.practice(id, n);
+    flawNote(ev);
     if (ev.startsWith("kill:") && ev !== "kill:brigand") this.practice("hunting", 2);
     const m = MERIT[ev] ?? (ev.startsWith("kill:") ? MERIT_KILL[ev.slice(5)] : ev.startsWith("myth:") || ev.startsWith("lair:") ? MERIT_MEET : undefined);
     if (m) this.merit(m[0], m[1], m[2], m[3]);
@@ -763,6 +769,7 @@ export class GameState {
    * you tell it at the inn. Hubris remembers whose order you offended (god), for Nemesis.
    */
   earn(c: Currency, n = 1, why = "", god?: string) {
+    if (c === "Kleos" && n > 0) this.note("kleos");
     if (c === "Kleos" && n > 0 && !this.witnessed() && !th("presence")) {
       const now = Math.floor(n / 2), later = n - now;
       this.data.currencies.Kleos += now; this.data.untold.push({ why, n: later });
@@ -809,7 +816,7 @@ export class GameState {
         const god = top && top[1] > 0 ? top[0] : "Zeus", kind = Math.floor(r() * 4);
         let what: string;
         if (kind === 0) { const v = this.addFavor(god, -2); what = `${god} turns from you. (favor now ${v >= 0 ? "+" : ""}${v})`; }
-        else if (kind === 1) { this.addFatigue(40); this.data.vitality = Math.max(1, Math.round(this.data.vitality * 0.75)); what = `You wake sick and sweating: ${god} has sent a fever. (Energy −40, Vitality −25%)`; }
+        else if (kind === 1) { this.addFatigue(40); this.data.vitality = Math.max(1, Math.round(this.data.vitality * 0.75) - astheneiaExtra("sky")); what = `You wake sick and sweating: ${god} has sent a fever. (Energy −40, Vitality −25%)`; }
         else if (kind === 2) { const n = Math.ceil(this.data.silver * 0.25); this.data.silver -= n; what = `A thief came in the night, as if led to the place: ${n} silver gone. ${god} let it happen.`; }
         else { this.data.nextWeather = "rain"; this.addFatigue(15); what = `The sky turns heavy and strange, and your bones ache with it: ${god} is gathering rain for tomorrow. (Energy −15)`; }
         const burn = 2; this.data.currencies.Hubris = Math.max(0, this.data.currencies.Hubris - burn);
@@ -914,7 +921,7 @@ export class GameState {
     this.data.clock += hours;
     this.addFatigue(hours * 1.0); // being awake wears on you slowly
     // Essence refills from empty in ESSENCE.refillSeconds, slower the wearier you are.
-    const rate = (1 - ESSENCE.tiredSlowdown * (this.data.fatigue / 100)) / ESSENCE.refillSeconds;
+    const rate = (1 - ESSENCE.tiredSlowdown * (this.data.fatigue / 100)) / ESSENCE.refillSeconds / (weakNow() ? 1.25 : 1); // weakened by your flaw: slower
     for (const k of Object.keys(this.essence) as (keyof Essence)[]) {
       this.essence[k] = Math.min(this.essenceMax[k], this.essence[k] + this.essenceMax[k] * rate * realSeconds);
     }
@@ -1024,6 +1031,7 @@ export class GameState {
     const grew = growUp(this); notes.push(...grew); if (grew.length) { this.essenceMax = essencePools(this.data.aretai); this.essence = { ...this.essenceMax }; }
     notes.push(...familyDawn(this, this.data.scene));
     notes.push(...this.reckonings());
+    { const fd = flawDawn(); if (fd) notes.push(fd); }
     if (legend) notes.push("You sleep as heroes sleep, and wake whole and rested. (Legendary Recovery)");
     if (haven) notes.push("Your home holds you close: you wake mended. (Healing Haven)");
     if (drugged) notes.push(drugHeal ? "The poppy's sleep held you all night, deep and dreamless. You wake wholly rested, and whole." : "The poppy's sleep held you all night, deep and dreamless. You wake wholly rested.");

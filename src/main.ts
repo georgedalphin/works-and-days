@@ -19,6 +19,7 @@ import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
+import { bindFlaws, flawTick, flawLabor, flawHurtBy, weakNow, astheneiaExtra, FLAW_TALK, RULES as FLAW_RULES } from "./flaws";
 import { THAUMATA, TH, th, thUse, startThaum, isReady, hoursLeft, bindThaum, elementOf, THAUM_COST, newThaum } from "./thaumata";
 import * as FAMILY from "./family";
 import { advance, toNext, toNextWords } from "./steps";
@@ -438,6 +439,8 @@ const isShade = (k: string) => k === "eidolon" || k === "skiophos";
 // ---- Phoenix: charm. Chats that warm people, gifts that land, kinder prices.
 /** A compass word for a direction on the map. */
 const compass = (dx: number, dy: number) => ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][Math.round(((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360) / 45) % 8];
+/** Weakened by your flaw: 1 off every check. */
+const wk = () => (weakNow() ? 1 : 0);
 /** Battlefield Genius and Phantom Speed run in real seconds: until when. */
 const FEAT = { slow: 0, phantom: 0, lastHit: 0 };
 const slowNow = () => performance.now() < FEAT.slow;
@@ -449,9 +452,9 @@ const thSell = (buyer: string) => (th("mercantile") ? 1.33 : th("empathy") ? 1.1
 /** " + Hunting 2" for a roll line, when you have it. */
 const exTag = (id: string) => { const n = G.ex(id); return n ? ` + ${EX[id].name} ${n}` : ""; };
 /** A Kardia check: the hunter's heart. d12 at or under Kardia + mod. */
-function kardiaCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Kardia ?? 3) + mod)), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need, roll, need }; }
+function kardiaCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Kardia ?? 3) + mod - wk())), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need, roll, need }; }
 /** A Phoenix check: d12 at or under Phoenix + mod. */
-function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Phoenix ?? 3) + mod)), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need || th("presence"), roll, need, warm: roll <= Math.floor(((G.data.aretai.Phoenix ?? 3) + mod) / 3) }; }
+function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Phoenix ?? 3) + mod - wk())), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need || th("presence"), roll, need, warm: roll <= Math.floor(((G.data.aretai.Phoenix ?? 3) + mod) / 3) }; }
 /**
  * A friendly chat: a Phoenix check (+4) decides whether it warms them at all; a fine roll (a third of what you
  * needed, or less) warms them a little more. Returns the gain and the words for the roll.
@@ -488,7 +491,7 @@ const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(pric
  * about something in the world (hearsay) or, now and then, a recipe. Returns text to append, or "".
  */
 function talkLearn(o: { who: string; topics?: string; god?: string; terrain?: number; mod: number; friend?: boolean; pron?: string; cook?: string; noFood?: boolean }): string {
-  const sure = thUse("question") || th("rhetoric"), need = sure ? 12 : Math.max(1, (G.data.aretai.Logos ?? 3) + G.ex("research") + o.mod), roll = 1 + Math.floor(Math.random() * 12);
+  const sure = thUse("question") || th("rhetoric"), need = sure ? 12 : Math.max(1, (G.data.aretai.Logos ?? 3) + G.ex("research") + o.mod - wk()), roll = 1 + Math.floor(Math.random() * 12);
   G.practice("research", 1);
   if (roll > need) return "";
   const recipeFirst = Math.random() < 0.35;
@@ -659,6 +662,7 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
     if (performance.now() - lastSpentSay > 1500) { G.say(SPENT[el]); lastSpentSay = performance.now(); }
     return null;
   }
+  flawLabor();
   const held = G.selectedItem?.id;
   if (held && SWING_ITEMS.has(held) && (["Kratos", "Oikos", "Thymos"].includes(aretai) || (aretai === "Kardia" && held === "Crook"))) swingReq = performance.now(); // the scene draws the swing
   const zeus = aretai === "Kratos" ? (G.warded("Zeus") ? 0 : 1 - 0.08 * G.boon("Zeus")) : 1; // Zeus eases heavy labor
@@ -718,7 +722,7 @@ function study(id: string): boolean {
   const hera = G.patron?.aretai === "Gnosis" ? HERA_HOUR_BONUS : 0;
   const fails = Math.min(MAX_PERSEVERANCE, G.data.lore.fails[id] ?? 0);
   const xid = studyEx(d.category), xl = G.ex(xid);
-  const target = th("deduction") ? 99 : gnosis + xl + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + hera + fails + G.boon("Hera") - darkPen();
+  const target = th("deduction") ? 99 : -wk() + gnosis + xl + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + hera + fails + G.boon("Hera") - darkPen();
   if (target <= 0) { G.say(`${loreName(id)}: understanding this further is beyond your Gnosis for now.`); return false; }
   const b = labor(EFFORT.study, 1, "Gnosis"); if (b === null) return false;
   G.data.lore.studied[id] = G.dayNumber; G.note("study"); G.practice(xid, 2);
@@ -734,7 +738,7 @@ function study(id: string): boolean {
     G.say(`${learnedWords(id, got, tier)} (${odds}${got.length > 1 ? ": a fine insight, two things" : ""})`);
     return true;
   }
-  G.data.lore.fails[id] = (G.data.lore.fails[id] ?? 0) + 1;
+  G.data.lore.fails[id] = (G.data.lore.fails[id] ?? 0) + 1; G.note("studyFail");
   G.say(`You study ${loreName(id)} closely, but nothing new comes clear (${odds}). Try again tomorrow.`);
   return false;
 }
@@ -806,7 +810,7 @@ const effectText = (e: { ar?: string; god?: string; n: number; hours: number }) 
 function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
-  s.qty--; if (s.qty <= 0) G.data.slots[i] = null;
+  s.qty--; if (s.qty <= 0) G.data.slots[i] = null; G.data.ateAt = G.absHour;
   const v0 = G.data.vitality; G.heal(3 + 3 * q);
   if (e.n) G.eatMeal(id, e); G.addFatigue(-(4 + 4 * q)); SOUND.sfx("pickup");
   if (th("nourish")) for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = Math.min(G.essenceMax[k], G.essence[k] + 2); // Nourishing Presence
@@ -1613,6 +1617,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Harm from no creature (lightning, fever, falling rocks): Energy lost, and if spent, you fall. */
   harm(dmg: number, what: string, cause: string, body = false) {
     if (this.leaving) return;
+    if (dmg > 0) dmg += /fire|flame|burn|lightning|sun|heat/i.test(cause) ? astheneiaExtra("fire") : /plague|fever|thirst|sick/i.test(cause) ? astheneiaExtra("sky") : 0;
     this.stillT = 0; // no catching your breath while something is biting you
     SOUND.sfx("hurt");
     this.cameras.main.shake(160, 0.006);
@@ -2280,7 +2285,12 @@ abstract class PlayScene extends Phaser.Scene {
     return null;
   }
   /** Burden Bearer ending: the extra places go, and what was in them is set down (or packed, if there's room). */
+  deadSeenAt = "";
   thaumTick() {
+    flawTick(); FLAW_TALK.feast = !!festToday() && this.scene.key === "Village";
+    if (this.scene.key === "Wild" && Math.max(Math.abs(G.data.wx), Math.abs(G.data.wy)) >= 3 && G.data.flaw && G.data.flaw.day.far !== G.dayNumber) G.note("far");
+    const here = `${this.scene.key}:${G.data.wx},${G.data.wy}:${G.dayNumber}`;
+    if (this.deadSeenAt !== here && this.animals.some((a) => DEAD_KINDS.includes(a.kind) && a.sprite.active && !a.hidden && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 170)) { this.deadSeenAt = here; G.note("dead"); }
     const x = G.data.thaum; if (!x?.burden || th("burden")) return;
     const extra = G.data.slots.splice(G.data.slots.length - x.burden, x.burden); x.burden = 0;
     const left = extra.filter(Boolean) as { id: string; qty: number; q?: number }[];
@@ -2420,6 +2430,8 @@ abstract class PlayScene extends Phaser.Scene {
     const cutthroat = a.kind === "brigand" && !!(this as unknown as { ways?: WayGroup[] }).ways?.some((g) => g.cutthroat && g.foes.includes(a as FigureFoe));
     const hit = landBlow(blowOf(d.damage) + (cutthroat ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
     let dmg = armorWard(harmOf(a.kind), hit.dmg); // warding, divine protection
+    if (dmg > 0) { const pole = a.kind === "brigand" ? (a as FigureFoe).folk?.extras?.pole : undefined; dmg += astheneiaExtra(pole === "spear" ? "spear" : a.kind === "brigand" || a.kind === "skeleton" ? "blade" : a.kind === "centaur" ? "spear" : "sky"); }
+    if (!a.appeased && !TAME.has(a.kind)) flawHurtBy(a.kind);
     const shifted = dmg > 0 && livingTurns(); if (shifted) dmg = 0; // living armor takes it
     if (G.warded("Ares") && dmg > 0) dmg = Math.max(1, Math.floor(dmg / 2)); // Ares turns the blow
     if (hit.turned) SOUND.sfx("chop");
@@ -2659,7 +2671,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   struckDown(a: Animal | string) {
     if (this.spareFromBelow()) return;
-    if (thUse("laststand")) { G.data.vitality = Math.max(1, Math.round(G.vitalityMax * 0.25)); G.data.divine.day.fury = G.dayNumber; this.invuln = 2; this.cameras.main.flash(250, 200, 40, 20); G.say("You should be down. You are not down. You rise with your blood up, and they see it in your face. (Last Stand: Vitality back to a quarter, battle-fury)"); return; }
+    if (!thUse("laststand")) { G.note("dishonor"); if (typeof a !== "string" && a.kind === "brigand") G.note("crime"); } else if (true) { G.data.vitality = Math.max(1, Math.round(G.vitalityMax * 0.25)); G.data.divine.day.fury = G.dayNumber; this.invuln = 2; this.cameras.main.flash(250, 200, 40, 20); G.say("You should be down. You are not down. You rise with your blood up, and they see it in your face. (Last Stand: Vitality back to a quarter, battle-fury)"); return; }
     const spilled = this.knockoutLosses();
     G.data.vitality = 0; // knocked out: the blow beyond your Vitality goes into your Life Thread
     G.data.lifeThread = Math.max(0, G.data.lifeThread - 1);
@@ -2711,7 +2723,7 @@ abstract class PlayScene extends Phaser.Scene {
     const name = beast(a.kind);
     const thymos = G.data.aretai.Thymos ?? 3;
     if (!tool) { // bare fists: a light blow that knocks the creature back
-      const target = thymos + 3 + G.ex("fist") + (cestus ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+      const target = thymos + 3 - wk() + G.ex("fist") + (cestus ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
       const roll = d12(); this.gesture("act"); G.practice("fist", roll <= target ? 2 : 1);
       if (roll > target) { G.say(`You swing your fist at the ${name} and miss (d12 ${roll}, needed 1–${target}).${b}`); return true; }
       const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q.hp;
@@ -2730,9 +2742,10 @@ abstract class PlayScene extends Phaser.Scene {
     const wex = tool === "spear" || tool === "Javelin" ? "spear" : ["sword", "Kopis", "SilverDagger"].includes(tool) ? "sword" : ["Club", "Labrys", "axe", "mattock"].includes(tool) ? "heavy" : "";
     if (th("momentum") && performance.now() - FEAT.lastHit > 15000 && (G.data.thaum!.streak ?? 0) > 0) { G.data.thaum!.streak = 0; thUse("momentum"); } // the fight is over
     const mom = th("momentum") ? (G.data.thaum!.streak ?? 0) : 0, slay = th("slayer") && isMonster(a.kind);
-    const target = slay ? 99 : mom + thymos + 4 + (wex ? G.ex(wex) : 0) + (weapon ? 1 : 0) + (unseen ? 3 + G.ex("ambush") : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+    const target = slay ? 99 : mom - wk() + thymos + 4 + (wex ? G.ex(wex) : 0) + (weapon ? 1 : 0) + (unseen ? 3 + G.ex("ambush") : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
     const roll = 1 + Math.floor(Math.random() * 12);
     if (wex) G.practice(wex, roll <= target ? 2 : 1); if (unseen) G.practice("ambush", 3);
+    if (roll <= target) G.note("fight");
     if (roll <= target && th("momentum")) { G.data.thaum!.streak = Math.min(5, (G.data.thaum!.streak ?? 0) + 1); FEAT.lastHit = performance.now(); }
     if (roll > target) { G.say(`You swing at the ${name} and miss (d12 ${roll}, needed 1–${target}).`); if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) a.bolt(this.player); return true; }
     const q = QUARRY[a.kind];
@@ -2884,6 +2897,7 @@ abstract class PlayScene extends Phaser.Scene {
   nearShade(r = 90) { return this.animals.filter((a) => isShade(a.kind) && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !a.bound).sort((x, y) => Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) - Math.hypot(y.sprite.x - this.player.x, y.sprite.y - this.player.y)).find((a) => Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < r); }
   /** Speak to a shade that lets you near: who it was, an offering, and the Arts you know. */
   shadeTalk(a: Animal, said?: string) {
+    if (!said) G.note("dead");
     const u = ui(this), f = this.shadeFriend(a), name = a.shade ?? "someone", wisp = a.kind === "skiophos";
     const held = G.selectedItem?.id ?? "", rec = shadeRec(this.groundKey()), today = G.dayNumber;
     const opts: { label: string; fn: () => void }[] = [];
@@ -4613,7 +4627,7 @@ abstract class PlayScene extends Phaser.Scene {
     const u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.talkToFriend(f, t), he = f.female ? "she" : "he", him = f.female ? "her" : "him";
     const opts: { label: string; fn: () => void }[] = [];
     const respawn = () => { for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = false; };
-    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; const cw = chatWarmth(this.warmth()), g = cw.gain; u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. ${g ? `(+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, mod: -1, friend: true, pron: he })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; if (f.role === "spouse" || G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. ${g ? `(+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, mod: -1, friend: true, pron: he })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today && !(held.id === "Garland" && G.rel(f.id) >= MARRY_REL && !G.spouse)) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today; G.note("gift");
@@ -4829,7 +4843,7 @@ abstract class PlayScene extends Phaser.Scene {
     } });
     if (f.elder && f.helpDay !== today) opts.push({ label: `Ask ${her} advice`, fn: () => { f.helpDay = today; again(`"${pick(ADVICE)}"`); } });
     const pr = G.npcRec(`parent_${p.id}`);
-    if (pr.hugged !== today) opts.push({ label: `Hug ${her}`, fn: () => { pr.hugged = today; G.addFatigue(-4); again(`${pick(mom ? ["She holds you a long moment, and smells of bread and smoke.", "She laughs and hugs you back, hard."] : ["He lifts you off your feet, grunting.", "He pats your back, awkward and pleased."])} (Energy +4)`); } });
+    if (pr.hugged !== today) opts.push({ label: `Hug ${her}`, fn: () => { pr.hugged = today; G.note("love"); G.addFatigue(-4); again(`${pick(mom ? ["She holds you a long moment, and smells of bread and smoke.", "She laughs and hugs you back, hard."] : ["He lifts you off your feet, grunting.", "He pats your back, awkward and pleased."])} (Energy +4)`); } });
     const cfw = curfewAfterDark(young);
     const sub = `${role}${f.elder ? " · old now, keeping the house" : ` · trust ${f.trust}/10${young <= 2 ? ` · home ${cfw === 0 ? "by dark" : `by ${cfw} hours after dark`}` : ""}`}`;
     const line = said ?? (f.elder ? pick([`"There's my ${young >= 6 ? "grey-headed child" : "farmer"}."`, `"Sit down, sit down. You work too hard."`, `"The olives look well this year."`])
@@ -4856,6 +4870,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     const hit = landBlow(blowOf(from.kind === "cyclops" ? 9 : 6));
     let dmg = armorWard(from.kind === "stymphalian" ? "uncanny" : from.kind === "cyclops" ? "beast" : "weapon", hit.dmg);
+    if (dmg > 0 && from.kind !== "cyclops" && from.kind !== "stymphalian") dmg += astheneiaExtra("arrow"); flawHurtBy(from.kind);
     if (dmg > 0 && livingTurns()) { dmg = 0; G.say("Your living armor shifts and the arrow glances off."); }
     G.heal(-dmg); G.addFatigue(1); this.invuln = 0.8;
     this.cameras.main.shake(100, 0.004);
@@ -5103,7 +5118,7 @@ abstract class PlayScene extends Phaser.Scene {
       a.sightT = 1.2;
       const body = a.sprite.body as Phaser.Physics.Arcade.Body | undefined, moving = !!body && Math.hypot(body.velocity.x, body.velocity.y) > 8;
       const need = our + 5 - st - cover - Math.floor(d / 96) + (moving ? 2 : 0) - (dark ? 2 : 0) + (G.lore(a.kind) >= 2 ? 1 : 0) + (viper && d < 64 ? 2 : 0) + (lying ? 2 : 0);
-      const seen = th("farsight") || d12() <= need + G.ex("perception");
+      const seen = th("farsight") || d12() <= need - wk() + G.ex("perception");
       if (seen && a.hidden) G.practice("perception", 1);
       if (seen) { a.seenUntil = now + SEEN_MS; a.spotX = a.sprite.x; a.spotY = a.sprite.y; }
       this.showCreature(a, seen, cover);
@@ -5585,7 +5600,7 @@ function dressPlayer(scene: Phaser.Scene) {
 }
 /** Begin (or resume) a life: dress the player in their colors and open the world. */
 function startLife(scene: Phaser.Scene, state: GameState) {
-  G = state; bindChronos(state); bindThaum(state);
+  G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx }); // for the tests
@@ -10570,7 +10585,7 @@ class WildScene extends PlayScene {
         run.left -= dt; s.setFrame(Math.floor(fm.t * 8) % 2);
         if (Math.hypot(s.x - this.player.x, s.y - this.player.y) < 16 && !this.paused) {
           fm.run = undefined; fm.done = true; G.addOrDrop(fm.item!, 1);
-          G.say(`You catch him by the tail! He squeals, drops your ${ITEMS[fm.item!].name.toLowerCase()}, and bounds away laughing. (It's back in your pack.)`);
+          G.note("justice"); G.say(`You catch him by the tail! He squeals, drops your ${ITEMS[fm.item!].name.toLowerCase()}, and bounds away laughing. (It's back in your pack.)`);
           if (Math.random() < 0.5) this.time.delayedCall(600, () => G.say(`Over his shoulder: "Fair's fair!" Something lands in the grass. (${give("Wine", 1)})`));
           this.tweens.add({ targets: s, alpha: 0, x: s.x + (s.x < this.player.x ? -60 : 60), duration: 900, onComplete: () => s.destroy() });
         } else if (d < 6 || run.left <= 0) {
@@ -12163,7 +12178,7 @@ class WildScene extends PlayScene {
     if (g.phase !== "fight" && live.some((a) => a.state === "charge" || a.state === "recoil" || bloodied(a))) { if (g.phase === "parley") ui(this).closeTalk(); for (const a of live) a.appeased = false; this.brigandsAttack(g, "Blood is drawn, and that settles it."); return; }
     if (g.phase === "") {
       if (nearest < (G.isDay ? 120 : 84)) {
-        g.phase = "coming"; G.say(live.length > 1 ? `${live.length === 2 ? "Two" : "Three"} men step out onto the way ahead of you, and they are not smiling.` : "A man steps out onto the way ahead of you, and he is not smiling.");
+        g.phase = "coming"; G.note("crime"); G.say(live.length > 1 ? `${live.length === 2 ? "Two" : "Three"} men step out onto the way ahead of you, and they are not smiling.` : "A man steps out onto the way ahead of you, and he is not smiling.");
         for (const a of live) this.alarm(a);
       }
       return;
@@ -12226,7 +12241,7 @@ class WildScene extends PlayScene {
     const opts: { label: string; fn: () => void }[] = [];
     if (G.grace("Hermes") >= 7) opts.push({ label: "Walk on (Hermes keeps his own)", fn: () => go("You walk on as if they weren't there. The one with the club opens his mouth, and shuts it again, and they stand aside: something about you says Hermes, patron of thieves, would not like it. (Swift One)") });
     if (G.data.silver > 0) opts.push({ label: g.cutthroat ? `Hand over all you have (${toll} silver)` : `Hand over ${toll} silver`, fn: () => {
-      G.data.silver -= toll;
+      G.data.silver -= toll; G.note("dishonor");
       if (g.cutthroat && Math.random() < 0.3) fight(`They take it, and look at each other, and one of them laughs. "Dead men don't talk to soldiers." (−${toll} silver)`);
       else go(`They weigh the coins in their hands, grin, and melt back into the brush. (−${toll} silver)`);
     } });
@@ -12238,11 +12253,11 @@ class WildScene extends PlayScene {
       if (c.ok) { G.data.silver -= half; go(`You laugh at their threats as if they were old friends, ask after their mothers, and admire the club. They don't know what to make of you. In the end they take ${half} silver "for the trouble", and wave you on. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −${half} silver, half the toll)`); }
       else this.parley(g, `They aren't charmed. "Funny. The silver, now." (Phoenix d12 ${c.roll}, needed 1–${c.need})`);
     } });
-    const tl = th("rhetoric") ? 12 : (G.data.aretai.Logos ?? 3) + 1 + G.ex("oratory") + G.boon("Hermes") - (g.cutthroat ? 3 : 0);
+    const tl = th("rhetoric") ? 12 : (G.data.aretai.Logos ?? 3) + 1 - wk() + G.ex("oratory") + G.boon("Hermes") - (g.cutthroat ? 3 : 0);
     opts.push({ label: "Talk your way past (Logos)", fn: () => { const r = d12(); G.practice("oratory", 3); if (r <= tl) go(`You talk: about the soldiers you passed on the road, about the shepherd who saw them, about how poor you are and how rich the next fool will be. They look at each other, and let you by. (d12 ${r}, needed 1–${tl})`); else fight(`They hear you out, then laugh. "Pretty words." (d12 ${r}, needed 1–${tl})`); } });
     const held = G.selectedItem?.id ?? "", armed = ["spear", "sword", "axe"].includes(held), kl = Math.min(3, Math.floor((G.data.currencies.Kleos ?? 0) / 3));
-    const tt = th("fearless") ? 12 : Math.max(1, (G.data.aretai.Thymos ?? 3) + G.ex("bravery") + (armed ? 2 : 0) + kl - (n - 1) + G.boon("Ares"));
-    opts.push({ label: `Face them down (Thymos${armed ? `, ${ITEMS[held].name.toLowerCase()} in hand` : ""})`, fn: () => { const r = d12(); G.practice("bravery", 3); if (r <= tt) { go(`You plant your feet and look them in the eye${armed ? `, your ${ITEMS[held].name.toLowerCase()} ready` : ""}${kl ? ", and one of them mutters your name" : ""}. They decide you are not worth it. (d12 ${r}, needed 1–${tt})`); G.earn("Kleos", 1, "you stared down brigands"); } else fight(`Your voice cracks. They smell it. (d12 ${r}, needed 1–${tt})`); } });
+    const tt = th("fearless") ? 12 : Math.max(1, (G.data.aretai.Thymos ?? 3) - wk() + G.ex("bravery") + (armed ? 2 : 0) + kl - (n - 1) + G.boon("Ares"));
+    opts.push({ label: `Face them down (Thymos${armed ? `, ${ITEMS[held].name.toLowerCase()} in hand` : ""})`, fn: () => { const r = d12(); G.practice("bravery", 3); if (r <= tt) { go(`You plant your feet and look them in the eye${armed ? `, your ${ITEMS[held].name.toLowerCase()} ready` : ""}${kl ? ", and one of them mutters your name" : ""}. They decide you are not worth it. (d12 ${r}, needed 1–${tt})`); G.earn("Kleos", 1, "you stared down brigands"); G.note("honor"); G.note("justice"); } else fight(`Your voice cracks. They smell it. (d12 ${r}, needed 1–${tt})`); } });
     opts.push({ label: "Fight them", fn: () => fight("You won't pay. So be it.") });
     const names = live.map((a) => (a as FigureFoe).folk.name).join(" and ");
     const greet = said ?? (g.cutthroat ? pick(CUTTHROAT_GREET) + "\n\nThere is old blood on the club, and none of them looks away." : pick(g.def.greet));
@@ -12275,6 +12290,7 @@ class WildScene extends PlayScene {
   }
   /** Yielding in the fight: your purse thrown down in the road. */
   yieldPurse(g: WayGroup) {
+    G.note("dishonor");
     if (G.data.silver <= 0) { G.say("You've nothing to throw them. They keep coming."); return; }
     const n = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed).length, toll = Math.min(G.data.silver, 10 + 5 * n + this.depth * 2);
     G.data.silver -= toll;
@@ -12683,6 +12699,9 @@ class WildScene extends PlayScene {
 
   leaveFor(dx: number, dy: number, entry: Side) {
     if (this.leaving) return;
+    // Your flaw notices what you leave behind: a place unsearched, something that hurt you still about.
+    if (this.lm?.def.cache && this.rec.lmCache !== seasonKey(G.data.year, G.month.season)) G.note("unexplored");
+    const foe = G.data.flaw?.foe; if (foe && this.animals.some((a) => a.kind === foe && a.sprite.active && a.state !== "dead")) G.note("escaped");
     if (this.boat) {
       // Row on to the next stretch of water: the boat comes with you.
       G.data.placed = G.data.placed.filter((q) => q !== this.boat!.p);
@@ -14016,7 +14035,7 @@ class VillageScene extends PlayScene {
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; if (G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
     if (G.data.currencies.Pathos >= 1 && rec.opened !== today && f.age !== "child") opts.push({ label: `Open your heart to ${f.name} (1 Pathos)`, fn: () => {
       rec.opened = today; G.data.currencies.Pathos--; ui(this).changeRel(f.id, 2);
       again(`You tell ${f.name} something true, and ${f.female ? "she" : "he"} listens, and tells you something back. (−1 Pathos; +2 with ${f.name})`);
@@ -14478,6 +14497,7 @@ class UIScene extends Phaser.Scene {
       "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Expertises (G): particular skills under each Arete, 43 of them, from Hunting and Farming to Archery, Herbalism, Music and Spear Combat. Each point adds 1 to every check it fits, and counts a little on the smooth scales (a bow's spread, a price, a stroke of breath). They grow as you do the work, a little each day at most, so a level takes about a month of steady practice; teachers give more; Ambrosia buys a level (twice the new level). An Expertise can never reach its Arete.",
       "Thaumatai (Z): the gifts of a heroic soul, more than skill, not quite magic, four under each Arete (Irresistible Smile, Mighty Leap, Battlefield Genius, Voice of Thunder...). You begin with one from your two best Aretai. Call on it when it matters: each call costs 1 Hubris, and it rests until two dawns or dusks have passed. Some are a single feat, some hold for hours, some wait for their moment. Another gift costs 12 Ambrosia, at most one for each Element.",
+      "Your flaws: your Hamartia weakens you when its trouble comes (a day without love, a fight lost, a place left unexplored, too long at home...): −1 to every check and slower Essence until its need is met or, for most, the next dawn. The HUD says so, and P says what mends it. Your Astheneia, if it is one of the body's, makes some blows cost 1 more Vitality (arrows in the rain, blades with coin at your belt...).",
       "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
     ], [
@@ -14888,7 +14908,7 @@ class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hudR, y: yR(want), duration: 160, ease: "Quad.easeOut" });
   }
   hudScene = "";
-  sneakText?: Phaser.GameObjects.Text;
+  sneakText?: Phaser.GameObjects.Text; weakText?: Phaser.GameObjects.Text;
   drawBars() {
     const g = this.bars; g.clear();
     const x = W - 300, y0 = 22;
@@ -14911,6 +14931,8 @@ class UIScene extends Phaser.Scene {
     bar("Water", y0 + 48, G.essence.Water / G.essenceMax.Water, 0x3fa9a0);
     if (!this.sneakText) { this.sneakText = this.add.text(x + 175, y0 + 47, "creeping", { fontFamily: FONT, fontSize: "10px", color: "#e8fff8", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(0.5, 0); this.hudR.add(this.sneakText); }
     if (this.sneakText.visible !== SNEAK.on) this.sneakText.setVisible(SNEAK.on);
+    if (!this.weakText) { this.weakText = this.add.text(x + 284, y0 + 150, "weakened", { fontFamily: FONT, fontSize: "11px", color: "#ffb0a0", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 0); this.hudR.add(this.weakText); }
+    { const wkn = G.data.flaw?.weak; if (this.weakText.visible !== !!wkn) this.weakText.setVisible(!!wkn); if (wkn && this.weakText.text !== `weakened: ${wkn.why}`.slice(0, 60)) this.weakText.setText(`weakened: ${wkn.why}`.slice(0, 60)); }
     bar("Air", y0 + 64, G.essence.Air / G.essenceMax.Air, 0xc9c4e8);
     bar("Fire", y0 + 80, G.essence.Fire / G.essenceMax.Fire, 0xd63a2a);
   }
@@ -15066,6 +15088,7 @@ class UIScene extends Phaser.Scene {
   }
 
   showTalk(title: string, sub: string, text: string, opts: { label: string; fn: () => void }[], img?: string) {
+    FLAW_TALK.at = performance.now(); // you've just spoken (Speech and arrows; Silence and spears)
     this.talkLast = { title, sub, text };
     SOUND.sfx("talk");
     this.talkPanel?.destroy();
@@ -15134,7 +15157,7 @@ class UIScene extends Phaser.Scene {
     if (v.id === "eudora" && G.data.untold.length && G.data.toldDay !== today) opts.push({ label: "Tell of your deeds at the inn", fn: () => {
       G.data.toldDay = today;
       const n = G.data.untold.reduce((a, u) => a + u.n, 0), what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
-      const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 + G.ex("oratory"), got = (roll <= need ? n : Math.ceil(n / 2)) * (mem ? 2 : 1); G.practice("oratory", 3);
+      const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory"), got = (roll <= need ? n : Math.ceil(n / 2)) * (mem ? 2 : 1); G.practice("oratory", 3);
       if (mem) { for (const vid of ["theron", "eudora", "lykos", "myrrhine"]) G.addRel(vid, 1); G.say("The rhapsode is listening, and by tomorrow it's a song. The whole village knows your name. (Memorable Words: twice the Kleos; +1 with Theron, Eudora, Lykos and Myrrhine)"); }
       G.data.untold = []; G.data.currencies.Kleos += got;
       this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${roll <= need ? "The room goes quiet to listen, and by morning it'll be all over the valley." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)})`);
@@ -15460,7 +15483,7 @@ class UIScene extends Phaser.Scene {
     G.say(`You ${verb} ${songName(m)}${strong ? ", and it rings true" : ""} (d12 ${roll}, needed 1–${skill}). ${out}${b}`);
   }
   static songSkill(m: Melody, inst = curInstrument()) {
-    return Math.max(1, (G.data.aretai.Pneuma ?? 3) + G.ex("music") + inst.power + (inst.gods.includes(m.god) ? 1 : 0) + (G.patron?.god === m.god ? 2 : 0) + (G.songOn("muse") ? 2 : 0) + (G.crownHas("laurel") ? 1 : 0) + (G.wreathHas("laurel") && (G.data.scene === "House" || G.data.scene === "Farm") ? 1 : 0) + Math.max(0, G.boon("Apollo")) - m.hard);
+    return Math.max(1, (G.data.aretai.Pneuma ?? 3) - wk() + G.ex("music") + inst.power + (inst.gods.includes(m.god) ? 1 : 0) + (G.patron?.god === m.god ? 2 : 0) + (G.songOn("muse") ? 2 : 0) + (G.crownHas("laurel") ? 1 : 0) + (G.wreathHas("laurel") && (G.data.scene === "House" || G.data.scene === "Farm") ? 1 : 0) + Math.max(0, G.boon("Apollo")) - m.hard);
   }
   /** While V is held: the harmonia, the eight steps, and the melodies you know. */
   drawSing() {
@@ -16557,7 +16580,7 @@ class UIScene extends Phaser.Scene {
     const top = favors.filter(([, f]) => f !== 0).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 6);
     root.add(this.add.text(ax, y, top.length ? `The gods: ${top.map(([g, f]) => `${g} ${f > 0 ? "+" : ""}${f}`).join(" · ")}  (F for more)` : "No god knows you yet. (F for the gods)", { ...font, fontSize: "12px", color: "#e0d2b4", wordWrap: { width: 548 } })); y += 22;
     if (b) {
-      root.add(this.add.text(ax, y, `Hamartia: ${b.hamartia[0]}. ${b.hamartia[1]}\nAstheneia: ${b.astheneia[0]}. ${b.astheneia[1]}\nMoros: hidden by the Fates.`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 548 }, lineSpacing: 1 }));
+      root.add(this.add.text(ax, y, `Hamartia: ${b.hamartia[0]}. ${b.hamartia[1]}${G.data.flaw?.weak ? ` Weakened now: ${G.data.flaw.weak.why}; mended by ${G.data.flaw.weak.mend}.` : FLAW_RULES[b.hamartia[0]] ? ` (Mended by ${FLAW_RULES[b.hamartia[0]].mendWords}.)` : ""}\nAstheneia: ${b.astheneia[0]}. ${b.astheneia[1]}\nMoros: hidden by the Fates.`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 548 }, lineSpacing: 1 }));
     }
     root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "P or Esc to close   ·   F for the gods   ·   G for your Expertises", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
@@ -16685,7 +16708,7 @@ class UIScene extends Phaser.Scene {
         this.events.off("update", tick);
         const off = Math.abs(r.marker.x - (bx + bw / 2));
         const bonus = off <= 12 ? 3 : off <= 40 ? 1 : 0;
-        const a = (G.data.aretai[c.aretai] ?? 3) + G.ex("ritual"), roll = 1 + Math.floor(Math.random() * 12);
+        const a = (G.data.aretai[c.aretai] ?? 3) - wk() + G.ex("ritual"), roll = 1 + Math.floor(Math.random() * 12);
         const ok = roll + a + bonus >= c.cr || th("tongue");
         r.results.push({ label: c.label, roll, bonus, need: c.cr, ok });
         root.add(this.add.text(W / 2, y0 + 146, `${bonus === 3 ? "A fine performance (+3)." : bonus ? "A fair performance (+1)." : "A stumble (+0)."}  d12 ${roll} + ${c.aretai} ${a} + ${bonus} = ${roll + a + bonus} against CR ${c.cr}: ${ok ? "it holds." : "it falters."}`, { ...font, fontSize: "13px", color: ok ? "#9ad07a" : "#e09080", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
@@ -16697,7 +16720,7 @@ class UIScene extends Phaser.Scene {
 
   ritualEnd() {
     const r = this.ritual!, art = r.art;
-    const ok = r.results.every((x) => x.ok); G.practice("ritual", ok ? 4 : 2); thUse("tongue");
+    const ok = r.results.every((x) => x.ok); G.practice("ritual", ok ? 4 : 2); thUse("tongue"); if (ok && r.art.id === "ancestors") G.note("ancestors");
     let text: string;
     if (ok) {
       const sc = this.playScene();
@@ -16847,7 +16870,7 @@ class UIScene extends Phaser.Scene {
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
     // Clumsy hands spoil the work: a d12 over Techne + 7 (Hephaestus' favor helps). Half the stuff is wasted, rounded down; nothing made.
     const xid = craftEx(r, (id) => !!WEAR[id], (id) => id in MELEE || WEAPONS.includes(id)), xl = xid ? G.ex(xid) : 0;
-    const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus") + Math.floor(xl / 2)), need = skill + 7 + xl - Math.floor(xl / 2), roll = (globalThis as { CRAFT_ROLL?: number }).CRAFT_ROLL ?? d12(); // (tests can fix CRAFT_ROLL)
+    const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus") + Math.floor(xl / 2)), need = skill + 7 + xl - Math.floor(xl / 2) - wk(), roll = (globalThis as { CRAFT_ROLL?: number }).CRAFT_ROLL ?? d12(); // (tests can fix CRAFT_ROLL)
     if (!r.dye) {
       if (roll > need && !(globalThis as { CRAFT_SURE?: boolean }).CRAFT_SURE) { // (tests set CRAFT_SURE)
         const lost: string[] = [];
@@ -16901,7 +16924,7 @@ class UIScene extends Phaser.Scene {
     this.modal = true; this.buildCook();
   }
   /** How well you cook: Oikos, and more in Demeter's hour. */
-  static cookSkill() { return (G.data.aretai.Oikos ?? 3) + G.ex("cooking") + (G.patron?.aretai === "Oikos" ? 2 : 0); }
+  static cookSkill() { return (G.data.aretai.Oikos ?? 3) - wk() + G.ex("cooking") + (G.patron?.aretai === "Oikos" ? 2 : 0); }
   /** How many things go in the pot: three at a campfire, four at the hearth. */
   potSize() { return this.cookAt === "hearth" ? 4 : 3; }
   buildCook() {
@@ -17123,7 +17146,7 @@ class UIScene extends Phaser.Scene {
     for (const m of sel) this.takeNear(m.item, 1);
     for (const [k, v] of Object.entries(plan.cost)) G.data.currencies[k as keyof typeof G.data.currencies] += k === "Hubris" ? v : -v;
     G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + plan.hours);
-    const rolls = plan.checks.map((c) => { const a = (G.data.aretai[c.aretai] ?? 3) + G.ex("weaving"), roll = d12(); return { c, a, roll, ok: roll + a + plan.bonus >= c.cr }; });
+    const rolls = plan.checks.map((c) => { const a = (G.data.aretai[c.aretai] ?? 3) - wk() + G.ex("weaving"), roll = d12(); return { c, a, roll, ok: roll + a + plan.bonus >= c.cr }; });
     const shown = rolls.map((r) => `${r.c.m.name} (${r.c.aretai}): d12 ${r.roll} + ${r.a}${plan.bonus ? ` + ${plan.bonus}` : ""} vs ${r.c.cr} ${r.ok ? "✓" : "✗"}`).join("; ");
     G.note("weave");
     const names = sel.map((m) => m.name.toLowerCase()).join(" and ");
@@ -17289,7 +17312,7 @@ class UIScene extends Phaser.Scene {
   finishWonder(wid: WonderId, item: string, choice: string | undefined, b0: string, laid = false) {
     const ctx = this.wonderAt!, wd = WONDERS[wid], plan = UIScene.wonderPlan(wd, ctx, choice ?? "", laid);
     const wx = WEAR[item] ? "armorsmith" : "weaponsmith"; G.practice(wx, 6, true);
-    const rolls = wd.checks.map((c) => { const a = (G.data.aretai[c.aretai] ?? 3) + G.ex(wx), roll = d12(); return { c, a, roll, total: roll + a + plan.bonus, cr: c.cr }; });
+    const rolls = wd.checks.map((c) => { const a = (G.data.aretai[c.aretai] ?? 3) - wk() + G.ex(wx), roll = d12(); return { c, a, roll, total: roll + a + plan.bonus, cr: c.cr }; });
     const succ = successes(rolls), nm = ITEMS[item].name.toLowerCase();
     const shown = rolls.map((r) => `${r.c.aretai}: d12 ${r.roll} + ${r.a}${plan.bonus ? ` + ${plan.bonus}` : ""} vs ${r.cr} ${r.total >= r.cr ? "✓" : "✗"}`).join("; ");
     G.note("wonder");
@@ -17428,7 +17451,7 @@ class UIScene extends Phaser.Scene {
     if (this.brewSlow) G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 2);
     const p = G.pharm, newHerbs = [...new Set(mortar.map((m) => m.id))].filter((id) => !UIScene.herbKnown(id));
     for (const m of mortar) if (!p.tried.includes(m.id)) p.tried.push(m.id);
-    const rolls = plan.checks.map((c) => { const a = (G.data.aretai[c.aretai] ?? 3) + G.ex("herbalism"), roll = d12(), ok = roll + a + plan.bonus >= c.cr; return { c, roll, a, ok }; });
+    const rolls = plan.checks.map((c) => { const a = (G.data.aretai[c.aretai] ?? 3) - wk() + G.ex("herbalism"), roll = d12(), ok = roll + a + plan.bonus >= c.cr; return { c, roll, a, ok }; });
     const succ = rolls.filter((r) => r.ok).length, tier = brewTier(b.base, succ);
     const shown = rolls.map((r) => `${r.c.aretai}: d12 ${r.roll} + ${r.a}${plan.bonus ? ` + ${plan.bonus}` : ""} vs ${r.c.cr} ${r.ok ? "✓" : "✗"}`).join("; ");
     G.note("brew");
