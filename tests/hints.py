@@ -54,4 +54,4 @@ async def main():
             print(" found citadel:", await pg.evaluate(f"G.data.sites['{fid}']?.name"))
         print("errors:", [e for e in errs if "has no frame" not in e][:5])
         await b.close()
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

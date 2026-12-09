@@ -51,14 +51,35 @@ const hash = (seed: number, a: number, b: number, salt: number) => {
 /** Citadels: one in some of each 10×10 block of the world, never within three screens of home, never across the village road. */
 const FR = 10;
 const BEASTS = ["lion", "stymphalian", "sphinx"];
-export function fortressAt(seed: number, wx: number, wy: number): SiteInfo | null {
-  const rx = Math.floor(wx / FR), ry = Math.floor(wy / FR);
+/** How far apart two places are: the screens between their nearest edges, counted the long way (0 if they touch). */
+export function rectGap(a: { x0: number; y0: number; w: number; h: number }, b: { x0: number; y0: number; w: number; h: number }) {
+  return Math.max(Math.max(0, a.x0 - (b.x0 + b.w - 1), b.x0 - (a.x0 + a.w - 1)), Math.max(0, a.y0 - (b.y0 + b.h - 1), b.y0 - (a.y0 + a.h - 1)));
+}
+/** No two of the world's special places (citadels, sanctuaries, the lairs of the great beasts) nearer than this. */
+export const SPECIAL_GAP = 4;
+/** Citadels already found, or promised by a signpost, keep their places whatever the spacing rule says (main.ts sets this). */
+let fortKept: (id: string) => boolean = () => false;
+export function setFortKeeper(f: (id: string) => boolean) { fortKept = f; }
+/** A block's citadel as first rolled, before the spacing rule: where it lies, and the rest of its dice. */
+function fortRaw(seed: number, rx: number, ry: number) {
   const s = hash(seed, rx, ry, 0xf0e7), r = rng(s);
   if (r() > 0.55) return null;
   const x0 = rx * FR + 1 + Math.floor(r() * (FR - 4)), y0 = ry * FR + 1 + Math.floor(r() * (FR - 4));
-  if (wx < x0 || wy < y0 || wx > x0 + 2 || wy > y0 + 2) return null;
   // Far enough from home, and clear of the village road (the column x = 0 running south).
   for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (Math.max(Math.abs(x), Math.abs(y)) < 3 || x === 0) return null;
+  return { x0, y0, w: 3, h: 3, s, r, id: `F${x0},${y0}` };
+}
+export function fortressAt(seed: number, wx: number, wy: number): SiteInfo | null {
+  const rx = Math.floor(wx / FR), ry = Math.floor(wy / FR);
+  const f = fortRaw(seed, rx, ry); if (!f) return null;
+  const { x0, y0, s, r } = f;
+  if (wx < x0 || wy < y0 || wx > x0 + 2 || wy > y0 + 2) return null;
+  // Too near a neighbouring block's citadel: the one with the lower dice stands, unless this one is already known.
+  if (!fortKept(f.id)) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    const n = fortRaw(seed, rx + dx, ry + dy);
+    if (n && rectGap(f, n) < SPECIAL_GAP && (fortKept(n.id) || n.s < s)) return null;
+  }
   const gate = (["N", "S", "E", "W"] as Side[])[Math.floor(r() * 4)];
   const fr = r(), fate: Fate = fr < 0.4 ? "brigands" : fr < 0.72 ? "beast" : "haunted";
   return { id: `F${x0},${y0}`, kind: "fortress", x0, y0, w: 3, h: 3, seed: s, gate, fate, beast: BEASTS[Math.floor(r() * BEASTS.length)] };

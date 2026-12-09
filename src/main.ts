@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
-import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { fortressAt, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -68,6 +68,8 @@ import type { ScreenRec } from "./state";
 const W = 960, H = 640, ZOOM = 3;
 Object.assign(OFFER_PATRON, DISH_GOD); // a god's own dish is a fitting offering to that god
 let G: GameState;
+// Citadels found or promised keep their places, whatever the spacing between citadels says (sites.ts fortressAt).
+setFortKeeper((id) => !!G?.data?.sites?.[id] || !!G?.data?.hints?.[id] || !!G?.data?.siteNames?.[id]);
 /** Underground without a torch: every action is at -3 (World & Wilderness). */
 let inDark = false;
 /** The dark hinders you (−3 to every action), less with Hecate's favor; not at all in her light or under her protection. */
@@ -137,6 +139,22 @@ const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   cave: { name: "the cave", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
   spring: { name: "the Naiad's spring", rows: ["...b...", "..bbb..", ".bbBbb.", ".bbbbb.", "..bbb.."] },
 };
+/**
+ * Is there room here for a special place (x0, y0, w × h screens)? None of the others may be nearer than SPECIAL_GAP:
+ * Delphi, Crete (or a mainland Knossos), every citadel, found or still to be found, and the great beasts' lairs.
+ * `self` names the one being placed, so it doesn't count against itself.
+ */
+function spaced(x0: number, y0: number, w: number, h: number, self: string): boolean {
+  const A = G.data.anchors, me = { x0, y0, w, h }, rects: { x0: number; y0: number; w: number; h: number }[] = [];
+  const at = (k: string | undefined, rw: number, rh: number) => { if (!k) return; const [x, y] = k.split(",").map(Number); rects.push({ x0: x, y0: y, w: rw, h: rh }); };
+  if (self !== "delphi") at(A.delphi, 2, 2);
+  if (self !== "crete") { at(A.crete, 6, 3); if (!A.crete && A.knossos) at(A.knossos, 2, 2); }
+  for (const k of HINT_KINDS) if (k !== self) at(A[k], 1, 1);
+  for (const st of Object.values(G.data.sites)) if (st.kind === "fortress" || st.kind === "delphi" || st.kind === "knossos") rects.push(st);
+  if (rects.some((r) => rectGap(me, r) < SPECIAL_GAP)) return false;
+  for (let y = y0 - SPECIAL_GAP + 1; y < y0 + h + SPECIAL_GAP - 1; y++) for (let x = x0 - SPECIAL_GAP + 1; x < x0 + w + SPECIAL_GAP - 1; x++) if (fortressAt(G.data.seed, x, y)) return false;
+  return true;
+}
 /** The far dwellers found first by a sign of them, a screen or two before their own (WildScene.setupHint). */
 const HINT_KINDS = ["cyclops", "gorgon", "hydra", "pegasus"] as const; type HintKind = (typeof HINT_KINDS)[number];
 const HYDRA_DEPTH = 9, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
@@ -8597,7 +8615,8 @@ class WildScene extends PlayScene {
       if (f !== undefined) for (const k of HINT_KINDS) if (G.data.anchors[k] === this.key && (!plain || this.rec.terrain !== f)) { G.data.anchors[k] = undefined; delete G.data.hints?.[k]; } }
     // Each of them is found first by a sign of it: where one would settle, the screen you stand on shows a sign instead,
     // and the dweller takes a screen one or two farther on, of the same land, not yet walked (hints, below).
-    const settle = (k: HintKind, depth: number) => { const t = this.hintTarget(wx, wy, depth); if (t) { (G.data.forceTerrain ??= {})[t] = this.rec.terrain; (G.data.hints ??= {})[k] = { key: this.key, target: t, tx: -1, ty: -1 }; G.data.anchors[k] = t; } else G.data.anchors[k] = this.key; };
+    // (And none of them settles within SPECIAL_GAP of another special place: if neither a screen on nor this one has room, it waits.)
+    const settle = (k: HintKind, depth: number) => { const t = this.hintTarget(wx, wy, depth, k); if (t) { (G.data.forceTerrain ??= {})[t] = this.rec.terrain; (G.data.hints ??= {})[k] = { key: this.key, target: t, tx: -1, ty: -1 }; G.data.anchors[k] = t; } else if (spaced(wx, wy, 1, 1, k)) G.data.anchors[k] = this.key; };
     const signHere = () => !Object.values(G.data.hints ?? {}).some((h) => h.key === this.key);
     if (cycHere) { if (plain && !taken("cyclops")) G.data.anchors.cyclops = this.key; }
     else if (!G.data.anchors.cyclops && plain && !taken("cyclops") && signHere() && CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH) settle("cyclops", CYCLOPS_DEPTH);
@@ -9077,7 +9096,7 @@ class WildScene extends PlayScene {
         const k = `${x},${y}`;
         if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y) || (x === 0 && (y === 0 || y === 1))) return false;
       }
-      return true;
+      return spaced(x0, y0, 2, 2, "delphi");
     };
     // Far out, so they take finding: no part of Delphi nearer than 10 screens to the homestead, nor of Knossos than 16.
     const far = (x0: number, y0: number, min: number) => Math.min(...[[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) >= min;
@@ -9092,7 +9111,7 @@ class WildScene extends PlayScene {
         if (Math.min(...big) < KNOSSOS_FAR) return false;
         if (a.delphi) { const [dx0, dy0] = a.delphi.split(",").map(Number); if (dx0 > x0 - 5 && dx0 < x0 + 10 && dy0 > y0 - 5 && dy0 < y0 + 7) return false; }
         for (let y = y0 - 2; y <= y0 + 4; y++) for (let x = x0 - 2; x <= x0 + 7; x++) { const k = `${x},${y}`; if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y)) return false; }
-        return true;
+        return spaced(x0, y0, 6, 3, "crete");
       };
       a.crete = pickUniqueSpot(G.data.seed, 3, KNOSSOS_FAR + 2, KNOSSOS_FAR + 9, (x, y) => clear(x - 3, y - 1)) ?? undefined;
       if (a.crete) { const [cx0, cy0] = a.crete.split(",").map(Number); a.crete = `${cx0 - 3},${cy0 - 1}`; a.knossosAt = pickKnossosScreen(creteAt(a, cx0 - 3, cy0 - 1)!, G.data.seed); }
@@ -11317,7 +11336,7 @@ class WildScene extends PlayScene {
    * Where a far dweller will settle, now that a sign of it is found here: a screen one or two on, not yet walked, no nearer
    * home than this one and no nearer than the dweller's own depth, clear of every site, isle, promise and sea.
    */
-  hintTarget(wx: number, wy: number, depth: number): string | undefined {
+  hintTarget(wx: number, wy: number, depth: number, kind = ""): string | undefined {
     const here = Math.abs(wx) + Math.abs(wy), A = G.data.anchors, seed = G.data.seed, out: [string, number][] = [];
     const held = new Set<string>([...Object.values(A).filter((v): v is string => !!v), ...Object.values(G.data.hints ?? {}).flatMap((h) => [h.key, h.target])]);
     const sea = (k: string) => { const n = G.data.screens[k]; return (!!n && (n.terrain === 6 || n.terrain === 7)) || !!G.data.seaReserved?.[k]; };
@@ -11327,6 +11346,7 @@ class WildScene extends PlayScene {
       if (d < depth || d < here || G.data.screens[k] || HOME_RING.has(k) || held.has(k) || G.data.forceTerrain?.[k] !== undefined || sea(k) || G.data.rumors.some((q) => q.key === k)) continue;
       if (fortressAt(seed, x, y) || uniqueAt(A, x, y) || creteAt(A, x, y) || isleAt(seed, x, y)) continue;
       if ([[0, 1], [1, 0], [0, -1], [-1, 0]].some(([ax, ay]) => sea(`${x + ax},${y + ay}`))) continue;
+      if (kind && !spaced(x, y, 1, 1, kind)) continue;
       out.push([k, Math.random() + (Math.max(Math.abs(dx), Math.abs(dy)) === 2 ? 0.3 : 0)]);
     }
     out.sort((a, b) => b[1] - a[1]);
