@@ -583,7 +583,11 @@ const lightFailing = () => { const h = heldLight(); return h === "Torch" ? G.dat
 const lightBurning = () => !!heldLight() || !!flameCarried() || G.data.divine.day.hecateLight === G.dayNumber;
 const UNCANNY_CAUSES = ["lightning", "Dionysus' madness", "Apollo's fever", "plague", "the cold of the grave", "a storm"];
 /** One of your working animals in the scene. */
+/** How long a hound holds a beast at bay (seconds). */
+const HOLD_SECONDS = 3.5;
 interface HerdSprite { b: Beast; sprite: Phaser.GameObjects.Sprite; t: Target; animT: number; biteT: number; huntT: number; wanderT: number; tx: number; ty: number; scented: boolean; goal?: Animal; mode?: "guard" | "catch" | "bay" | "romp" | "play";
+  /** Holding a beast at bay: the tug's phase and the offset (px along the line between them) last applied to both. */
+  tugT?: number; tugOff?: number; tugUx?: number; tugUy?: number; tugOf?: Animal;
   /** Whistled for: comes to you until calledAt + CALL_MS, and minds you (no distractions) until focusUntil (scene time). */
   calledAt?: number; focusUntil?: number;
   /** A young hound's distractions: the next chance of one, and how long this one lasts; the donkey's wandering off. */
@@ -4575,6 +4579,20 @@ abstract class PlayScene extends Phaser.Scene {
     }
   }
   /** The hound at its work: guarding you, running down small game, bringing big game to bay. Returns its velocity. */
+  /** The hound and the beast it holds strain against each other: both shift together a pixel or two along the line between them, unevenly, as one heaves and then the other. */
+  tug(h: HerdSprite, dt: number) {
+    const g = h.tugOf!; h.tugT = (h.tugT ?? 0) + dt;
+    const t = h.tugT, off = Math.round(Math.sin(t * 11) * 1.4 + Math.sin(t * 27 + 1) * 0.6); // whole pixels
+    const dOff = off - (h.tugOff ?? 0); if (!dOff) return;
+    h.tugOff = off;
+    for (const sp of [h.sprite, g.sprite]) sp.setPosition(sp.x + dOff * h.tugUx!, sp.y + dOff * h.tugUy!);
+  }
+  /** Let go: undo the last shift so neither is left a pixel off. */
+  untug(h: HerdSprite) {
+    const g = h.tugOf, off = h.tugOff ?? 0;
+    if (off) for (const sp of [h.sprite, g?.sprite]) if (sp?.active) sp.setPosition(sp.x - off * h.tugUx!, sp.y - off * h.tugUy!);
+    h.tugOf = undefined; h.tugOff = 0;
+  }
   houndWork(h: HerdSprite, dt: number): [number, number] {
     const s = h.sprite, b = h.b, px = this.player.x, py = this.player.y;
     const near = (a: Animal, r: number) => Math.hypot(a.sprite.x - px, a.sprite.y - py) < r;
@@ -4628,10 +4646,11 @@ abstract class PlayScene extends Phaser.Scene {
     if (!h.goal) return [0, 0];
     const g = h.goal, d = Math.hypot(g.sprite.x - s.x, g.sprite.y - s.y) || 1;
     if (h.mode === "bay" && d < 18) {
-      if ((g.held ?? 0) <= 0) { g.held = 5; g.heldCool = 40; G.say(`${b.name} brings the ${beast(g.kind)} to bay! It stands at a loss: quick, while it's held.`); }
-      if ((g.held ?? 0) > 0) return [0, 0]; // holding it, baying
-      h.goal = undefined; h.mode = undefined; return [0, 0];
+      if ((g.held ?? 0) <= 0 && !h.tugOf) { g.held = HOLD_SECONDS; g.heldCool = 40; G.say(`${b.name} brings the ${beast(g.kind)} to bay! It stands at a loss: quick, while it's held.`); h.tugOf = g; h.tugT = 0; h.tugOff = 0; h.tugUx = (g.sprite.x - s.x) / d; h.tugUy = (g.sprite.y - s.y) / d; }
+      if ((g.held ?? 0) > 0 && g.sprite.active) { this.tug(h, dt); return [0, 0]; } // holding it, the two of them heaving to and fro
+      this.untug(h); h.goal = undefined; h.mode = undefined; return [0, 0];
     }
+    if (h.tugOf) this.untug(h);
     if (d < 12 && (h.biteT -= dt) <= 0) {
       h.biteT = 1;
       if (h.mode === "catch") { G.say(`${b.name} runs down the ${beast(g.kind)} and brings it back to you.`); this.kill(g); h.goal = undefined; h.mode = undefined; }
