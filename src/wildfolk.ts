@@ -126,6 +126,18 @@ export const LAIRS: Record<LairId, LairDef> = {
     ] },
 };
 export const LAIR_CHANCE = 0.05;
+/** One of a lair's or revel's folk, known one by one (George, Dec 9): their own name and their own feeling for you. */
+export interface FolkRec { name: string; rel: number; met?: boolean; talkDay: number; giftDay: number; favorDay: number; kickAt?: number }
+/** A satyr this sore at you dances at you and kicks out wildly; a nymph this hurt turns her back. */
+export const WILD_REL = -3, FOLK_FRIEND = 3;
+export const folkWord = (rel: number) => rel <= WILD_REL ? "furious with you" : rel < 0 ? "cool toward you" : rel >= 6 ? "fond of you" : rel >= FOLK_FRIEND ? "friendly" : rel >= 1 ? "warming to you" : "a stranger";
+/** Names for a group of n, all different, by seed. */
+export function folkNames(pool: string[], n: number, seed: number, first?: string): FolkRec[] {
+  let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const left = pool.filter((x) => x !== first), out: FolkRec[] = [];
+  for (let i = 0; i < n; i++) out.push({ name: i === 0 && first ? first : left.splice(Math.floor(r() * left.length), 1)[0] ?? `the ${i + 1}th`, rel: 0, talkDay: -1, giftDay: -1, favorDay: -1 });
+  return out;
+}
 export const LAIR_RUNGS = ["Strangers", "Tolerated", "Welcome", "Friends", "Kin"];
 export const LAIR_DAYS = [0, 1, 3, 6, 10]; // separate days of gifts or help to reach each rung
 export const lairRung = (rel: number) => LAIR_DAYS.reduce((r, d, i) => (rel >= d ? i : r), 0);

@@ -61,7 +61,7 @@ import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
 import { rollPlace, PLACES } from "./places";
 import { NYMPHS, NYMPH_CHANCE, NYMPH_HINT, AT_EASE, PLEASED, DEAR, WED_HEART, WED_FAVOR, LOVE_GAIN, LIKE_GAIN, HATE_LOSS, likeHint, newNymph, heartWord, moodOf as nymphMood, type NymphRec, type NymphKind } from "./nymphs";
-import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
+import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, WILD_REL, FOLK_FRIEND, folkWord, folkNames, type FolkRec, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
 
@@ -138,6 +138,8 @@ const TEACH = "\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier 
 
 /** Something the player can use with E: a door, the bed, a sign. */
 interface Target { x: number; y: number; label: string; act: () => void }
+/** The group one of the wild folk belongs to: where, whose, and the group's welcome a good meeting counts toward. */
+interface FolkGroup { where: string; god: string; warm: () => string; cool: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
 /** Livestock: never a target for your weapons. */
 const TAME = new Set<string>(["goat", "sheep"]);
@@ -730,8 +732,8 @@ const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cycl
  */
 interface WeaponStyle { reach: number; arc: number; recover: number; knock: number; heavy?: boolean; strong?: number; power: { name: string; mult: number; reach?: number; arc?: number; all?: boolean; lunge?: number; knock?: number; stagger?: number; twice?: boolean; strong?: boolean; cost: number } }
 const WSTYLE: Record<string, WeaponStyle> = {
-  spear: { reach: 48, arc: 0.45, recover: 0.75, knock: 110, power: { name: "a lunging thrust", mult: 2, reach: 66, arc: 0.4, lunge: 230, knock: 220, strong: true, cost: 2.2 } },
-  Javelin: { reach: 40, arc: 0.45, recover: 0.6, knock: 80, power: { name: "a lunging thrust", mult: 2, reach: 56, arc: 0.4, lunge: 200, knock: 180, strong: true, cost: 2 } },
+  spear: { reach: 30, arc: 0.45, recover: 0.75, knock: 110, power: { name: "a lunging thrust", mult: 2, reach: 42, arc: 0.4, lunge: 230, knock: 220, strong: true, cost: 2.2 } },
+  Javelin: { reach: 27, arc: 0.45, recover: 0.6, knock: 80, power: { name: "a lunging thrust", mult: 2, reach: 38, arc: 0.4, lunge: 200, knock: 180, strong: true, cost: 2 } },
   sword: { reach: 26, arc: 1.25, recover: 0.36, knock: 60, power: { name: "a sweeping cut all round you", mult: 1, reach: 32, all: true, arc: Math.PI, cost: 2.4 } },
   Kopis: { reach: 26, arc: 0.95, recover: 0.45, knock: 80, strong: 2, power: { name: "a cleaving overhand blow", mult: 2.5, strong: true, cost: 2.4 } },
   SilverDagger: { reach: 22, arc: 0.8, recover: 0.28, knock: 40, strong: 1, power: { name: "two quick stabs", mult: 1, twice: true, cost: 2 } },
@@ -1155,7 +1157,7 @@ abstract class PlayScene extends Phaser.Scene {
     const done = (t: number) => this.time.delayedCall(t, () => { g.destroy(); this.tweens.add({ targets: trail, alpha: 0, duration: 160, onComplete: () => trail.destroy() }); });
     if (THRUST_ITEMS.has(id)) {
       const dir = [90, 180, 0, -90][f], ux = Math.round(Math.cos(dir * Math.PI / 180)), uy = Math.round(Math.sin(dir * Math.PI / 180));
-      const steps = [0, 3, 6, 6, 3, 0];
+      const steps = [0, 4, 8, 8, 4, 0]; // (the thrust's reach matches WSTYLE's: what you see it touch, it hits)
       steps.forEach((r, i) => this.time.delayedCall(i * 40, () => { if (!g.active) return; const [tx, ty] = draw(dir, r); if (r >= 3) trail.fillStyle(0xf4ecd8, 0.5).fillRect(tx + ux, ty + uy, 1, 1); }));
       done(steps.length * 40);
       return;
@@ -1214,6 +1216,38 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Peaceable people about who might see you creeping, each with what they do when they do. */
   onlookers(): { x: number; y: number; react: () => void }[] { return []; }
+  /** Peaceful people here who'd mind a drawn weapon (not your friends): each walker, and what to call them. */
+  wary(): { key: string; w: Walker; name: string; child?: boolean; soldier?: boolean; hunter?: boolean }[] { return []; }
+  /** When each of them last spoke up about it (performance.now), by key. */
+  armedSaid = new Map<string, number>();
+  /**
+   * A weapon in your hand near someone peaceful who doesn't know you well: they stop, edge back from you, and ask you
+   * to put it away (once in a while each). Lower it (select something else) and they go back to what they were doing.
+   */
+  armedTick(dt: number) {
+    const id = G.selectedItem?.id;
+    if (!id || !WEAPONS.includes(id) || this.paused) return;
+    const now = performance.now(), wname = ITEMS[id].name.toLowerCase().replace(/^bronze /, "");
+    for (const p of this.wary()) {
+      const s = p.w.sprite; if (!s.visible) continue;
+      const dx = s.x - this.player.x, dy = s.y - this.player.y, d = Math.hypot(dx, dy);
+      if (d > 46 || d < 1) continue;
+      // Edge back, facing you.
+      const step = (46 - d) / 46 * 22 * dt;
+      if (!this.blockedAt(s.x + dx / d * 4, s.y + dy / d * 4)) { s.x += dx / d * step; s.y += dy / d * step; }
+      s.setVelocity(0, 0); p.w.doing = "idle"; p.w.wait = Math.max(p.w.wait, 1.2); p.w.talkWith = undefined;
+      p.w.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 2) : dy > 0 ? 3 : 0;
+      (p.w as unknown as { hold?: number }).hold = Math.max((p.w as unknown as { hold?: number }).hold ?? 0, 1.2);
+      if (now - (this.armedSaid.get(p.key) ?? -1e9) < 25000) continue;
+      this.armedSaid.set(p.key, now);
+      const line = p.child ? pick([`Is that a real ${wname}? Don't point it at me!`, `Mama says not to go near people with ${wname}s.`])
+        : p.soldier ? pick([`Sheathe that ${wname}, or use it. One or the other.`, `Easy, friend. Lower the ${wname} and we'll talk.`])
+        : p.hunter ? pick([`Mind where you point that ${wname}. I'm not a deer.`, `Hunting? Then hunt something else.`])
+        : pick([`Please, put that ${wname} away. We want no trouble.`, `Why is your ${wname} out? Has something happened?`, `Easy, easy with that ${wname}!`, `What do you need a ${wname} in your hand for, here?`, `I'd feel better if you put that away.`]);
+      p.w.say(line);
+      G.say(`${p.name} backs away from your ${wname}: "${line}"`);
+    }
+  }
   /** Someone you know saw you creeping: a frown, a word, and a little less trust (once a day each). */
   caughtCreeping(id: string, name: string, w?: Walker, child = false) {
     const rec = G.npcRec(id), today = G.dayNumber;
@@ -2442,6 +2476,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.combatTick(dt);
     this.nymphTick(dt);
+    this.armedTick(dt);
     this.updateFocus(); this.updateGhost();
     if (this.ambience) { this.maybeSign(dt); this.maybeOmen(dt); }
     if (this.spearBy === "key" && Phaser.Input.Keyboard.JustUp(this.keys.SPACE)) this.releaseSpear();
@@ -9791,6 +9826,8 @@ class WildScene extends PlayScene {
       mythRec("satyrs");
       this.add.image(REVEL.x * TILE + 8, REVEL.y * TILE + 6, "pithos").setDepth(REVEL.y * TILE + 12);
       for (let i = 0; i < 3; i++) { this.satyrs.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "satyr", 0)); this.danceShadows.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "danceshadow")); }
+      const m = mythRec("satyrs"); m.folk ??= folkNames([...FOLK_NAMES.satyr, ...SATYR_NAMES], 3, G.data.seed ^ 0x3e7, m.name);
+      this.satyrs.forEach((sp, i) => this.folkTarget(sp, m.folk![i], "satyr", () => this.revelGroup()));
       this.targets.push({ x: REVEL.x * TILE + 8, y: REVEL.y * TILE + 14, get label() { return rungOf(mythRec("satyrs").days) >= 1 ? `Join ${mythRec("satyrs").name} and the satyrs` : "Approach the satyrs"; }, act: () => ui(this).talkToMyth("satyrs") });
       G.say(G.isDay ? "Pipes and laughter: satyrs are dancing in the meadow." : "Torchlight and drunken song: satyrs are reveling in the dark.");
     }
@@ -9811,8 +9848,14 @@ class WildScene extends PlayScene {
       this.danceT += dt * (G.isDay ? 1 : 1.5);
       const cx = REVEL.x * TILE + 8, cy = REVEL.y * TILE + 8;
       this.satyrs.forEach((s, i) => {
-        const g = revelSpot(this.danceT, i, this.satyrs.length), st = satyrStep(this.danceT * 1.1 + i * 0.9, i);
-        const gx = Math.round(cx + g.x + st.dx), gy = Math.round(cy + g.y);
+        const g = revelSpot(this.danceT, i, this.satyrs.length), fr = mythRec("satyrs").folk?.[i], wildOne = !!fr && fr.rel <= WILD_REL && !this.paused;
+        const st = satyrStep(this.danceT * 1.1 * (wildOne ? 1.8 : 1) + i * 0.9, i);
+        let gx = Math.round(cx + g.x + st.dx), gy = Math.round(cy + g.y);
+        if (wildOne) { // a satyr wild with you leaves the ring and dances at you
+          let wx = (s.getData("wx") as number | undefined) ?? s.x, wy = (s.getData("wy") as number | undefined) ?? s.y;
+          const dx = this.player.x - wx, dy = this.player.y + 4 - wy, d = Math.hypot(dx, dy); if (d > 8) { wx += dx / d * 36 * dt; wy += dy / d * 36 * dt; }
+          s.setData("wx", wx).setData("wy", wy); gx = Math.round(wx + st.dx); gy = Math.round(wy); this.satyrKick(s, fr!);
+        } else s.setData("wx", undefined);
         s.setPosition(gx, gy - st.lift).setFrame(st.frame).setFlipX(st.spin ? !g.face : g.face).setDepth(gy + 8);
         this.danceShadows[i]?.setPosition(gx, gy + 7).setDepth(gy + 6).setScale(st.lift > 3 ? 0.75 : 1, 1);
       });
@@ -11350,8 +11393,12 @@ class WildScene extends PlayScene {
       for (let i = 0; i < this.lairFolk.length; i++) {
         const f = this.lairFolk[i];
         if (lair.id === "den") {
-          // A jig on the spot: hops, kicks and the odd leap, each to his own beat, wilder by night.
-          const st = satyrStep(this.time.now / 1000 * (G.isDay ? 1 : 1.5) + i * 1.37, i), bx = f.getData("bx") as number, by = f.getData("by") as number;
+          // A jig on the spot: hops, kicks and the odd leap, each to his own beat, wilder by night. A satyr wild with
+          // you dances your way instead, and kicks.
+          const fr = lair.folk?.[i], wildOne = !!fr && fr.rel <= WILD_REL && !this.paused;
+          let bx = f.getData("bx") as number, by = f.getData("by") as number;
+          if (wildOne) { const dx = this.player.x - bx, dy = this.player.y + 4 - by, d = Math.hypot(dx, dy); if (d > 8) { bx += dx / d * 36 * dt; by += dy / d * 36 * dt; f.setData("bx", bx).setData("by", by); } this.satyrKick(f, fr!); }
+          const st = satyrStep(this.time.now / 1000 * (G.isDay ? 1 : 1.5) * (wildOne ? 1.8 : 1) + i * 1.37, i);
           f.setPosition(Math.round(bx + st.dx * 0.4), by - st.lift).setFrame(st.frame).setFlipX(st.flip).setDepth(footDepth(by));
           (f.getData("sh") as Phaser.GameObjects.Image | undefined)?.setX(f.x).setScale(st.lift > 3 ? 0.75 : 1, 1);
         }
@@ -11361,6 +11408,73 @@ class WildScene extends PlayScene {
     }
   }
 
+  // ---------------------------------------------------------------- the wild folk one by one
+  /** A talk target that follows one of the dancing or wandering folk. */
+  folkTarget(img: Phaser.GameObjects.Image, fr: FolkRec, kind: "nymph" | "satyr", group: () => FolkGroup) {
+    const sc = this;
+    this.targets.push({ get x() { return img.x; }, get y() { return img.y - 2; }, get label() { return !img.visible || img.alpha < 0.5 ? "" : fr.met ? `Speak with ${fr.name}` : `Approach the ${kind}`; }, act: () => sc.talkFolk(kind, fr, group()) });
+  }
+  /** What a grotto or den is to the group of folk in it: its name, god, and the day's welcome it counts toward. */
+  lairGroup(lair: NonNullable<ScreenRec["lair"]>): FolkGroup {
+    const def = LAIRS[lair.id];
+    return { where: def.title.replace(/^(A|The) /, "the "), god: def.god, warm: () => { if (lair.last === G.dayNumber) return ""; lair.last = G.dayNumber; const before = lairRung(lair.rel); lair.rel++; const after = lairRung(lair.rel); return after > before ? ` (${def.title.replace(/^(A|The) /, "The ")}: ${LAIR_RUNGS[after]}.)` : ` (${def.title.replace(/^(A|The) /, "The ")} warms to you: ${lair.rel} days.)`; }, cool: () => { lair.rel = Math.max(0, lair.rel - 1); } };
+  }
+  revelGroup(): FolkGroup {
+    const m = mythRec("satyrs");
+    return { where: "the revel", god: "Dionysus", warm: () => { if (m.last === G.dayNumber) return ""; m.last = G.dayNumber; const b = rungOf(m.days); m.days++; const a = rungOf(m.days); return a > b ? ` (The revel: ${RUNGS[a]}.)` : ` (The revel warms to you: ${m.days} days.)`; }, cool: () => { m.days = Math.max(0, m.days - 1); } };
+  }
+  /**
+   * Speaking with one satyr or nymph. The wild folk are harder to win than people: a chat goes well only on a d12 of
+   * their Aretai less 2 (Pneuma for nymphs, Aiolos for satyrs), and badly on anything well over it; gifts they like are
+   * the safe road. A satyr sore enough at you goes wild, and dances at you kicking.
+   */
+  talkFolk(kind: "nymph" | "satyr", fr: FolkRec, group: FolkGroup, said?: string) {
+    const u = ui(this), today = G.dayNumber, nym = kind === "nymph", ar = nym ? "Pneuma" : "Aiolos", xk = nym ? "music" : "dance";
+    const he = nym ? "she" : "he", He = nym ? "She" : "He", his = nym ? "her" : "his";
+    const title = fr.met ? fr.name : nym ? "A nymph" : "A satyr", sub = `${nym ? "Nymph" : "Satyr"} of ${group.where} · ${group.god} · ${folkWord(fr.rel)}`;
+    const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    const again = (msg: string) => this.talkFolk(kind, fr, group, msg);
+    const meet = () => { const first = !fr.met; fr.met = true; return first ? ` ${He} tells you ${his} name: ${fr.name}.` : ""; };
+    const wild = fr.rel <= WILD_REL;
+    const opts: { label: string; fn: () => void }[] = [];
+    const held = G.selectedItem;
+    if (held && LIKES[kind].includes(held.id) && fr.giftDay !== today) opts.push({ label: `Give ${his === "her" ? "her" : "him"} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
+      G.removeItem(held.id, 1); fr.giftDay = today;
+      const n = !nym && held.id === "Wine" ? 2 : 1; const wasWild = wild; fr.rel = Math.min(10, fr.rel + n);
+      again(`${nym ? pick([`${He} takes it with a small, grave smile.`, `${He} turns it in ${his} fingers, pleased, and the others look over.`]) : held.id === "Wine" ? `"WINE!" ${He} upends it, dances a circle, and hugs you.` : pick([`${He} snatches it and grins.`, `${He} sniffs it, eats half, and offers you the other half.`])}${wasWild && fr.rel > WILD_REL ? ` ${He} calms down, more or less.` : ""}${meet()}${group.warm()}`);
+    } });
+    if (!wild && fr.talkDay !== today) opts.push({ label: nym ? `Speak softly with ${fr.met ? fr.name : "her"} (Pneuma)` : `Fool around with ${fr.met ? fr.name : "him"} (Aiolos)`, fn: () => {
+      fr.talkDay = today; G.practice(xk, 1);
+      const a = (G.data.aretai[ar] ?? 3) + G.ex(xk) + (G.patron?.aretai === ar ? 1 : 0) - wk(), need = a - 2, roll = 1 + Math.floor(Math.random() * 12), odds = `(d12 ${roll}: well on 1–${Math.max(0, need)}, badly over ${need + 4})`;
+      if (roll <= need) { fr.rel = Math.min(10, fr.rel + 1); again(`${nym ? pick(["She listens, head tilted, and then answers you in a voice like water over stones.", "You say the right thing, somehow, and she laughs: a real laugh, startled out of her."]) : pick(["You trade insults until he falls over laughing.", "You match him hop for hop, and he slaps your back so hard you stagger."])}${meet()}${group.warm()} ${odds}`); }
+      else if (roll > need + 4) { fr.rel -= roll === 12 ? 2 : 1; group.cool();
+        const now = fr.rel <= WILD_REL; again(`${nym ? pick(["She looks at you as if you'd trodden on a flower, and turns away.", "Your words come out clumsy and loud. She flinches, and the others draw together."]) : pick(["He takes it badly. Very badly. He stamps and snorts and tells the others about it.", "You step on his hoof. He does not find it funny."])}${now ? (nym ? " She won't look at you now." : " He's wild with you now: watch his hooves.") : ""} ${odds}`); }
+      else again(`${nym ? "She hears you out, but gives nothing back." : "He shrugs and goes on dancing."} ${odds}`);
+    } });
+    if (fr.rel >= FOLK_FRIEND && fr.favorDay !== today) opts.push({ label: nym ? "Ask her to sing for you" : "Share his wineskin", fn: () => {
+      fr.favorDay = today;
+      if (nym) { G.addFatigue(-15); again(`She sings something old and simple, and your weariness goes out of you like breath. (+15 Energy)`); }
+      else { G.addFatigue(-10); again(`It's terrible wine, and you drink a lot of it. (+10 Energy${Math.random() < 0.4 ? `; he presses something on you: ${give(...SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)])}` : ""})`); }
+    } });
+    const line = said ?? (wild ? (nym ? `${fr.name} turns her back on you.` : `${fr.name} bares his teeth and kicks at the air between you, still dancing.`)
+      : fr.rel >= 6 ? (nym ? `"There you are. Sit with us."` : `"My friend! My dear two-legged friend!"`)
+      : fr.rel >= FOLK_FRIEND ? (nym ? "She smiles when she sees you." : `"Ha! You again. Good."`)
+      : fr.rel < 0 ? (nym ? "She watches you warily." : "He eyes you, and not kindly.")
+      : nym ? "A nymph looks at you, her head on one side, ready to vanish." : "A satyr stops mid-hop and looks you over.");
+    u.showTalk(title, sub, line, opts);
+  }
+  /** A wild satyr dancing at you: when he's close he kicks out (and you can't be kicked again for a moment). */
+  satyrKick(img: Phaser.GameObjects.Image, fr: FolkRec) {
+    if (this.paused || this.leaving || !img.visible) return;
+    const now = this.time.now, dx = this.player.x - img.x, dy = this.player.y - img.y, d = Math.hypot(dx, dy);
+    if (d > 14 || now < (fr.kickAt ?? 0)) return;
+    fr.kickAt = now + 2400;
+    if (this.dodgeT > 0) { this.dodgeT = 0; this.afterimage(); G.say(`${fr.name}'s hooves lash out and miss you by a hair.`); return; }
+    const dmg = Math.min(2, Math.max(0, G.data.vitality - 1)); if (dmg) G.heal(-dmg);
+    SOUND.sfx("hit"); this.cameras.main.shake(80, 0.003);
+    this.player.setVelocity(dx / Math.max(1, d) * 130, dy / Math.max(1, d) * 130); this.knock = 0.16;
+    G.say(`${fr.name} kicks out wildly, still dancing!${dmg ? ` (−${dmg} Vitality)` : " You go sprawling."} A gift might calm him; or keep away.`);
+  }
   /**
    * A nymph of a grotto, idling as the nymphs at home do (PlayScene.nymphTick): strolling near the mouth, swaying,
    * twirling, sitting, now and then wading in the drip-pool (one at a time); half-gone when a stranger comes close.
@@ -11561,6 +11675,14 @@ class WildScene extends PlayScene {
     lair.name ??= (() => { const ns = FOLK_NAMES[lair.id === "grotto" ? "dryad" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "nereid"]; return ns[Math.floor(r() * ns.length)]; })();
     const sc = this;
     this.targets.push({ x: mx, y: my, get label() { return lairRung(lair.rel) >= 1 ? `Visit ${def.title.replace(/^(A|The) /, "the ")}` : `Approach ${def.title.replace(/^(A|The) /, "the ")}`; }, act: () => sc.visitLair() });
+    // Each nymph of a grotto and each satyr of a den is someone: named, with a mind of their own about you.
+    if (lair.id === "grotto" || lair.id === "den") {
+      const kinds = this.lairFolk.map((f) => f.texture.key.replace("nymph_", ""));
+      lair.folk ??= lair.id === "den" ? folkNames([...FOLK_NAMES.satyr, ...SATYR_NAMES], this.lairFolk.length, lair.seed ^ 0x5a7)
+        : this.lairFolk.map((_, i) => folkNames(NYMPHS[(kinds[i] as NymphKind)]?.names ?? FOLK_NAMES.dryad, i + 1, lair.seed ^ (0x9f1 + i * 77))[i]);
+      const kind = lair.id === "den" ? "satyr" : "nymph";
+      this.lairFolk.forEach((f, i) => { const fr = lair.folk![i]; if (fr) this.folkTarget(f, fr, kind, () => this.lairGroup(lair)); });
+    }
     const line = lair.met ? def.again : def.first; lair.met = true;
     this.time.delayedCall(900, () => G.say(line));
   }
@@ -11597,7 +11719,9 @@ class WildScene extends PlayScene {
       const chk = { grotto: ["Pneuma", "Sit by the pool in silence (Pneuma)"], camp: ["Phoenix", "Ask to share their fire (Phoenix)"], den: ["Aiolos", "Join the carouse (Aiolos)"], seacave: ["Pneuma", "Sing to them from the rocks (Pneuma)"] }[lair.id];
       opts.push({ label: chk[1], fn: () => {
         const xk = { grotto: "", camp: "", den: "dance", seacave: "music" }[lair.id] ?? ""; if (xk) G.practice(xk, 2);
-        const a = (G.data.aretai[chk[0]] ?? 3) + (xk ? G.ex(xk) : 0), roll = d12(), need = a + 2 + rung, odds = `(d12 ${roll}, needed 1–${need})`;
+        // The wild folk are hard to win: a good meeting needs a d12 of your Aretai less 1 (a little easier as they know you), and a bad one sets you back.
+        const a = (G.data.aretai[chk[0]] ?? 3) + (xk ? G.ex(xk) : 0), roll = d12(), need = a - 1 + Math.floor(rung / 2), odds = `(d12 ${roll}, needed 1–${need}${kind === "nymph" || kind === "satyr" ? `; badly over ${need + 5}` : ""})`;
+        if (roll > need + 5 && (kind === "nymph" || kind === "satyr")) { lair.last = today; lair.rel = Math.max(0, lair.rel - 1); const vic = lair.folk?.[Math.floor(Math.random() * (lair.folk?.length ?? 1))]; if (vic) vic.rel -= 2; this.visitLair(`${kind === "satyr" ? `It goes wrong: you knock over the wine, and ${vic?.name ?? "one of them"} takes it very personally.` : `It goes wrong: your thoughts are loud and clumsy, and ${vic?.name ?? "one of them"} shrinks from you.`} (The ${def.folk}: a day's welcome lost.) ${odds}`); return; }
         if (roll <= need) welcome({ grotto: "You sit by the dripping water until you forget yourself. When you look up, they are sitting with you.", camp: "They make room by the fire, and you trade stories until the meat is done.", den: "You dance until the cave spins. They carry you out on their shoulders.", seacave: "Your song goes into the cave, and after a long while their voices come back with it." }[lair.id] + ` ${odds}`);
         else { lair.last = today; if (lair.id === "den") G.addFatigue(12); this.visitLair({ grotto: `Your thoughts won't settle, and they go back into the dark. ${odds}`, camp: `"We don't share fire with strangers," the eldest says, and that's that. ${odds}`, den: `You fall over a jar and they laugh till they cry. (−12 Energy) ${odds}`, seacave: `Your voice cracks on the high note. The heads sink without a ripple. ${odds}` }[lair.id]); }
       } });
@@ -12136,6 +12260,13 @@ class WildScene extends PlayScene {
     const out: { x: number; y: number; react: () => void }[] = [];
     for (const g of this.ways) if (!g.def.hostile && !g.gone) for (const w of g.people) if (w.sprite.visible && !w.lying) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.waySawCreeping(g, w) });
     const home = (kind: string, ws: Walker[]) => { for (const w of ws) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.homeSawCreeping(kind, w) }); };
+    home("hut", this.hutFolk); home("farm", this.farmFolk); home("site", this.siteFolk.map((x) => x.w));
+    return out;
+  }
+  wary() {
+    const out: { key: string; w: Walker; name: string; child?: boolean; soldier?: boolean; hunter?: boolean }[] = [];
+    for (const g of this.ways) if (!g.def.hostile && !g.gone && !g.afraid) g.people.forEach((w, i) => { if (!w.lying) out.push({ key: `way:${g.seed}:${i}`, w, name: w.folk.name, child: w.folk.age === "child", soldier: g.def.id === "soldiers", hunter: g.def.id === "hunter" }); });
+    const home = (kind: string, ws: Walker[]) => ws.forEach((w, i) => out.push({ key: `${kind}:${i}`, w, name: w.folk.name, child: w.folk.age === "child" }));
     home("hut", this.hutFolk); home("farm", this.farmFolk); home("site", this.siteFolk.map((x) => x.w));
     return out;
   }
@@ -14733,6 +14864,9 @@ class VillageScene extends PlayScene {
     return out;
   }
 
+  wary() {
+    return this.walkers.filter(({ w }) => G.rel(w.folk.id) < 4).map(({ w }) => ({ key: `v:${w.folk.id}`, w, name: w.folk.name, child: w.folk.age === "child" }));
+  }
   /**
    * What the households do with their day: walk to the square or the well, stop to gossip with a neighbor,
    * sit by their own door, let the children run. At dusk they all go home and in.
@@ -17081,7 +17215,8 @@ class UIScene extends Phaser.Scene {
         this.appeaseMyth(id, `You set down your ${ITEMS[held.id].name.toLowerCase()}. ${id === "satyrs" ? (held.id.includes("Grapes") ? "They fall on it with whoops: not wine, but wine-to-be!" : "They pass it round, delighted.") : "She takes it with a small, grave smile."}`);
       } });
       opts.push({ label: d.check.label, fn: () => {
-        const a = G.data.aretai[d.check.aretai] ?? 3, target = a + 2 + rung, roll = 1 + Math.floor(Math.random() * 12);
+        const a = G.data.aretai[d.check.aretai] ?? 3, target = a - 1 + Math.floor(rung / 2), roll = 1 + Math.floor(Math.random() * 12); // the wild folk are hard to win
+        if (id === "satyrs" && roll > target + 5) { m.last = today; m.days = Math.max(0, m.days - 1); const vic = m.folk?.[Math.floor(Math.random() * (m.folk?.length ?? 1))]; if (vic) vic.rel -= 2; this.talkToMyth(id, `You crash into the ring and send ${vic?.name ?? "one of them"} sprawling into the wine jar. He comes up dripping and furious. (A day's welcome lost.) (d12 ${roll}, needed 1–${target}, badly over ${target + 5})`); return; }
         const odds = `(d12 ${roll}, needed 1–${target})`;
         if (roll <= target) this.appeaseMyth(id, id === "naiad" ? `You sit by the water and pray without words. After a long while she sits beside you. ${odds}` : `You leap into the ring and somehow keep the step. The satyrs roar with delight. ${odds}`);
         else if (id === "naiad") { m.gone = today; this.closeTalk(); G.say(`Your prayer stumbles, and when you look up she is gone beneath the water. ${odds}`); }

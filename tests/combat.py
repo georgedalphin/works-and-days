@@ -33,8 +33,8 @@ async def main():
         print("two thrusts back to back (recovery):", r)
         # 3. power moves
         await pg.evaluate(CLEAR); await pg.evaluate(mk("wolf", 50, 0)); 
-        r = await pg.evaluate(f"(()=>{{const s={Wd}, a=window._a, x0=s.player.x; a.sprite.setPosition(s.player.x+56, s.player.y); a.hp=99; s.tryStrike('spear', true); return [99-a.hp, Math.round(s.player.body.velocity.x), a.reeling]; }})()")
-        print("spear power (lunge at 56 px): damage, your velocity, wolf reeling:", r)
+        r = await pg.evaluate(f"(()=>{{const s={Wd}, a=window._a, x0=s.player.x; a.sprite.setPosition(s.player.x+40, s.player.y); a.hp=99; s.tryStrike("spear", true); return [99-a.hp, Math.round(s.player.body.velocity.x), a.reeling]; }})()")
+        print("spear power (lunge at 40 px): damage, your velocity, wolf reeling:", r)
         await pg.evaluate(CLEAR); await pg.evaluate(give("sword"))
         for i,(dx,dy) in enumerate([(20,0),(-20,0),(0,20)]): await pg.evaluate(mk("wolf", dx, dy, True, f"_w{i}"))
         r = await pg.evaluate(f"(()=>{{const s={Wd}; [window._w0,window._w1,window._w2].forEach(w=>w.hp=99); s.tryStrike('sword', true); return [window._w0,window._w1,window._w2].map(w=>99-w.hp); }})()")

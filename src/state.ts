@@ -64,7 +64,7 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   /** A lair of the wild folk (wildfolk.ts), rolled once. */
   /** A nymph who lives here (rolled once: null means none). */
   nymph?: import("./nymphs").NymphRec | null;
-  lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string } | null;
+  lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string; folk?: import("./wildfolk").FolkRec[] } | null;
   /** Roads through this screen (the sides whose gaps carry a track), a crossroads where three or more meet, a graveyard, a shrine. */
   /** The landmark: what has been taken from it this season, and whether its cache has been searched. */
   lmTook?: Record<number, string>; lmCache?: string; lmSeen?: boolean; boatRolled?: boolean;
@@ -267,7 +267,7 @@ export interface SaveData {
   light: { on: boolean; torch: number; oil: number; which?: "Torch" | "Lamp" };
   /** Struck down: the next waking is a hard one (half Vitality and Energy). */
   knockedOut?: boolean;
-  myth: Record<string, { days: number; last: number; gone: number; name: string; stolen?: string; gift: number }>;
+  myth: Record<string, { days: number; last: number; gone: number; name: string; stolen?: string; gift: number; folk?: import("./wildfolk").FolkRec[] }>;
   /** How many times you have met each kind of wandering monster. */
   met: Record<string, number>;
   /** Things you have made and set down (where: "farm" or "w:<screen>"). */
