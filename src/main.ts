@@ -2930,7 +2930,7 @@ abstract class PlayScene extends Phaser.Scene {
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
         if (dx * dx + dy * dy > 10) continue;
         const full = frac(dx + 0.01, dy) <= vf;
-        g.fillStyle(full ? (throb > 0.5 ? 0xff5a48 : 0xd8402e) : 0x3a1a14, (full ? 0.75 + 0.25 * throb : 0.6) * fade).fillRect(cx + dx, cy + dy, 1, 1);
+        g.fillStyle(full ? (throb > 0.5 ? 0xe0508a : 0xa8325e) : 0x3a1424, (full ? 0.75 + 0.25 * throb : 0.6) * fade).fillRect(cx + dx, cy + dy, 1, 1);
       }
     }
     if (this.chargeAt) { // a held blow, gathering: a ring of light round your head, filling clockwise from the top; full, it throbs like a pulse
@@ -6042,7 +6042,7 @@ const ARETAI_ORDER = WHEEL.map((w) => w.aretai);
 const ESSENCE_GROUPS: { el: "Earth" | "Water" | "Air" | "Fire"; aretai: string[]; col: number; does: string }[] = [
   { el: "Earth", aretai: ["Kardia", "Oikos", "Techne"], col: 0x6fae52, does: "farm and craft" },
   { el: "Water", aretai: ["Metis", "Gnosis", "Logos"], col: 0x3fa9a0, does: "mind and cunning" },
-  { el: "Air", aretai: ["Ourania", "Pneuma", "Aiolos"], col: 0xf3e6a2, does: "spirit and the road" },
+  { el: "Air", aretai: ["Ourania", "Pneuma", "Aiolos"], col: 0xf2d860, does: "spirit and the road" },
   { el: "Fire", aretai: ["Thymos", "Kratos", "Phoenix"], col: 0xd63a2a, does: "strength and fighting" },
 ];
 /** The three shades of an Essence's color, one for each of its Aretai (so a row's swatch matches its share of the pool). */
@@ -15475,19 +15475,19 @@ class UIScene extends Phaser.Scene {
       if (!this.labels[label]) { this.labels[label] = this.add.text(x, y - 3, label, { fontFamily: FONT, fontSize: "13px", color: "#f2e6c9" }); this.hudR.add(this.labels[label]); }
     };
     const vf = G.data.vitality / G.vitalityMax, low = vf <= 0.3 && Math.floor(performance.now() / 400) % 2 === 0;
-    bar("Vitality", y0, vf, low ? 0xff6a5a : 0xc0392b);
+    bar("Vitality", y0, vf, low ? 0xe0508a : 0xa8325e); // a purplish blood red, brighter when low
     const vt = `${Math.ceil(G.data.vitality)} / ${G.vitalityMax}`;
     if (!this.vitText) { this.vitText = this.add.text(x + 175, y0 - 1, "", { fontFamily: FONT, fontSize: "10px", color: "#fff4e8", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(0.5, 0); this.hudR.add(this.vitText); }
     if (this.vitText.text !== vt) this.vitText.setText(vt);
     const energy = 1 - G.data.fatigue / 100; // shown as Energy, full when rested (the save keeps fatigue: 0 is rested)
-    bar("Energy", y0 + 16, energy, energy <= 0.25 ? 0xd0503a : 0xe0b048); // gold, turning red when it runs low
+    bar("Energy", y0 + 16, energy, energy <= 0.25 ? 0xc8402a : 0xe2703a); // orange-red, deepening to red when it runs low
     bar("Earth", y0 + 32, G.essence.Earth / G.essenceMax.Earth, 0x6fae52);
     bar("Water", y0 + 48, G.essence.Water / G.essenceMax.Water, 0x3fa9a0);
     if (!this.sneakText) { this.sneakText = this.add.text(x + 175, y0 + 47, "creeping", { fontFamily: FONT, fontSize: "10px", color: "#e8fff8", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(0.5, 0); this.hudR.add(this.sneakText); }
     if (this.sneakText.visible !== SNEAK.on) this.sneakText.setVisible(SNEAK.on);
     if (!this.weakText) { this.weakText = this.add.text(x + 284, y0 + 150, "weakened", { fontFamily: FONT, fontSize: "11px", color: "#ffb0a0", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 0); this.hudR.add(this.weakText); }
     { const wkn = G.data.flaw?.weak; if (this.weakText.visible !== !!wkn) this.weakText.setVisible(!!wkn); if (wkn && this.weakText.text !== `weakened: ${wkn.why}`.slice(0, 60)) this.weakText.setText(`weakened: ${wkn.why}`.slice(0, 60)); }
-    bar("Air", y0 + 64, G.essence.Air / G.essenceMax.Air, 0xf3e6a2); // pale sunlight
+    bar("Air", y0 + 64, G.essence.Air / G.essenceMax.Air, 0xf2d860); // pale sunlight
     bar("Fire", y0 + 80, G.essence.Fire / G.essenceMax.Fire, 0xd63a2a);
   }
 
@@ -17131,7 +17131,7 @@ class UIScene extends Phaser.Scene {
     if (known.length > showN) root.add(this.add.text(lx, y0 + 227 + showN * 16, `and ${known.length - showN} more`, { ...font, fontSize: "10px", color: "#8d877b" }));
     const stat = (y: number, label: string, val: string, color = "#f2e6c9") => { root.add(this.add.text(x0 + 24, y, label, { ...font, fontSize: "12px", color: "#c9b48f" })); root.add(this.add.text(x0 + 218, y, val, { ...font, fontSize: "13px", color }).setOrigin(1, 0)); };
     let sy = y0 + 346;
-    stat(sy, "Vitality", `${Math.ceil(G.data.vitality)} / ${G.vitalityMax}`, "#e8a090"); sy += 18;
+    stat(sy, "Vitality", `${Math.ceil(G.data.vitality)} / ${G.vitalityMax}`, "#e890b4"); sy += 18;
     stat(sy, "Energy", `${Math.round(100 - G.data.fatigue)} / 100`); sy += 18;
     stat(sy, "Life Thread", `${G.data.lifeThread} of ${G.data.threadMax}`, "#e8c0b0"); sy += 18;
     stat(sy, "Health · Stealth", `${G.data.health} · ${G.data.stealth}${G.gear.stealth ? ` (${G.stealthNow(false)} in your gear)` : ""}`); sy += 18;
@@ -18567,7 +18567,7 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 14, "Days in routine", { ...font, fontSize: "22px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 44, "Each day your four Essences fill, and each routine spends from them. What you can't afford, you can't choose. Routine work brings in a little less than a careful hand; discoveries, adventures and deep friendships are only had in person.", { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
     // The four Essences: what's spent of each, of how much.
-    const cost = planCost(cd.on), cols: Record<Elem, number> = { Earth: 0x8a6e3a, Water: 0x3e6a9a, Air: 0xd8c880, Fire: 0xc4502e };
+    const cost = planCost(cd.on), cols: Record<Elem, number> = { Earth: 0x8a6e3a, Water: 0x3e6a9a, Air: 0xd8bc48, Fire: 0xc4502e };
     ELEMS.forEach((e, i) => {
       const bx = x0 + 30 + i * 180, by = y0 + 92, bw = 150;
       root.add(this.add.text(bx, by, `${e}  ${cost[e]} of ${pools[e]}`, { ...font, fontSize: "15px", color: cost[e] >= pools[e] ? "#f2c14e" : "#f2e6c9" }));
