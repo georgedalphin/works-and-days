@@ -46,7 +46,7 @@ export const STALLS: Record<StallId, StallDef> = {
     id: "pots", trade: "the potter", title: "The potter's stall",
     greet: ["\"Good Attic clay, fired hard. Tap it: hear that ring?\"", "\"Jars for oil, jars for wine, lamps for the long nights.\""],
     cries: ["Pots! Good pots!", "Jars for oil, jars for wine!", "Lamps, lamps for the dark!"],
-    wares: (s, r) => [["Amphora", some(r, 2, 4) + (s === "Autumn" ? 3 : 0)], ["Lamp", some(r, 1, 2) + (s === "Winter" ? 2 : 0)], ["Vase", some(r, 0, 2)], ["Clay", some(r, 3, 6)], ["Ochre", some(r, 0, 2)]],
+    wares: (s, r) => [["Amphora", some(r, 2, 4) + (s === "Autumn" ? 3 : 0)], ["Lamp", some(r, 1, 2) + (s === "Winter" ? 2 : 0)], ["Vase", some(r, 0, 2)], ["jar", some(r, 1, 2)], ["Clay", some(r, 3, 6)], ["Ochre", some(r, 0, 2)]],
   },
   fruit: {
     id: "fruit", trade: "the fruit-seller", title: "The fruit-seller's stall",

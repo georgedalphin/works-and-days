@@ -119,7 +119,7 @@ export interface ItemDef { id: string; name: string; greek?: string; kind: ItemK
 
 export const ITEMS: Record<string, ItemDef> = {
   hoe: { id: "hoe", name: "Hoe", greek: "dikella", kind: "tool", desc: "Breaks ground into tilled soil." },
-  jar: { id: "jar", name: "Water jar", greek: "hydria", kind: "tool", desc: "Waters tilled soil. Refill it at the well." },
+  jar: { id: "jar", name: "Water jar", greek: "hydria", kind: "tool", value: 3, desc: "Waters tilled soil. Refill it at the well." },
   Crook: { id: "Crook", value: 6, name: "Shepherd's crook", greek: "kalaurops", kind: "tool", desc: "A staff with a hooked head. On the farm, lead the flock out of the pen to graze (they need no fodder that night). Space at a charging ram, goat or deer hooks its horns and turns it aside (Kardia). A poor club otherwise." },
   sickle: { id: "sickle", name: "Sickle", greek: "drepanon", kind: "tool", desc: "Cuts brush and flowers." },
   axe: { id: "axe", name: "Bronze axe", greek: "pelekys", kind: "tool", desc: "Fells saplings, and trees with several swings." },
@@ -497,10 +497,17 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "ScaleCuirass", qty: 1, needs: [["Copper", 5], ["Hide", 3]], desc: "A scale cuirass: torso armor 3.", at: "forge" },
   { out: "Cuirass", qty: 1, needs: [["Copper", 10], ["Hide", 1]], desc: "A bronze cuirass: torso armor 4.", at: "forge" },
   { out: "Fibula", qty: 1, needs: [["Copper", 1]], desc: "A bronze cloak pin: a fine gift, or an offering to Athena.", at: "forge", quality: true },
+  // The tools you started with, made again if lost (a plain one: any reworking went with the old).
+  { out: "hoe", qty: 1, needs: [["Copper", 1], ["Wood", 3]], desc: "A new hoe: a bronze blade on an ash handle.", at: "forge", label: "Hoe (a new one)" },
+  { out: "sickle", qty: 1, needs: [["Copper", 1], ["Wood", 1]], desc: "A new sickle: a curved bronze blade.", at: "forge", label: "Sickle (a new one)" },
+  { out: "axe", qty: 1, needs: [["Copper", 2], ["Wood", 3]], desc: "A new bronze axe, plain.", at: "forge", label: "Bronze axe (a new one)" },
+  { out: "mattock", qty: 1, needs: [["Copper", 2], ["Wood", 3]], desc: "A new mattock, plain.", at: "forge", label: "Mattock (a new one)" },
+  { out: "spear", qty: 1, needs: [["Copper", 1], ["Wood", 4]], desc: "A new spear: an ash shaft and a bronze point.", at: "forge", label: "Spear (a new one)" },
   { out: "axe", qty: 1, needs: [["Copper", 4], ["Wood", 4]], desc: "Rework your axe with a finer bronze edge (fells oaks in two blows).", at: "forge", upgrade: 2 },
   { out: "mattock", qty: 1, needs: [["Copper", 5], ["Wood", 5]], desc: "Shoe your mattock with bronze (it splits boulders).", at: "forge", upgrade: 2 },
   // At the kiln.
   { out: "Amphora", qty: 1, needs: [["Clay", 3]], desc: "A two-handled jar for wine.", at: "kiln", quality: true },
+  { out: "jar", qty: 1, needs: [["Clay", 3]], desc: "A new water jar, to carry water to the fields.", at: "kiln", label: "Water jar (a new one)" },
   { out: "Lamp", qty: 1, needs: [["Clay", 1], ["Wax", 1]], desc: "A wax lamp: lights caves wide, and never burns out.", at: "kiln", quality: true },
   { out: "Vase", qty: 1, needs: [["Clay", 3], ["Flowers", 2]], desc: "A painted jug, filled with wildflowers.", at: "kiln" },
   { out: "Figurine", qty: 1, needs: [["Clay", 3], ["Ochre", 1]], desc: "A votive, painted with ochre: an excellent offering.", at: "kiln", quality: true },

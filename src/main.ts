@@ -485,6 +485,15 @@ function charmDiscount(relId?: string) {
 }
 /** A price when you buy, and what you're paid when you sell, after charm. */
 const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)) * (th("mercantile") ? 0.85 : 1))); // every shop asks a little over the odds
+/** The tools a life starts with: each can be bought again (Lykos; the potter for the jar) or made again (forge; kiln), so losing one never leaves you stuck. Prices in silver before charmBuy. */
+const KIT: Record<string, number> = { hoe: 6, sickle: 5, axe: 10, mattock: 10, spear: 12, jar: 4 };
+/** Do you still have this anywhere: your pack, the pack on your back, a chest or jar you placed, a beast's panniers? */
+function ownedAnywhere(id: string): boolean {
+  const has = (sl?: (Slot | null)[]) => !!sl?.some((x) => x?.id === id);
+  return has(G.data.slots) || has(G.data.packStore) || G.data.placed.some((p) => has(p.store)) || (G.data.beasts ?? []).some((b) => has(b.pack));
+}
+/** A replacement for a tool you no longer have is a plain one: any old reworking (G.data.tools) went with the lost one. */
+function freshKit(id: string) { if (id in KIT && !ownedAnywhere(id)) delete G.data.tools[id]; }
 const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 + charmDiscount(relId) / 2)));
 
 /**
@@ -5765,6 +5774,7 @@ const SMITH_ARMOR: [string, number, number][] = [["Kopis", 60, 2], ["Greaves", 4
 const HOUSE_WARES: Record<string, { say: string; wares: [string, number][] }> = {
   carpenter: { say: "\"Bows I make in the winter, when the wood is seasoned. Shafts too, if you want them fletched.\"", wares: [["bow", 14], ["Arrow", 1]] },
   weaver: { say: "\"Linen and wool, spun and woven in this house. What do you need?\"", wares: [["Chiton", 8], ["Exomis", 9], ["Peplos", 18], ["Himation", 20], ["Robes", 30], ["Cloak", 40], ["Petasos", 8], ["Sandals", 6]] },
+  potter: { say: "\"Jars, pots, a lamp or two. Mind the ones still warm.\"", wares: [["jar", 4], ["Amphora", 6], ["Lamp", 5]] },
   oldsoldier: { say: "\"I've no use for it now. Better it keeps someone alive than hangs on my wall.\"", wares: [["bow", 16], ["Arrow", 1], ["Kynee", 12], ["LeatherShirt", 28], ["Pelte", 26], ["Linothorax", 60], ["Boots", 26]] },
 };
 /** How far you see in the dark: a torch, a lamp, and a bronze mirror to throw the light further. */
@@ -14286,7 +14296,7 @@ class VillageScene extends PlayScene {
     const f = w.folk, u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.folkTalk(w, h, t);
     const opts: { label: string; fn: () => void }[] = f.age === "child" ? [] : [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
     const shop = f.age === "child" ? undefined : HOUSE_WARES[h.trade.id];
-    if (shop) opts.push({ label: h.trade.id === "weaver" ? "Buy clothes" : "Ask about the old gear on the wall", fn: () => this.houseShop(f.name, h, shop) });
+    if (shop) opts.push({ label: h.trade.id === "weaver" ? "Buy clothes" : h.trade.id === "potter" ? "Buy a jar or a pot" : "Ask about the old gear on the wall", fn: () => this.houseShop(f.name, h, shop) });
     if (f.age !== "child" && BUYERS[`house:${h.trade.id}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`house:${h.trade.id}`, f.name, h.trade.name, `"What have you got? We'll pay for what the work needs."`, f.id) });
     if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught && teachNear(G.rel(f.id), 5)) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
       if (G.rel(f.id) < 5) { again(`"Maybe, when I know you better." (Friendship +5 needed)`); return; }
@@ -14352,9 +14362,10 @@ class VillageScene extends PlayScene {
       label: `${ITEMS[id].name} (${ITEMS[id].greek}): ${money(price)}${G.data.silver < price ? " (too dear for now)" : ""}`,
       fn: () => {
         if (G.data.silver < price) { this.houseShop(who, h, shop, `"${money(price)}. Come back when you have it."`); return; }
+        freshKit(id);
         if (G.addItem(id, 1)) { this.houseShop(who, h, shop, "\"Your pack's full. Make room.\""); return; }
         G.data.silver -= price; SOUND.sfx("pickup");
-        this.houseShop(who, h, shop, `"It's yours." (You buy the ${ITEMS[id].name.toLowerCase()}. ${WEAR[id].does} Hold it and press Space to wear it.)`);
+        this.houseShop(who, h, shop, `"It's yours." (You buy the ${ITEMS[id].name.toLowerCase()}.${WEAR[id] ? ` ${WEAR[id].does} Hold it and press Space to wear it.` : ""})`);
       },
     })));
   }
@@ -16365,6 +16376,17 @@ class UIScene extends Phaser.Scene {
       return;
     }
     const discount = (G.rel("lykos") >= 4 ? 0.8 : 1) * (1 - charmDiscount());
+    // A tool you've lost: he keeps plain ones on the rack (the water jar is the potter's).
+    for (const id of Object.keys(KIT).filter((k) => k !== "jar" && !ownedAnywhere(k))) {
+      const price = charmBuy(KIT[id] * (G.rel("lykos") >= 4 ? 0.8 : 1)), nm = ITEMS[id].name.toLowerCase().replace(/^bronze /, "");
+      opts.push({ label: `Buy a new ${nm}: ${money(price)}${G.data.silver >= price ? "" : " (you can't afford it yet)"}`, fn: () => {
+        if (G.data.silver < price) { this.talkTo(v, `"${money(price)} for ${/^[aeiou]/.test(nm) ? "an" : "a"} ${nm}. I don't give bronze away."`); return; }
+        freshKit(id);
+        if (G.addItem(id, 1)) { this.talkTo(v, `"Make room in your pack first."`); return; }
+        G.data.silver -= price;
+        this.talkTo(v, `He takes one down from the rack and tests the edge with his thumb. "${id === "spear" ? "Ash shaft, good point. Don't throw it where you can't fetch it." : "Lost yours? It happens. This one's plain, but it's sound."}"\n\n(You buy ${/^[aeiou]/.test(nm) ? "an" : "a"} ${nm}. −${money(price)})`);
+      } });
+    }
     for (const u of UPGRADES) {
       if (G.toolLevel(u.tool) >= u.level || G.count(u.tool) <= 0) continue;
       const price = Math.round(u.cost * discount);
@@ -17182,6 +17204,7 @@ class UIScene extends Phaser.Scene {
       const god = roll > skill - 4; if (god) G.data.divine.charges.Hephaestus!--;
       q = 3; grand = ` Excellent work!${god ? " The god's own hand guides yours." : ""} ${EXCELLENT_DOES(r.out)}${god ? "" : ` (Techne: d12 ${roll}, needed ${skill - 4} or less for excellent)`}`;
     }
+    freshKit(r.out);
     const got = give(r.out, qty, q);
     if (q === 3 && grand) SOUND.sfx("find");
     G.say(`${STATION_NAME[r.at ?? "hand"]}: ${got}${note}.${grand}${qty > r.qty ? " Hephaestus guides your hands." : ""}`);
