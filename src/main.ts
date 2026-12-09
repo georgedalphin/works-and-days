@@ -6042,7 +6042,7 @@ const ARETAI_ORDER = WHEEL.map((w) => w.aretai);
 const ESSENCE_GROUPS: { el: "Earth" | "Water" | "Air" | "Fire"; aretai: string[]; col: number; does: string }[] = [
   { el: "Earth", aretai: ["Kardia", "Oikos", "Techne"], col: 0x6fae52, does: "farm and craft" },
   { el: "Water", aretai: ["Metis", "Gnosis", "Logos"], col: 0x3fa9a0, does: "mind and cunning" },
-  { el: "Air", aretai: ["Ourania", "Pneuma", "Aiolos"], col: 0xc9c4e8, does: "spirit and the road" },
+  { el: "Air", aretai: ["Ourania", "Pneuma", "Aiolos"], col: 0xf3e6a2, does: "spirit and the road" },
   { el: "Fire", aretai: ["Thymos", "Kratos", "Phoenix"], col: 0xd63a2a, does: "strength and fighting" },
 ];
 /** The three shades of an Essence's color, one for each of its Aretai (so a row's swatch matches its share of the pool). */
@@ -15487,7 +15487,7 @@ class UIScene extends Phaser.Scene {
     if (this.sneakText.visible !== SNEAK.on) this.sneakText.setVisible(SNEAK.on);
     if (!this.weakText) { this.weakText = this.add.text(x + 284, y0 + 150, "weakened", { fontFamily: FONT, fontSize: "11px", color: "#ffb0a0", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 0); this.hudR.add(this.weakText); }
     { const wkn = G.data.flaw?.weak; if (this.weakText.visible !== !!wkn) this.weakText.setVisible(!!wkn); if (wkn && this.weakText.text !== `weakened: ${wkn.why}`.slice(0, 60)) this.weakText.setText(`weakened: ${wkn.why}`.slice(0, 60)); }
-    bar("Air", y0 + 64, G.essence.Air / G.essenceMax.Air, 0xc9c4e8);
+    bar("Air", y0 + 64, G.essence.Air / G.essenceMax.Air, 0xf3e6a2); // pale sunlight
     bar("Fire", y0 + 80, G.essence.Fire / G.essenceMax.Fire, 0xd63a2a);
   }
 
@@ -18567,7 +18567,7 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 14, "Days in routine", { ...font, fontSize: "22px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 44, "Each day your four Essences fill, and each routine spends from them. What you can't afford, you can't choose. Routine work brings in a little less than a careful hand; discoveries, adventures and deep friendships are only had in person.", { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
     // The four Essences: what's spent of each, of how much.
-    const cost = planCost(cd.on), cols: Record<Elem, number> = { Earth: 0x8a6e3a, Water: 0x3e6a9a, Air: 0x9ab8c8, Fire: 0xc4502e };
+    const cost = planCost(cd.on), cols: Record<Elem, number> = { Earth: 0x8a6e3a, Water: 0x3e6a9a, Air: 0xd8c880, Fire: 0xc4502e };
     ELEMS.forEach((e, i) => {
       const bx = x0 + 30 + i * 180, by = y0 + 92, bw = 150;
       root.add(this.add.text(bx, by, `${e}  ${cost[e]} of ${pools[e]}`, { ...font, fontSize: "15px", color: cost[e] >= pools[e] ? "#f2c14e" : "#f2e6c9" }));
