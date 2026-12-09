@@ -34,7 +34,7 @@ import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLE
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
-import type { CropRec } from "./state";
+import type { CropRec, HintRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
@@ -122,6 +122,8 @@ const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** The Hydra's pool: one far marsh, at least this many stadia out; where its body lies on that screen; its five heads, and how long a stump takes to grow a head again. */
 /** The Gorgon's ruined fortress: a far screen of the badlands, heights or desert; the walls' square on that screen. */
 const GORGON_LANDS = [11, 12, 8], GORGON_DEPTH = 10, RUIN = { x0: 9, y0: 5, x1: 30, y1: 22 };
+/** The far dwellers found first by a sign of them, a screen or two before their own (WildScene.setupHint). */
+const HINT_KINDS = ["cyclops", "gorgon", "hydra", "pegasus"] as const; type HintKind = (typeof HINT_KINDS)[number];
 const HYDRA_DEPTH = 9, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
 const CRAG_TILES = new Set<number>([T.BOULDER, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN]);
@@ -6214,7 +6216,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -8393,7 +8395,9 @@ class WildScene extends PlayScene {
     if (!G.data.screens[this.key]) {
       // A land someone told you of is what they said it was.
       const rumor = G.data.rumors.find((x) => x.key === this.key && !x.found);
-      let roll = rumor ? { terrain: rumor.terrain, special: false } : rollTerrain(G.data.lastTerrain || HOME_TERRAIN, r);
+      // A screen a sign has promised to some far dweller is the land the sign was found in.
+      const forced = G.data.forceTerrain?.[this.key];
+      let roll = forced !== undefined ? { terrain: forced, special: false } : rumor ? { terrain: rumor.terrain, special: false } : rollTerrain(G.data.lastTerrain || HOME_TERRAIN, r);
       if (roll.terrain === 6) roll = { terrain: 7, special: false };
       roll = { terrain: homeRing(wx, wy, roll.terrain), special: roll.special };
       // A coast rolled on dry land: only where nothing says this must be plain land, and its sea faces the unknown.
@@ -8571,13 +8575,21 @@ class WildScene extends PlayScene {
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
     // The one-of-a-kind dwellers each keep a screen of their own: none of them shares another's.
     const taken = (but: keyof typeof G.data.anchors) => ((["spring", "satyrs", "cave", "cyclops", "gorgon", "hydra", "pegasus"] as const).filter((k) => k !== but).map((k) => G.data.anchors[k])).includes(this.key);
-    if ((cycHere || !G.data.anchors.cyclops) && plain && !taken("cyclops") && (cycHere || (CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH))) G.data.anchors.cyclops = this.key;
+    // A screen a sign promised to one of them that came out otherwise after all (a sea crept up on it): the promise lapses, and the sign with it.
+    { const f = G.data.forceTerrain?.[this.key];
+      if (f !== undefined) for (const k of HINT_KINDS) if (G.data.anchors[k] === this.key && (!plain || this.rec.terrain !== f)) { G.data.anchors[k] = undefined; delete G.data.hints?.[k]; } }
+    // Each of them is found first by a sign of it: where one would settle, the screen you stand on shows a sign instead,
+    // and the dweller takes a screen one or two farther on, of the same land, not yet walked (hints, below).
+    const settle = (k: HintKind, depth: number) => { const t = this.hintTarget(wx, wy, depth); if (t) { (G.data.forceTerrain ??= {})[t] = this.rec.terrain; (G.data.hints ??= {})[k] = { key: this.key, target: t, tx: -1, ty: -1 }; G.data.anchors[k] = t; } else G.data.anchors[k] = this.key; };
+    const signHere = () => !Object.values(G.data.hints ?? {}).some((h) => h.key === this.key);
+    if (cycHere) { if (plain && !taken("cyclops")) G.data.anchors.cyclops = this.key; }
+    else if (!G.data.anchors.cyclops && plain && !taken("cyclops") && signHere() && CYCLOPS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= CYCLOPS_DEPTH) settle("cyclops", CYCLOPS_DEPTH);
     // The Gorgon keeps one far ruin.
-    if (!G.data.anchors.gorgon && plain && GORGON_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= GORGON_DEPTH && !taken("gorgon")) G.data.anchors.gorgon = this.key;
+    if (!G.data.anchors.gorgon && plain && GORGON_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= GORGON_DEPTH && !taken("gorgon") && signHere()) settle("gorgon", GORGON_DEPTH);
     // The Hydra lies in one far pool of the marshes.
-    if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && !taken("hydra")) G.data.anchors.hydra = this.key;
+    if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && !taken("hydra") && signHere()) settle("hydra", HYDRA_DEPTH);
     // Pegasus drinks at one far spring of the high lands, the same for the whole world.
-    if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && !taken("pegasus")) G.data.anchors.pegasus = this.key;
+    if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && !taken("pegasus") && signHere()) settle("pegasus", PEGASUS_DEPTH);
     // (An older world may have put two of them on one screen: the Gorgon and the Hydra keep it, and the other goes, to settle elsewhere if nothing has happened with it yet.)
     { const A = G.data.anchors, c = G.data.cyclops, mine = [A.gorgon, A.hydra].filter(Boolean);
       if (A.cyclops && mine.includes(A.cyclops) && (!c || (c.state === "whole" && !c.named && !c.friend && !c.hoard))) { A.cyclops = undefined; if (c) c.met = false; }
@@ -8689,7 +8701,7 @@ class WildScene extends PlayScene {
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
-    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); } else { this.folkMeet = undefined; this.lairFolk = []; }
+    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupHint(); } else { this.folkMeet = undefined; this.lairFolk = []; }
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
@@ -8728,7 +8740,7 @@ class WildScene extends PlayScene {
         else if (n.terrain === 7) { if (n.shore) { known[sd] = n.shore[opp[sd]]; from[sd] = "coast"; } }
         else { known[sd] = "0"; from[sd] = "land"; }
       } else if (creteAt(G.data.anchors, nx, ny)) { known[sd] = "1"; from[sd] = "virtual"; }
-      else if (fortressAt(G.data.seed, nx, ny) || uniqueAt(G.data.anchors, nx, ny)) { known[sd] = "0"; from[sd] = "virtual"; }
+      else if (fortressAt(G.data.seed, nx, ny) || uniqueAt(G.data.anchors, nx, ny) || G.data.forceTerrain?.[`${nx},${ny}`] !== undefined) { known[sd] = "0"; from[sd] = "virtual"; }
     }
     return { known, from };
   }
@@ -8781,7 +8793,7 @@ class WildScene extends PlayScene {
       if (HOME_RING.has(k) || (x === 0 && (y === 0 || y === 1))) score -= 3 * w;
       else if (n) score += (n.terrain === 6 ? 2 : n.terrain === 7 ? (n.shore && Object.values(n.shore).some((q) => q === "1") ? 0.5 : -1) : -2) * w;
       else if (G.data.seaReserved?.[k]) score += 1.5 * w;
-      else if (fortressAt(G.data.seed, x, y) || uniqueAt(G.data.anchors, x, y)) score -= 2 * w;
+      else if (fortressAt(G.data.seed, x, y) || uniqueAt(G.data.anchors, x, y) || G.data.forceTerrain?.[k] !== undefined) score -= 2 * w;
       else score += 1 * w;
     }
     return score;
@@ -8833,7 +8845,8 @@ class WildScene extends PlayScene {
         line: d ? "Delphi, the navel of the world, where Apollo killed the serpent Python and his priestess speaks his oracles." : "Knossos, Minos' palace, where Daedalus built the Labyrinth to hold the bull-headed son of the queen.",
         x0: si.x0, y0: si.y0, w: 2, h: 2, seed: si.seed, found: G.dayNumber, terrain: d ? 12 : 3, looted: [], marks: {}, ...(d ? {} : { minotaur: "alive" as const }) };
     } else if (si.kind === "fortress") {
-      const c = CITADELS.find((q) => !used.has(q.name));
+      const promised = G.data.siteNames?.[si.id], others = new Set(Object.entries(G.data.siteNames ?? {}).filter(([id]) => id !== si.id).map(([, n]) => n));
+      const c = CITADELS.find((q) => q.name === promised) ?? CITADELS.find((q) => !used.has(q.name) && !others.has(q.name));
       const rolled = rollTerrain(G.data.lastTerrain || HOME_TERRAIN, rng(si.seed)).terrain;
       rec = { kind: "fortress", name: c?.name ?? "a nameless citadel", god: c?.god ?? "Zeus", line: c?.line ?? "A citadel whose name no one remembers.",
         x0: si.x0, y0: si.y0, w: 3, h: 3, seed: si.seed, found: G.dayNumber, terrain: [5, 6, 7].includes(rolled) ? 4 : rolled,
@@ -11283,6 +11296,87 @@ class WildScene extends PlayScene {
   get seaCoast() { return !!this.rec.shore && this.water.length > 20; }
 
   /** A clear patch of w x h tiles (not path, water, edge or cliff) at least `far` px from you; its top-left tile, or null. */
+  /**
+   * Where a far dweller will settle, now that a sign of it is found here: a screen one or two on, not yet walked, no nearer
+   * home than this one and no nearer than the dweller's own depth, clear of every site, isle, promise and sea.
+   */
+  hintTarget(wx: number, wy: number, depth: number): string | undefined {
+    const here = Math.abs(wx) + Math.abs(wy), A = G.data.anchors, seed = G.data.seed, out: [string, number][] = [];
+    const held = new Set<string>([...Object.values(A).filter((v): v is string => !!v), ...Object.values(G.data.hints ?? {}).flatMap((h) => [h.key, h.target])]);
+    const sea = (k: string) => { const n = G.data.screens[k]; return (!!n && (n.terrain === 6 || n.terrain === 7)) || !!G.data.seaReserved?.[k]; };
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const x = wx + dx, y = wy + dy, k = `${x},${y}`, d = Math.abs(x) + Math.abs(y);
+      if (d < depth || d < here || G.data.screens[k] || HOME_RING.has(k) || held.has(k) || G.data.forceTerrain?.[k] !== undefined || sea(k) || G.data.rumors.some((q) => q.key === k)) continue;
+      if (fortressAt(seed, x, y) || uniqueAt(A, x, y) || creteAt(A, x, y) || isleAt(seed, x, y)) continue;
+      if ([[0, 1], [1, 0], [0, -1], [-1, 0]].some(([ax, ay]) => sea(`${x + ax},${y + ay}`))) continue;
+      out.push([k, Math.random() + (Math.max(Math.abs(dx), Math.abs(dy)) === 2 ? 0.3 : 0)]);
+    }
+    out.sort((a, b) => b[1] - a[1]);
+    return out[0]?.[0];
+  }
+  /**
+   * A sign of what lies a screen or two on, on the first screen you come to near it: a stone man looking back the way
+   * he came from the Gorgon, the Cyclops' strayed ewe, a stag dead of the Hydra's venom, a feather from Pegasus' wing,
+   * or a signpost naming a citadel (its name kept for it from then on).
+   */
+  hintEwe?: Animal;
+  setupHint() {
+    this.hintEwe = undefined;
+    const H = (G.data.hints ??= {}), wx = G.data.wx, wy = G.data.wy, seed = G.data.seed;
+    let id = Object.keys(H).find((k) => H[k].key === this.key);
+    if (!id && !this.hasCyclops && this.key !== G.data.anchors.pegasus && !this.hasCave && !this.hasSpring && !this.hasRevel) {
+      let best: [SiteInfo, number] | undefined;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const f = fortressAt(seed, wx + dx, wy + dy); if (!f || H[f.id] || G.data.sites[f.id] || best?.[0].id === f.id) continue;
+        const ex = Math.max(f.x0 - wx, 0, wx - (f.x0 + f.w - 1)), ey = Math.max(f.y0 - wy, 0, wy - (f.y0 + f.h - 1)), d = Math.max(ex, ey);
+        if (d < 1 || d > 2) continue;
+        let walked = false; for (let y = f.y0; y < f.y0 + f.h; y++) for (let x = f.x0; x < f.x0 + f.w; x++) if (G.data.screens[`${x},${y}`]) walked = true;
+        if (!walked && (!best || d < best[1])) best = [f, d];
+      }
+      if (best) {
+        const f = best[0], names = G.data.siteNames ??= {};
+        const used = new Set([...Object.values(G.data.sites).map((q) => q.name), ...Object.values(names)]);
+        const c = CITADELS.find((q) => !used.has(q.name)); if (c) names[f.id] = c.name;
+        id = f.id; H[id] = { key: this.key, target: `${f.x0 + 1},${f.y0 + 1}`, tx: -1, ty: -1 };
+      }
+    }
+    if (!id) return;
+    const h: HintRec = H[id];
+    if (h.tx < 0) { const at = this.clearPatch(3, 2, 90); if (!at) return; h.tx = at[0] + 1; h.ty = at[1] + 1; h.f = Math.floor(Math.random() * 3); }
+    for (let y = h.ty - 1; y <= h.ty; y++) for (let x = h.tx - 1; x <= h.tx + 1; x++) { const t = this.objects.getTileAt(x, y)?.index ?? -1; if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); } }
+    const [gx, gy] = h.target.split(",").map(Number), dir = compass(gx - wx, gy - wy), x = h.tx * TILE + 8, y = h.ty * TILE + 15;
+    const found = !!G.data.screens[h.target], kind = id.startsWith("F") ? "fortress" : (id as HintKind);
+    const look = (line: string) => () => G.say(line);
+    if (kind === "fortress") {
+      const site = G.data.sites[id], name = site?.name ?? G.data.siteNames?.[id] ?? "a citadel", Name = name[0].toUpperCase() + name.slice(1);
+      const c = CITADELS.find((q) => q.name === name);
+      this.add.image(x, y, "waysign", gx < wx ? 0 : gx > wx ? 1 : 2).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 3, 6, 5);
+      this.targets.push({ x, y: y - 4, label: "Read the signpost", act: look(site ? `The signpost to ${name}, ${dir} of here. You've been there.` : `A signpost by the way, its board painted in red letters: ${Name.toUpperCase()}. It points ${dir}: a screen or two on.${c ? `\n\n${c.line}` : ""}`) });
+    } else if (kind === "gorgon") {
+      this.add.image(x, y, "gstatue", h.f ?? 1).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 4, 10, 6);
+      this.targets.push({ x, y: y - 2, label: "Look at the statue", act: look(found
+        ? `The stone man in the grass, his face still turned ${dir}, toward the Gorgon's ruin.`
+        : `A man of stone, standing out here in the open where no one would set a statue: no plinth under him, no name cut anywhere. His head is turned back over his shoulder toward the ${dir}, and his mouth is open. Lichen has barely started on him.\n\nWhatever he saw lies that way, not far: a screen or two on. He was running from it.`) });
+    } else if (kind === "hydra") {
+      this.add.image(x, y, "hydrabones").setOrigin(0.5, 1).setDepth(footDepth(y - 6));
+      this.targets.push({ x, y: y - 6, label: "The dead stag", act: look(found
+        ? `The stag the Hydra's venom killed, ${dir} of its pool. Nothing grows back round it.`
+        : `A stag, dead where it stood, its hide gone black and sloughing, a green sheen on it. The reeds round it have withered in a ring, and the flies won't settle on it. The water seeping past smells foul.\n\nIt drank from something that came down from the ${dir}, out of the deep marsh, a screen or two on. Something there poisons all the water after it.`) });
+    } else if (kind === "pegasus") {
+      this.add.image(x, y, "pfeather").setOrigin(0.5, 1).setDepth(footDepth(y - 6));
+      this.targets.push({ x, y: y - 4, label: "A white feather in the grass", act: look(found
+        ? `The great white feather, still lying where it fell. The high spring is ${dir} of here.`
+        : `A single feather lying in the grass, longer than your forearm and whiter than foam: no eagle's, no swan's, no bird's you know. Beside it a hoofprint is pressed deep into the turf, a horse's, though no track leads to it or away.\n\nSomething flew low over this ground, toward the ${dir}, where the high land rises a screen or two on.`) });
+    } else if (kind === "cyclops") {
+      const home = new Phaser.Geom.Rectangle(x - 60, y - 40, 120, 80);
+      const a = new Animal(this, "sheep", x, y, home, (px0, py0) => this.free(px0, py0)); a.sprite.setScale(1.9); a.appeased = true; a.rolled = true; a.hungerT = 1e9;
+      this.physics.add.collider(a.sprite, this.objects); this.animals.push(a); this.hintEwe = a;
+      this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y; }, get label() { return a.state === "dead" || a.state === "gone" ? "" : "The great ewe"; }, act: look(found
+        ? `The giant's strayed ewe, still grazing far from his fold, ${dir} of here.`
+        : `A ewe as big as a heifer, her fleece matted thick with burrs and grown long, as if no one has sheared her this year. She's strayed a long way from some fold. No shepherd of men keeps sheep like this.\n\nFrom the ${dir}, over the rough ground, a bellow carries, deep as a bull's, calling the flock home. She lifts her head toward it. Whatever keeps her lives a screen or two that way.`) });
+    }
+  }
   clearPatch(w: number, h: number, far = 110): [number, number] | null {
     for (let i = 0; i < 140; i++) {
       const ox = 3 + Math.floor(Math.random() * (WW - w - 6)), oy = 3 + Math.floor(Math.random() * (WH - h - 6));
@@ -13640,7 +13734,7 @@ class WildScene extends PlayScene {
     if (this.isSea || this.site) return;
     const owned = this.owned(), mem: ScreenMemory = { at: Date.now(), creatures: [], ways: [] };
     for (const a of this.animals) {
-      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || a.kind === "gorgon" || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || a.kind === "gorgon" || a === this.hintEwe || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
       mem.creatures.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, hp: a.hp, chasing: a.state === "charge" || a.state === "recoil" || (a === this.monster && this.meeting === "coming"), monster: a === this.monster, appeased: a.appeased && !this.ruts.some((r) => r.a === a || r.b === a) });
     }
     for (const g of this.ways) {

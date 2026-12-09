@@ -1040,6 +1040,33 @@ export function makeTextures(scene: Phaser.Scene) {
     }
   });
   for (let k = 0; k < 6; k++) st.add(k, 0, k * 18, 0, 18, 24);
+  // Hints of far places (main.ts setupHint): a signpost to a citadel, its board pointing west, east, or carved square-on;
+  // a stag dead of the Hydra's venom in a ring of withered grass; a winged horse's feather.
+  const ws = canvasTex(scene, "waysign", 3 * 18, 26, (c) => {
+    const W1 = "#8a6440", W2 = "#6a4a2e", B1 = "#c8a878", B2 = "#a8885a", INK = "#4a2e1a";
+    for (let k = 0; k < 3; k++) {
+      const o = k * 18; px(c, o + 5, 23, 8, 3, "rgba(0,0,0,0.22)");
+      px(c, o + 8, 6, 2, 18, W1); px(c, o + 9, 6, 1, 18, W2); px(c, o + 6, 22, 2, 2, "#9a948a"); px(c, o + 10, 23, 3, 1, "#8a8780");
+      if (k < 2) {
+        const L = k === 0, x0 = L ? o + 3 : o + 4;
+        px(c, x0, 4, 11, 5, B1); px(c, x0, 8, 11, 1, B2); px(c, L ? o + 2 : o + 15, 5, 1, 3, B1); px(c, L ? o + 1 : o + 16, 6, 1, 1, B1);
+        for (const dx of [2, 4, 5, 7, 9]) px(c, x0 + dx, 6, 1, 1, INK); px(c, x0 + 3, 5, 1, 1, INK); px(c, x0 + 8, 5, 1, 1, INK);
+      } else { px(c, o + 4, 3, 10, 7, B1); px(c, o + 4, 9, 10, 1, B2); px(c, o + 5, 2, 8, 1, B1); for (const dx of [6, 8, 9, 11]) px(c, o + dx, 5, 1, 2, INK); px(c, o + 7, 7, 4, 1, INK); }
+    }
+  });
+  for (let k = 0; k < 3; k++) ws.add(k, 0, k * 18, 0, 18, 26);
+  canvasTex(scene, "hydrabones", 28, 14, (c) => {
+    px(c, 1, 5, 26, 8, "#6a6a3a"); px(c, 3, 4, 22, 1, "#7a7444"); px(c, 2, 12, 24, 1, "#5a5a30"); // the withered ring
+    px(c, 7, 7, 13, 4, "#2a2a22"); px(c, 8, 6, 11, 1, "#3a3a2a"); px(c, 9, 8, 9, 1, "#4a5a2a"); // the blackened carcass, a green sheen
+    for (const x of [9, 11, 13, 15, 17]) px(c, x, 7, 1, 3, "#d8d0bc"); // ribs
+    px(c, 19, 6, 4, 3, "#2a2a22"); px(c, 22, 7, 1, 1, "#d8d0bc"); px(c, 20, 3, 1, 3, "#c4bcaa"); px(c, 22, 2, 1, 4, "#c4bcaa"); px(c, 21, 2, 1, 1, "#c4bcaa"); px(c, 23, 3, 1, 1, "#c4bcaa"); // head and antlers
+    px(c, 5, 10, 3, 1, "#2a2a22"); px(c, 8, 11, 1, 2, "#d8d0bc"); px(c, 18, 11, 1, 2, "#d8d0bc");
+  });
+  canvasTex(scene, "pfeather", 16, 8, (c) => {
+    px(c, 1, 6, 14, 2, "rgba(0,0,0,0.15)");
+    px(c, 2, 4, 12, 1, "#e8e4d8"); px(c, 3, 2, 10, 2, "#ffffff"); px(c, 4, 1, 7, 1, "#f4f0ff"); px(c, 3, 5, 9, 1, "#f4f0e8"); px(c, 13, 3, 2, 1, "#ffffff");
+    px(c, 1, 4, 13, 1, "#c8c0a8"); px(c, 0, 5, 2, 1, "#a89a78"); // the quill
+  });
   // A dancer's shadow, left on the grass when he leaps.
   canvasTex(scene, "danceshadow", 8, 2, (c) => { px(c, 1, 0, 6, 2, "rgba(0,0,0,0.2)"); px(c, 0, 0, 8, 1, "rgba(0,0,0,0.12)"); });
   sat.add(0, 0, 0, 0, 16, 16); sat.add(1, 0, 16, 0, 16, 16); sat.add(2, 0, 32, 0, 16, 16); sat.add(3, 0, 48, 0, 16, 16);

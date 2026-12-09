@@ -247,6 +247,12 @@ export interface SaveData {
   seaReserved?: Record<string, "N" | "S" | "E" | "W">;
   /** Your nymph wife's record, carried home from her old place (nymphs.ts). */
   nymphWife?: import("./nymphs").NymphRec;
+  /** Screens promised to a far dweller before they were walked: key → the terrain they must be (hints.ts). */
+  forceTerrain?: Record<string, number>;
+  /** Signs of what lies a screen or two on: a stone man, a strayed ewe, a signpost (hints.ts). Keyed by "cyclops" etc., or a fortress's id. */
+  hints?: Record<string, HintRec>;
+  /** Names promised to citadels by a signpost before you found them: fortress id → name. */
+  siteNames?: Record<string, string>;
   /** Hamartia and Astheneia at work (flaws.ts). */
   flaw?: FlawData;
   /** When you last ate (absolute hours): Meals and blades. */
@@ -1228,3 +1234,6 @@ export function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** A sign on one screen of a far place one or two screens on. */
+export interface HintRec { key: string; target: string; tx: number; ty: number; f?: number }
