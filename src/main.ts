@@ -2916,17 +2916,42 @@ abstract class PlayScene extends Phaser.Scene {
       g.fillStyle(a.reeling ? 0xfff0a0 : 0xd8402e, al).fillRect(x, y, Math.max(1, Math.round(w * f)), 2);
     }
     const px = Math.round(p.x), py = Math.round(p.y);
-    if (now - this.fightSeen < 4000 || this.chargeAt) { // your Fire, under your feet
-      const f = Phaser.Math.Clamp(G.essence.Fire / Math.max(1, G.essenceMax.Fire), 0, 1);
-      g.fillStyle(0x1f1712, 0.8).fillRect(px - 8, py + 9, 16, 4);
-      g.fillStyle(0x4a2414, 1).fillRect(px - 7, py + 10, 14, 2);
-      g.fillStyle(f < 0.25 ? 0xff5030 : 0xe8803a, 1).fillRect(px - 7, py + 10, Math.round(14 * f), 2);
+    // Under your feet: your Vitality as a little red pie (only when hurt; badly hurt, it throbs), and in a fight your
+    // Fire as a thin ring round it. Both fill clockwise from the top, drawn in whole pixels.
+    const vf = Phaser.Math.Clamp(G.data.vitality / Math.max(1, G.vitalityMax), 0, 1), fighting = now - this.fightSeen < 4000 || !!this.chargeAt;
+    const cx = px, cy = py + 13;
+    const frac = (dx: number, dy: number) => { let a = Math.atan2(dx, -dy); if (a < 0) a += Math.PI * 2; return a / (Math.PI * 2); };
+    if (vf < 1 || fighting) {
+      const throb = vf <= 0.35 ? 0.5 + 0.5 * Math.max(0, Math.sin((now % 1000) / 1000 * Math.PI * 2)) ** 2 : 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        if (dx * dx + dy * dy > 10) continue;
+        const full = frac(dx + 0.01, dy) <= vf;
+        g.fillStyle(full ? (throb > 0.5 ? 0xff5a48 : 0xd8402e) : 0x3a1a14, full ? 0.75 + 0.25 * throb : 0.6).fillRect(cx + dx, cy + dy, 1, 1);
+      }
     }
-    if (this.chargeAt) { // a held blow, gathering
-      const f = Math.min(1, (now - this.chargeAt) / CHARGE_MS);
-      g.fillStyle(0x1f1712, 0.8).fillRect(px - 6, py - 15, 12, 3);
-      g.fillStyle(f >= 1 ? 0xfbe39a : 0xe8e0d0, 1).fillRect(px - 5, py - 14, Math.round(10 * f), 1);
-      if (f >= 1 && Math.floor(now / 90) % 2) p.setTint(0xfff0b0); else if (f >= 1) p.clearTint();
+    if (fighting) { // Fire: the ring round the pie
+      const ff = Phaser.Math.Clamp(G.essence.Fire / Math.max(1, G.essenceMax.Fire), 0, 1), seen = new Set<string>();
+      for (let i = 0; i < 48; i++) {
+        const ang = -Math.PI / 2 + (i / 48) * Math.PI * 2, x = Math.round(cx + Math.cos(ang) * 5), y = Math.round(cy + Math.sin(ang) * 5), k = `${x},${y}`;
+        if (seen.has(k)) continue; seen.add(k);
+        const on = i / 48 < ff; g.fillStyle(on ? (ff < 0.25 ? 0xff7a30 : 0xe8a03a) : 0x3a2414, on ? 0.85 : 0.45).fillRect(x, y, 1, 1);
+      }
+    }
+    if (this.chargeAt) { // a held blow, gathering: a ring of light round your head, filling clockwise from the top; full, it throbs like a pulse
+      const f = Math.min(1, (now - this.chargeAt) / CHARGE_MS), hx = px, hy = py - 6;
+      const ring = (r: number, upTo: number, col: number, al: number) => {
+        const seen = new Set<string>(), n = Math.ceil(r * 8);
+        for (let i = 0; i <= n * upTo; i++) {
+          const ang = -Math.PI / 2 + (i / n) * Math.PI * 2, x = Math.round(hx + Math.cos(ang) * r), y = Math.round(hy + Math.sin(ang) * r), k = `${x},${y}`;
+          if (seen.has(k)) continue; seen.add(k); g.fillStyle(col, al).fillRect(x, y, 1, 1);
+        }
+      };
+      if (f < 1) { ring(7, f, 0xfbe39a, 0.4); }
+      else {
+        const beat = (now % 900) / 900, pulse = Math.max(0, Math.sin(beat * Math.PI * 2)) ** 2; // a heartbeat: swell, then rest
+        ring(7, 1, 0xfbe39a, 0.35 + 0.35 * pulse);
+        if (pulse > 0.3) ring(8, 1, 0xfff2c0, 0.18 * pulse);
+      }
     }
     if (this.shieldUp) { // the shield, held out toward what you face
       const id = G.data.worn.shield!, look = WEAR[id]?.look ?? { col: "#c8a050", col2: "#b0412f" }, c1 = Phaser.Display.Color.HexStringToColor(look.col ?? "#c8a050").color, c2 = Phaser.Display.Color.HexStringToColor(look.col2 ?? "#8a6440").color;
