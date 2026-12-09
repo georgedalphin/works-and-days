@@ -713,7 +713,7 @@ const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 3));
 /** Your blows count double against hit points (the tables in data.ts: MELEE, arrows and the rest are in whole blows, QUARRY hp in halves). */
 const UNIT = 2;
 /** How long the attack must be held for a power move (ms); a dodge's moment (s); how soon after raising the shield a blow is parried (ms). */
-const CHARGE_MS = 550, DODGE_S = 0.3, PARRY_MS = 260;
+const CHARGE_MS = 550, DODGE_S = 0.3, PARRY_MS = 260, PIE_MS = 2600;
 let shieldTold = false;
 /** A creature's blow in Vitality where it differs from blowOf(damage): the great beasts and monsters hit hard (Dec 9). */
 const BLOW: Record<string, number> = { bear: 9, lion: 10, bull: 9, gorgon: 9, sphinx: 9, centaur: 7, cyclops: 12, minotaur: 10, brigand: 3, skeleton: 4, empousa: 5, myrmex: 5, siren: 4, hydrahead: 6, melankyos: 4 };
@@ -2861,6 +2861,8 @@ abstract class PlayScene extends Phaser.Scene {
   dodgeT = 0; shieldUp = false; shieldAt = 0; shieldAng = 0;
   /** When something last came at you (performance.now): the Fire meter shows for a while after. */
   fightSeen = -1e9; reelSaid = -1e9;
+  /** The Vitality pie shows until (performance.now) after a wound; the Vitality last seen. */
+  pieUntil = 0; lastVit = Infinity;
   combatGfx?: Phaser.GameObjects.Graphics; shieldGfx?: Phaser.GameObjects.Graphics;
   /** A weapon (not a tool you work with) can be held for a power move. */
   chargeable() { const id = G.selectedItem?.id; return !!id && WEAPONS.includes(id) && !this.paused && !this.aiming; }
@@ -2916,25 +2918,19 @@ abstract class PlayScene extends Phaser.Scene {
       g.fillStyle(a.reeling ? 0xfff0a0 : 0xd8402e, al).fillRect(x, y, Math.max(1, Math.round(w * f)), 2);
     }
     const px = Math.round(p.x), py = Math.round(p.y);
-    // Under your feet: your Vitality as a little red pie (only when hurt; badly hurt, it throbs), and in a fight your
-    // Fire as a thin ring round it. Both fill clockwise from the top, drawn in whole pixels.
-    const vf = Phaser.Math.Clamp(G.data.vitality / Math.max(1, G.vitalityMax), 0, 1), fighting = now - this.fightSeen < 4000 || !!this.chargeAt;
-    const cx = px, cy = py + 13;
-    const frac = (dx: number, dy: number) => { let a = Math.atan2(dx, -dy); if (a < 0) a += Math.PI * 2; return a / (Math.PI * 2); };
-    if (vf < 1 || fighting) {
+    // Under your feet, when you've just been hurt: your Vitality as a little red pie, filled clockwise from the top,
+    // fading after a moment (badly hurt, it throbs). Drawn in whole pixels.
+    const vf = Phaser.Math.Clamp(G.data.vitality / Math.max(1, G.vitalityMax), 0, 1);
+    if (G.data.vitality < this.lastVit) this.pieUntil = now + PIE_MS;
+    this.lastVit = G.data.vitality;
+    if (now < this.pieUntil && vf < 1) {
+      const cx = px, cy = py + 13, fade = Math.min(1, (this.pieUntil - now) / 700);
+      const frac = (dx: number, dy: number) => { let a = Math.atan2(dx, -dy); if (a < 0) a += Math.PI * 2; return a / (Math.PI * 2); };
       const throb = vf <= 0.35 ? 0.5 + 0.5 * Math.max(0, Math.sin((now % 1000) / 1000 * Math.PI * 2)) ** 2 : 0;
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
         if (dx * dx + dy * dy > 10) continue;
         const full = frac(dx + 0.01, dy) <= vf;
-        g.fillStyle(full ? (throb > 0.5 ? 0xff5a48 : 0xd8402e) : 0x3a1a14, full ? 0.75 + 0.25 * throb : 0.6).fillRect(cx + dx, cy + dy, 1, 1);
-      }
-    }
-    if (fighting) { // Fire: the ring round the pie
-      const ff = Phaser.Math.Clamp(G.essence.Fire / Math.max(1, G.essenceMax.Fire), 0, 1), seen = new Set<string>();
-      for (let i = 0; i < 48; i++) {
-        const ang = -Math.PI / 2 + (i / 48) * Math.PI * 2, x = Math.round(cx + Math.cos(ang) * 5), y = Math.round(cy + Math.sin(ang) * 5), k = `${x},${y}`;
-        if (seen.has(k)) continue; seen.add(k);
-        const on = i / 48 < ff; g.fillStyle(on ? (ff < 0.25 ? 0xff7a30 : 0xe8a03a) : 0x3a2414, on ? 0.85 : 0.45).fillRect(x, y, 1, 1);
+        g.fillStyle(full ? (throb > 0.5 ? 0xff5a48 : 0xd8402e) : 0x3a1a14, (full ? 0.75 + 0.25 * throb : 0.6) * fade).fillRect(cx + dx, cy + dy, 1, 1);
       }
     }
     if (this.chargeAt) { // a held blow, gathering: a ring of light round your head, filling clockwise from the top; full, it throbs like a pulse

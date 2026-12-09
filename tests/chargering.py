@@ -1,5 +1,5 @@
-"""The held blow's ring round your head (quarter, half, almost, full twice), then the Vitality pie under you (full and
-not fighting: none; 60%; 25% at two moments of its throb; in a fight with Fire at half). Shots chargering_*.png, cropped round you."""
+"""The held blow's ring round your head (quarter, half, almost, full twice), then the Vitality pie under you (full: none;
+hurt to 60%, fading, gone; hurt to 25% at two moments of its throb). Shots chargering_*.png, cropped round you."""
 import asyncio, sys
 sys.path.insert(0, "tests")
 from wayfarers import setup
@@ -22,8 +22,8 @@ async def main():
             path = f"/home/claude/test/chargering_{tag}.png"; await pg.screenshot(path=path)
             await pg.keyboard.up(" "); await pg.evaluate(f"{Wd}.chargeAt=0"); await pg.wait_for_timeout(500)
             shots.append(path)
-        for tag, setup_js in [("vit_full", "G.data.vitality=G.vitalityMax; s.fightSeen=-1e9"), ("vit_60", "G.data.vitality=Math.round(G.vitalityMax*0.6)"), ("vit_25a", "G.data.vitality=Math.round(G.vitalityMax*0.25)"), ("vit_25b", ""), ("fight", "G.data.vitality=Math.round(G.vitalityMax*0.6); G.essence.Fire=G.essenceMax.Fire*0.5; s.fightSeen=performance.now()+60000")]:
-            await pg.evaluate(f"(()=>{{const s={Wd}; {setup_js}; }})()"); await pg.wait_for_timeout(450 if tag == "vit_25b" else 120)
+        for tag, setup_js, wait in [("vit_full", "G.data.vitality=G.vitalityMax", 300), ("hurt_60", "G.data.vitality=Math.round(G.vitalityMax*0.6)", 120), ("fading", "", 2100), ("gone", "", 900), ("hurt_25a", "G.data.vitality=Math.round(G.vitalityMax*0.25)", 120), ("hurt_25b", "", 450)]:
+            await pg.evaluate(f"(()=>{{const s={Wd}; {setup_js}; }})()"); await pg.wait_for_timeout(wait)
             path = f"/home/claude/test/chargering_{tag}.png"; await pg.screenshot(path=path); shots.append(path)
         sx, sy = await pg.evaluate(f"(()=>{{const s={Wd}, c=s.cameras.main, p=s.player; return [Math.round((p.x-c.worldView.x)*c.zoom), Math.round((p.y-c.worldView.y)*c.zoom)]; }})()")
         ims = [Image.open(x).crop((sx - 100, sy - 110, sx + 100, sy + 130)) for x in shots]
