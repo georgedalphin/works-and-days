@@ -11356,10 +11356,39 @@ class WildScene extends PlayScene {
           (f.getData("sh") as Phaser.GameObjects.Image | undefined)?.setX(f.x).setScale(st.lift > 3 ? 0.75 : 1, 1);
         }
         if (lair.id === "grotto" || lair.id === "seacave") f.setVisible(G.isDay);
+        if (lair.id === "grotto" && f.visible && !this.paused) this.idleFolk(f as unknown as Phaser.GameObjects.Sprite, dt, lairRung(lair.rel) < 1, i);
       }
     }
   }
 
+  /**
+   * A nymph of a grotto, idling as the nymphs at home do (PlayScene.nymphTick): strolling near the mouth, swaying,
+   * twirling, sitting, now and then wading in the drip-pool (one at a time); half-gone when a stranger comes close.
+   */
+  idleFolk(s: Phaser.GameObjects.Sprite, dt: number, strangers: boolean, i: number) {
+    const st = s.getData("idle") as { hx: number; hy: number; st: string; t: number; gx: number; gy: number; wt: number; pool: [number, number] } | undefined;
+    if (!st) return;
+    const d = Math.hypot(s.x - this.player.x, s.y - this.player.y), shy = strangers && d < 48;
+    st.t -= dt;
+    if (st.t <= 0 || (shy && st.st !== "idle")) {
+      const others = this.lairFolk.some((o) => o !== (s as unknown as Phaser.GameObjects.Image) && (o.getData("idle") as { st?: string } | undefined)?.st === "bathe");
+      const r = Math.random();
+      st.st = shy ? "idle" : r < 0.15 && !others ? "bathe" : r < 0.45 ? "walk" : r < 0.6 ? "sway" : r < 0.75 ? "twirl" : r < 0.9 ? "sit" : "idle";
+      st.t = st.st === "walk" ? 3.5 : st.st === "twirl" ? 1.3 + Math.random() : st.st === "sit" ? 4 + Math.random() * 5 : st.st === "bathe" ? 5 + Math.random() * 5 : 1.5 + Math.random() * 2.5;
+      if (st.st === "walk") { const a = Math.random() * Math.PI * 2, rr = 8 + Math.random() * 22; st.gx = st.hx + Math.cos(a) * rr; st.gy = st.hy + Math.abs(Math.sin(a)) * rr * 0.6; if (this.blockedAt(st.gx, st.gy - 2)) { st.gx = st.hx; st.gy = st.hy; } }
+      if (st.st === "bathe") { st.gx = st.pool[0] + (i - 1) * 6; st.gy = st.pool[1]; }
+      if (shy) { st.gx = st.hx; st.gy = st.hy + 10; }
+    }
+    const moving = st.st === "walk" || st.st === "bathe" || shy, gx = moving ? st.gx : s.x, gy = moving ? st.gy : s.y, dd = Math.hypot(gx - s.x, gy - s.y);
+    if (dd > 1) { const sp = Math.min(dd, (shy ? 26 : 13) * dt); s.x += (gx - s.x) / dd * sp; s.y += (gy - s.y) / dd * sp; if (Math.abs(gx - s.x) > 0.5) s.setFlipX(gx < s.x); st.wt += dt; }
+    let frame = 0;
+    if (st.st === "sway") frame = 1;
+    else if (st.st === "twirl") frame = 2 + (Math.floor(st.t / 0.16) % 2);
+    else if (st.st === "sit") frame = 4;
+    else if (st.st === "bathe") frame = dd < 3 ? 5 : Math.floor(st.wt / 0.3) % 2;
+    else if (dd > 1) frame = Math.floor(st.wt / 0.3) % 2;
+    s.setFrame(frame).setDepth(footDepth(s.y)).setAlpha(shy ? 0.4 : 0.9 + 0.1 * Math.sin(this.time.now / 500 + i));
+  }
   /** A satyr snatches something from your pack and runs for it: catch him before he's gone. */
   satyrSnatch(m: Meeting) {
     if (this.folkMeet || !this.player?.active) return;
@@ -11522,10 +11551,10 @@ class WildScene extends PlayScene {
       const ox = (i - (n - 1) / 2) * 18 + (r() - 0.5) * 6;
       if (lair.id === "seacave") { const fx = mx + ox, fy = my + 4 + r() * 6; this.lairFolk.push(this.add.image(fx, fy, "merfolk", i % 2).setDepth(fy + 4)); continue; }
       const fx = lair.id === "camp" ? img.x - 10 - i * 14 + def.w * (i % 2) + (i % 2 ? 20 : 0) : mx + ox, fy = my + 8 + r() * 10;
-      const key = lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "nymphs";
-      const f = this.add.image(fx, fy, key, lair.id === "grotto" ? i % 2 : 0).setOrigin(0.5, 1).setDepth(footDepth(fy));
+      const key = lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : `nymph_${(["dryad", "naiad", "oread"] as const)[i % 3]}`;
+      const f = this.add.sprite(fx, fy, key, 0).setOrigin(0.5, 1).setDepth(footDepth(fy)) as unknown as Phaser.GameObjects.Image;
       if (lair.id === "camp" && fx < mx) f.setFlipX(true);
-      if (lair.id === "grotto") this.tweens.add({ targets: f, alpha: 0.75, duration: 1300 + i * 200, yoyo: true, repeat: -1 });
+      if (lair.id === "grotto") f.setData("idle", { hx: fx, hy: fy, st: "idle", t: 0.5 + i * 0.9, gx: fx, gy: fy, wt: 0, pool: [mx, my - 4] }); // (the pool: just inside the mouth) // they wander about the grotto's mouth like any nymph
       if (lair.id === "den") f.setData("bx", fx).setData("by", fy).setData("sh", this.add.image(fx, fy - 1, "danceshadow").setDepth(footDepth(fy) - 0.5));
       this.lairFolk.push(f);
     }
