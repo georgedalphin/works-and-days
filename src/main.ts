@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
+import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
@@ -1359,7 +1359,7 @@ abstract class PlayScene extends Phaser.Scene {
     const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", HolyForge: "forge", DyeVat: "dyevat" };
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
-    else if (p.id === "Chest") o.t = { ...o.t, label: "Open the chest", act: () => ui(sc).openChest(p) };
+    else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : "The chest") };
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "Read the sundial", act: () => sc.readSundial() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
     else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
@@ -1485,7 +1485,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Lift a placed thing back into your pack. */
   pickUp(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
     const p = o.p;
-    if (p.store?.some((s) => s)) { G.say("Empty the chest before you move it."); return; }
+    if (p.store?.some((s) => s)) { G.say(`Empty the ${p.id === "Shelves" ? "shelves" : "chest"} before you move ${p.id === "Shelves" ? "them" : "it"}.`); return; }
     if (G.addItem(p.id, 1, p.q) > 0) { G.say("Your pack is full."); return; }
     if (p.id === "Fence") { this.objLayer()?.putTileAt(-1, p.x, p.y); this.refreshFences(); }
     if (this.seat?.o === o) this.standUp();
@@ -1506,7 +1506,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (held.id === "Snare" && G.data.placed.filter((p) => p.id === "Snare" && p.where === key).length >= 3) { G.say("Three snares on one stretch of ground is plenty."); return; }
     const hq = held.q; held.qty -= 1; if (held.qty <= 0) G.data.slots[G.data.selected] = null; // (from the slot in hand, quality and all)
     const p: Placed = { id: held.id, where: key, x: tx, y: ty, ...(hq ? { q: hq } : {}) };
-    if (held.id === "Chest") p.store = Array(CHEST_SIZE).fill(null);
+    if (STORAGE.has(held.id)) p.store = Array(held.id === "Shelves" ? SHELF_SIZE : CHEST_SIZE).fill(null);
     if (held.id === "Snare") p.set = G.dayNumber;
     if (held.id === "Campfire") p.fuel = G.absHour + CAMP_HOURS_PER_FIBER; // lit with one fiber's worth
     G.data.placed.push(p); this.spawnPlaced(p); G.note(`place:${held.id}`);
@@ -7283,12 +7283,12 @@ class FarmScene extends PlayScene {
   }
 
   /** Wood, stone and the rest, in your pack and in every chest at home (in the house, and out on the farm). */
-  homeStock(id: string) { return G.count(id) + G.data.placed.filter((p) => p.id === "Chest" && (p.where === "house" || p.where === "farm") && p.store).reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
+  homeStock(id: string) { return G.count(id) + G.data.placed.filter((p) => STORAGE.has(p.id) && (p.where === "house" || p.where === "farm") && p.store).reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
   takeHome(id: string, n: number) {
     const fromPack = Math.min(n, G.count(id)); if (fromPack) G.removeItem(id, fromPack); n -= fromPack;
     for (const p of G.data.placed) {
       if (n <= 0) break;
-      if (p.id !== "Chest" || (p.where !== "house" && p.where !== "farm") || !p.store) continue;
+      if (!STORAGE.has(p.id) || (p.where !== "house" && p.where !== "farm") || !p.store) continue;
       p.store.forEach((sl, i) => { if (n > 0 && sl && sl.id === id) { const k = Math.min(n, sl.qty); sl.qty -= k; n -= k; if (!sl.qty) p.store![i] = null; } });
     }
   }
@@ -15241,7 +15241,7 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(22);
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 14, "Belongings", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 40, "The top row is your hotbar (keys 1–0). Click a slot, then another to swap, or Drop it.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 40, "The top row is your hotbar (keys 1–0). Click a slot, then another to swap or join them, or Drop it. Shift-click splits a stack.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const cells = [];
     for (let i = 0; i < size; i++) {
       const cx = x0 + 20 + (i % 10) * (SLOT + GAP), cy = y0 + 66 + Math.floor(i / 10) * (SLOT + GAP) + (i >= 10 ? 8 : 0);
@@ -15249,7 +15249,7 @@ class UIScene extends Phaser.Scene {
       const icon = this.add.image(cx + SLOT / 2, cy + SLOT / 2, "items", "hoe").setScale(2);
       const qty = this.add.text(cx + SLOT - 3, cy + SLOT - 2, "", { ...font, fontSize: "12px", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 1);
       const star = this.add.text(cx + SLOT - 3, cy + 1, "", { ...font, fontSize: "12px", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 0);
-      bg.on("pointerdown", () => this.clickSlot(i));
+      bg.on("pointerdown", (ptr: Phaser.Input.Pointer) => { if (ptr.event?.shiftKey) { this.held = null; if (!UIScene.splitStack(G.data.slots, i)) G.say("No room to split it: free a place in your pack first."); } else this.clickSlot(i); });
       bg.on("pointerover", () => { if (this.inv) this.inv.info.setText(this.describe(i)); });
       root.add([bg, icon, qty, star]);
       cells.push({ bg, icon, qty, star });
@@ -17131,7 +17131,7 @@ class UIScene extends Phaser.Scene {
   /** Your chests near where you're working: within five paces on the same ground (any in the house, when you're in it). */
   nearChests(): Placed[] {
     const ps = this.playScene() as PlayScene | undefined, key = ps?.placeKey(); if (!ps || !key) return [];
-    return G.data.placed.filter((p) => p.id === "Chest" && p.where === key && p.store && (key === "house" || Math.hypot(footAnchor(p.id, p.x, p.y)[0] - ps.player.x, footAnchor(p.id, p.x, p.y)[1] - 6 - ps.player.y) <= 5 * TILE));
+    return G.data.placed.filter((p) => STORAGE.has(p.id) && p.where === key && p.store && (key === "house" || Math.hypot(footAnchor(p.id, p.x, p.y)[0] - ps.player.x, footAnchor(p.id, p.x, p.y)[1] - 6 - ps.player.y) <= 5 * TILE));
   }
   inChests(id: string) { return this.nearChests().reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
   /** What you could work with: in your pack and in the chests close by. */
@@ -17790,11 +17790,27 @@ class UIScene extends Phaser.Scene {
     }
     const j = to.findIndex((t) => !t); if (j >= 0) { to[j] = s; from[i] = null; }
   }
+  /** Everything in your pack that matches a kept thing (by kind, any quality) goes into the store; tools and wearables stay. Returns how many units moved. */
+  static putMatching(store: (Slot | null)[]) {
+    const kept = new Set(store.filter(Boolean).map((s) => s!.id)); let moved = 0;
+    G.data.slots.forEach((s, i) => {
+      if (!s || !kept.has(s.id) || ITEMS[s.id].kind === "tool" || WEAR[s.id]) return;
+      const before = s.qty; UIScene.moveStack(G.data.slots, i, store); moved += before - (G.data.slots[i]?.qty ?? 0);
+    });
+    return moved;
+  }
+  /** Join like stacks and order the store by kind, then name, then quality; gaps go to the end. */
+  static sortStore(store: (Slot | null)[]) {
+    const all: Slot[] = [];
+    for (const s of store) { if (!s) continue; let left = s.qty; for (const t of all) if (UIScene.stackable(t, s) && t.qty < STACK_MAX && left) { const n = Math.min(left, STACK_MAX - t.qty); t.qty += n; left -= n; } if (left) all.push({ ...s, qty: left }); }
+    all.sort((a, b) => ITEMS[a.id].kind.localeCompare(ITEMS[b.id].kind) || ITEMS[a.id].name.localeCompare(ITEMS[b.id].name) || (b.q ?? 1) - (a.q ?? 1));
+    for (let i = 0; i < store.length; i++) store[i] = all[i] ?? null;
+  }
   buildChest() {
     this.chestPanel?.destroy();
     const p = this.chestOf!; const store = p.store!;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
-    const cell = 40, cols = 10, w = cols * cell + 60, h = 340 + (G.data.slots.length - 30) / 10 * cell, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
+    const cell = 40, cols = 10, w = cols * cell + 60, h = 58 + Math.ceil(store.length / cols) * cell + 28 + Math.ceil(G.data.slots.length / cols) * cell + 54, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
     const root = this.add.container(0, 0).setDepth(23); this.chestPanel = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 10, this.chestTitle, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
@@ -17808,14 +17824,27 @@ class UIScene extends Phaser.Scene {
         if (s.qty > 1) root.add(this.add.text(cx + 16, cy + 16, `${s.qty}`, { ...font, fontSize: "11px" }).setOrigin(1, 1));
         if (s.q && s.q > 1) root.add(this.add.text(cx - 16, cy - 18, "★", { ...font, fontSize: "11px", color: s.q === 3 ? "#f2c14e" : "#d8d8e0" }));
         box.setInteractive({ useHandCursor: true }).on("pointerover", () => { box.setStrokeStyle(2, 0xf2c14e); hint.setText(`${s.q && s.q > 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name} × ${s.qty}`); })
-          .on("pointerout", () => box.setStrokeStyle(1, 0x5e4a36)).on("pointerdown", () => { UIScene.moveStack(arr, i, other); this.buildChest(); });
+          .on("pointerout", () => box.setStrokeStyle(1, 0x5e4a36)).on("pointerdown", (ptr: Phaser.Input.Pointer) => {
+            if (ptr.event?.shiftKey) { if (!UIScene.splitStack(arr, i)) G.say("No room there to split it."); } else UIScene.moveStack(arr, i, other);
+            this.buildChest();
+          });
       }
     };
-    root.add(this.add.text(x0 + 30, y0 + 40, this.chestTitle === "The chest" ? "In the chest (click to take)" : "In the panniers (click to take)", { ...font, fontSize: "13px", color: "#c9b48f" }));
+    const where = this.chestTitle === "The chest" ? "In the chest" : this.chestTitle === "The shelves" ? "On the shelves" : "In the panniers";
+    root.add(this.add.text(x0 + 30, y0 + 40, `${where} (click to take)`, { ...font, fontSize: "13px", color: "#c9b48f" }));
     grid(store, y0 + 58, G.data.slots, store.length);
-    root.add(this.add.text(x0 + 30, y0 + 148, "Your pack (click to put away)", { ...font, fontSize: "13px", color: "#c9b48f" }));
-    grid(G.data.slots, y0 + 166, store, G.data.slots.length);
-    const hint = this.add.text(W / 2, y0 + h - 26, "E or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
+    const packY = y0 + 58 + Math.ceil(store.length / cols) * cell + 10;
+    root.add(this.add.text(x0 + 30, packY, "Your pack (click to put away)", { ...font, fontSize: "13px", color: "#c9b48f" }));
+    grid(G.data.slots, packY + 18, store, G.data.slots.length);
+    // Tidying: put away whatever you carry that's already kept here, and sort what's kept.
+    const btn = (label: string, bx: number, fn: () => void, tip: string) => {
+      const t = this.add.text(bx, y0 + 38, `[ ${label} ]`, { ...font, fontSize: "13px", color: "#f2c14e" }).setOrigin(1, 0).setInteractive({ useHandCursor: true });
+      t.on("pointerover", () => { t.setColor("#fff2b0"); hint.setText(tip); }).on("pointerout", () => t.setColor("#f2c14e")).on("pointerdown", () => { fn(); this.buildChest(); });
+      root.add(t); return t;
+    };
+    const sortBtn = btn("Sort", x0 + w - 30, () => UIScene.sortStore(store), "Join the stacks kept here and put them in order.");
+    btn("Put away matching", sortBtn.x - sortBtn.width - 10, () => { const n = UIScene.putMatching(store); G.say(n ? `You put away ${n} thing${n === 1 ? "" : "s"} that ${n === 1 ? "matches" : "match"} what's kept here.` : "Nothing you carry matches what's kept here."); }, "Put away everything in your pack that matches something kept here (not tools or what you wear).");
+    const hint = this.add.text(W / 2, y0 + h - 26, "Shift-click splits a stack · E or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
     root.add(hint);
   }
 
@@ -18142,8 +18171,25 @@ class UIScene extends Phaser.Scene {
 
   clickSlot(i: number) {
     if (this.held === null) { if (G.data.slots[i]) this.held = i; return; }
-    if (this.held !== i) G.swapSlots(this.held, i);
+    if (this.held !== i && !UIScene.joinStacks(G.data.slots, this.held, i)) G.swapSlots(this.held, i);
     this.held = null;
+  }
+  /** Can these two lie in one stack? (Same thing and quality; tools never stack.) */
+  static stackable(a: Slot | null, b: Slot | null) { return !!a && !!b && a.id === b.id && (a.q ?? 1) === (b.q ?? 1) && ITEMS[a.id].kind !== "tool"; }
+  /** Put stack `from` onto stack `to` (as much as fits). False if they can't stack or `to` is full. */
+  static joinStacks(arr: (Slot | null)[], from: number, to: number) {
+    const a = arr[from], b = arr[to];
+    if (!UIScene.stackable(a, b) || b!.qty >= STACK_MAX) return false;
+    const n = Math.min(a!.qty, STACK_MAX - b!.qty); b!.qty += n; a!.qty -= n; if (!a!.qty) arr[from] = null;
+    return true;
+  }
+  /** Split a stack in two: half (rounded down) to the first free place. False if there's no free place. */
+  static splitStack(arr: (Slot | null)[], i: number) {
+    const s = arr[i]; if (!s || s.qty < 2) return true;
+    const j = arr.findIndex((t, k) => !t && k >= (arr === G.data.slots ? 10 : 0)), k = j >= 0 ? j : arr.findIndex((t) => !t); // off the hotbar if it can be
+    if (k < 0) return false;
+    const n = Math.floor(s.qty / 2); s.qty -= n; arr[k] = { ...s, qty: n };
+    SOUND.sfx("pickup"); return true;
   }
 
   drawInventory() {

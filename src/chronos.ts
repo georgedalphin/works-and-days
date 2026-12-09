@@ -7,7 +7,7 @@
  * the live work, at about four fifths of the yield of a careful hand. They keep things going; they don't make new
  * discoveries, and friendships grown in routine go only so deep.
  */
-import type { GameState } from "./state";
+import { STORAGE, type GameState } from "./state";
 import { ITEMS, CROPS, seedId, MANGER_MAX, QUALITY, HIVE_DAYS } from "./data";
 import { NEAR_FORAGE } from "./friends";
 import { VILLAGERS } from "./village";
@@ -48,7 +48,7 @@ const ar = (k: string) => G.data.aretai[k] ?? 3;
 const share = (n: number) => Math.max(1, Math.floor(n * 0.8 + Math.random()));
 
 /** Every chest at home, in the house or out on the farm. */
-const homeChests = () => G.data.placed.filter((p) => p.id === "Chest" && (p.where === "house" || p.where === "farm") && p.store);
+const homeChests = () => G.data.placed.filter((p) => STORAGE.has(p.id) && (p.where === "house" || p.where === "farm") && p.store);
 export function homeStock(id: string) { return G.count(id) + homeChests().reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id ? sl.qty : 0), 0), 0); }
 export function takeHome(id: string, n: number) {
   const fromPack = Math.min(n, G.count(id)); if (fromPack) G.removeItem(id, fromPack); n -= fromPack;
