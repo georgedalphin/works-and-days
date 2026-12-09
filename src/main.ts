@@ -2938,7 +2938,7 @@ abstract class PlayScene extends Phaser.Scene {
       }
     }
     if (this.chargeAt) { // a held blow, gathering: a ring of light round your head, filling clockwise from the top; full, it throbs like a pulse
-      const f = Math.min(1, (now - this.chargeAt) / CHARGE_MS), hx = px, hy = py - 6;
+      const f = Math.min(1, (now - this.chargeAt) / CHARGE_MS), hx = px, hy = py - 6; // close about the head, a saint's halo
       const ring = (r: number, upTo: number, col: number, al: number) => {
         const seen = new Set<string>(), n = Math.ceil(r * 8);
         for (let i = 0; i <= n * upTo; i++) {
@@ -2946,11 +2946,11 @@ abstract class PlayScene extends Phaser.Scene {
           if (seen.has(k)) continue; seen.add(k); g.fillStyle(col, al).fillRect(x, y, 1, 1);
         }
       };
-      if (f < 1) { ring(7, f, 0xfbe39a, 0.4); }
+      if (f < 1) { ring(4.5, f, 0xfbe39a, 0.5); }
       else {
         const beat = (now % 900) / 900, pulse = Math.max(0, Math.sin(beat * Math.PI * 2)) ** 2; // a heartbeat: swell, then rest
-        ring(7, 1, 0xfbe39a, 0.35 + 0.35 * pulse);
-        if (pulse > 0.3) ring(8, 1, 0xfff2c0, 0.18 * pulse);
+        ring(4.5, 1, 0xfbe39a, 0.45 + 0.35 * pulse);
+        if (pulse > 0.3) ring(5.5, 1, 0xfff2c0, 0.2 * pulse); // the glow swelling out from it
       }
     }
     if (this.shieldUp) { // the shield, held out toward what you face
