@@ -673,7 +673,7 @@ function laborCost(effort: number, aretai: string): [keyof typeof G.essence, num
  */
 function labor(effort: number, fatigue: number, aretai: string): string | null {
   if (aretai === "Techne" && th("rapid")) return " (Rapid Fabrication: it flies from your hands)";
-  if (G.exhausted) { G.say("You are too exhausted to work. Rest."); return null; }
+  if (G.exhausted && fatigue > 0) { G.say("You are too exhausted to work. Rest."); return null; }
   const disc = G.hourDiscount(aretai);
   let [el, cost] = laborCost(effort, aretai);
   const mw = wonderOn(G.selectedItem?.id, "masterwork"), mwF = mw ? [0.8, 0.6, 0.5][mw.tier - 1] : 1; // a masterwork tool: the work seems to do itself
@@ -778,7 +778,7 @@ function study(id: string): boolean {
   const xid = studyEx(d.category), xl = G.ex(xid);
   const target = th("deduction") ? 99 : -wk() + gnosis + xl + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + hera + fails + G.boon("Hera") - darkPen();
   if (target <= 0) { G.say(`${loreName(id)}: understanding this further is beyond your Gnosis for now.`); return false; }
-  const b = labor(EFFORT.study, 1, "Gnosis"); if (b === null) return false;
+  const b = labor(EFFORT.study, 0, "Gnosis"); if (b === null) return false; // the mind's work: Air, but no Energy, and you can do it worn out
   G.data.lore.studied[id] = G.dayNumber; G.note("study"); G.practice(xid, 2);
   const ch = G.data.divine.charges;
   if (ch.dull) { ch.dull = 0; G.say(`You study ${loreName(id)}, but your thoughts slide away like water. Athena withholds her light today.`); return false; }
@@ -2439,7 +2439,7 @@ abstract class PlayScene extends Phaser.Scene {
       for (const o of this.placedObjs) if (o.p.id === "Campfire") this.showFire(o);
       if (G.data.weather === "rain" && this.scene.key === "Farm") { const f = this as unknown as FarmScene; for (const [k, v] of Object.entries(G.data.ground)) if (v === "tilled") { const [x, y] = k.split(",").map(Number); f.setGround(x, y, "wet"); } } // rain soaks the tilled soil
       // Slow healing while awake (a longer jump in time is sleep, which heals by itself).
-      const h = G.absHour; if (this.lastHealAt >= 0 && h > this.lastHealAt && h - this.lastHealAt < 2 && !this.paused) G.heal((h - this.lastHealAt) * G.vitalityMax / 96 * (1 + 0.25 * G.boon("Apollo")) * (G.grace("Ares") >= 4 && this.time.now - this.hurtAt > 30000 ? 4 : 1)); // War-Touched: quick recovery this.lastHealAt = h;
+      const h = G.absHour; if (this.lastHealAt >= 0 && h > this.lastHealAt && h - this.lastHealAt < 2 && (!this.paused || ui(this).working)) G.heal((h - this.lastHealAt) * G.vitalityMax / 96 * (1 + 0.25 * G.boon("Apollo")) * (G.grace("Ares") >= 4 && this.time.now - this.hurtAt > 30000 ? 4 : 1)); // War-Touched: quick recovery this.lastHealAt = h;
     }
     if (!this.spearChecked) { // your spear, if it lies where you left it
       this.spearChecked = true;
@@ -2459,6 +2459,8 @@ abstract class PlayScene extends Phaser.Scene {
     this.dangerTick(dt);
     if (this.madUntil > this.time.now && !G.warded("Dionysus")) { const v = this.player.body!.velocity; this.player.setVelocity(-v.x, -v.y); }
     this.divineTick(dt);
+    // At a work window (crafting, a chest, the pack, the lore book) the day goes on, and standing there rests you.
+    if (this.paused && !this.leaving && ui(this).working) { this.rest(dt, false, 0, true); if (G.tick(dt)) { ui(this).collapse(this); return false; } }
     if (this.paused) { this.chargeAt = 0; this.shieldUp = false; ui(this).prompt(null); this.focusGlow?.setVisible(false); this.focusTag?.setVisible(false); this.focusMarks?.clear(); return false; }
     if (G.tick(dt)) { ui(this).collapse(this); return false; }
     G.data.px = this.player.x; G.data.py = this.player.y;
@@ -4077,8 +4079,8 @@ abstract class PlayScene extends Phaser.Scene {
    * thirds the pace of sleep (faster by a lit campfire, or standing cool in the shallows).
    * Wading into shallow water also refreshes you once an hour.
    */
-  rest(dt: number, moving: boolean, w: number) {
-    if (this.paused) return;
+  rest(dt: number, moving: boolean, w: number, working = false) {
+    if (this.paused && !working) return;
     if (w === 1 && G.absHour - this.splashHour >= 1) {
       this.splashHour = G.absHour;
       if (G.data.fatigue > 1) {
@@ -15344,6 +15346,11 @@ class UIScene extends Phaser.Scene {
     }
   }
   modal = false;
+  /** Only a work window is open (crafting and its kin, a chest, the pack, the lore book): time passes, and you rest. */
+  get working(): boolean {
+    return this.modal && !!(this.craft || this.chestPanel || this.inv || this.loreBook) && !this.talkPanel && !this.dialog && !this.market && !this.help.visible
+      && !this.devPanel && !this.sheetPanel && !this.ritual && !this.mapPanel && !this.chronosPanel && !this.reel && !settingsOpen();
+  }
   shade!: Phaser.GameObjects.Rectangle;
   helmView!: Phaser.GameObjects.Image;
   date!: Phaser.GameObjects.Text;
