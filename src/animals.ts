@@ -190,7 +190,23 @@ export class Animal {
   /** The scene's word that a blow is coming (a growl, a snort): called as it winds up. */
   telegraph?: (a: Animal) => void;
   /** Where it is in a bout (see FightStyle): closing in, feinting, winding up, lunging or backing off. */
-  fightPhase: "close" | "feint" | "windup" | "lunge" | "back" = "close";
+  fightPhase: "close" | "feint" | "windup" | "lunge" | "back" | "reel" = "close";
+  /** Knocked back by a blow: seconds left in which it slides and doesn't steer. */
+  knockT = 0;
+  /** Blows taken during this wind-up (enough of them, by its poise, break it off). */
+  poiseHits = 0;
+  /** The scene's word that it is off balance (a lunge that missed, a parry, a blow that staggered it). */
+  offBalanced?: (a: Animal, why: "missed" | "staggered" | "parried") => void;
+  /** Off balance: it reels, open to a strong blow. */
+  get reeling() { return this.state === "charge" && this.fightPhase === "reel"; }
+  /** Stagger it for `sec`: it stops whatever it was about, reels, and is open to a strong blow. */
+  stagger(sec: number, why: "missed" | "staggered" | "parried" = "staggered") {
+    if (this.state === "dead" || this.state === "gone") return;
+    if (this.state === "recoil") this.state = "charge";
+    if (this.state !== "charge") return; // only a creature fighting you reels; a fleeing one just runs on
+    this.restoreTint(); this.fightPhase = "reel"; this.fightT = sec; this.poiseHits = 0; this.sprite.setVelocity(0, 0);
+    this.offBalanced?.(this, why);
+  }
   fightT = 0; feintLen = 0; feintsLeft = 0; feintMove: FightStyle["moves"][number] = "circle"; lungeAng = 0; circleSign = 1;
   private tintWas: number | null | undefined = undefined;
   hp = -1; // set from the quarry table on the first hit
@@ -232,6 +248,10 @@ export class Animal {
       return;
     }
     if (this.heldCool > 0) this.heldCool -= dt;
+    if (this.knockT > 0) { // sliding back from a blow
+      this.knockT -= dt; const v = (s.body as Phaser.Physics.Arcade.Body).velocity; s.setVelocity(v.x * Math.pow(0.02, dt), v.y * Math.pow(0.02, dt));
+      this.animate(dt); return;
+    }
     if (this.held > 0 && this.state !== "charge" && this.state !== "recoil") {
       // At bay: it stands and faces the hound, too beset to run.
       this.held -= dt; this.state = "idle"; this.timer = 0.5; s.setVelocity(0, 0); this.animate(dt); return;
@@ -347,8 +367,12 @@ export class Animal {
         if (dist < 11 + d.charge * st.lunge * dt * 0.6) { // (a fast lunge can't skip past you between frames)
           this.strikes?.(this);
           // (unless the blow ended the fight: you're down, and it has been called off or sent on its way)
-          if (this.state === "charge") { this.state = "recoil"; this.timer = 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60); }
-        } else if (this.fightT <= 0) { this.fightPhase = "back"; this.fightT = 0.35; } // missed
+          if (this.state === "charge" && this.fightPhase === "lunge") { this.state = "recoil"; this.timer = 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60); }
+        } else if (this.fightT <= 0) this.stagger(st.windup + 0.6, "missed"); // missed: its own weight carries it on, and it's off balance a moment
+        break;
+      case "reel": // off balance: it stands swaying, open to a blow, then gathers itself
+        s.setVelocity(0, 0); this.flicker(0xfff2c0, 5);
+        if (this.fightT <= 0) { this.restoreTint(); this.fightPhase = "back"; this.fightT = 0.25; }
         break;
       case "back": // gives ground, then begins again
         if (dist < st.ring) go(ang + Math.PI, d.charge * 0.4); else s.setVelocity(0, 0);
@@ -368,7 +392,7 @@ export class Animal {
     this.feintLen = this.fightT = this.feintMove === "display" ? 0.6 + Math.random() * 0.3 : 0.5 + Math.random() * 0.4;
     if (Math.random() < 0.4) this.circleSign = -this.circleSign;
   }
-  private startWindup(st: FightStyle) { this.fightPhase = "windup"; this.fightT = st.windup; this.telegraph?.(this); }
+  private startWindup(st: FightStyle) { this.fightPhase = "windup"; this.fightT = st.windup; this.poiseHits = 0; this.telegraph?.(this); }
   /** Flash a tint on and off (n times a second), remembering any tint it already had. */
   private flicker(col: number, n: number, off?: number) {
     const s = this.sprite;

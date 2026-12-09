@@ -87,7 +87,7 @@ export const ELEMENT_OF: Record<string, "Earth" | "Water" | "Air" | "Fire"> = {
 export const ESSENCE = { refillSeconds: 12, tiredSlowdown: 0.4, runPerSecond: 2, runPerTap: 1.2 };
 export const EFFORT = {
   // Fire: Thymos (fighting) and Kratos (heavy labor).
-  strike: 2, shove: 1.5, throwSpear: 3, chop: 4, sapling: 3, stone: 4, boulder: 6, mine: 5,
+  strike: 1.6, shove: 1.5, throwSpear: 3, chop: 4, sapling: 3, stone: 4, boulder: 6, mine: 5,
   // Earth: Oikos (field work), Techne (making), Kardia (calming).
   till: 2, cut: 2, pull: 3, dig: 3, gather: 1, plant: 1, plantCutting: 2, repair: 5, hand: 1, station: 3, calm: 3,
   // Water: Gnosis (study), Logos (wit).
@@ -377,50 +377,50 @@ export const ARROW_SPEED = 230; // px/s along the ground, plus a moment to loose
 export const STARTING_ARROWS = 12;
 /** Hits to bring down each creature, and what it leaves. */
 export const QUARRY: Record<string, { hp: number; size: number; drops: [string, number][] }> = {
-  hare: { hp: 1, size: 5, drops: [["Meat", 1], ["Hide", 1]] },
-  bird: { hp: 1, size: 4, drops: [["Meat", 1], ["Feather", 2]] },
-  fox: { hp: 1, size: 6, drops: [["Hide", 1]] },
-  deer: { hp: 2, size: 8, drops: [["Meat", 3], ["Hide", 1], ["Antler", 1]] },
-  boar: { hp: 5, size: 7, drops: [["Meat", 3], ["Hide", 1], ["Tusk", 1]] },
-  wolf: { hp: 3, size: 7, drops: [["Hide", 1]] },
-  bat: { hp: 1, size: 4, drops: [] },
-  myrmex: { hp: 7, size: 8, drops: [["GoldDust", 1]] },
-  eidolon: { hp: 4, size: 6, drops: [] },
-  lampad: { hp: 3, size: 6, drops: [] },
-  // Wandering monsters: Terata Vitality scaled to hits (a boar's 18 Vitality = 3 hits).
-  centaur: { hp: 6, size: 10, drops: [["Hide", 1], ["Arrow", 3]] },
+  hare: { hp: 2, size: 5, drops: [["Meat", 1], ["Hide", 1]] },
+  bird: { hp: 2, size: 4, drops: [["Meat", 1], ["Feather", 2]] },
+  fox: { hp: 3, size: 6, drops: [["Hide", 1]] },
+  deer: { hp: 4, size: 8, drops: [["Meat", 3], ["Hide", 1], ["Antler", 1]] },
+  boar: { hp: 20, size: 7, drops: [["Meat", 3], ["Hide", 1], ["Tusk", 1]] },
+  wolf: { hp: 12, size: 7, drops: [["Hide", 1]] },
+  bat: { hp: 2, size: 4, drops: [] },
+  myrmex: { hp: 24, size: 8, drops: [["GoldDust", 1]] },
+  eidolon: { hp: 8, size: 6, drops: [] },
+  lampad: { hp: 6, size: 6, drops: [] },
+  // Hit points in half-blows (a plain spear thrust takes 4): fights with the dangerous ones last (Dec 9).
+  centaur: { hp: 30, size: 10, drops: [["Hide", 1], ["Arrow", 3]] },
   // The far lands.
-  duck: { hp: 1, size: 5, drops: [["Meat", 1], ["Feather", 2]] },
-  gull: { hp: 1, size: 5, drops: [["Feather", 2]] },
-  pigeon: { hp: 1, size: 4, drops: [["Meat", 1], ["Feather", 1]] },
-  heron: { hp: 1, size: 6, drops: [["Feather", 3]] },
-  eagle: { hp: 2, size: 6, drops: [["Feather", 3]] },
-  crab: { hp: 1, size: 5, drops: [["Meat", 1]] },
-  cyclops: { hp: 20, size: 16, drops: [] }, // Polyphemus: twenty blows
-  minotaur: { hp: 13, size: 9, drops: [] }, // Asterion, the bull of Minos: nine blows, and a hero's arm to land them
-  brigand: { hp: 5, size: 7, drops: [] }, // a man: three blows, and at the last he runs
-  jackal: { hp: 2, size: 7, drops: [["Hide", 1]] },
-  scorpion: { hp: 2, size: 5, drops: [] },
-  ibex: { hp: 2, size: 8, drops: [["Meat", 2], ["Hide", 1], ["Antler", 1]] },
-  ram: { hp: 4, size: 8, drops: [["Meat", 2], ["Hide", 1], ["Horn", 1], ["Wool", 1]] },
-  sheep: { hp: 2, size: 8, drops: [["Meat", 2], ["Wool", 2]] },
-  bear: { hp: 8, size: 10, drops: [["Meat", 4], ["Hide", 2]] },
-  horse: { hp: 3, size: 10, drops: [["Meat", 3], ["Hide", 2]] },
-  bull: { hp: 9, size: 11, drops: [["Meat", 4], ["Hide", 2], ["Horn", 1]] },
-  snake: { hp: 1, size: 4, drops: [["SnakeSkin", 1]] },
-  pegasus: { hp: 6, size: 10, drops: [] },
-  hydrahead: { hp: 4, size: 6, drops: [] },
-  gorgon: { hp: 10, size: 8, drops: [] },
-  bustard: { hp: 1, size: 6, drops: [["Meat", 2], ["Feather", 2]] },
-  siren: { hp: 6, size: 7, drops: [["Feather", 3]] },
-  sphinx: { hp: 9, size: 12, drops: [] },
-  lion: { hp: 8, size: 10, drops: [["LionPelt", 1], ["Meat", 3]] },
-  stymphalian: { hp: 3, size: 6, drops: [["Copper", 1], ["Feather", 1]] },
-  strix: { hp: 3, size: 6, drops: [["Feather", 2]] },
-  skiophos: { hp: 1, size: 5, drops: [] },
-  melankyos: { hp: 7, size: 7, drops: [] },
-  skeleton: { hp: 5, size: 7, drops: [] },
-  empousa: { hp: 5, size: 6, drops: [] },
+  duck: { hp: 2, size: 5, drops: [["Meat", 1], ["Feather", 2]] },
+  gull: { hp: 2, size: 5, drops: [["Feather", 2]] },
+  pigeon: { hp: 2, size: 4, drops: [["Meat", 1], ["Feather", 1]] },
+  heron: { hp: 2, size: 6, drops: [["Feather", 3]] },
+  eagle: { hp: 4, size: 6, drops: [["Feather", 3]] },
+  crab: { hp: 2, size: 5, drops: [["Meat", 1]] },
+  cyclops: { hp: 96, size: 16, drops: [] }, // Polyphemus: two dozen thrusts
+  minotaur: { hp: 64, size: 9, drops: [] }, // Asterion, the bull of Minos: a hero's work
+  brigand: { hp: 14, size: 7, drops: [] }, // a man: three or four blows, and near the end he runs
+  jackal: { hp: 6, size: 7, drops: [["Hide", 1]] },
+  scorpion: { hp: 6, size: 5, drops: [] },
+  ibex: { hp: 4, size: 8, drops: [["Meat", 2], ["Hide", 1], ["Antler", 1]] },
+  ram: { hp: 10, size: 8, drops: [["Meat", 2], ["Hide", 1], ["Horn", 1], ["Wool", 1]] },
+  sheep: { hp: 4, size: 8, drops: [["Meat", 2], ["Wool", 2]] },
+  bear: { hp: 44, size: 10, drops: [["Meat", 4], ["Hide", 2]] },
+  horse: { hp: 6, size: 10, drops: [["Meat", 3], ["Hide", 2]] },
+  bull: { hp: 48, size: 11, drops: [["Meat", 4], ["Hide", 2], ["Horn", 1]] },
+  snake: { hp: 2, size: 4, drops: [["SnakeSkin", 1]] },
+  pegasus: { hp: 12, size: 10, drops: [] },
+  hydrahead: { hp: 10, size: 6, drops: [] },
+  gorgon: { hp: 48, size: 8, drops: [] },
+  bustard: { hp: 2, size: 6, drops: [["Meat", 2], ["Feather", 2]] },
+  siren: { hp: 20, size: 7, drops: [["Feather", 3]] },
+  sphinx: { hp: 48, size: 12, drops: [] },
+  lion: { hp: 44, size: 10, drops: [["LionPelt", 1], ["Meat", 3]] },
+  stymphalian: { hp: 8, size: 6, drops: [["Copper", 1], ["Feather", 1]] },
+  strix: { hp: 8, size: 6, drops: [["Feather", 2]] },
+  skiophos: { hp: 2, size: 5, drops: [] },
+  melankyos: { hp: 20, size: 7, drops: [] },
+  skeleton: { hp: 14, size: 7, drops: [] },
+  empousa: { hp: 18, size: 6, drops: [] },
 };
 /** Practice makes the archer: experience per shot and per hit, and how much a level is. */
 export const ARCHERY = { perShot: 1, perHit: 5, perLevel: 20, maxLevel: 10 };

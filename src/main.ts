@@ -38,7 +38,7 @@ import type { CropRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
-import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, stealthOf, type Species } from "./animals";
+import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, stealthOf, FIGHT, FIGHT_DEFAULT, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
 import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
@@ -710,6 +710,37 @@ function landBlow(base: number): { dmg: number; where: string; turned: boolean }
 }
 /** A creature's blow in Vitality: its old Fatigue figure scaled to Terata hits (a fox 2, a wolf 4, a boar 6, a lion 8). */
 const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 3));
+/** Your blows count double against hit points (the tables in data.ts: MELEE, arrows and the rest are in whole blows, QUARRY hp in halves). */
+const UNIT = 2;
+/** How long the attack must be held for a power move (ms); a dodge's moment (s); how soon after raising the shield a blow is parried (ms). */
+const CHARGE_MS = 550, DODGE_S = 0.3, PARRY_MS = 260;
+let shieldTold = false;
+/** A creature's blow in Vitality where it differs from blowOf(damage): the great beasts and monsters hit hard (Dec 9). */
+const BLOW: Record<string, number> = { bear: 9, lion: 10, bull: 9, gorgon: 9, sphinx: 9, centaur: 7, cyclops: 12, minotaur: 10, brigand: 3, skeleton: 4, empousa: 5, myrmex: 5, siren: 4, hydrahead: 6, melankyos: 4 };
+const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Species]?.damage ?? 3);
+/** How many blows during its wind-up break a creature off (a strong or heavy blow counts two). */
+const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2 };
+/**
+ * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
+ * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
+ */
+interface WeaponStyle { reach: number; arc: number; recover: number; knock: number; heavy?: boolean; strong?: number; power: { name: string; mult: number; reach?: number; arc?: number; all?: boolean; lunge?: number; knock?: number; stagger?: number; twice?: boolean; strong?: boolean; cost: number } }
+const WSTYLE: Record<string, WeaponStyle> = {
+  spear: { reach: 48, arc: 0.45, recover: 0.75, knock: 110, power: { name: "a lunging thrust", mult: 2, reach: 66, arc: 0.4, lunge: 230, knock: 220, strong: true, cost: 2.2 } },
+  Javelin: { reach: 40, arc: 0.45, recover: 0.6, knock: 80, power: { name: "a lunging thrust", mult: 2, reach: 56, arc: 0.4, lunge: 200, knock: 180, strong: true, cost: 2 } },
+  sword: { reach: 26, arc: 1.25, recover: 0.36, knock: 60, power: { name: "a sweeping cut all round you", mult: 1, reach: 32, all: true, arc: Math.PI, cost: 2.4 } },
+  Kopis: { reach: 26, arc: 0.95, recover: 0.45, knock: 80, strong: 2, power: { name: "a cleaving overhand blow", mult: 2.5, strong: true, cost: 2.4 } },
+  SilverDagger: { reach: 22, arc: 0.8, recover: 0.28, knock: 40, strong: 1, power: { name: "two quick stabs", mult: 1, twice: true, cost: 2 } },
+  Club: { reach: 28, arc: 1.0, recover: 0.6, knock: 210, heavy: true, power: { name: "a crushing blow", mult: 2, knock: 330, stagger: 1.6, cost: 2.4 } },
+  Labrys: { reach: 30, arc: 1.15, recover: 0.85, knock: 170, heavy: true, power: { name: "a great two-headed sweep", mult: 1.5, reach: 34, all: true, arc: 1.6, stagger: 1, cost: 2.8 } },
+  axe: { reach: 26, arc: 1.0, recover: 0.7, knock: 130, heavy: true, power: { name: "an overhead chop", mult: 2, strong: true, cost: 2.4 } },
+  mattock: { reach: 26, arc: 1.0, recover: 0.75, knock: 130, heavy: true, power: { name: "an overhead blow", mult: 2, strong: true, cost: 2.4 } },
+  sickle: { reach: 24, arc: 1.0, recover: 0.4, knock: 40, power: { name: "a hooking slash", mult: 1.5, cost: 2 } },
+  Crook: { reach: 34, arc: 0.8, recover: 0.6, knock: 120, power: { name: "a hard rap", mult: 1.5, knock: 220, cost: 2 } },
+  torch: { reach: 26, arc: 1.0, recover: 0.5, knock: 60, power: { name: "a sweep of fire", mult: 1, all: true, reach: 30, arc: 1.4, cost: 2 } },
+  fist: { reach: 22, arc: 1.0, recover: 0.4, knock: 150, power: { name: "a haymaker", mult: 2, knock: 260, stagger: 0.9, cost: 2 } },
+};
+const wstyle = (tool: string | null) => WSTYLE[tool ?? "fist"] ?? WSTYLE.fist;
 /** Extra yield for things you understand fully. */
 const mastery = (id: string, n = 1) => (G.lore(id) >= 3 ? n : 0);
 const OBJ_SUBJECT: Record<number, string> = {
@@ -953,13 +984,14 @@ abstract class PlayScene extends Phaser.Scene {
       if (this.aiming) { if (p.leftButtonDown()) { if (this.holdingSpear) this.throwNow(); else { const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2; this.loose(w.x, w.y); } } return; }
       // Like Stardew: left click works with what you hold, right click interacts. Clicks on the hotbar belong to it.
       if (this.paused || p.y > HOTBAR_Y - 8) return;
-      if (p.rightButtonDown()) this.interactNow();
+      if (p.rightButtonDown()) { if (!this.wantsShield()) this.interactNow(); } // in a fight with a shield on your arm, the right button raises it
       else if (p.leftButtonDown() && !this.rangedHeld()) {
-        this.useNow(); // a spear in hand: a click thrusts
+        if (this.chargeable()) { this.chargeAt = performance.now(); this.chargeBy = "mouse"; } // a weapon: the blow comes as you let go (held long, a power move)
+        else this.useNow(); // a spear in hand: a click thrusts
       }
     });
     this.cursors = this.input.keyboard!.createCursorKeys();
-    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,Q,SPACE,SHIFT,X") as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,Q,SPACE,SHIFT,X,B") as Record<string, Phaser.Input.Keyboard.Key>;
   }
 
   makePlayer(x: number, y: number) {
@@ -1035,6 +1067,8 @@ abstract class PlayScene extends Phaser.Scene {
       const cost = G.warded("Hermes") || phantomNow() ? 0 : skillCost(ESSENCE.runPerTap, G.data.aretai.Aiolos ?? 3) * G.hourDiscount("Aiolos") * Math.max(0.4, 1 - 0.12 * G.boon("Hermes")) * (G.songOn("lark") ? 0.5 : G.crownHas("celery") ? 0.75 : 1) * (1 - 0.3 * G.gear.aiolos);
       if (G.essence.Air >= cost) {
         G.essence.Air -= cost * Math.max(0.6, 1 - 0.07 * G.ex("sprint")); this.dashLvl = Math.min(1, this.dashLvl + 0.34); this.dashT = 0.42; if (Math.random() < 0.2) G.practice("sprint", 1);
+        // With something coming at you, a burst may be a true dodge (Aiolos): a moment in which no blow finds you.
+        if (this.foeNear(120)) { const t = (G.data.aretai.Aiolos ?? 3) + Math.floor(G.ex("sprint") / 2) + (G.patron?.aretai === "Aiolos" ? 1 : 0) - wk() + G.gear.aiolos; if (d12() <= t) { this.dodgeT = DODGE_S; this.afterimage(); } }
         const puff = this.add.image(this.player.x, this.player.y + 6, "puff").setDepth(this.player.y - 1).setAlpha(0.55).setScale(0.5);
         this.tweens.add({ targets: puff, alpha: 0, scale: 0.9, duration: 380, onComplete: () => puff.destroy() });
       } else { G.spentFlash = { el: "Air", at: performance.now() }; }
@@ -1044,6 +1078,8 @@ abstract class PlayScene extends Phaser.Scene {
     speed *= 1 + aiolosDash() * this.dashLvl;
     if (phantomNow() && moving) { speed *= 1.7; this.dashLvl = 1; } // Phantom Speed
     if (SNEAK.on) { this.dashLvl = 0; speed *= 0.55; if (!this.paused) this.sneakTick(dt, moving); }
+    if (this.shieldUp) { speed *= 0.55; this.dashLvl = Math.min(this.dashLvl, 0.2); } // behind the shield you edge, not run
+    if (this.chargeAt && performance.now() - this.chargeAt > 150) speed *= 0.7; // gathering yourself for a blow
     if (G.exhausted) speed *= 0.6;
     const len = Math.hypot(vx, vy) || 1;
     this.freeSeat();
@@ -2029,7 +2065,7 @@ abstract class PlayScene extends Phaser.Scene {
     const hurt = v.tier >= 3 ? 2 : 1;
     this.time.delayedCall(1600, () => {
       if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.hp <= 0) return;
-      a.hp -= hurt; a.sprite.setTint(0x8ac040); this.time.delayedCall(250, () => a.sprite.active && a.sprite.clearTint());
+      a.hp -= hurt * UNIT; a.sprite.setTint(0x8ac040); this.time.delayedCall(250, () => a.sprite.active && a.sprite.clearTint());
       if (a.hp <= 0) { G.say(`The poison works: the ${beast(a.kind)} staggers and falls.`); this.kill(a); this.creatureEvent(a, "slain"); }
       else G.say(`The poison works in the ${beast(a.kind)}'s blood.`);
     });
@@ -2379,10 +2415,11 @@ abstract class PlayScene extends Phaser.Scene {
     this.mateTick(dt);
     this.kinTick(dt);
     this.lightTick(dt);
+    this.drawCombat();
     this.dangerTick(dt);
     if (this.madUntil > this.time.now && !G.warded("Dionysus")) { const v = this.player.body!.velocity; this.player.setVelocity(-v.x, -v.y); }
     this.divineTick(dt);
-    if (this.paused) { ui(this).prompt(null); this.focusGlow?.setVisible(false); this.focusTag?.setVisible(false); this.focusMarks?.clear(); return false; }
+    if (this.paused) { this.chargeAt = 0; this.shieldUp = false; ui(this).prompt(null); this.focusGlow?.setVisible(false); this.focusTag?.setVisible(false); this.focusMarks?.clear(); return false; }
     if (G.tick(dt)) { ui(this).collapse(this); return false; }
     G.data.px = this.player.x; G.data.py = this.player.y;
     this.current = this.findTarget();
@@ -2399,13 +2436,14 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.aiming) this.aimAtPointer();
     this.drawAim();
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.combatTick(dt);
     this.updateFocus(); this.updateGhost();
     if (this.ambience) { this.maybeSign(dt); this.maybeOmen(dt); }
     if (this.spearBy === "key" && Phaser.Input.Keyboard.JustUp(this.keys.SPACE)) this.releaseSpear();
     if (this.spearAiming && !spearTold) { spearTold = true; G.say("Aiming the spear: click to throw it, or let go of Space to lower it. (A quick tap of Space, or a click, thrusts.)"); }
     if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
       if (this.holdingSpear && this.canHunt) { this.spearHold = performance.now(); this.spearBy = "key"; }
-      else if (!bow) this.useNow();
+      else if (!bow) { if (this.chargeable()) { this.chargeAt = performance.now(); this.chargeBy = "key"; } else this.useNow(); }
       else if (!this.canHunt) G.say("Not indoors.");
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.Q) && ui(this).loreClosedAt < this.time.now - 250) this.studyNow(); // not the Q that just closed the lore book
@@ -2476,12 +2514,26 @@ abstract class PlayScene extends Phaser.Scene {
       if (this.time.now - this.guardSaid > 6000) { this.guardSaid = this.time.now; G.say(pick(["The brigand raises his club over you, and stops. No one strikes a child under Aphrodite's eye.", "The robber's blow checks in the air. He spits, and will not touch you: the gods avenge children.", "\"Leave the child,\" one of them growls. \"I want no god's wrath on me.\""])); }
       this.invuln = 1; return;
     }
-    SOUND.sfx("hurt");
     if (this.invuln > 0 || this.leaving) return;
+    // A dodge (Aiolos, while running): the blow finds nothing, and its own weight carries it past you.
+    if (this.dodgeT > 0) { this.dodgeT = 0; this.invuln = 0.35; a.stagger((FIGHT[a.kind] ?? FIGHT_DEFAULT).windup + 0.5, "missed"); SOUND.sfx("loose"); this.afterimage(); G.say(`You twist aside, and the ${beast(a.kind)}'s blow finds only air.`); return; }
+    // The shield raised toward it: caught as it lands, a parry that throws the attacker off balance; otherwise a block.
+    const blk = this.shieldBlock(a.sprite.x, a.sprite.y);
+    if (blk === "parry") { this.invuln = 0.5; a.stagger(1.3, "parried"); SOUND.sfx("chop"); this.cameras.main.shake(80, 0.003); G.say(`You meet the ${beast(a.kind)} with your shield as it strikes, and throw it off balance! Strike now.`); return; }
+    SOUND.sfx("hurt");
     this.hurtAt = this.time.now;
-    const d = SPECIES[a.kind];
     const cutthroat = a.kind === "brigand" && !!(this as unknown as { ways?: WayGroup[] }).ways?.some((g) => g.cutthroat && g.foes.includes(a as FigureFoe));
-    const hit = landBlow(blowOf(d.damage) + (cutthroat ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
+    if (blk === "block") {
+      const sh = G.data.worn.shield!, full = sh === "Aspis", cost = full ? 4 : 3;
+      G.addFatigue(cost); this.invuln = 0.6; SOUND.sfx("chop");
+      const through = full ? 0 : Math.ceil(creatureBlow(a.kind) / 2);
+      if (through) G.heal(-through);
+      const ang0 = Math.atan2(this.player.y - a.sprite.y, this.player.x - a.sprite.x); this.player.setVelocity(Math.cos(ang0) * 70, Math.sin(ang0) * 70); this.knock = 0.12;
+      G.say(`The ${beast(a.kind)}'s blow ${full ? "rings off your aspis" : "glances off your pelte"}${through ? ` (−${through} Vitality)` : ""}. (Energy −${cost})`);
+      if (G.data.vitality <= 0) this.struckDown(a);
+      return;
+    }
+    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
     let dmg = armorWard(harmOf(a.kind), hit.dmg); // warding, divine protection
     if (dmg > 0) { const pole = a.kind === "brigand" ? (a as FigureFoe).folk?.extras?.pole : undefined; dmg += astheneiaExtra(pole === "spear" ? "spear" : a.kind === "brigand" || a.kind === "skeleton" ? "blade" : a.kind === "centaur" ? "spear" : "sky"); }
     if (!a.appeased && !TAME.has(a.kind)) flawHurtBy(a.kind);
@@ -2497,7 +2549,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.cameras.main.shake(140, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
     const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", empousa: "bites", jackal: "bites", scorpion: "stings", gorgon: "lashes you with her serpent hair", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
-    if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + 1); } // the blood-draught heals her
+    if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + UNIT); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
     if (a.kind === "snake" && dmg > 0 && !th("iron") && !th("diagnosis")) { G.addFatigue(10); this.time.delayedCall(600, () => G.say("The bite burns, and the venom saps you. (−10 Energy)")); }
@@ -2737,7 +2789,6 @@ abstract class PlayScene extends Phaser.Scene {
     ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. ${homeRescue("A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`);
   }
 
-  /** Space with a tool (or bare hands) at a creature right in front of you: a Thymos check to land a blow. */
   /**
    * The crook against a charging beast: catch it by the horns (or the neck) with the hook and turn its head aside,
    * a Kardia check, much easier against the horned (ram, ibex, goat, deer). It breaks off and goes.
@@ -2755,73 +2806,209 @@ abstract class PlayScene extends Phaser.Scene {
     G.say(`${horned ? `You catch the ${name} by the horns with the hook of the crook and turn its head aside` : `You hook the ${name} round the neck with the crook and throw it off its line`}; it ${horned ? "shakes its head and trots off" : "breaks away"}. (d12 ${roll}, needed 1–${target})${b}`);
   }
 
-  tryStrike(tool: string | null): boolean {
+  /** When you can strike again (performance.now): each weapon has its own recovery between blows. */
+  swingReady = 0;
+  /**
+   * A blow at what's in front of you. If the swing reaches a creature, it lands: Thymos (the d12 against Thymos + 4 and
+   * the rest) decides how well. A roll a third of what you needed or less is a strong blow (double, and it may stagger);
+   * over it, a glancing blow (half). A creature off balance takes a strong blow whatever the roll. `power` is the
+   * weapon's power move (the attack held, then let go): its own reach, sweep and weight, for more Fire.
+   */
+  tryStrike(tool: string | null, power = false): boolean {
     const torch = heldLight() === "Torch" && G.selectedItem?.id === "Torch";
     if (!tool && G.selectedItem && G.selectedItem.id in MELEE) tool = G.selectedItem.id; // the golden labrys, a javelin in hand
     let cestus = false;
     if (tool === "Cestus") { tool = null; cestus = true; } // boxer's thongs: the fist, harder
     if (tool && !(tool in MELEE)) return false;
-    const reach = (tool ? MELEE_REACH[tool] : undefined) ?? 26, weapon = !!tool && WEAPONS.includes(tool);
-    const a = this.meleeTarget(reach);
-    if (!a || TAME.has(a.kind) || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach) {
-      if (weapon && !(a && TAME.has(a.kind))) { if (labor(EFFORT.strike, 0.5, "Thymos") === null) return true; SOUND.sfx("grunt"); SOUND.sfx("loose"); if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`); return true; } // a swing at the air
+    const st = wstyle(torch ? "torch" : tool), pw = power ? st.power : undefined;
+    const reach = pw?.reach ?? (tool && MELEE_REACH[tool] && !WSTYLE[tool] ? MELEE_REACH[tool] : st.reach), weapon = !!tool && WEAPONS.includes(tool);
+    const now = performance.now();
+    if (now < this.swingReady) return true; // still recovering from the last blow
+    const aim = this.aimAngle();
+    const a = this.meleeTarget(reach, pw?.arc ?? st.arc);
+    if (pw?.lunge) { this.player.setVelocity(Math.cos(aim) * pw.lunge, Math.sin(aim) * pw.lunge); this.knock = 0.12; } // the lunge carries you in
+    const recover = () => { this.swingReady = now + st.recover * (pw ? 1.4 : 1) * (slowNow() ? 0.5 : 1) * 1000; };
+    if (!a || TAME.has(a.kind) || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach + 6) {
+      if ((weapon || pw) && !(a && TAME.has(a.kind))) {
+        if (labor(EFFORT.strike * (pw?.cost ?? 1), 0.5, "Thymos") === null) return true;
+        recover(); SOUND.sfx("grunt"); SOUND.sfx("loose");
+        if (pw) G.say(`You swing ${pw.name} at the empty air.`);
+        else if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`);
+        return true;
+      } // a swing at the air
       return false;
     }
     if (torch) tool = "torch";
-    if (a.kind === "eidolon" && tool !== "torch" && tool !== "SilverDagger" && !(tool && touchesDead(tool))) { G.say("Your blow passes through the shade like smoke. Only fire, or silver, touches the dead."); return true; }
-    if (a.kind === "skeleton" && a.state === "dead") return false;
-    if (tool === "Crook" && !isMonster(a.kind) && a.kind !== "brigand" && (a.state === "charge" || a.state === "recoil" || a.state === "stalk")) { this.hookAside(a); return true; }
-    const b = labor(tool ? EFFORT.strike : EFFORT.shove, 1, "Thymos"); if (b === null) return true;
+    if (!pw && a.kind === "skeleton" && a.state === "dead") return false;
+    if (!pw && tool === "Crook" && !isMonster(a.kind) && a.kind !== "brigand" && (a.state === "charge" || a.state === "recoil" || a.state === "stalk")) { this.hookAside(a); recover(); return true; }
+    // Who the blow takes: the one before you, or (a sweep) all within its arc.
+    const targets = pw?.all ? this.animals.filter((b) => b.state !== "gone" && b.state !== "dead" && b.sprite.visible && !b.bound && !TAME.has(b.kind) && !b.appeased
+      && Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) <= reach + 6 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(b.sprite.y - this.player.y, b.sprite.x - this.player.x) - aim)) <= (pw.arc ?? Math.PI)) : [a];
+    if (!targets.includes(a) && targets.length === 0) targets.push(a);
+    const b = labor((tool ? EFFORT.strike : EFFORT.shove) * (pw?.cost ?? 1), 1, "Thymos"); if (b === null) return true;
+    recover();
     SOUND.sfx("grunt"); // the effort of the blow
-    const name = beast(a.kind);
-    const thymos = G.data.aretai.Thymos ?? 3;
-    if (!tool) { // bare fists: a light blow that knocks the creature back
-      const target = thymos + 3 - wk() + G.ex("fist") + (cestus ? 1 : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
-      const roll = d12(); this.gesture("act"); G.practice("fist", roll <= target ? 2 : 1);
-      if (roll > target) { G.say(`You swing your fist at the ${name} and miss (d12 ${roll}, needed 1–${target}).${b}`); return true; }
-      const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q.hp;
-      a.hp -= cestus ? 1 : 0.5; SOUND.sfx("hit");
-      if (a.hp <= 0) { this.kill(a); this.creatureEvent(a, "slain"); return true; }
-      const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x), push = 150;
-      a.sprite.setVelocity(Math.cos(ang) * push, Math.sin(ang) * push);
-      a.sprite.setTint(0xff8080); this.time.delayedCall(220, () => a.sprite.clearTint());
-      if (a.state === "charge" || a.state === "recoil") { a.state = "recoil"; a.timer = 0.6; } // knocked back, it gathers itself
-      else if (!this.aggressionRoll(a, 2)) { if (fightsBack(a.kind)) a.charge(6); else a.bolt(this.player); }
-      G.say(`You ${cestus ? "drive your bound fist into" : "punch"} the ${name} and knock it back! (d12 ${roll}, needed 1–${target})${b}`);
-      return true;
+    if (!tool) this.gesture("act");
+    if (pw) G.say(`You let fly ${pw.name}!${b}`);
+    for (const t of targets) this.hitOne(t, tool, cestus, st, pw);
+    if (pw?.twice) this.time.delayedCall(150, () => { if (a.sprite.active && a.state !== "dead" && a.state !== "gone") { SOUND.sfx("grunt"); this.hitOne(a, tool, cestus, st, pw); } });
+    return true;
+  }
+  // ---------------------------------------------------------------- the fight: power moves, dodging, the shield
+  /** Holding the attack: since when (performance.now; 0 not), and with what (the mouse button or Space). */
+  chargeAt = 0; chargeBy: "mouse" | "key" = "mouse";
+  /** A dodge's moment (seconds left); the shield raised, since when, and toward where. */
+  dodgeT = 0; shieldUp = false; shieldAt = 0; shieldAng = 0;
+  /** When something last came at you (performance.now): the Fire meter shows for a while after. */
+  fightSeen = -1e9; reelSaid = -1e9;
+  combatGfx?: Phaser.GameObjects.Graphics; shieldGfx?: Phaser.GameObjects.Graphics;
+  /** A weapon (not a tool you work with) can be held for a power move. */
+  chargeable() { const id = G.selectedItem?.id; return !!id && WEAPONS.includes(id) && !this.paused && !this.aiming; }
+  /** Anything coming at you within d px? */
+  foeNear(d: number) { return this.animals.some((a) => (a.state === "charge" || a.state === "recoil") && !a.appeased && !a.bound && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < d); }
+  /** With a shield on your arm and something coming at you, the right button is the shield. */
+  wantsShield() { return !!G.data.worn.shield && this.foeNear(170); }
+  /** A pale copy of you left behind as you slip aside. */
+  afterimage() {
+    const p = this.player, ghost = this.add.image(p.x, p.y, p.texture.key, p.frame.name).setFlipX(p.flipX).setAlpha(0.45).setTint(0xc8d8ff).setDepth(p.depth - 0.1);
+    this.tweens.add({ targets: ghost, alpha: 0, duration: 280, onComplete: () => ghost.destroy() });
+  }
+  /** Is a blow (or arrow) from (x, y) met by your raised shield? A parry if you raised it just as it came. */
+  shieldBlock(x: number, y: number): "parry" | "block" | null {
+    if (!this.shieldUp || !G.data.worn.shield || G.exhausted) return null;
+    const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(y - this.player.y, x - this.player.x) - this.shieldAng));
+    if (off > 1.15) return null; // from the side or behind: the shield isn't there
+    return performance.now() - this.shieldAt <= PARRY_MS ? "parry" : "block";
+  }
+  /** Each frame: letting go of a held attack, the shield up or down, the dodge running out, and whether you're in a fight. */
+  combatTick(dt: number) {
+    const now = performance.now();
+    this.dodgeT = Math.max(0, this.dodgeT - dt);
+    if (this.foeNear(220)) this.fightSeen = now;
+    if (this.chargeAt) {
+      const up = this.chargeBy === "mouse" ? !this.input.activePointer.leftButtonDown() : !this.keys.SPACE.isDown;
+      if (!this.chargeable()) this.chargeAt = 0;
+      else if (up) {
+        const held = now - this.chargeAt, sel = G.selectedItem!.id; this.chargeAt = 0;
+        if (held >= CHARGE_MS) { if (this.cursorMode) { const [lx, ly] = this.lookPoint(); this.faceToward(lx, ly); } this.tryStrike(sel, true); this.gesture("act"); }
+        else this.useNow();
+      }
     }
+    const want = !!G.data.worn.shield && (this.keys.B?.isDown || (this.input.activePointer.rightButtonDown() && this.foeNear(170)));
+    if (want && !this.shieldUp) { this.shieldUp = true; this.shieldAt = now; if (!shieldTold) { shieldTold = true; G.say("Shield up (hold B, or the right button in a fight): blows from in front are blocked, for some Energy. Raise it just as a blow comes and you parry, throwing the attacker off balance."); } }
+    else if (!want) this.shieldUp = false;
+    if (this.shieldUp) this.shieldAng = this.aimAngle();
+  }
+  /** Over creatures you've hit, their health; under you in a fight, your Fire; over you, a held blow gathering; your shield. */
+  drawCombat() {
+    if (!this.combatGfx?.scene) this.combatGfx = this.add.graphics().setDepth(99985);
+    if (!this.shieldGfx?.scene) this.shieldGfx = this.add.graphics();
+    const g = this.combatGfx, sg = this.shieldGfx, now = performance.now(), p = this.player;
+    g.clear(); sg.clear();
+    if (!p?.active) return;
+    for (const [a, until] of this.hpShown) {
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || now > until) { this.hpShown.delete(a); continue; }
+      if (!a.sprite.visible) continue;
+      const max = QUARRY[a.kind]?.hp ?? 1, f = a.hp < 0 ? 1 : Phaser.Math.Clamp(a.hp / max, 0, 1), al = Math.min(1, (until - now) / 700);
+      const w = Phaser.Math.Clamp(Math.round((QUARRY[a.kind]?.size ?? 7) * 1.8), 10, 22), x = Math.round(a.sprite.x - w / 2), y = Math.round(a.sprite.y - a.sprite.displayHeight * a.sprite.originY - 5);
+      g.fillStyle(0x1f1712, 0.85 * al).fillRect(x - 1, y - 1, w + 2, 4);
+      g.fillStyle(0x4a1a14, al).fillRect(x, y, w, 2);
+      g.fillStyle(a.reeling ? 0xfff0a0 : 0xd8402e, al).fillRect(x, y, Math.max(1, Math.round(w * f)), 2);
+    }
+    const px = Math.round(p.x), py = Math.round(p.y);
+    if (now - this.fightSeen < 4000 || this.chargeAt) { // your Fire, under your feet
+      const f = Phaser.Math.Clamp(G.essence.Fire / Math.max(1, G.essenceMax.Fire), 0, 1);
+      g.fillStyle(0x1f1712, 0.8).fillRect(px - 8, py + 9, 16, 4);
+      g.fillStyle(0x4a2414, 1).fillRect(px - 7, py + 10, 14, 2);
+      g.fillStyle(f < 0.25 ? 0xff5030 : 0xe8803a, 1).fillRect(px - 7, py + 10, Math.round(14 * f), 2);
+    }
+    if (this.chargeAt) { // a held blow, gathering
+      const f = Math.min(1, (now - this.chargeAt) / CHARGE_MS);
+      g.fillStyle(0x1f1712, 0.8).fillRect(px - 6, py - 15, 12, 3);
+      g.fillStyle(f >= 1 ? 0xfbe39a : 0xe8e0d0, 1).fillRect(px - 5, py - 14, Math.round(10 * f), 1);
+      if (f >= 1 && Math.floor(now / 90) % 2) p.setTint(0xfff0b0); else if (f >= 1) p.clearTint();
+    }
+    if (this.shieldUp) { // the shield, held out toward what you face
+      const id = G.data.worn.shield!, look = WEAR[id]?.look ?? { col: "#c8a050", col2: "#b0412f" }, c1 = Phaser.Display.Color.HexStringToColor(look.col ?? "#c8a050").color, c2 = Phaser.Display.Color.HexStringToColor(look.col2 ?? "#8a6440").color;
+      const ang = this.shieldAng, cx = Math.round(px + Math.cos(ang) * 6), cy = Math.round(py - 3 + Math.sin(ang) * 4);
+      sg.setDepth(Math.sin(ang) < -0.3 ? p.depth - 0.5 : p.depth + 0.5);
+      if (id === "Aspis") { sg.fillStyle(0x3a2a1a, 1).fillRect(cx - 4, cy - 3, 8, 7).fillRect(cx - 3, cy - 4, 6, 9); sg.fillStyle(c1, 1).fillRect(cx - 3, cy - 2, 6, 5).fillRect(cx - 2, cy - 3, 4, 7); sg.fillStyle(c2, 1).fillRect(cx - 1, cy - 1, 2, 3); }
+      else { sg.fillStyle(0x3a2a1a, 1).fillRect(cx - 3, cy - 3, 6, 7); sg.fillStyle(c1, 1).fillRect(cx - 2, cy - 2, 4, 5); sg.fillStyle(0x3a2a1a, 1).fillRect(cx - 1, cy - 3, 2, 2); sg.fillStyle(c2, 1).fillRect(cx - 2, cy + 2, 4, 1); }
+      if (performance.now() - this.shieldAt <= PARRY_MS) sg.fillStyle(0xffffff, 0.5).fillRect(cx - 4, cy - 4, 8, 9); // the parry's moment
+    }
+  }
+  /** Which way you are striking: toward the mouse, or the way you face. */
+  aimAngle() {
+    const [lx, ly] = this.cursorMode ? this.lookPoint() : [this.player.x + [0, -1, 1, 0][this.facing] * 20, this.player.y + [1, 0, 0, -1][this.facing] * 20];
+    return Math.atan2(ly - this.player.y, lx - this.player.x);
+  }
+  /** One blow landing on one creature (see tryStrike). */
+  hitOne(a: Animal, tool: string | null, cestus: boolean, st: WeaponStyle, pw?: WeaponStyle["power"]) {
+    const name = beast(a.kind);
+    if (a.kind === "eidolon" && tool !== "torch" && tool !== "SilverDagger" && !(tool && touchesDead(tool))) { G.say("Your blow passes through the shade like smoke. Only fire, or silver, touches the dead."); return; }
+    if (a.kind === "skeleton" && a.state === "dead") return;
+    const thymos = G.data.aretai.Thymos ?? 3;
     // From hiding: creeping up on a creature that hasn't noticed you, the blow is surer and goes deeper.
     const unseen = SNEAK.on && !a.rolled && (a.state === "idle" || a.state === "walk");
-    const wex = tool === "spear" || tool === "Javelin" ? "spear" : ["sword", "Kopis", "SilverDagger"].includes(tool) ? "sword" : ["Club", "Labrys", "axe", "mattock"].includes(tool) ? "heavy" : "";
+    const wex = !tool ? "fist" : tool === "spear" || tool === "Javelin" ? "spear" : ["sword", "Kopis", "SilverDagger"].includes(tool) ? "sword" : ["Club", "Labrys", "axe", "mattock"].includes(tool) ? "heavy" : "";
     if (th("momentum") && performance.now() - FEAT.lastHit > 15000 && (G.data.thaum!.streak ?? 0) > 0) { G.data.thaum!.streak = 0; thUse("momentum"); } // the fight is over
     const mom = th("momentum") ? (G.data.thaum!.streak ?? 0) : 0, slay = th("slayer") && isMonster(a.kind);
-    const target = slay ? 99 : mom - wk() + thymos + 4 + (wex ? G.ex(wex) : 0) + (weapon ? 1 : 0) + (unseen ? 3 + G.ex("ambush") : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
-    const roll = 1 + Math.floor(Math.random() * 12);
-    if (wex) G.practice(wex, roll <= target ? 2 : 1); if (unseen) G.practice("ambush", 3);
-    if (roll <= target) G.note("fight");
-    if (roll <= target && th("momentum")) { G.data.thaum!.streak = Math.min(5, (G.data.thaum!.streak ?? 0) + 1); FEAT.lastHit = performance.now(); }
-    if (roll > target) { G.say(`You swing at the ${name} and miss (d12 ${roll}, needed 1–${target}).`); if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) a.bolt(this.player); return true; }
+    const target = (tool ? thymos + 4 + (WEAPONS.includes(tool) ? 1 : 0) : thymos + 3 + (cestus ? 1 : 0)) + mom - wk() + (wex ? G.ex(wex) : 0) + (unseen ? 3 + G.ex("ambush") : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+    const roll = 1 + Math.floor(Math.random() * 12), reeling = a.reeling;
+    const strong = slay || reeling || !!pw?.strong || roll <= Math.max(1, Math.floor(target / 3)) + (st.strong ?? 0);
+    const glance = !strong && roll > target;
+    if (wex) G.practice(wex, glance ? 1 : 2); if (unseen) G.practice("ambush", 3);
+    if (!glance) G.note("fight");
+    if (!glance && th("momentum")) { G.data.thaum!.streak = Math.min(5, (G.data.thaum!.streak ?? 0) + 1); FEAT.lastHit = performance.now(); }
     const q = QUARRY[a.kind];
     if (a.hp < 0) a.hp = q.hp;
     // Bare bone shrugs off cuts and shatters under crushing blows (Terata).
-    let dmg = tool === "torch" ? 1 : a.kind === "skeleton" ? ({ mattock: 2, axe: 1, sickle: 0, spear: 1, sword: 1, Club: 2, Labrys: 2, Kopis: 1, SilverDagger: 1, Javelin: 0 } as Record<string, number>)[tool] ?? 1 : MELEE[tool];
+    let dmg = !tool ? (cestus ? 1 : 0.5) : tool === "torch" ? 1 : a.kind === "skeleton" ? ({ mattock: 2, axe: 1, sickle: 0, spear: 1, sword: 1, Club: 2, Labrys: 2, Kopis: 1, SilverDagger: 1, Javelin: 0 } as Record<string, number>)[tool] ?? 1 : MELEE[tool];
     if (tool === "SilverDagger" && (isMonster(a.kind) || a.kind === "eidolon")) dmg += 1; // silver bites the uncanny
-    if (G.grace("Zeus") >= 4 && isMonster(a.kind)) dmg += 1; // Zeus against the monsters
-    if (tool !== "torch") dmg = weaponWonder(tool, a.kind, dmg); // wonder-made: keen, fire, ghost blade, bane
-    if (dmg === 0) { G.say(`Your ${tool} skitters off bare bone. It needs a crushing blow.`); return true; }
+    if (tool && G.grace("Zeus") >= 4 && isMonster(a.kind)) dmg += 1; // Zeus against the monsters
+    if (tool && tool !== "torch") dmg = weaponWonder(tool, a.kind, dmg); // wonder-made: keen, fire, ghost blade, bane
+    if (dmg === 0) { G.say(`Your ${tool} skitters off bare bone. It needs a crushing blow.`); return; }
     if (unseen) dmg += 1;
-    if (tool !== "torch" && G.selectedItem?.id === tool && G.selectedItem.q === 3) dmg += 1; // an excellent weapon
-    a.hp -= dmg;
+    if (tool && tool !== "torch" && G.selectedItem?.id === tool && G.selectedItem.q === 3) dmg += 1; // an excellent weapon
+    dmg *= pw?.mult ?? 1;
+    if (strong && !pw) dmg *= 2; else if (glance) dmg *= 0.5;
+    a.hp -= Math.max(0.5, Math.round(dmg * UNIT * 2) / 2);
+    SOUND.sfx("hit"); this.showHp(a);
     if (a.kind === "empousa" && a.state !== "charge" && a.state !== "recoil") { a.charge(6); a.sprite.setTexture("empousaTrue", 0); }
-    this.chips(Math.floor(a.sprite.x / TILE), Math.floor(a.sprite.y / TILE), -1, 4);
-    if (a.hp <= 0) { this.kill(a); this.creatureEvent(a, "slain"); return true; }
-    a.sprite.setTint(0xff8080); this.time.delayedCall(250, () => a.sprite.clearTint());
+    this.chips(Math.floor(a.sprite.x / TILE), Math.floor(a.sprite.y / TILE), -1, strong ? 7 : 4);
+    this.hitFx(a, strong || !!st.heavy);
+    if (a.hp <= 0) { this.kill(a); this.creatureEvent(a, "slain"); return; }
     if (G.grace("Ares") >= 7) this.bleed(a);
-    if (tool === "Club" || tool === "Labrys") { const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x); a.sprite.setVelocity(Math.cos(ang) * 170, Math.sin(ang) * 170); if (a.state === "charge") { a.state = "recoil"; a.timer = 0.6; } }
-    G.say(`You strike the ${name}${tool === "Club" ? " and knock it reeling" : ""}${unseen ? " before it ever knew you were there" : ""}! (d12 ${roll}, needed 1–${target})`);
+    // Knocked back (a big beast less far), and staggered: during its wind-up, enough blows break it off; a strong blow
+    // or a crushing power move staggers anything not too heavy to shake.
+    const poise = POISE[a.kind] ?? 1, big = poise >= 3;
+    const k = (pw?.knock ?? st.knock) * (strong ? 1.4 : 1) * (big ? 0.45 : 1) * (a.kind === "hydrahead" || a.kind === "cyclops" ? 0 : 1);
+    if (k > 0) { const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x); a.sprite.setVelocity(Math.cos(ang) * k, Math.sin(ang) * k); a.knockT = 0.1 + k / 1600; }
+    let staggered = false;
+    if (a.state === "charge" && a.fightPhase === "windup") { a.poiseHits += strong || st.heavy ? 2 : 1; if (a.poiseHits >= poise) { a.stagger(0.8); staggered = true; } }
+    else if (pw?.stagger) { a.stagger(pw.stagger * (big ? 0.6 : 1)); staggered = true; }
+    else if (strong && poise <= 2 && !reeling) { a.stagger(0.6); staggered = true; }
+    staggered = staggered && a.reeling; // (only a creature fighting you reels: a fleeing one just runs on)
+    const dice = `(d12 ${roll}, ${strong ? `strong on 1–${Math.max(1, Math.floor(target / 3)) + (st.strong ?? 0)}` : `needed 1–${target}`})`;
+    if (unseen) G.say(`You strike the ${name} before it ever knew you were there!${strong ? " A strong blow." : ""} ${dice}`);
+    else if (reeling && !pw) G.say(`You catch the ${name} off balance: a strong blow!`);
+    else if (strong && !pw) G.say(`A strong blow! ${staggered ? `The ${name} reels.` : `The ${name} shudders.`} ${dice}`);
+    else if (glance && performance.now() - this.glanceSaid > 5000) { this.glanceSaid = performance.now(); G.say(`A glancing blow: the ${name} twists away from the worst of it. ${dice}`); }
     if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) { if (fightsBack(a.kind)) a.charge(6); else a.bolt(this.player); }
-    return true;
   }
+  glanceSaid = -1e9;
+  /** The weight of a blow landing: a moment's stillness, the creature flashing white, then red. */
+  stopUntil = 0;
+  hitFx(a: Animal, heavy: boolean) {
+    const s = a.sprite;
+    s.setTintFill(0xffffff); this.time.delayedCall(60, () => { if (s.active && a.state !== "dead") { s.setTint(0xff8080); this.time.delayedCall(140, () => s.active && a.state !== "dead" && s.clearTint()); } });
+    const ms = heavy ? 85 : 45, now = performance.now();
+    if (now > this.stopUntil) { this.stopUntil = now + ms; this.physics.world.pause(); this.time.delayedCall(ms, () => { if (this.physics?.world) this.physics.world.resume(); }); }
+    if (heavy) this.cameras.main.shake(90, 0.004);
+  }
+  /** Creatures you have hit lately, and until when their health shows over them (performance.now). */
+  hpShown = new Map<Animal, number>();
+  showHp(a: Animal) { this.hpShown.set(a, performance.now() + 4500); }
 
   /**
    * Calm an angry creature (E): a Kardia check, easier with food it likes held out in your hand.
@@ -2883,7 +3070,7 @@ abstract class PlayScene extends Phaser.Scene {
         G.say(`The shade of ${a.shade} rises up before the ${beast(threat.kind)} with a sound like wind in a tomb, and the ${beast(threat.kind)} ${isDead(threat.kind) ? "falls back" : "flees"}.`);
       } else {
         const q = QUARRY[threat.kind]; if (threat.hp < 0) threat.hp = q?.hp ?? 3;
-        threat.hp -= 2; threat.sprite.setTint(0xff8080); this.time.delayedCall(200, () => threat.sprite.active && threat.sprite.clearTint());
+        threat.hp -= 2 * UNIT; threat.sprite.setTint(0xff8080); this.time.delayedCall(200, () => threat.sprite.active && threat.sprite.clearTint());
         if (threat.hp <= 0) { G.say(`The thing you raised pulls down the ${beast(threat.kind)}.`); this.kill(threat); }
       }
     }
@@ -3237,7 +3424,7 @@ abstract class PlayScene extends Phaser.Scene {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
       const dmg = weaponWonder(ammo, hit.kind, hit.kind === "skeleton" ? (jav ? 0 : 1) : SPEAR_THROW.damage - (jav ? 1 : 0)) + (ret?.tier === 3 ? 1 : 0);
-      hit.hp -= dmg; this.poisonHit(hit);
+      hit.hp -= dmg * UNIT; this.poisonHit(hit); this.showHp(hit); this.hitFx(hit, true);
       if (hit.hp <= 0) { G.say(`Your ${what} takes the ${beast(hit.kind)} cleanly.`); this.kill(hit); this.creatureEvent(hit, "slain"); }
       else {
         hit.sprite.setTint(0xff8080); this.time.delayedCall(250, () => hit.sprite.clearTint());
@@ -3533,7 +3720,7 @@ abstract class PlayScene extends Phaser.Scene {
     if ((a.drownT -= dt) > 0) return;
     a.drownT = 1.5;
     if (a.hp < 0) a.hp = QUARRY[a.kind]?.hp ?? 2;
-    a.hp -= 1; s.setTint(0x8ab0d0); this.time.delayedCall(200, () => s.active && a.state !== "dead" && s.clearTint());
+    a.hp -= UNIT; s.setTint(0x8ab0d0); this.time.delayedCall(200, () => s.active && a.state !== "dead" && s.clearTint());
     if (a.hp <= 0) this.drowned(a);
   }
   /**
@@ -4702,7 +4889,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** A hound's bite. */
   beastBite(a: Animal, from: Phaser.GameObjects.Sprite, dmg: number) {
     const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q?.hp ?? 2;
-    a.hp -= dmg; SOUND.sfx("hit");
+    a.hp -= dmg * UNIT; SOUND.sfx("hit"); this.showHp(a);
     a.sprite.setTint(0xff8080); this.time.delayedCall(220, () => a.sprite.active && a.sprite.clearTint());
     if (a.hp <= 0) { this.kill(a); this.creatureEvent(a, "slain"); return; }
     const ang = Math.atan2(a.sprite.y - from.y, a.sprite.x - from.x);
@@ -4711,7 +4898,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   petBite(a: Animal, dmg: number) {
     const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q?.hp ?? 2;
-    a.hp -= dmg; SOUND.sfx("hit");
+    a.hp -= dmg * UNIT; SOUND.sfx("hit"); this.showHp(a);
     a.sprite.setTint(0xff8080); this.time.delayedCall(220, () => a.sprite.active && a.sprite.clearTint());
     if (a.hp <= 0) { this.kill(a); this.creatureEvent(a, "slain"); return; }
     const ang = Math.atan2(a.sprite.y - this.pet!.sprite.y, a.sprite.x - this.pet!.sprite.x);
@@ -4826,7 +5013,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** A blow from a companion (a follower's spear, a beast's teeth): it hurts the creature and knocks it back. */
   blowFrom(a: Animal, dmg: number, sx: number, sy: number) {
     const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q?.hp ?? 2;
-    a.hp -= dmg; SOUND.sfx("hit");
+    a.hp -= dmg * UNIT; SOUND.sfx("hit"); this.showHp(a);
     a.sprite.setTint(0xff8080); this.time.delayedCall(220, () => a.sprite.active && a.sprite.clearTint());
     if (a.hp <= 0) { this.kill(a); this.creatureEvent(a, "slain"); return; }
     const ang = Math.atan2(a.sprite.y - sy, a.sprite.x - sx);
@@ -5065,7 +5252,7 @@ abstract class PlayScene extends Phaser.Scene {
   bleed(a: Animal) {
     this.time.delayedCall(1800, () => {
       if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.hp <= 0) return;
-      a.hp -= 1; a.sprite.setTint(0xb03030); this.time.delayedCall(200, () => a.sprite.active && a.sprite.clearTint());
+      a.hp -= UNIT; a.sprite.setTint(0xb03030); this.time.delayedCall(200, () => a.sprite.active && a.sprite.clearTint());
       if (a.hp <= 0) { G.say(`The ${beast(a.kind)} staggers, bleeding, and falls.`); this.kill(a); this.creatureEvent(a, "slain"); }
     });
   }
@@ -5079,6 +5266,9 @@ abstract class PlayScene extends Phaser.Scene {
       if (from.kind === "centaur" && this.openGround(x, y) && Math.random() < 0.5) this.dropItem("Arrow", 1, x, y, "arrowStuck");
       return;
     }
+    if (this.dodgeT > 0) { this.dodgeT = 0; this.afterimage(); G.say("You throw yourself aside, and it flies past."); return; }
+    const ab = this.shieldBlock(from.sprite.x, from.sprite.y);
+    if (ab) { SOUND.sfx("chop"); G.addFatigue(1); G.say(from.kind === "cyclops" ? "The rock crashes into your shield and you stagger, but it holds. (Energy −1)" : `${from.kind === "stymphalian" ? "The bronze feather" : "The arrow"} thuds into your shield. (Energy −1)`); if (from.kind === "cyclops") { G.addFatigue(5); } return; }
     const hit = landBlow(blowOf(from.kind === "cyclops" ? 9 : 6));
     let dmg = armorWard(from.kind === "stymphalian" ? "uncanny" : from.kind === "cyclops" ? "beast" : "weapon", hit.dmg);
     if (dmg > 0 && from.kind !== "cyclops" && from.kind !== "stymphalian") dmg += astheneiaExtra("arrow"); flawHurtBy(from.kind);
@@ -5134,7 +5324,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (hit) {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
-      hit.hp -= fire || lead ? 2 : 1; broke = Math.random() < 0.3;
+      hit.hp -= (fire || lead ? 2.5 : 1.5) * UNIT; broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
       if (!stone) this.poisonHit(hit);
       if (fire) { const f = this.add.image(x, y - 4, "focusGlow").setTint(0xff8030).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setDepth(y + 20); this.tweens.add({ targets: f, alpha: 0, scale: 1.2, duration: 500, onComplete: () => f.destroy() }); }
       if (!stone) G.practice("archery", 3);
@@ -5164,7 +5354,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (!isDead(a.kind) && !isShade(a.kind) && a.kind !== "lampad" && !a.bound) this.bodies.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, at: G.absHour });
     const known = G.lore(a.kind) >= 1;
     G.note("kill"); G.note(`kill:${a.kind}`);
-    a.state = "dead"; a.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090);
+    a.state = "dead"; a.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.hpShown.delete(a);
+    for (let i = 0; i < 3; i++) { const p = this.add.image(a.sprite.x + (i - 1) * 4, a.sprite.y + 2, "puff").setDepth(a.sprite.y + 2).setAlpha(0.6).setScale(0.5); this.tweens.add({ targets: p, y: p.y - 6, alpha: 0, scale: 1, duration: 420 + i * 60, onComplete: () => p.destroy() }); }
     const name = beast(a.kind);
     G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: offer her a share (antler or meat) at an altar before you sleep." : ""}`);
     if (a.kind === "deer") G.data.deerDebt++;
@@ -5259,7 +5450,7 @@ abstract class PlayScene extends Phaser.Scene {
    * within reach (a weapon's MELEE_REACH, a square and a half for fists and tools), in a 110° arc; or anything
    * pressed right up against you. A creature clicked on directly still comes first. Hidden ones can be hit blind.
    */
-  meleeTarget(reach: number): Animal | null {
+  meleeTarget(reach: number, arc = 0.96): Animal | null {
     const px = this.player.x, py = this.player.y;
     const direct = this.creatureAhead();
     if (direct && Math.hypot(direct.sprite.x - px, direct.sprite.y - py) <= reach + 6) return direct;
@@ -5272,7 +5463,7 @@ abstract class PlayScene extends Phaser.Scene {
       const dx = a.sprite.x - px, dy = a.sprite.y - py, d = Math.hypot(dx, dy);
       if (d > reach + 6) continue;
       const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim));
-      if (d > 12 && off > 0.96) continue; // outside the swing (about 55° either side), unless right on top of you
+      if (d > 12 && off > arc) continue; // outside the swing (its half-width either side), unless right on top of you
       if (d < bestD) { bestD = d; best = a; }
     }
     return best;
@@ -5398,7 +5589,7 @@ abstract class PlayScene extends Phaser.Scene {
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
     const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
-    for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); a.telegraph ??= (x) => { if (Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 200) { if (x.kind === "snake") SOUND.creature("snake", 1.4); else SOUND.sfx("growl"); } }; }
+    for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); a.offBalanced ??= (x, why) => { if (why === "missed" && Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 140 && this.time.now - this.reelSaid > 15000) { this.reelSaid = this.time.now; G.say(`The ${beast(x.kind)}'s lunge carries it past you: it's off balance! Strike now.`); } }; a.telegraph ??= (x) => { if (Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 200) { if (x.kind === "snake") SOUND.creature("snake", 1.4); else SOUND.sfx("growl"); } }; }
     const lights = this.animals.some((a) => a.kind === "eidolon") ? this.fireLights() : [];
     if (!this.paused) { this.shadeTick(); this.thrallTick(dt); this.wispTick(dt); }
     if (!this.paused) for (const a of this.animals) {
@@ -12411,7 +12602,7 @@ class WildScene extends PlayScene {
       const there = prey.sprite.active && prey.state !== "dead" && Math.hypot(prey.sprite.x - tx, prey.sprite.y - ty) < 14;
       if (!there || Math.random() > 0.6) { if (prey.sprite.active && prey.state !== "dead") prey.bolt(w.sprite); w.say(pick(["Missed!", "Curse it.", "Too far."])); return; }
       if (prey.hp < 0) prey.hp = QUARRY[prey.kind].hp;
-      prey.hp -= prey.kind === "boar" || prey.kind === "bear" ? 1 : 2; // a hunter's arrow goes where he means it to
+      prey.hp -= (prey.kind === "boar" || prey.kind === "bear" ? 1 : 2) * UNIT; // a hunter's arrow goes where he means it to
       if (prey.hp <= 0) {
         prey.state = "dead"; prey.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.chase.delete(prey);
         g.phase = "dress"; g.prey = prey; g.t2 = 3.5;
@@ -12506,7 +12697,7 @@ class WildScene extends PlayScene {
         }
         // Hurt badly, a robber throws down his weapon and runs; a cutthroat may fight on.
         g.routTried ??= new Set();
-        if (a.hp > 0 && a.hp <= 1 && !g.routTried.has(a)) { g.routTried.add(a); if (!g.cutthroat || Math.random() < 0.4) { this.rout(g, a); continue; } }
+        if (a.hp > 0 && a.hp <= QUARRY.brigand.hp * 0.25 && !g.routTried.has(a)) { g.routTried.add(a); if (!g.cutthroat || Math.random() < 0.4) { this.rout(g, a); continue; } }
         if (a.state === "idle" || a.state === "walk") a.charge(30);
         if (g.cutthroat && a.state === "charge") a.chaseT = 30; // they don't tire of it
         if ((a as FigureFoe).folk.extras.pole === "bow" && a.state === "charge" && dist(a) > 70 && dist(a) < 230 && (g.shootT -= dt) <= 0) {
@@ -14778,8 +14969,9 @@ class UIScene extends Phaser.Scene {
       "Work spends Energy; each hour of sleep restores about 12% of it. Stay up past the second watch, or run your Energy dry, and you collapse. A campfire (12 Fiber, 4 Stone, by hand) lets you sleep out for half a bed's rest. Your life is saved each dawn.",
       "",
       "FIGHTING AND HUNTING",
-      "Spear: click to thrust (long reach). Hold to aim, release to throw, then go and fetch it.",
-      "Sword (forged by Lykos): short reach, hardest blow. Axe, mattock and sickle serve at a pinch.",
+      "Spear: click to thrust (long, narrow, slow). Hold to aim, release to throw, then go and fetch it.",
+      "Every blow that reaches lands; Thymos decides how well (a strong blow doubles and may stagger, a glancing one halves). Each weapon has its pace and its weight: the sword quick and wide, the kopis given to strong blows, the club and axe heavy, knocking back and breaking a wind-up. Hold the attack and let go for its power move (a lunge, a sweep, a crushing blow), at more Fire.",
+      "A beast whose lunge misses is off balance a moment: any blow then is a strong one. Shift in a fight may be a dodge (Aiolos). With a shield, hold B (or the right button in a fight): blows from in front are blocked for Energy; raise it just as one comes and you parry, throwing the attacker off balance. Big beasts take several blows to break off their wind-up.",
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
       "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
@@ -14877,6 +15069,9 @@ class UIScene extends Phaser.Scene {
       ["1 – 0, wheel", "Choose an item from the hotbar"],
       ["Hold Space, click", "Aim, then shoot or throw (bow, sling, spear)"],
       ["Space (a tap)", "Thrust with a spear or javelin"],
+      ["Hold the attack, let go", "A weapon's power move (more Fire)"],
+      ["B, right button in a fight", "Raise your shield; just as a blow comes, parry"],
+      ["Shift in a fight", "Your burst may be a dodge (Aiolos)"],
       ["Hold V", "Sing: 1–8 the notes, the wheel the harmonia"],
       ["V, then 8", "Whistle: your animals come to you"],
       ["", ""],
@@ -15019,11 +15214,27 @@ class UIScene extends Phaser.Scene {
     this.time.delayedCall(4600, done);
     this.input.once("pointerdown", () => this.time.delayedCall(300, done));
   }
+  /** Badly hurt: the screen's edges redden in stepped bands, pulsing, the lower your Vitality. */
+  hurtGfx?: Phaser.GameObjects.Graphics;
+  drawHurt() {
+    if (!this.hurtGfx?.active) { this.hurtGfx = this.add.graphics(); this.children.moveAbove(this.hurtGfx, this.nightRT); } // over the night, under the HUD
+    const g = this.hurtGfx; g.clear();
+    if (!G?.data) return;
+    const f = G.data.vitality / Math.max(1, G.vitalityMax);
+    if (f > 0.35 || G.data.vitality <= 0) return;
+    const k = (0.35 - f) / 0.35, pulse = 0.75 + 0.25 * Math.sin(performance.now() / (f < 0.15 ? 160 : 300));
+    for (let i = 0; i < 4; i++) {
+      const a = (0.34 - i * 0.075) * (0.45 + 0.55 * k) * pulse, t = 9 + i * 9;
+      g.fillStyle(0xa01810, Math.max(0, a));
+      g.fillRect(i * 9, i * 9, W - i * 18, 9); g.fillRect(i * 9, H - t, W - i * 18, 9); // top, bottom
+      g.fillRect(i * 9, t, 9, H - t * 2); g.fillRect(W - t, t, 9, H - t * 2); // sides
+    }
+  }
   update(_t: number, dms: number) {
     const dt = dms / 1000;
     if (G?.pendingGifts?.length && !this.ambrosiaShowing && !this.modal && !this.talkPanel) this.ambrosiaFx(G.pendingGifts.shift()!);
     if (SING.on && this.modal) this.singStop();
-    this.drawSing(); this.drawReel(dt);
+    this.drawSing(); this.drawReel(dt); this.drawHurt();
     this.date.setText(`${G.dateLabel()} · ${G.moon} · ${WEATHER_WORD[G.data.weather]}`);
     const play = this.scene.get(G.data.scene) as PlayScene | undefined;
     const terrain = G.data.scene === "Wild" ? (G.data.screens[`${G.data.wx},${G.data.wy}`]?.terrain ?? 3) : G.data.scene === "Cave" ? 99 : 3;
