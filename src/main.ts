@@ -31,7 +31,7 @@ import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_
 import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
-import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, ESSENCE_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
+import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
 import type { CropRec } from "./state";
@@ -6038,6 +6038,25 @@ function startLife(scene: Phaser.Scene, state: GameState) {
 
 // ------------------------------------------------------------------ character creation
 const ARETAI_ORDER = WHEEL.map((w) => w.aretai);
+/** The four Essences, each the sum of three Aretai, with the HUD's colors and what each is for. */
+const ESSENCE_GROUPS: { el: "Earth" | "Water" | "Air" | "Fire"; aretai: string[]; col: number; does: string }[] = [
+  { el: "Earth", aretai: ["Kardia", "Oikos", "Techne"], col: 0x6fae52, does: "farm and craft" },
+  { el: "Water", aretai: ["Metis", "Gnosis", "Logos"], col: 0x3fa9a0, does: "mind and cunning" },
+  { el: "Air", aretai: ["Ourania", "Pneuma", "Aiolos"], col: 0xc9c4e8, does: "spirit and the road" },
+  { el: "Fire", aretai: ["Thymos", "Kratos", "Phoenix"], col: 0xd63a2a, does: "strength and fighting" },
+];
+/** The three shades of an Essence's color, one for each of its Aretai (so a row's swatch matches its share of the pool). */
+const essenceShade = (col: number, i: number) => { const c = Phaser.Display.Color.IntegerToColor(col), k = [1, 0.8, 0.62][i]; return Phaser.Display.Color.GetColor(Math.round(c.red * k), Math.round(c.green * k), Math.round(c.blue * k)); };
+/**
+ * An Essence's pool drawn as one bar made of its three Aretai, end to end (each `ppx` px a point, a dark seam
+ * between), so you can see the pool is their sum. Returns the bar's width.
+ */
+function essenceBar(g: Phaser.GameObjects.Graphics, x: number, y: number, vals: number[], col: number, ppx: number, h: number) {
+  let cx = x;
+  g.fillStyle(0x1f1712, 0.9).fillRect(x - 1, y - 1, vals.reduce((n, v) => n + v, 0) * ppx + vals.length + 1, h + 2);
+  vals.forEach((v, i) => { const w = Math.max(1, v * ppx); g.fillStyle(essenceShade(col, i), 1).fillRect(cx, y, w, h); g.fillStyle(0xffffff, 0.18).fillRect(cx, y, w, 1); cx += w + 1; });
+  return cx - x;
+}
 const TABLES: Record<number, TableEntry[]> = { 0: SIGNS, 1: BIRTHRIGHTS, 3: TRAININGS, 4: HAMARTIAI, 10: ASTHENEIAI, 11: MOROI };
 const d12i = () => Math.floor(Math.random() * 12);
 
@@ -6554,21 +6573,34 @@ class CreationScene extends Phaser.Scene {
       }
       case "aretai": {
         const left = this.pointsLeft();
-        head("What are you good at?", `Your twelve Aretai, the excellences. As ${aStage(this.ls.name)}, spread ${this.ls.aretaiPoints} points among them: 3 is ordinary, ${ARETAI_MAX_AT_CREATION} the most you can start with (before what your upbringing and training add, shown in gold). Higher means that kind of work goes better and costs you less.`);
+        head("What are you good at?", `Your twelve Aretai, the excellences. As ${aStage(this.ls.name)}, spread ${this.ls.aretaiPoints} points among them: 3 is ordinary, ${ARETAI_MAX_AT_CREATION} the most you can start with (before what your upbringing and training add, shown in gold). Higher means that kind of work goes better and costs you less. Each Element's three Aretai, added up, are its Essence: the pool that kind of work draws on, refilling as you rest.`);
         txt(X, 168, left ? `Points left: ${left}` : "All points spent.", 14, left ? "#fbe39a" : "#9ad07a");
         button(X + 160, 169, "Suggest for me", () => { this.suggestAretai(); this.note = ""; this.draw(); }, true, 12);
         button(X + 290, 169, "Even", () => { this.aretai = Object.fromEntries(ARETAI_ORDER.map((a) => [a, 1])); this.fitAretai(); this.draw(); }, true, 12);
         fates("Let the Fates choose", () => { this.fatesAretai(); this.fitEx(); this.note = ""; this.draw(); });
-        ARETAI_ORDER.forEach((a, i) => {
-          const y = 196 + i * 28, v = this.aretai[a], b = this.bonus(a);
-          txt(X, y, a, 14, lighten(WHEEL[i].color, 0.45));
-          button(X + 78, y - 1, "−", () => { if (this.aretai[a] > 1) { this.aretai[a]--; this.note = ""; this.draw(); } }, v > 1, 16);
-          txt(X + 102, y, `${v}`, 14).setOrigin(0.5, 0);
-          button(X + 114, y - 1, "+", () => { if (this.pointsLeft() > 0 && this.aretai[a] < ARETAI_MAX_AT_CREATION) { this.aretai[a]++; this.note = ""; this.draw(); } }, left > 0 && v < ARETAI_MAX_AT_CREATION, 16);
-          txt(X + 134, y, b ? `+${b} = ${Math.min(12, v + b)}` : "", 12, "#fbe39a");
-          txt(X + 196, y + 1, ARETAI_PLAIN[a], 11, "#c9b48f", { wordWrap: { width: PW - 200 } });
-        });
-        txt(X, 534, ESSENCE_PLAIN, 10, "#8d877b", { wordWrap: { width: PW } });
+        // Grouped by Element. Each group opens with its Essence: a bar of its three Aretai end to end (with what upbringing
+        // and training add), so the pool you'll have is plainly their sum. Every kind of work spends one of the four.
+        const eg = this.add.graphics(); root.add(eg);
+        let ry = 194;
+        for (const grp of ESSENCE_GROUPS) {
+          const tot = grp.aretai.map((a) => Math.min(12, this.aretai[a] + this.bonus(a))), pool = tot.reduce((n, v) => n + v, 0), css = `#${grp.col.toString(16).padStart(6, "0")}`;
+          txt(X, ry, `${grp.el}`, 13, css).setFontStyle("bold");
+          const bw = essenceBar(eg, X + 58, ry + 5, tot, grp.col, 4, 7);
+          txt(X + 58 + bw + 8, ry + 1, `= ${pool} ${grp.el} Essence: ${grp.does}`, 11, "#c9b48f");
+          eg.fillStyle(grp.col, 0.55).fillRect(X - 9, ry + 19, 2, 3 * 25 - 5);
+          ry += 19;
+          grp.aretai.forEach((a, k) => {
+            const y = ry, v = this.aretai[a], b = this.bonus(a);
+            root.add(this.add.rectangle(X, y + 3, 9, 9, essenceShade(grp.col, k)).setOrigin(0, 0).setStrokeStyle(1, 0x1f1712));
+            txt(X + 14, y, a, 14, lighten(WHEEL[ARETAI_ORDER.indexOf(a)].color, 0.45));
+            button(X + 86, y - 1, "−", () => { if (this.aretai[a] > 1) { this.aretai[a]--; this.note = ""; this.draw(); } }, v > 1, 16);
+            txt(X + 110, y, `${v}`, 14).setOrigin(0.5, 0);
+            button(X + 122, y - 1, "+", () => { if (this.pointsLeft() > 0 && this.aretai[a] < ARETAI_MAX_AT_CREATION) { this.aretai[a]++; this.note = ""; this.draw(); } }, left > 0 && v < ARETAI_MAX_AT_CREATION, 16);
+            txt(X + 142, y, b ? `+${b} = ${Math.min(12, v + b)}` : "", 12, "#fbe39a");
+            txt(X + 202, y + 1, ARETAI_PLAIN[a].replace(/ \((Earth|Water|Air|Fire)\)$/, ""), 11, "#c9b48f", { wordWrap: { width: PW - 206 } });
+            ry += 25;
+          });
+        }
         break;
       }
       case "skills": {
@@ -6687,6 +6719,7 @@ class CreationScene extends Phaser.Scene {
       ["birth", "Raised", `${br.name.replace(/^The /, "in the ")}: ${(BIRTH_FLAVOR[br.name] ?? "").replace(/^./, (c) => c.toLowerCase())}`],
       ["training", "Trained", `in ${tr.name.toLowerCase()}, ${TRAIN_FLAVOR[tr.name] ?? ""}`],
       ["aretai", "Best at", best.map((a) => `${a} ${total(a)}`).join(", ")],
+      ["aretai", "Essences", ESSENCE_GROUPS.map((g) => `${g.el} ${g.aretai.reduce((n, a) => n + total(a), 0)}`).join(" · ")],
       ["skills", "Skilled in", (() => { this.fitEx(); const l = EXPERTISES.filter((e) => (this.exPts[e.id] ?? 0) + this.exFree(e.id)).map((e) => `${e.name} ${(this.exPts[e.id] ?? 0) + this.exFree(e.id)}`); return l.length ? l.join(", ") : "nothing yet"; })()],
       ["gift", "Gift", (this.fitGift(), `${TH[this.gift].name} (${TH[this.gift].arete})`)],
       ["gods", "The gods", fav.length ? fav.join(", ") : "none in particular"],
@@ -17102,32 +17135,43 @@ class UIScene extends Phaser.Scene {
     stat(sy, "Energy", `${Math.round(100 - G.data.fatigue)} / 100`); sy += 18;
     stat(sy, "Life Thread", `${G.data.lifeThread} of ${G.data.threadMax}`, "#e8c0b0"); sy += 18;
     stat(sy, "Health · Stealth", `${G.data.health} · ${G.data.stealth}${G.gear.stealth ? ` (${G.stealthNow(false)} in your gear)` : ""}`); sy += 18;
-    stat(sy, "Essence (E W A F)", (["Earth", "Water", "Air", "Fire"] as const).map((k) => Math.round(G.essenceMax[k])).join(" · ")); sy += 18;
     stat(sy, "Purse", money(G.data.silver), "#fbe39a"); sy += 18;
     const ml = G.data.meal;
     if (ml.aretai && ml.aretai.until > G.absHour) { stat(sy, "Fed", `${ml.aretai.ar} +${ml.aretai.n}`); sy += 18; }
     sy += 6;
     // The Aretai, in the order of the Wheel, with the cost to raise each.
     const ax = x0 + 246;
-    root.add(this.add.text(ax, y0 + 60, "ARETAI  (spend Ambrosia to raise)", { ...font, fontSize: "12px", color: "#c9b48f" }));
-    WHEEL.forEach((w, i) => {
-      const y = y0 + 80 + i * 22, v = G.data.aretai[w.aretai] ?? 0, cost = raiseCost(v);
-      root.add(this.add.rectangle(ax, y + 4, 10, 10, Phaser.Display.Color.HexStringToColor(w.color).color).setOrigin(0, 0));
-      root.add(this.add.text(ax + 16, y, `${w.aretai}`, { ...font, fontSize: "14px", color: w.aretai === first || w.aretai === second ? "#fbe39a" : "#f2e6c9" }));
-      root.add(this.add.text(ax + 112, y, `${v}`, { ...font, fontSize: "14px" }).setOrigin(1, 0));
-      root.add(this.add.text(ax + 124, y + 2, `${w.god} · ${w.benefit}`, { ...font, fontSize: "10px", color: "#a89a80" }));
-      const ok = G.data.currencies.Ambrosia >= cost && v < 12;
-      const t = this.add.text(ax + 548, y + 1, v >= 12 ? "at its peak" : `+1: ${cost} Ambrosia`, { ...font, fontSize: "11px", color: ok ? "#f2e6c9" : "#6d675b" }).setOrigin(1, 0);
-      if (ok) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
-        G.data.currencies.Ambrosia -= cost; G.data.aretai[w.aretai] = v + 1;
-        G.essenceMax = essencePools(G.data.aretai);
-        G.say(`Your ${w.aretai} rises to ${v + 1}.`);
-        this.buildSelf();
+    root.add(this.add.text(ax, y0 + 60, "ARETAI AND THE ESSENCES THEY FILL  (spend Ambrosia to raise)", { ...font, fontSize: "12px", color: "#c9b48f" }));
+    // Grouped by Element: each Essence's pool is drawn as a bar of its three Aretai end to end, and each Aretai's
+    // swatch is its own share's shade, so you can see what the pool is made of.
+    const eg = this.add.graphics(); root.add(eg);
+    let ry = y0 + 80;
+    for (const grp of ESSENCE_GROUPS) {
+      const vals = grp.aretai.map((a) => G.data.aretai[a] ?? 0), pool = vals.reduce((n, v) => n + v, 0), css = `#${grp.col.toString(16).padStart(6, "0")}`;
+      root.add(this.add.text(ax, ry, grp.el, { ...font, fontSize: "13px", color: css, fontStyle: "bold" }));
+      const bw = essenceBar(eg, ax + 56, ry + 5, vals, grp.col, 5, 7);
+      root.add(this.add.text(ax + 56 + bw + 8, ry + 1, `= ${pool} ${grp.el} Essence (${grp.does})`, { ...font, fontSize: "11px", color: "#c9b48f" }));
+      eg.fillStyle(grp.col, 0.55).fillRect(ax - 7, ry + 18, 2, 3 * 22 - 4); // the three that fill it
+      ry += 18;
+      grp.aretai.forEach((ar, k) => {
+        const w = WHEEL.find((x) => x.aretai === ar)!, y = ry, v = G.data.aretai[ar] ?? 0, cost = raiseCost(v);
+        root.add(this.add.rectangle(ax, y + 4, 10, 10, essenceShade(grp.col, k)).setOrigin(0, 0).setStrokeStyle(1, 0x1f1712));
+        root.add(this.add.text(ax + 16, y, `${ar}`, { ...font, fontSize: "14px", color: ar === first || ar === second ? "#fbe39a" : "#f2e6c9" }));
+        root.add(this.add.text(ax + 112, y, `${v}`, { ...font, fontSize: "14px" }).setOrigin(1, 0));
+        root.add(this.add.text(ax + 124, y + 2, `${w.god} · ${w.benefit}`, { ...font, fontSize: "10px", color: "#a89a80" }));
+        const ok = G.data.currencies.Ambrosia >= cost && v < 12;
+        const t = this.add.text(ax + 548, y + 1, v >= 12 ? "at its peak" : `+1: ${cost} Ambrosia`, { ...font, fontSize: "11px", color: ok ? "#f2e6c9" : "#6d675b" }).setOrigin(1, 0);
+        if (ok) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
+          G.data.currencies.Ambrosia -= cost; G.data.aretai[ar] = v + 1;
+          G.essenceMax = essencePools(G.data.aretai);
+          G.say(`Your ${ar} rises to ${v + 1}, and your ${grp.el} Essence deepens to ${pool + 1}.`);
+          this.buildSelf();
+        });
+        root.add(t);
+        ry += 22;
       });
-      root.add(t);
-    });
-    // The cosmic currencies, and where you stand with the gods.
-    let y = y0 + 80 + 12 * 22 + 8;
+    }
+    let y = ry + 8;
     if (b) {
       root.add(this.add.text(ax, y, `Hamartia: ${b.hamartia[0]}. ${b.hamartia[1]}${G.data.flaw?.weak ? ` Weakened now: ${G.data.flaw.weak.why}; mended by ${G.data.flaw.weak.mend}.` : FLAW_RULES[b.hamartia[0]] ? ` (Mended by ${FLAW_RULES[b.hamartia[0]].mendWords}.)` : ""}\nAstheneia: ${b.astheneia[0]}. ${b.astheneia[1]}\nMoros: hidden by the Fates.`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 548 }, lineSpacing: 1 }));
     }
