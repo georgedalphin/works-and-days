@@ -14436,7 +14436,7 @@ class VillageScene extends PlayScene {
     for (const h of this.hens) {
       h.img.setVisible(G.isDay);
       if (this.paused || !G.isDay) continue;
-      if (h.peck > 0) { h.peck -= dt; h.img.setFrame(Math.floor(h.peck * 6) % 2); continue; }
+      if (h.peck > 0) { h.peck -= dt; h.img.setFrame(Math.floor(Math.max(0, h.peck) * 6) % 2); continue; } // (peck can dip just below 0: frame -1 does not exist)
       h.img.setFrame(0);
       if ((h.t -= dt) > 0) continue;
       h.t = 1 + Math.random() * 3;
