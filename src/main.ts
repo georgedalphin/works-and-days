@@ -60,6 +60,7 @@ import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "./mythborn";
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
 import { rollPlace, PLACES } from "./places";
+import { NYMPHS, NYMPH_CHANCE, NYMPH_HINT, AT_EASE, PLEASED, DEAR, WED_HEART, WED_FAVOR, LOVE_GAIN, LIKE_GAIN, HATE_LOSS, likeHint, newNymph, heartWord, moodOf as nymphMood, type NymphRec, type NymphKind } from "./nymphs";
 import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
@@ -140,6 +141,8 @@ interface Target { x: number; y: number; label: string; act: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
 /** Livestock: never a target for your weapons. */
 const TAME = new Set<string>(["goat", "sheep"]);
+/** Things you'd not hand someone as a present: tools, what you wear, places you set down. */
+const TOOLISH = (id: string) => { const k = ITEMS[id]?.kind; return k === "tool" || k === "place" || !!WEAR[id]; };
 /** Draw order for things anchored at their bottom edge (props, furniture, hens, figures drawn from the feet).
  *  People and creatures sort by their middle, 8 px above their feet; this puts such a thing on the same footing,
  *  so you are drawn behind it only when your feet are level with its foot or above (further back). */
@@ -652,12 +655,13 @@ const aiolosPace = () => { const a = G.data.aretai.Aiolos ?? 3; return (a <= 6 ?
 /** How much a full sprint adds to your pace, from Aiolos too: +60% at 1, +85% at 6 (as it was), +115% at 12. */
 const aiolosDash = () => 0.6 + 0.05 * ((G.data.aretai.Aiolos ?? 3) - 1) + 0.02 * G.ex("sprint");
 /** Energy a stadion walked costs (each new stretch of the wild on foot): 3 at Aiolos 3, nothing by Aiolos 10. */
-const stadionCost = () => th("endurance") ? 0 : Math.max(0, 3 - 0.43 * ((G.data.aretai.Aiolos ?? 3) - 3)) * Math.max(0.5, 1 - 0.1 * G.ex("running")); // Distance Running: a tenth less a level
+const stadionCost = () => th("endurance") || G.blessed("nymph_oread") ? 0 : Math.max(0, 3 - 0.43 * ((G.data.aretai.Aiolos ?? 3) - 3)) * Math.max(0.5, 1 - 0.1 * G.ex("running")); // Distance Running: a tenth less a level
 let stadionTold = false;
 /** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
 const sneakMult = () => th("invisible") ? 0.15 : Math.max(0.3, 0.55 - 0.035 * ((G.data.aretai.Metis ?? 3) - 3) - 0.02 * G.ex("silent"));
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
-  return [ELEMENT_OF[aretai] ?? "Earth", skillCost(effort, G.data.aretai[aretai] ?? 3) * G.hourDiscount(aretai)];
+  const el = ELEMENT_OF[aretai] ?? "Earth";
+  return [el, skillCost(effort, G.data.aretai[aretai] ?? 3) * G.hourDiscount(aretai) * (el === "Earth" && G.blessed("nymph_dryad") ? 0.8 : 1)]; // a dryad's blessing: the earth works with you
 }
 /**
  * Pay for a piece of work: Essence from the element of the Aretai it tests, cheaper the more skilled you are
@@ -969,7 +973,7 @@ abstract class PlayScene extends Phaser.Scene {
   setupInput() {
     // Scenes are reused when they restart: begin each visit with no arrows in the air.
     this.spots = []; inDark = false;
-    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.swimming = false; this.fish = undefined;
+    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
     this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; this.spearChecked = false;
     this.arrows = []; this.pickups = []; this.cooldown = 0; this.aiming = false; this.knock = 0; this.invuln = 0;
     this.aimGfx = this.add.graphics().setDepth(100000);
@@ -2437,6 +2441,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.drawAim();
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.combatTick(dt);
+    this.nymphTick(dt);
     this.updateFocus(); this.updateGhost();
     if (this.ambience) { this.maybeSign(dt); this.maybeOmen(dt); }
     if (this.spearBy === "key" && Phaser.Input.Keyboard.JustUp(this.keys.SPACE)) this.releaseSpear();
@@ -2711,7 +2716,7 @@ abstract class PlayScene extends Phaser.Scene {
     const fresh = (id: string) => !G.data.songs.includes(id) && SING.heard[id] !== G.dayNumber;
     const w = this as unknown as { naiad?: Phaser.GameObjects.Image; satyrs?: Phaser.GameObjects.Image[] };
     const dist = (o?: Phaser.GameObjects.Image) => (o && o.visible ? Math.hypot(o.x - this.player.x, o.y - this.player.y) : 1e9);
-    if (fresh("naiad") && rungOf(mythRec("naiad").days) >= 1 && dist(w.naiad) < 170 && R < 0.05) return this.hearSong(melody("naiad"), "nymph", `${mythRec("naiad").name} is singing softly to herself in the spring`, w.naiad!.x, w.naiad!.y - 10);
+    { const nh = this.nymphHere; if (fresh("naiad") && nh && nh.img.visible && (nh.rec.rel >= AT_EASE || nh.wed) && dist(nh.img as unknown as Phaser.GameObjects.Image) < 170 && R < 0.05) return this.hearSong(melody("naiad"), "nymph", `${nh.rec.name} is singing softly to herself ${nh.rec.kind === "dryad" ? "in her tree" : nh.rec.kind === "oread" ? "on the rocks" : nh.rec.kind === "nereid" ? "in the waves" : "in the spring"}`, nh.img.x, nh.img.y - 10); }
     if (fresh("revel") && rungOf(mythRec("satyrs").days) >= 1 && dist(w.satyrs?.[0]) < 190 && R < 0.05) return this.hearSong(melody("revel"), "syrinx", "The satyrs strike up a tune on their pipes", w.satyrs![0].x, w.satyrs![0].y - 10);
     if (fresh("nightingale") && h > dl - 1.5 && h < dl + 1.5 && [1, 2, 3, 9].includes(terr) && R < 0.006) return this.hearSong(melody("nightingale"), "bird", "In the dusk, a nightingale begins to sing");
     if (fresh("lark") && h < 1.5 && [1, 3, 10].includes(terr) && R < 0.006) return this.hearSong(melody("lark"), "bird", "A crested lark goes up singing into the dawn");
@@ -2854,6 +2859,151 @@ abstract class PlayScene extends Phaser.Scene {
     if (pw?.twice) this.time.delayedCall(150, () => { if (a.sprite.active && a.state !== "dead" && a.state !== "gone") { SOUND.sfx("grunt"); this.hitOne(a, tool, cestus, st, pw); } });
     return true;
   }
+  // ---------------------------------------------------------------- nymphs at home (nymphs.ts)
+  /** The nymph on this screen (or your nymph wife on the farm): her sprite, home and what she's doing. */
+  nymphHere?: { rec: NymphRec; img: Phaser.GameObjects.Sprite; hx: number; hy: number; water?: [number, number]; st: "idle" | "sway" | "walk" | "twirl" | "sit" | "bathe" | "tree"; t: number; gx: number; gy: number; wed: boolean; nearSaid?: boolean; vitT: number; walkT: number };
+  /** Put her in the scene by her home (hx, hy: where she stands; water: where she bathes), with a target to speak to her. */
+  spawnNymph(rec: NymphRec, hx: number, hy: number, water?: [number, number], wed = false) {
+    const img = this.add.sprite(hx, hy, `nymph_${rec.kind}`, 0).setOrigin(0.5, 1).setDepth(footDepth(hy));
+    const nh = this.nymphHere = { rec, img, hx, hy, water, st: "idle" as const, t: 1 + Math.random() * 2, gx: hx, gy: hy, wed, vitT: 0, walkT: 0 };
+    const sc = this, def = NYMPHS[rec.kind];
+    this.targets.push({ get x() { return nh.img.x; }, get y() { return nh.img.y - 4; }, get label() { return !nh.img.visible || nh.img.alpha < 0.3 ? "" : wed ? `Speak with ${rec.name}` : rec.rel >= AT_EASE ? `Speak with ${rec.name}, the ${def.title.toLowerCase()}` : G.lore(def.lore) >= 1 ? `Approach the ${def.title.toLowerCase()}` : "Approach the woman"; }, act: () => sc.talkNymph() });
+  }
+  /** Is she here and to be seen? (By day; a Nereid wife is at sea two days a week.) */
+  nymphPresent() {
+    const nh = this.nymphHere; if (!nh) return false;
+    if (!G.isDay) return false;
+    if (nh.wed && nh.rec.kind === "nereid" && G.dayNumber % 7 >= 5) return false;
+    return true;
+  }
+  /** Each frame: she idles about her home (strolls, sways, twirls, sits, bathes, slips into her tree), shy of strangers; pleased, her nearness refreshes you. */
+  nymphTick(dt: number) {
+    const nh = this.nymphHere; if (!nh || !nh.img.active) return;
+    const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], present = this.nymphPresent();
+    s.setVisible(present);
+    if (!present || this.paused) return;
+    const d = Math.hypot(s.x - this.player.x, s.y - this.player.y), shy = !nh.wed && rec.rel < AT_EASE && d < 56;
+    nh.t -= dt;
+    const water = !!nh.water, pick = () => {
+      const r = Math.random();
+      if (shy) return "idle";
+      if (water && r < (rec.kind === "nereid" ? 0.4 : 0.22)) return "bathe";
+      if (rec.kind === "dryad" && r < 0.12) return "tree";
+      if (r < 0.42) return "walk"; if (r < 0.58) return "sway"; if (r < 0.74) return "twirl"; if (r < 0.88) return "sit";
+      return "idle";
+    };
+    if (nh.t <= 0 || (shy && nh.st !== "idle")) {
+      const st = shy ? "idle" : pick() as typeof nh.st; nh.st = st;
+      nh.t = st === "walk" ? 4 : st === "twirl" ? 1.4 + Math.random() : st === "sit" ? 4 + Math.random() * 5 : st === "bathe" ? 5 + Math.random() * 6 : st === "tree" ? 3 + Math.random() * 3 : 1.5 + Math.random() * 2.5;
+      if (st === "walk") { const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 30; nh.gx = nh.hx + Math.cos(a) * r; nh.gy = nh.hy + Math.sin(a) * r * 0.6; if (this.blockedAt(nh.gx, nh.gy - 2)) { nh.gx = nh.hx; nh.gy = nh.hy; } }
+      if (st === "bathe") { nh.gx = nh.water![0]; nh.gy = nh.water![1] + 6; }
+      if (shy) { nh.gx = nh.hx; nh.gy = nh.hy; }
+    }
+    // Moving toward her goal (walking, going to the water, or drawing back from a stranger).
+    const gx = nh.st === "walk" || nh.st === "bathe" || shy ? nh.gx : s.x, gy = nh.st === "walk" || nh.st === "bathe" || shy ? nh.gy : s.y, dd = Math.hypot(gx - s.x, gy - s.y);
+    if (dd > 1) { const sp = Math.min(dd, (shy ? 28 : 14) * dt); s.x += (gx - s.x) / dd * sp; s.y += (gy - s.y) / dd * sp; if (Math.abs(gx - s.x) > 0.5) s.setFlipX(gx < s.x); nh.walkT += dt; }
+    let frame = 0;
+    if (nh.st === "sway") frame = 1;
+    else if (nh.st === "twirl") { frame = 2 + (Math.floor(nh.t / 0.16) % 2); }
+    else if (nh.st === "sit") frame = 4;
+    else if (nh.st === "bathe") frame = dd < 3 ? 5 : Math.floor(nh.walkT / 0.3) % 2;
+    else if (dd > 1) frame = Math.floor(nh.walkT / 0.3) % 2;
+    s.setFrame(frame).setDepth(footDepth(s.y));
+    // Her shimmer; a dryad melting into her tree and out; a stranger's nymph half gone when you come close.
+    const tree = nh.st === "tree" ? Math.min(1, Math.min(nh.t, 3 - Math.min(3, nh.t)) * 1.2) : 0;
+    s.setAlpha(shy ? 0.35 : Math.max(0, (0.9 + 0.1 * Math.sin(this.time.now / 500)) * (1 - tree)));
+    // Pleased (or wed): her nearness fills her Element's Essence twice as fast; a naiad's mends you too.
+    if ((rec.rel >= PLEASED || nh.wed) && d < 140) {
+      const el = def.element, mx = G.essenceMax[el];
+      G.essence[el] = Math.min(mx, G.essence[el] + mx / ESSENCE.refillSeconds * dt);
+      if (rec.kind === "naiad" && G.data.vitality < G.vitalityMax && (nh.vitT += dt) >= 20) { nh.vitT = 0; G.heal(1); }
+      if (!nh.nearSaid) { nh.nearSaid = true; G.say(`Near ${rec.name}, your ${el} comes back quickly${rec.kind === "naiad" ? ", and your hurts mend" : ""}.`); }
+    }
+  }
+  /** Speaking with a nymph: gifts (what she loves, likes and can't bear), talk (and what she lets slip), her daily gift, and at the last a wedding. */
+  talkNymph(said?: string) {
+    const nh = this.nymphHere; if (!nh) return;
+    const u = ui(this), rec = nh.rec, def = NYMPHS[rec.kind], today = G.dayNumber, wed = nh.wed;
+    const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    loreTo(def.lore, 1);
+    const known = rec.rel >= AT_EASE || wed;
+    const title = known ? `${rec.name}${wed ? "" : `, the ${def.title.toLowerCase()}`}` : `A ${def.title.toLowerCase()}`;
+    const hearts = wed ? "your wife" : `${heartWord(rec.rel)} · heart ${Math.floor(rec.rel * 2) / 2} of ${WED_HEART}`;
+    const sub = `${def.title} of ${def.home.replace(/^her /, "")} · ${def.god} · ${hearts}`;
+    const opts: { label: string; fn: () => void }[] = [];
+    const again = (msg: string) => this.talkNymph(msg);
+    const before = rec.rel;
+    /** Her heart crossing a mark: name, her daily gift, her keepsake, the wedding's door. */
+    const marks = () => {
+      const out: string[] = [];
+      if (before < AT_EASE && rec.rel >= AT_EASE) { out.push(`She tells you her name: ${rec.name}.`); if (rec.told < 1) { rec.told = 1; out.push(`And then, almost shyly: "${NYMPH_HINT[rec.loves[0]] ?? `I love ${ITEMS[rec.loves[0]].name.toLowerCase()}.`}"`); } }
+      if (before < PLEASED && rec.rel >= PLEASED) { const v = G.addFavor(def.god, 1, 8); loreTo(def.lore, 2); out.push(`She is pleased with you now: she'll share something each day, and near her your ${def.element} comes back quickly. (${favorNow(def.god, v)})`); }
+      if (before < 4 && rec.rel >= 4 && rec.told < 2) { rec.told = 2; out.push(`"${NYMPH_HINT[rec.loves[1]] ?? `I love ${ITEMS[rec.loves[1]].name.toLowerCase()}.`}"`); }
+      if (before < DEAR && rec.rel >= DEAR && !rec.keepsake) { rec.keepsake = true; const [it, n, what] = def.keepsake; const v = G.addFavor(def.god, 1, 9); out.push(`She presses something into your hand: ${what}. (${give(it, n)}; ${favorNow(def.god, v)})`); }
+      if (before < WED_HEART && rec.rel >= WED_HEART) { G.earn("Kleos", 1, `beloved of a ${def.title.toLowerCase()}`); const v = G.addFavor(def.god, 1, 10); out.push(`She is devoted to you. (${favorNow(def.god, v)}) If her god favors you well (${def.god} at ${WED_FAVOR}) and you bring a garland, you might ask for her hand.`); }
+      return out.length ? `\n\n${out.join(" ")}` : "";
+    };
+    const held = G.selectedItem;
+    if (held && rec.giftDay !== today && !TOOLISH(held.id)) opts.push({ label: `Give her your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
+      const id = held.id, nm = ITEMS[id].name.toLowerCase();
+      if (rec.loves.includes(id)) {
+        G.removeItem(id, 1); rec.giftDay = today; rec.rel = Math.min(12, rec.rel + LOVE_GAIN); if (!rec.known.includes(id)) rec.known.push(id);
+        const i = rec.loves.indexOf(id), guessed = rec.told < i + 1; if (guessed) rec.told = i + 1;
+        G.note(`nymph:${rec.kind}`); if (wed) G.note("love");
+        again(`${pick([`Her eyes go wide. "${nm[0].toUpperCase() + nm.slice(1)}! ${guessed ? "How did you know?" : "You remembered!"}" She holds it to her heart and spins round twice.`, `She gasps, and laughs, and takes it in both hands as if it might fly away.`, `For a moment she can't speak. Then she kisses your cheek, quick as a bird, and runs off a few steps, and comes back.`])} (She loves it.)${marks()}`);
+      } else if (rec.likes.includes(id)) {
+        G.removeItem(id, 1); rec.giftDay = today; rec.rel = Math.min(12, rec.rel + LIKE_GAIN); if (!rec.known.includes(id)) rec.known.push(id);
+        G.note(`nymph:${rec.kind}`); if (wed) G.note("love");
+        again(`${pick([`She smiles and tucks it away. "That's kind of you."`, `"Oh, that's nice." She turns it over in her fingers, pleased.`, `She takes it and hums a little, which you think is a good sign.`])} (She likes it.)${marks()}`);
+      } else if (rec.hates.includes(id)) {
+        G.removeItem(id, 1); rec.giftDay = today; rec.rel = Math.max(0, rec.rel - HATE_LOSS); if (!rec.known.includes(`!${id}`)) rec.known.push(`!${id}`);
+        again(`${pick([`She recoils. "Take that away from me!" It lands somewhere in the bushes.`, `Her face goes cold as winter water. "You thought I would want that?"`])} (She can't bear it.)`);
+      } else again(`${pick([`She looks at it, and at you, and gives it back. "That's yours, not mine."`, `She tilts her head. "What would I do with that?" She hands it back gently.`, `"No," she says, not unkindly. "But you're sweet to think of me."`])} (It doesn't move her. She gives it back.)`);
+    } });
+    if (rec.talkDay !== today) opts.push({ label: wed ? "Sit and talk with her" : "Talk with her", fn: () => {
+      rec.talkDay = today; if (wed) G.note("love");
+      let extra = "";
+      if (known && rec.told < 1) { rec.told = 1; extra = ` "${NYMPH_HINT[rec.loves[0]] ?? ""}"`; }
+      else if (rec.rel >= 4 && rec.told < 2) { rec.told = 2; extra = ` "${NYMPH_HINT[rec.loves[1]] ?? ""}"`; }
+      else { const unk = rec.likes.filter((l) => !rec.known.includes(l)); if (unk.length && (known || Math.random() < 0.5)) { const l = pick(unk); rec.known.push(l); extra = ` ${likeHint(ITEMS[l].name)}`; } }
+      if (!known && rec.rel === 0 && !extra) extra = " She won't say more to a stranger. Bring her something she loves.";
+      again(`${pick(def.lines[nymphMood(rec.rel, wed)])}${extra}`);
+    } });
+    if ((rec.rel >= PLEASED || wed) && rec.boonDay !== today) opts.push({ label: def.boon.label, fn: () => {
+      rec.boonDay = today; let what = "";
+      if (rec.kind === "dryad") { G.bless("nymph_dryad", 1); G.addFatigue(-25); const gifts: [string, number][] = [["Honey", 1], ["Figs", 2], ["Cornel", 3], ["OakLeaves", 2]]; const [it, n] = gifts[Math.floor(Math.random() * gifts.length)]; what = ` (+25 Energy; Earth work costs less today; ${give(it, n)})`; }
+      if (rec.kind === "naiad") { const h = G.vitalityMax - G.data.vitality; G.heal(h); G.addFatigue(-30); what = ` (+${Math.ceil(h)} Vitality, +30 Energy)`; }
+      if (rec.kind === "nereid") { G.bless("nymph_nereid", 1); const gifts: [string, number][] = [["Pearl", 1], ["Coral", 1], ["Murex", 2], ["Salt", 2]]; const [it, n] = gifts[Math.floor(Math.random() * gifts.length)]; what = ` (You can't drown today. "Tomorrow: ${tomorrowWords()}." ${give(it, n)})`; }
+      if (rec.kind === "oread") { G.bless("nymph_oread", 1); const finds: [string, number][] = [["RockCrystal", 1], ["MountainTea", 3], ["Electrum", 1], ["Marble", 1], ["Thyme", 3]]; const [it, n] = finds[Math.floor(Math.random() * finds.length)]; what = ` (Walking costs no Energy today, and drops won't hurt you; she shows you ${give(it, n)})`; }
+      G.note(`nymph:${rec.kind}`); if (wed) G.note("love");
+      again(`${def.boon.text}${what}`);
+    } });
+    // The wedding: her heart at 10, her god's favor, a garland in your hand, and no one else's husband or wife.
+    if (!wed && rec.rel >= WED_HEART) {
+      const fav = G.favor(def.god), spouse = G.spouse;
+      opts.push({ label: spouse ? `(You are already wed to ${spouse.name})` : fav < WED_FAVOR ? `(${def.god} must favor you more: ${fav} of ${WED_FAVOR})` : G.count("Garland") ? "Offer her a garland, and ask for her hand" : "(Bring a garland to ask for her hand)", fn: () => {
+        if (spouse || fav < WED_FAVOR || !G.count("Garland")) return;
+        this.wedNymph();
+      } });
+    }
+    const first = said ?? pick(def.lines[nymphMood(rec.rel, wed)]);
+    const knowsLine = known && !wed ? `\n\n(${[rec.told >= 1 ? `She loves ${rec.loves.slice(0, rec.told).map((l) => ITEMS[l].name.toLowerCase()).join(" and ")}` : "", rec.known.filter((k) => !k.startsWith("!") && rec.likes.includes(k)).length ? `likes ${rec.known.filter((k) => !k.startsWith("!") && rec.likes.includes(k)).map((l) => ITEMS[l].name.toLowerCase()).join(", ")}` : "", rec.known.some((k) => k.startsWith("!")) ? `can't bear ${rec.known.filter((k) => k.startsWith("!")).map((k) => ITEMS[k.slice(1)].name.toLowerCase()).join(", ")}` : ""].filter(Boolean).join("; ") || "You don't know yet what she loves"}.${rec.giftDay === today ? " She's had a gift from you today." : ""})` : "";
+    u.showTalk(title, sub, first + knowsLine, opts);
+  }
+  /** She says yes, and her place comes home with her. */
+  wedNymph() {
+    const nh = this.nymphHere!, rec = nh.rec, def = NYMPHS[rec.kind], u = ui(this);
+    G.removeItem("Garland", 1);
+    rec.married = true;
+    const f: Friend = { id: `nymph_${rec.seed}`, name: rec.name, female: true, age: "adult", look: { tunic: def.pal.gown, hair: def.pal.hair, skin: def.pal.skin }, extras: {}, from: "road", trade: "nymph", title: `a ${def.title.toLowerCase()}`, role: "spouse", chore: "hearth", since: G.dayNumber, nymph: rec.kind };
+    (G.data.friends ??= []).push(f);
+    G.data.nymphWife = { ...rec, married: true };
+    const h = G.addFavor("Hera", 1, 10), g = G.addFavor(def.god, 1, 12), a = G.addFavor("Aphrodite", 1, 10); G.earn("Pathos", 1, "you were married"); G.earn("Kleos", 2, `you wed a ${def.title.toLowerCase()}`);
+    const how = { dryad: `She breaks a living shoot from her oak and gives it to you. "Plant it by your door. When it takes, I'll come."`, naiad: `"Your well," she says. "Wells are only springs that someone loved enough to dig. I'll be in it by morning."`, nereid: `"I'll come in mortal shape, and live with you like a woman. But two days in seven I go home to the sea. My father would never forgive me otherwise."`, oread: `She lays her hand on a stone of her crag and it comes away in her hand like bread. "Set it by your door. I'll be in it."` }[rec.kind];
+    u.closeTalk(); nh.img.destroy(); this.nymphHere = undefined;
+    u.showTalk(rec.name, `your wife · ${def.title.toLowerCase()} of ${def.home.replace(/^her /, "")}`, `${rec.name} takes the garland and puts it on her own head, and laughs.\n\n${how}\n\nThere is no village wedding, no torches on the road: only the wind in the leaves, and somewhere, faintly, the sound of others of her kind singing. (${favorNow("Hera", h)}; ${favorNow(def.god, g)}; ${favorNow("Aphrodite", a)}; +1 Pathos; +2 Kleos)`, [{ label: "Go home to her", fn: () => u.closeTalk() }]);
+  }
+
   // ---------------------------------------------------------------- the fight: power moves, dodging, the shield
   /** Holding the attack: since when (performance.now; 0 not), and with what (the mouse button or Space). */
   chargeAt = 0; chargeBy: "mouse" | "key" = "mouse";
@@ -4098,7 +4248,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (!this.swimming) { this.swimming = true; G.say("Out of your depth: you're swimming. Every stroke costs breath (Air). Get to the shallows before it runs out."); }
     if (G.warded("Poseidon")) return;
     if (G.grace("Poseidon") >= 7) return; // the Wave-Master cannot drown
-    if (th("endurance") || th("current")) return; // Inexhaustible Endurance, Current Rider
+    if (th("endurance") || th("current") || G.blessed("nymph_nereid")) return; // Inexhaustible Endurance, Current Rider, a Nereid's swim
     if ((this.swimT = (this.swimT ?? 0) + dt) >= 6) { this.swimT = 0; G.practice("swimming", 1); }
     const drain = skillCost(2.5, G.data.aretai.Kardia ?? 3) * Math.max(0.5, 1 - 0.1 * G.ex("swimming")) * dt * Math.max(0.4, 1 - 0.1 * G.boon("Poseidon")) * (G.grace("Poseidon") >= 4 ? 0.5 : 1); // a strong heart holds its breath (Kardia)
     if (G.essence.Air > drain) { G.essence.Air -= drain; return; }
@@ -4975,6 +5125,7 @@ abstract class PlayScene extends Phaser.Scene {
     const key = this.scene.key, out = ["Farm", "Wild", "Village", "Gym"].includes(key);
     let k = 0;
     for (const f of G.data.friends ?? []) {
+      if (f.nymph) continue; // a nymph wife keeps to her own place on the farm
       if (key === "House" && f.role === "spouse") this.addMate(f, "wander", Math.floor(homeNow().W / 2) * TILE + 8, (homeNow().H - 4) * TILE);
       else if (out && f.role === "follow" && f.with) { if (!this.boat && !this.underfoot()) this.addMate(f, "follow", this.player.x + (k % 2 ? 16 : -16), this.player.y + 10 + 6 * k); k++; }
       else if (key === "Farm" && G.isDay && f.role !== "follow" || key === "Farm" && G.isDay && f.role === "follow" && !f.with) this.addMate(f, "wander", DOOR_X + (Math.random() - 0.5) * 120, (DOOR.ty + 3) * TILE + Math.random() * 60);
@@ -7025,6 +7176,8 @@ class FarmScene extends PlayScene {
       const sc = this;
       this.targets.push({ x: sw.x, y: sw.y + 6, get label() { return sw.active && G.data.farmSwarm === G.dayNumber ? "Your bees have swarmed: take the cluster" : ""; }, act: () => { if (G.month.season !== "Spring" && G.data.farmSwarm === G.dayNumber) { G.data.farmSwarm = -1; sw.destroy(); return; } const ok = sc.catchSwarm("from the olive branch"); if (ok || G.count("Basket")) { G.data.farmSwarm = -1; sw.destroy(); } } });
     }
+    // A nymph wife: her place came home with her (nymphs.ts): the dryad's oak and the oread's stone east of the well,
+    // the naiad in the well, the Nereid about the house in mortal shape.
 
     this.physics.world.setBounds(0, 0, MW * TILE, MH * TILE);
     this.cameras.main.setBounds(0, 0, MW * TILE, MH * TILE);
@@ -7038,6 +7191,7 @@ class FarmScene extends PlayScene {
     G.data.entry = "";
     G.data.scene = "Farm";
     this.makePlayer(sx, sy);
+    { const wife = G.spouse?.nymph ? G.data.nymphWife : undefined; if (wife) this.setupNymphWife(wife); } // (after you: her tree stands in your way like any other)
     if (CHRONOS_FOX.now) { CHRONOS_FOX.now = false; this.time.delayedCall(1200, () => { this.fox = null; this.maybeFox(); }); } // a routine day broken off: a fox at the fold
     this.ambience = new Ambience(this, G, { outdoor: true, terrain: 3, layer: this.objects, chimneys: this.chimneys });
     this.player.setCollideWorldBounds(true);
@@ -7598,6 +7752,20 @@ class FarmScene extends PlayScene {
     this.soft?.removeTileAt(x, y); // worked soil shows through any soft grass edge
   }
 
+  /** Your nymph wife's place on the farm, and her. */
+  setupNymphWife(wife: NymphRec) {
+    const sx = 33, sy = 6, bx = sx * TILE + 8, by = (sy + 1) * TILE + 2;
+    let hx = DOOR_X + 40, hy = (DOOR.ty + 2) * TILE + 6;
+    if (wife.kind === "dryad" || wife.kind === "oread") {
+      for (let y = sy - 3; y <= sy + 1; y++) for (let x = sx - 2; x <= sx + 2; x++) { const t = this.objects.getTileAt(x, y)?.index ?? -1; if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); } } // (quietly: her tree was always going to stand here)
+      const img = this.add.image(bx, by, wife.kind === "dryad" ? "bigoak" : "nymph_rocks").setOrigin(0.5, 1).setDepth(standDepth(by));
+      const solids = this.physics.add.staticGroup(), b = solids.create(bx, by - 5, "") as Phaser.Physics.Arcade.Sprite;
+      b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(wife.kind === "dryad" ? 12 : img.width - 8, 8);
+      this.physics.add.collider(this.player, solids);
+      hx = bx + (wife.kind === "dryad" ? 20 : 4); hy = by + (wife.kind === "dryad" ? 6 : 12);
+    } else if (wife.kind === "naiad") { hx = WELL.tx * TILE + 8 + 22; hy = WELL.ty * TILE + 22; }
+    this.spawnNymph(wife, hx, hy, undefined, true);
+  }
   clearObject(x: number, y: number) {
     const tile = this.objects.getTileAt(x, y)?.index ?? -1;
     this.breakFx(x, y, tile);
@@ -9608,14 +9776,16 @@ class WildScene extends PlayScene {
   /** The Naiad by her pool, and the satyrs round their wine jar. */
   spawnMythborn() {
     this.naiad = undefined; this.satyrs = []; this.danceShadows = []; this.satyrsNoticed = false;
-    if (this.hasSpring) {
-      mythRec("naiad");
-      this.naiad = this.add.image(SPRING.x * TILE + 8, (SPRING.y + 2) * TILE + 10, "naiad").setDepth((SPRING.y + 3) * TILE);
-      this.tweens.add({ targets: this.naiad, alpha: 0.7, duration: 1400, yoyo: true, repeat: -1 });
-      const n = this.naiad;
-      this.targets.push({ x: n.x, y: n.y + 2, get label() { return n.visible ? (rungOf(mythRec("naiad").days) >= 1 ? `Speak with ${mythRec("naiad").name}` : "Approach the Naiad") : "The spring"; },
-        act: () => (n.visible ? ui(this).talkToMyth("naiad") : G.say(G.isDay ? "The pool is still. She has gone beneath for today." : "The pool is dark and still. She is somewhere beneath."))});
-      if (G.data.myth.naiad && G.data.myth.naiad.days === 0) G.say("A spring wells up here, clear and cold, and someone is watching you from the water.");
+    if (this.hasSpring) { // the Naiad of the spring near home, a nymph like the others now (what you'd built with her carries over)
+      const m = mythRec("naiad");
+      if (!this.rec.nymph) {
+        const r0 = newNymph("naiad", hashStr(`naiad:${G.data.seed}`), SPRING.x, SPRING.y + 2, [SPRING.x, SPRING.y]);
+        if (m.name) r0.name = m.name; r0.rel = Math.min(WED_HEART, rungOf(m.days) * 2); r0.met = m.days > 0; if (r0.rel >= AT_EASE) r0.told = 1;
+        this.rec.nymph = r0;
+      }
+      const n = this.rec.nymph;
+      if (!n.married) this.spawnNymph(n, SPRING.x * TILE + 8, (SPRING.y + 2) * TILE + 12, [SPRING.x * TILE + 8, SPRING.y * TILE + 10]);
+      if (!n.met) { n.met = true; G.say(NYMPHS.naiad.first); }
     }
     if (this.hasRevel) {
       mythRec("satyrs");
@@ -9665,10 +9835,11 @@ class WildScene extends PlayScene {
   /** Arrows among the Mythborn offend them and their god. */
   mythHit(x: number, y: number) {
     const near = (o?: Phaser.GameObjects.Image) => !!o && o.visible && Math.hypot(o.x - x, o.y + 3 - y) < 12;
-    if (near(this.naiad)) {
-      const rec = mythRec("naiad"); rec.gone = G.dayNumber; rec.days = Math.max(0, rec.days - 2);
-      G.addFavor("Artemis", -2); G.earn("Hubris", 1, "you shot at a nymph", "Artemis");
-      G.say("Your arrow cuts the water where the Naiad stood. She is gone, and the spring runs cold. (Artemis -2)");
+    const nh = this.nymphHere;
+    if (nh && nh.img.visible && Math.hypot(nh.img.x - x, nh.img.y - 8 - y) < 12) {
+      const god = NYMPHS[nh.rec.kind].god; nh.rec.rel = Math.max(0, nh.rec.rel - 2); nh.st = "idle"; nh.t = 0;
+      G.addFavor(god, -2); G.earn("Hubris", 1, "you shot at a nymph", god);
+      G.say(`Your shot flies where ${nh.rec.rel >= AT_EASE ? nh.rec.name : "the nymph"} stood, and she cries out. ${god} saw. (${god} −2; her heart −2)`);
       return true;
     }
     if (this.satyrs.some((s) => near(s))) {
@@ -11068,10 +11239,53 @@ class WildScene extends PlayScene {
   }
   get seaCoast() { return !!this.rec.shore && this.water.length > 20; }
 
+  /** A clear patch of w x h tiles (not path, water, edge or cliff) at least `far` px from you; its top-left tile, or null. */
+  clearPatch(w: number, h: number, far = 110): [number, number] | null {
+    for (let i = 0; i < 140; i++) {
+      const ox = 3 + Math.floor(Math.random() * (WW - w - 6)), oy = 3 + Math.floor(Math.random() * (WH - h - 6));
+      if (Math.hypot((ox + w / 2) * TILE - this.player.x, (oy + h / 2) * TILE - this.player.y) < far) continue;
+      let ok = true;
+      for (let y = oy; y < oy + h && ok; y++) for (let x = ox; x < ox + w; x++) { const g = this.groundLayer?.getTileAt(x, y)?.index, o = this.objects.getTileAt(x, y)?.index ?? -1; if (g === T.PATH || waterKind(o) || o === T.EDGE || o === T.CLIFF) { ok = false; break; } }
+      if (ok) return [ox, oy];
+    }
+    return null;
+  }
+  /** A nymph's home on this screen, rolled once (nymphs.ts): her tree, crag, spring or shallows, and her, if she's still here. */
+  setupNymph(): boolean {
+    if (this.hasSpring) return false; // the spring near home is the Naiad's (spawnMythborn)
+    const T0 = globalThis as { NYMPH_PCT?: number; NYMPH_KIND?: NymphKind };
+    if (this.rec.nymph === undefined || (T0.NYMPH_KIND && !this.rec.nymph)) {
+      this.rec.nymph = null;
+      const coast = this.seaCoast, fresh = !this.rec.shore && this.water.length >= 3, terr = this.rec.terrain;
+      const kinds = (Object.keys(NYMPHS) as NymphKind[]).filter((k) => T0.NYMPH_KIND ? k === T0.NYMPH_KIND : NYMPHS[k].water === "sea" ? coast : NYMPHS[k].water === "fresh" ? fresh && NYMPHS[k].terrains.includes(terr) : NYMPHS[k].terrains.includes(terr));
+      if (kinds.length && !this.rec.lair && !this.rec.hut && !this.rec.farm && !this.site && !this.uniqueHere && Math.random() * 100 < (T0.NYMPH_PCT ?? (this.depth >= 1 ? NYMPH_CHANCE * 100 : 0))) {
+        const kind = kinds[Math.floor(Math.random() * kinds.length)], seed = Math.floor(Math.random() * 1e9);
+        if (NYMPHS[kind].water) { const at = this.folkShore(90) ?? this.folkShore(30); if (at) this.rec.nymph = newNymph(kind, seed, Math.floor(at.dx / TILE), Math.floor(at.dy / TILE), [Math.floor(at.wx / TILE), Math.floor(at.wy / TILE)]); }
+        else { const at = this.clearPatch(kind === "dryad" ? 5 : 4, kind === "dryad" ? 5 : 3); if (at) this.rec.nymph = newNymph(kind, seed, at[0] + 2, at[1] + (kind === "dryad" ? 3 : 1)); }
+      }
+    }
+    const n = this.rec.nymph; if (!n) return false;
+    const def = NYMPHS[n.kind], bx = n.tx * TILE + 8, by = n.ty * TILE + 16;
+    let hx = bx, hy = by + 8, water: [number, number] | undefined;
+    if (n.kind === "dryad" || n.kind === "oread") {
+      const w = n.kind === "dryad" ? 5 : 4, h = n.kind === "dryad" ? 5 : 3, x0 = n.tx - 2, y0 = n.ty - (n.kind === "dryad" ? 3 : 1);
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const t = this.objects.getTileAt(x, y)?.index ?? -1; if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, x, y); this.removeTrunk(x, y); } }
+      const img = this.add.image(bx, by, n.kind === "dryad" ? "bigoak" : "nymph_rocks").setOrigin(0.5, 1).setDepth(standDepth(by));
+      const solids = this.physics.add.staticGroup(), b = solids.create(bx, by - 5, "") as Phaser.Physics.Arcade.Sprite;
+      b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(n.kind === "dryad" ? 12 : img.width - 8, 8);
+      this.physics.add.collider(this.player, solids);
+      hx = bx + (n.kind === "dryad" ? 20 : 4); hy = by + (n.kind === "dryad" ? 6 : 12);
+    } else if (n.wx !== undefined && n.wy !== undefined) { water = [n.wx * TILE + 8, n.wy * TILE + 8]; hx = n.tx * TILE + 8; hy = n.ty * TILE + 14; }
+    const line = n.married ? `${def.title === "Nereid" ? "The shallows" : `The ${def.home.replace(/^her /, "")}`} where you met ${n.name}. She lives with you now.` : n.met ? def.again : def.first; n.met = true;
+    this.time.delayedCall(900, () => G.say(line));
+    if (!n.married) this.spawnNymph(n, hx, hy, water);
+    return true;
+  }
   /** On arrival: the screen's lair, if it has one; otherwise, now and then, one of the wild folk. */
   setupWildfolk() {
     this.folkMeet = undefined; this.lairFolk = [];
     this.setupLair();
+    if (this.setupNymph()) return;
     if (this.rec.lair || this.monster || this.site || this.memory || this.hasCyclops) return;
     const T0 = globalThis as { WILDFOLK_PCT?: number; WILDFOLK_KIND?: string };
     if (Math.random() * 100 >= (T0.WILDFOLK_PCT ?? (this.depth >= 1 ? MEET_CHANCE * 100 : 0))) return;
@@ -11788,7 +12002,7 @@ class WildScene extends PlayScene {
     const p = this.player; p.setVelocity(dx * 40, dy * 40);
     this.tweens.add({ targets: p, scaleY: 0.85, yoyo: true, duration: 120 });
     for (let i = 0; i < 6; i++) { const d = this.add.rectangle(p.x + (Math.random() - 0.5) * 10, p.y + 7, 2, 2, 0xcbb894).setDepth(p.y + 8); this.tweens.add({ targets: d, x: d.x + (Math.random() - 0.5) * 18, y: d.y - 3 - Math.random() * 5, alpha: 0, duration: 500, onComplete: () => d.destroy() }); }
-    if (th("balance") || th("leap")) G.say("You drop, land light, and roll to your feet."); else this.harm(3 + fall * 3, `You jump down the drop and land hard${fall > 1 ? ", from a good height" : ""}.`, "fall", true);
+    if (th("balance") || th("leap") || G.blessed("nymph_oread")) G.say("You drop, land light, and roll to your feet."); else this.harm(3 + fall * 3, `You jump down the drop and land hard${fall > 1 ? ", from a good height" : ""}.`, "fall", true);
     return true;
   }
 
@@ -13407,7 +13621,9 @@ class WildScene extends PlayScene {
     if (tool === "jar") {
       if (!waterKind(this.objects.getTileAt(x, y)?.index)) { G.say("No water here."); return; }
       G.data.jarWater = jarCap();
-      if (rungOf(mythRec("naiad").days) >= 1) { G.data.jarSpring = true; G.say(`You fill your jar from ${mythRec("naiad").name}'s spring, with her blessing. Her water makes crops finer.`); }
+      const nym = this.rec.nymph?.kind === "naiad" ? this.rec.nymph : undefined;
+      if (!nym) { G.data.jarSpring = false; G.say("You fill your jar."); }
+      else if (nym.rel >= AT_EASE || nym.married) { G.data.jarSpring = true; G.say(`You fill your jar from ${nym.name}'s spring, with her blessing. Her water makes crops finer.`); }
       else { G.data.jarSpring = false; G.addFavor("Artemis", -1); G.say("You fill your jar without asking. The pool goes still and cold beneath your hands. (Artemis -1)"); }
       return;
     }
@@ -15027,6 +15243,7 @@ class UIScene extends Phaser.Scene {
       "Every blow that reaches lands; Thymos decides how well (a strong blow doubles and may stagger, a glancing one halves). Each weapon has its pace and its weight: the sword quick and wide, the kopis given to strong blows, the club and axe heavy, knocking back and breaking a wind-up. Hold the attack and let go for its power move (a lunge, a sweep, a crushing blow), at more Fire.",
       "A beast whose lunge misses is off balance a moment: any blow then is a strong one. Shift in a fight may be a dodge (Aiolos). With a shield, hold B (or the right button in a fight): blows from in front are blocked for Energy; raise it just as one comes and you parry, throwing the attacker off balance. Big beasts take several blows to break off their wind-up.",
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
+      "Nymphs: far out, a dryad may live in a great oak, a naiad at a spring, a Nereid in the shallows, an oread on a crag. Each loves certain gifts (she'll let slip what, as she warms to you), likes some, and can't bear one; one gift a day. Pleased (heart 3), she shares something each day and her nearness refills your Essence; at heart 10, with her god's favor at 8, offer a garland and she may marry you, and her place comes home with her. O lists the nymphs you know.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
       "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Expertises (G): particular skills under each Arete, 43 of them, from Hunting and Farming to Archery, Herbalism, Music and Spear Combat. Each point adds 1 to every check it fits, and counts a little on the smooth scales (a bow's spread, a price, a stroke of breath). They grow as you do the work, a little each day at most, so a level takes about a month of steady practice; teachers give more; Ambrosia buys a level (twice the new level). An Expertise can never reach its Arete.",
@@ -16578,6 +16795,11 @@ class UIScene extends Phaser.Scene {
       favors.push(`• For ${m.name} (${h!.trade.name}): ${bq.bring ? `bring ${bq.bring.map(([i, n]) => `${n} ${ITEMS[i].name.toLowerCase()} (${G.count(i)})`).join(", ")}` : `${bq.deed!.what}, ${Math.min(bq.deed!.n, (G.data.tir.ev[bq.deed!.note] ?? 0) - (q.base ?? 0))} of ${bq.deed!.n}`}.`);
     }
     add("GREAT FAVORS", favors);
+    add("NYMPHS", Object.entries(G.data.screens).filter(([, r]) => r.nymph?.met && !r.nymph.married).map(([k, r]) => {
+      const n = r.nymph!, def = NYMPHS[n.kind], [wx, wy] = k.split(",").map(Number), d = Math.max(Math.abs(wx), Math.abs(wy));
+      const loves = n.loves.slice(0, n.told).map((l) => ITEMS[l].name.toLowerCase()), likes = n.known.filter((x) => n.likes.includes(x)).map((l) => ITEMS[l].name.toLowerCase());
+      return `• ${n.rel >= AT_EASE ? n.name : "A"} ${n.rel >= AT_EASE ? "the " : ""}${def.title.toLowerCase()}, ${d} stadi${d === 1 ? "on" : "a"} out: ${heartWord(n.rel)} (heart ${Math.floor(n.rel * 2) / 2} of ${WED_HEART}). ${loves.length ? `Loves ${loves.join(" and ")}.` : "You don't yet know what she loves."}${likes.length ? ` Likes ${likes.join(", ")}.` : ""}`;
+    }));
     add("RUMORS TO REPORT", G.data.rumors.filter((r) => !r.told && r.found && VILLAGERS[r.from]).map((r) => `• You found the ${terrain(r.terrain).name.toLowerCase()} ${VILLAGERS[r.from].name} told you of: go and tell ${VILLAGERS[r.from].name}.`));
     const w = G.data.wonders.work;
     if (w) add("AT THE FORGE", [`• ${WONDERS[w.wid].name} on your ${ITEMS[w.item]?.name.toLowerCase() ?? w.item}: day ${w.done} of ${w.of}${w.last === G.dayNumber ? " (worked today)" : ""}. Work on it again at a forge.`]);

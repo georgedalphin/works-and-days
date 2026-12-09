@@ -20,6 +20,8 @@ export interface Friend {
   since: number;
   /** People of the road follow you only a while: the day they'll go back to the road (gone if they settle with you). */
   until?: number;
+  /** A nymph wife: her kind (she lives in her own place on the farm, not the house). */
+  nymph?: import("./nymphs").NymphKind;
 }
 export type Chore = "fields" | "goats" | "forage" | "hearth" | "trade";
 export const CHORE_NAME: Record<Chore, string> = {

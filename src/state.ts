@@ -62,6 +62,8 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   /** A farmstead on this screen (farmsteads.ts), rolled on the first visit; null if none. */
   farm?: FarmRec | null;
   /** A lair of the wild folk (wildfolk.ts), rolled once. */
+  /** A nymph who lives here (rolled once: null means none). */
+  nymph?: import("./nymphs").NymphRec | null;
   lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string } | null;
   /** Roads through this screen (the sides whose gaps carry a track), a crossroads where three or more meet, a graveyard, a shrine. */
   /** The landmark: what has been taken from it this season, and whether its cache has been searched. */
@@ -243,6 +245,8 @@ export interface SaveData {
   farmSwarm?: number; swarmBought?: string;
   /** Screens a coast's open sea has claimed before they were walked: key → the side facing that sea. */
   seaReserved?: Record<string, "N" | "S" | "E" | "W">;
+  /** Your nymph wife's record, carried home from her old place (nymphs.ts). */
+  nymphWife?: import("./nymphs").NymphRec;
   /** Hamartia and Astheneia at work (flaws.ts). */
   flaw?: FlawData;
   /** When you last ate (absolute hours): Meals and blades. */
@@ -996,6 +1000,14 @@ export class GameState {
     }
     for (const f of this.data.friends ?? []) {
       if (f.role === "follow") continue;
+      if (f.nymph) { // a nymph wife: her own morning gift, from her place by your door
+        this.heal(this.vitalityMax / 4);
+        const away = f.nymph === "nereid" && this.dayNumber % 7 >= 5;
+        const g: Record<string, [string, number, string]> = { dryad: ["Honey", 1, "left honey from her tree's bees on the doorstep"], naiad: ["Milk", 1, "drew you the coldest water of the well, and a cup of milk beside it"], nereid: ["Salt", 1, "came up from the shore with sea salt in a shell"], oread: ["Thyme", 2, "brought wild thyme down from the hills at dawn"] };
+        if (away) notes.push(`${f.name} is with her sisters in the sea today. The house smells faintly of salt.`);
+        else { const [id, n, what] = g[f.nymph]; const left = this.addOrDrop(id, n); notes.push(`${f.name} ${what}: +${n} ${ITEMS[id].name.toLowerCase()}${left ? " (by your feet)" : ""}.`); }
+        continue;
+      }
       const c = f.chore ?? (f.role === "spouse" ? "hearth" : "trade");
       const deliver = (id: string, n: number, what: string) => { const left = this.addOrDrop(id, n); notes.push(`${f.name} ${what}: +${n} ${ITEMS[id].name.toLowerCase()}${left ? ` (your pack was full: ${left} by your feet)` : ""}.`); };
       if (c === "fields") { let n = 0; for (const [k, v] of Object.entries(this.data.ground)) if (v === "tilled") { this.data.ground[k] = "wet"; n++; } notes.push(n ? `${f.name} watered the fields at first light (${n} plot${n > 1 ? "s" : ""}).` : `${f.name} looked over the fields: nothing needed water.`); }

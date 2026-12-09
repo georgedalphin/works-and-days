@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { NYMPHS } from "./nymphs";
 import { CROPS, seedId, WHEEL } from "./data";
 import { DISH_IDS, COOKED_ITEMS, recipeByOut } from "./cooking";
 import { FORAGE } from "./forage";
@@ -1059,6 +1060,63 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, b + 7, 5, 1, 1, "#2a1d14"); px(c, b + 8, 5, 1, 1, "#2a1d14");
   });
   nym.add(0, 0, 0, 0, 16, 16); nym.add(1, 0, 16, 0, 16, 16); nym.add(2, 0, 32, 0, 16, 16);
+  // The nymphs who keep a home (nymphs.ts): six poses each, 16x20: standing, swaying with a hand to her hair, two
+  // turns of a twirl (arms out, skirt flared, hair flying), sitting, and bathing (head and shoulders above the water).
+  for (const def of Object.values(NYMPHS)) {
+    const pl = def.pal, F = 6;
+    const t = canvasTex(scene, `nymph_${def.kind}`, 16 * F, 20, (c) => {
+      for (let f = 0; f < F; f++) {
+        const ox = f * 16, mir = f === 3;
+        const P = (x: number, y: number, w: number, h: number, col: string) => px(c, ox + (mir ? 16 - x - w : x), y, w, h, col);
+        const pose = f === 3 ? 2 : f;
+        const eyes = (y: number) => { P(7, y, 1, 1, "#2a1d14"); P(9, y, 1, 1, "#2a1d14"); P(8, y + 1, 1, 1, "#d8a888"); };
+        const flower = (x: number, y: number) => { P(x, y, 1, 1, pl.accent); if (def.kind === "dryad") { P(x - 1, y + 1, 1, 1, pl.hair2); P(x + 1, y - 1, 1, 1, pl.hair2); } };
+        if (pose === 5) { // bathing
+          P(2, 14, 12, 1, "rgba(220,240,250,0.7)"); P(4, 16, 8, 1, "rgba(220,240,250,0.45)"); P(1, 18, 4, 1, "rgba(220,240,250,0.3)");
+          P(3, 12, 10, 2, pl.hair); P(4, 12, 2, 1, pl.hair2); // hair spread on the water
+          P(5, 10, 6, 3, pl.skin); P(5, 12, 6, 1, "#d8b896"); // shoulders
+          P(5, 4, 6, 6, pl.hair); P(6, 5, 4, 5, pl.skin); P(5, 3, 6, 2, pl.hair); P(6, 3, 2, 1, pl.hair2); eyes(7); flower(10, 4);
+          continue;
+        }
+        if (pose === 4) { // sitting, her skirt spread on the grass
+          P(2, 18, 12, 2, "rgba(0,0,0,0.18)");
+          P(5, 6, 6, 9, pl.hair); P(4, 9, 1, 5, pl.hair);
+          P(3, 15, 10, 3, pl.gown); P(5, 14, 6, 1, pl.gown); P(3, 17, 10, 1, pl.gown2); P(9, 15, 1, 2, pl.gown2);
+          P(6, 11, 4, 4, pl.gown); P(6, 13, 4, 1, pl.gown2);
+          P(5, 11, 1, 3, pl.skin); P(4, 14, 1, 1, pl.skin); P(10, 11, 1, 3, pl.skin); P(12, 16, 1, 1, pl.skin);
+          P(7, 10, 2, 1, pl.skin); P(6, 6, 4, 4, pl.skin); P(5, 5, 6, 2, pl.hair); P(5, 6, 1, 5, pl.hair); P(10, 6, 1, 6, pl.hair); P(6, 5, 2, 1, pl.hair2); eyes(8); flower(10, 6);
+          continue;
+        }
+        P(4, 18, 8, 2, "rgba(0,0,0,0.2)");
+        const hx = pose === 1 ? 1 : 0; // a sway: her hips out to one side
+        P(5, 2, 6, 9, pl.hair); if (pose === 1) P(4, 4, 1, 6, pl.hair); // hair down her back
+        if (pose === 2) { // the twirl: skirt flared wide
+          P(5, 11, 6, 2, pl.gown); P(4, 13, 8, 2, pl.gown); P(3, 15, 10, 2, pl.gown); P(3, 17, 10, 1, pl.gown2); P(4, 15, 2, 1, "#ffffff40"); P(9, 13, 1, 4, pl.gown2);
+          P(6, 18, 1, 1, pl.skin); P(9, 18, 1, 1, pl.skin);
+        } else {
+          P(6 + hx, 11, 4, 2, pl.gown); P(5 + hx, 13, 6, 4, pl.gown); P(5 + hx, 17, 6, 1, pl.gown2); P(9 + hx, 12, 1, 5, pl.gown2);
+          P(6 + hx, 18, 1, 1, pl.skin); P(9 + hx, 18, 1, 1, pl.skin);
+        }
+        P(6, 7, 4, 4, pl.gown); P(6, 10, 4, 1, pl.gown2); P(7, 7, 2, 1, pl.skin); // bodice, girdle, a glimpse of collarbone
+        if (pose === 2) { P(2, 8, 4, 1, pl.skin); P(10, 8, 4, 1, pl.skin); } // arms out
+        else if (pose === 1) { P(5, 7, 1, 4, pl.skin); P(10, 4, 1, 4, pl.skin); P(11, 5, 1, 1, pl.skin); } // a hand to her hair
+        else { P(5, 7, 1, 4, pl.skin); P(10, 7, 1, 4, pl.skin); }
+        P(7, 6, 2, 1, pl.skin); P(6, 2, 4, 4, pl.skin); // neck, face
+        P(5, 1, 6, 2, pl.hair); P(5, 2, 1, 6, pl.hair); P(10, 2, 1, pose === 1 ? 2 : 7, pl.hair); P(6, 1, 2, 1, pl.hair2);
+        if (pose === 2) { P(10, 2, 3, 2, pl.hair); P(12, 4, 2, 1, pl.hair); P(11, 1, 1, 1, pl.hair2); } // hair flying
+        eyes(3); flower(10, 2);
+      }
+    });
+    for (let f = 0; f < F; f++) t.add(f, 0, f * 16, 0, 16, 20);
+  }
+  canvasTex(scene, "nymph_rocks", 36, 22, (c) => { // an oread's crag: pale stones, moss, a few flowers
+    px(c, 2, 20, 32, 2, "rgba(0,0,0,0.22)");
+    px(c, 3, 12, 30, 8, "#9a968c"); px(c, 6, 7, 18, 6, "#aaa69c"); px(c, 20, 9, 11, 4, "#a29e94"); px(c, 10, 3, 9, 5, "#b6b2a8");
+    px(c, 10, 3, 9, 1, "#d0ccc2"); px(c, 6, 7, 6, 1, "#c4c0b6"); px(c, 20, 9, 5, 1, "#bcb8ae"); px(c, 3, 12, 4, 1, "#b8b4aa");
+    px(c, 3, 19, 30, 1, "#6e6a62"); px(c, 14, 8, 1, 11, "#7e7a72"); px(c, 24, 13, 1, 6, "#7e7a72"); px(c, 8, 13, 1, 6, "#86827a");
+    px(c, 5, 17, 6, 2, "#6a8a3a"); px(c, 26, 16, 5, 3, "#6a8a3a"); px(c, 19, 6, 3, 2, "#7a9a48");
+    px(c, 6, 16, 1, 1, "#e8b040"); px(c, 9, 17, 1, 1, "#f0e0f0"); px(c, 28, 15, 1, 1, "#e8b040"); px(c, 20, 5, 1, 1, "#f0e0f0");
+  });
   canvasTex(scene, "satyrsleep", 24, 12, (c) => {
     px(c, 2, 10, 20, 2, "rgba(0,0,0,0.22)");
     px(c, 3, 6, 8, 4, "#c98e62"); px(c, 3, 8, 8, 2, "#7a5a3a"); px(c, 11, 7, 6, 2, "#6b4a2b"); px(c, 17, 6, 2, 3, "#2a1d14"); // body, goat legs, hooves
