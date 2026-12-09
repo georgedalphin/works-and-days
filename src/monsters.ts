@@ -86,11 +86,20 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   },
 };
 
-export const monsterFor = (terrain: number) => { const ms = Object.values(MONSTERS).filter((m) => m.terrains.includes(terrain)); return ms.length ? ms[Math.floor(Math.random() * ms.length)] : undefined; };
+export const monsterFor = (terrain: number) => { const ms = Object.values(MONSTERS).filter((m) => m.terrains.includes(terrain) && m.kind !== "sphinx"); /* (the Sphinx keeps her own rock now) */ return ms.length ? ms[Math.floor(Math.random() * ms.length)] : undefined; };
 /** The Sphinx's riddles, with the true answer first. */
-export const RIDDLES: { q: string; answers: string[] }[] = [
+export const RIDDLES: { q: string; answers: string[]; lore?: string }[] = [
   { q: "What walks on four feet in the morning, on two at noon, and on three in the evening?", answers: ["A man: he crawls as a babe, walks grown, and leans on a staff when old", "A horse", "The sun", "A tortoise"] },
   { q: "There are two sisters. One gives birth to the other, and she in turn gives birth to the first. Who are they?", answers: ["Day and night", "Earth and sea", "The moon and the stars", "Summer and winter"] },
+  { q: "What is the wisest of all things?", answers: ["Time, for it finds out everything", "Athena", "An old man", "The owl"] },
+  { q: "What is the strongest of all things?", answers: ["Necessity, for it rules all", "Zeus", "Bronze", "Love"] },
+  { q: "I am the dark child of a bright father; a wingless bird, I fly up to the clouds; I am born, and at once I am gone into the air. What am I?", answers: ["Smoke", "A cloud", "A shadow", "A soul"] },
+  { q: "I have a voice but no mouth. I answer every call, but I never speak first. Once I was a nymph who talked too much.", answers: ["Echo", "The wind", "A conch shell", "Narcissus"] },
+  { q: "Grey-leaved and gnarled, I outlive the men who plant me; Athena gave me to her city; my fruit is bitter on the branch, and gives light in the lamp.", answers: ["The olive", "The oak", "The vine", "The fig"], lore: "olive" },
+  { q: "We build a city of wax, and fill it with gold no one mined; we die when we strike.", answers: ["The bees", "The ants", "The wasps", "The spiders"], lore: "bees" },
+  { q: "I have no legs, yet I go; I have no hands, yet I strike; each spring I step out of my own skin.", answers: ["The snake", "The river", "The eel", "The lizard"], lore: "snake" },
+  { q: "I go in red and come out black, I go in soft and come out hard, and the god who works me is lame.", answers: ["Iron in the forge", "Clay in the kiln", "Bread in the oven", "A sword in battle"] },
+  { q: "Leto came to Delos as one of us to bear her twins; we hunt with our brothers under the moon, and the shepherd hates us.", answers: ["The wolf", "The dog", "The owl", "The jackal"], lore: "wolf" },
 ];
 export const isMonster = (k: Species | string): k is MonsterKind => k in MONSTERS;
 /** Libations the dead accept at a burial rite. */

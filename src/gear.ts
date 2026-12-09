@@ -59,6 +59,7 @@ export const WEAR: Record<string, WearDef> = {
   Pack: { slot: "back", look: { kind: "pack", col: "#7a5a3a" }, does: "Ten more places to carry things while you wear it. Take it off and what's in those places stays in the pack, for when you put it on again." },
   Cloak: { slot: "back", cover: [["shoulders", 1]], weather: 2, wildStealth: 1, blanket: true, look: { kind: "cloak", col: "#8f4a36" }, does: "Keeps off rain and cold; shoulders 1; +1 Stealth in the wild; a blanket when you sleep out." },
   Himation: { slot: "back", weather: 2, blanket: true, look: { kind: "himation", col: "#c8bc9e" }, does: "A great mantle: keeps off rain and cold, and doubles as a blanket." },
+  NemeanPelt: { slot: "back", cover: [["all", 3]], weather: 3, intim: 4, look: { kind: "lion", col: "#e0b04a", col2: "#6a3a14" }, does: "No blade or arrow pierces it: armor 3 everywhere, +4 Intimidation, and warm in any weather." },
   LionPelt: { slot: "back", cover: [["all", 1]], weather: 2, intim: 2, look: { kind: "lion", col: "#c8964a", col2: "#7a4a22" }, does: "Worn as Heracles wore it: armor 1 everywhere, +2 Intimidation, and warm." },
   // Shield
   Pelte: { slot: "shield", cover: [["shieldSide", 1], ["torso", 1]], look: { kind: "pelte", col: "#8a6440", col2: "#c8a050" }, does: "A light crescent shield: +1 on your shield side and chest. No burden." },

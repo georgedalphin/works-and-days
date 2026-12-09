@@ -50,7 +50,7 @@ const hash = (seed: number, a: number, b: number, salt: number) => {
 // ------------------------------------------------------------------ citadels
 /** Citadels: one in some of each 10×10 block of the world, never within three screens of home, never across the village road. */
 const FR = 10;
-const BEASTS = ["lion", "stymphalian", "sphinx"];
+const BEASTS = ["lion", "stymphalian"]; // (the Sphinx keeps her own rock)
 /** How far apart two places are: the screens between their nearest edges, counted the long way (0 if they touch). */
 export function rectGap(a: { x0: number; y0: number; w: number; h: number }, b: { x0: number; y0: number; w: number; h: number }) {
   return Math.max(Math.max(0, a.x0 - (b.x0 + b.w - 1), b.x0 - (a.x0 + a.w - 1)), Math.max(0, a.y0 - (b.y0 + b.h - 1), b.y0 - (a.y0 + a.h - 1)));
@@ -89,7 +89,7 @@ export function fortressAt(seed: number, wx: number, wy: number): SiteInfo | nul
 export const CITADELS: { name: string; god: string; line: string; fate?: Fate; beast?: string }[] = [
   { name: "Tiryns", god: "Hera", line: "Tiryns of the great walls, raised by the Cyclopes for King Proitos; Herakles set out on his labors from here." },
   { name: "Mycenae", god: "Hera", line: "Mycenae, rich in gold, Agamemnon's citadel; the curse of the house of Atreus lies on it still.", fate: "haunted" },
-  { name: "the Cadmeia", god: "Ares", line: "The Cadmeia, citadel of Thebes, founded by Cadmus where he sowed the dragon's teeth.", fate: "beast", beast: "sphinx" },
+  { name: "the Cadmeia", god: "Ares", line: "The Cadmeia, citadel of Thebes, founded by Cadmus where he sowed the dragon's teeth.", fate: "haunted" },
   { name: "Pylos", god: "Poseidon", line: "Sandy Pylos, the palace of old Nestor, where they sacrificed black bulls to Poseidon on the shore." },
   { name: "Midea", god: "Hera", line: "Midea on its crag, Perseus' city, guarding the road over the hills." },
   { name: "Gla", god: "Athena", line: "Gla: a vast fortress on a rock, whose builders no one remembers." },

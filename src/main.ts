@@ -125,7 +125,7 @@ const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** The Gorgon's ruined fortress: a far screen of the badlands, heights or desert; the walls' square on that screen. */
 const GORGON_LANDS = [11, 12, 8], GORGON_DEPTH = 10, RUIN = { x0: 9, y0: 5, x1: 30, y1: 22 };
 /** The map's little painted marks (UIScene.openMap): 7 pixels wide, a letter a color. */
-const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a, g: 0x8a8780, G: 0x5a5650, y: 0xe8c050, k: 0x6a4a2a, b: 0x5a9ad0, B: 0xd8f0ff, e: 0x4a7a2a, s: 0x9ab07a, q: 0x8a8378, p: 0xffffff, o: 0x7a4a20 };
+const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a, g: 0x8a8780, G: 0x5a5650, y: 0xe8c050, k: 0x6a4a2a, b: 0x5a9ad0, B: 0xd8f0ff, e: 0x4a7a2a, s: 0x9ab07a, q: 0x8a8378, p: 0xffffff, o: 0x7a4a20, f: 0xf08020 };
 const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   farm: { name: "your farm", rows: ["...r...", "..rrr..", ".rrrrr.", ".wwdww.", ".wwdww."] },
   village: { name: "the village", rows: [".r...r.", "rrr.rrr", "www.www", "wdw.wdw"] },
@@ -138,6 +138,12 @@ const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   pegasus: { name: "Pegasus' spring", rows: ["......p", "....ppp", "..ppppp", ".pppppp", "pppppp.", ".ppp..."] },
   cave: { name: "the cave", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
   spring: { name: "the Naiad's spring", rows: ["...b...", "..bbb..", ".bbBbb.", ".bbbbb.", "..bbb.."] },
+  chiron: { name: "Chiron", rows: [".y...y.", ".y...y.", ".ywwwy.", ".ywwwy.", "..yyy..", "...y..."] },
+  sphinx: { name: "the Sphinx", rows: ["w.....w", "ww...ww", ".wwyww.", "..yyy..", ".yy.yy."] },
+  graiai: { name: "the Graiai", rows: [".g.g.g.", "ggggggg", "g.g.g.g", "...B...", "..BbB.."] },
+  nemea: { name: "the Nemean lion", rows: [".ooooo.", "oyyyyyo", "oydydyo", "oyyyyyo", ".oyyyo.", "..ooo.."] },
+  stymphalos: { name: "the bronze birds", rows: ["y.....y", "yy...yy", ".yyoyy.", "..yoy..", "...o..."] },
+  chimaera: { name: "the Chimaera", rows: ["...r...", "..rfr..", ".rfyfr.", "rfyyyfr", "rfy.yfr", ".rrrrr."] },
 };
 /**
  * Is there room here for a special place (x0, y0, w × h screens)? None of the others may be nearer than SPECIAL_GAP:
@@ -155,8 +161,103 @@ function spaced(x0: number, y0: number, w: number, h: number, self: string): boo
   for (let y = y0 - SPECIAL_GAP + 1; y < y0 + h + SPECIAL_GAP - 1; y++) for (let x = x0 - SPECIAL_GAP + 1; x < x0 + w + SPECIAL_GAP - 1; x++) if (fortressAt(G.data.seed, x, y)) return false;
   return true;
 }
+/** Where each of the far dwellers may live: lands and least distance (for a lair told of before it's found). */
+function lairDef(kind: HintKind): { lands: number[]; depth: number } {
+  const L = MYTH_LAIRS.find((q) => q.kind === kind); if (L) return L;
+  return kind === "cyclops" ? { lands: CYCLOPS_LANDS, depth: CYCLOPS_DEPTH } : kind === "gorgon" ? { lands: GORGON_LANDS, depth: GORGON_DEPTH } : kind === "hydra" ? { lands: [5], depth: HYDRA_DEPTH } : { lands: PEGASUS_LANDS, depth: PEGASUS_DEPTH };
+}
+/** Is that lair's dweller gone (slain, answered, or there's nothing more to it)? */
+function lairDone(kind: HintKind): boolean {
+  const D = G.data;
+  return kind === "gorgon" ? D.gorgon?.state === "slain" : kind === "hydra" ? D.hydra?.state === "slain" : kind === "cyclops" ? D.cyclops?.state === "slain" : kind === "pegasus" ? D.pegasus?.state === "tamed" || D.pegasus?.state === "slain"
+    : kind === "nemea" ? D.nemea?.state === "slain" : kind === "chimaera" ? D.chimaera?.state === "slain" : kind === "sphinx" ? !!D.sphinxRock && D.sphinxRock.state !== "alive" : kind === "stymphalos" ? D.stym?.left === 0 : false;
+}
+/** The next lair worth telling of: not yet found or told, its dweller still there, the Gorgon first (the Graiai's own secret). */
+function nextUntold(prefer?: HintKind): HintKind | undefined {
+  const order: HintKind[] = [...(prefer ? [prefer] : []), "gorgon", "chimaera", "hydra", "nemea", "stymphalos", "sphinx", "cyclops", "pegasus", "graiai", "chiron"];
+  return order.find((k) => !G.data.told?.[k] && !(G.data.anchors[k] && G.data.screens[G.data.anchors[k]!]) && !lairDone(k));
+}
+/**
+ * Someone tells you where a lair lies: if it hasn't settled yet, it settles now, out at its depth, clear of everything,
+ * its land promised; it's marked on your map. Returns where it is, in words ("" if there's nowhere for it).
+ */
+function foretellLair(kind: HintKind): string {
+  const A = G.data.anchors, seed = G.data.seed; let k = A[kind];
+  if (!k) {
+    const L = lairDef(kind), sea = (key: string) => { const n = G.data.screens[key]; return (!!n && (n.terrain === 6 || n.terrain === 7)) || !!G.data.seaReserved?.[key]; };
+    const held = new Set<string>(Object.values(G.data.hints ?? {}).flatMap((h) => [h.key, h.target]));
+    let cands: string[] = [];
+    for (let r = L.depth; r <= L.depth + 6 && !cands.length; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+      if (Math.abs(x) + Math.abs(y) !== r) continue;
+      const key = `${x},${y}`;
+      if (G.data.screens[key] || HOME_RING.has(key) || held.has(key) || G.data.forceTerrain?.[key] !== undefined || sea(key) || G.data.rumors.some((q) => q.key === key)) continue;
+      if (fortressAt(seed, x, y) || uniqueAt(A, x, y) || creteAt(A, x, y) || isleAt(seed, x, y)) continue;
+      if ([[0, 1], [1, 0], [0, -1], [-1, 0]].some(([ax, ay]) => sea(`${x + ax},${y + ay}`)) || !spaced(x, y, 1, 1, kind)) continue;
+      cands.push(key);
+    }
+    if (!cands.length) return "";
+    cands = cands.sort(() => Math.random() - 0.5); k = cands[0];
+    (G.data.forceTerrain ??= {})[k] = L.lands[Math.floor(Math.random() * L.lands.length)]; A[kind] = k;
+  }
+  (G.data.told ??= {})[kind] = true;
+  const [x, y] = k.split(",").map(Number);
+  return directions(x, y);
+}
+/** A creature drawing breath to breathe fire (the Chimaera). */
+type Breather = Animal & { breathing?: boolean; breathT?: number; breathAng?: number };
+/** Chiron: what he likes, loves, teaches, says, and what he tells of each lair. */
+const CHIRON_LIKES = ["Lyre", "Honey", "Dittany", "Mandrake", "Yarrow", "Sage", "Figs", "Wine", "OliveOil", "Arrow", "Bread", "Cheese"];
+const CHIRON_LOVES = ["Lyre", "Honey", "Dittany", "Mandrake"];
+const CHIRON_TEACH = ["archery", "healing", "herbalism", "hunting", "music", "spear", "zoology"];
+const CHIRON_LESSON: Record<string, string> = {
+  archery: "He sets up a mark across the clearing and shows you how to breathe out as you loose, and to look at the mark and never at the arrow.",
+  healing: "He shows you how to clean a wound with wine, and bind it so the edges meet, and when to leave it open to the air.",
+  herbalism: "He walks you through the wood, naming every plant underfoot, and which are kind and which are not, and when each should be cut.",
+  hunting: "He shows you how to read a deer's trail: how fresh, how fast, how frightened, and where it means to go.",
+  music: "He puts the lyre in your hands and moves your fingers on the strings, and makes you play the same phrase until it sings.",
+  spear: "He takes a staff and shows you the thrust from the hip, the recovery, and how to let the spear's weight do the work.",
+  zoology: "He tells you how each beast lives: when it sleeps, what it fears, how it guards its young, and why it fights.",
+};
+const CHIRON_SAYS = [
+  `"Every herb has two faces," he says, turning a sprig in his fingers. "The dose makes the medicine, and the dose makes the poison."`,
+  `"I taught Achilles to run down deer on foot," he says, "and he was faster than any of them by six. A sad, proud boy. They are mostly sad, the heroes."`,
+  `"Asclepius learned so well he raised the dead," he says, "and Zeus struck him down for it. There is a lesson there, but I have never been sure what it is."`,
+  `He plays a slow measure on the lyre. "Apollo taught me this. Music orders the soul the way medicine orders the body."`,
+  `"The stars are a calendar," he says, pointing up through the trees. "Sow when the Pleiades rise, reap when they set. Hesiod got that from me, you know."`,
+  `"I cannot die," he says, "and I am not sure that is a gift. Everything I have taught has walked away down the mountain and grown old."`,
+];
+const CHIRON_TELLS: Partial<Record<HintKind, string>> = {
+  gorgon: "Far off, in a ruin full of stone men, lives Medusa. Do not look at her. Take a mirror, or a shield bright as one.",
+  hydra: "In a far marsh lies the Hydra of many heads. Cut one and two grow. Bring fire.",
+  chimaera: "Lion, goat and serpent, and fire in its mouth: the Chimaera. Bellerophon killed it with lead on his spear, thrust into its throat while it breathed.",
+  nemea: "There is a lion no bronze can cut, in a cave with two mouths. Heracles killed it with his hands.",
+  stymphalos: "In a marsh roost birds with bronze feathers they shoot like arrows. Athena gave Heracles rattles to drive them up.",
+  sphinx: "On a rock above a road sits the Sphinx, and asks a riddle of everyone who passes. Know the answer, or don't go.",
+  cyclops: "Up in the rough country a one-eyed giant keeps sheep in a cave. He is Poseidon's son, and he eats guests.",
+  pegasus: "At a high spring the winged horse comes down to drink. He is Poseidon's, and Athena's; win their favor first.",
+  graiai: "Three grey sisters share one eye between them. They know where the Gorgon is. Take the eye as it passes, and they will tell you.",
+};
+/** The signs of the newer lairs (setupHint): a frame of "hintmisc", what you look at, and what it tells you. */
+const MYTH_HINTS: Partial<Record<HintKind, { frame: number; label: string; first: (dir: string) => string; found: (dir: string) => string }>> = {
+  chiron: { frame: 0, label: "An arrow in the turf", first: (d) => `An arrow stands upright in the turf, fletched with eagle feathers and bound with sinew the way no hunter of men binds it. Beside it someone has left a bundle of healing herbs, neatly tied, as if for whoever might need them.\n\nHoofprints, unshod and heavy, go off toward the ${d}, up into the wooded heights: a screen or two on.`, found: (d) => `Chiron's arrow, still standing in the turf. His cave is ${d} of here.` },
+  sphinx: { frame: 1, label: "Bones by the way", first: (d) => `Bones, picked clean and bleached: a man's and a mule's together, and a traveler's staff snapped in two. Scratched on a flat stone in an unsteady hand: TURN BACK. SHE ASKS.\n\nThe way goes on toward the ${d}, up among the rocks, a screen or two on.`, found: (d) => `The bones by the way. The Sphinx's rock is ${d} of here.` },
+  graiai: { frame: 2, label: "A grey shawl on a thorn", first: (d) => `A grey shawl, very old, snagged on a thorn bush, and three sets of small, shuffling footprints that wander this way and that as if their makers could not see where they went.\n\nThey lead off toward the ${d}, a screen or two on.`, found: (d) => `The old grey shawl on the thorn. The sisters' crag is ${d} of here.` },
+  nemea: { frame: 3, label: "A broken sword", first: (d) => `A sword snapped at the hilt, its edge turned back as if it had been struck against stone; a little farther, a shield bitten through. From the ${d}, a screen or two on, comes a deep cough like a lion's, but deeper than any lion's.`, found: (d) => `The broken sword. The lion's cave is ${d} of here.` },
+  stymphalos: { frame: 4, label: "Bronze feathers in the mud", first: (d) => `Feathers stand point-down in the mud like spent arrows: bronze, every one, and sharp enough to cut your hand. The reeds toward the ${d}, a screen or two on, rattle in a wind you can't feel.`, found: (d) => `The bronze feathers in the mud. The birds' marsh is ${d} of here.` },
+  chimaera: { frame: 5, label: "A scorched skull", first: (d) => `A goat's skull, burnt black, in a ring of scorched ground where nothing has grown back. The air smells of sulphur and singed hair, and the wind from the ${d}, a screen or two on, is warm.`, found: (d) => `The scorched skull. The Chimaera's ground is ${d} of here.` },
+};
+const LAIR_NAME: Record<HintKind, string> = { cyclops: "the Cyclops' cave", gorgon: "the Gorgon's ruin", hydra: "the Hydra's pool", pegasus: "Pegasus' spring", chiron: "Chiron's cave", sphinx: "the Sphinx's rock", graiai: "the grey sisters' crag", nemea: "the Nemean lion's cave", stymphalos: "the marsh of the bronze birds", chimaera: "the Chimaera's smoking ground" };
 /** The far dwellers found first by a sign of them, a screen or two before their own (WildScene.setupHint). */
-const HINT_KINDS = ["cyclops", "gorgon", "hydra", "pegasus"] as const; type HintKind = (typeof HINT_KINDS)[number];
+const HINT_KINDS = ["cyclops", "gorgon", "hydra", "pegasus", "chiron", "sphinx", "graiai", "nemea", "stymphalos", "chimaera"] as const; type HintKind = (typeof HINT_KINDS)[number];
+/** The far lairs of the myths (WildScene.setupMyth): the lands each settles in, and how far out from home. */
+const MYTH_LAIRS: { kind: HintKind; lands: number[]; depth: number }[] = [
+  { kind: "chiron", lands: [2, 9], depth: 5 }, // Chiron's cave on a wooded mountain, Pelion
+  { kind: "nemea", lands: [4, 10, 1], depth: 7 }, // the lion's cave with two mouths
+  { kind: "stymphalos", lands: [5], depth: 7 }, // the bronze birds' marsh
+  { kind: "graiai", lands: [12, 9, 4], depth: 8 }, // the grey sisters under their crag
+  { kind: "sphinx", lands: [10, 11, 8], depth: 8 }, // the Sphinx's rock above the way
+  { kind: "chimaera", lands: [11, 8], depth: 12 }, // the Chimaera's smoking ground
+];
 const HYDRA_DEPTH = 9, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
 const CRAG_TILES = new Set<number>([T.BOULDER, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN]);
@@ -1886,7 +1987,7 @@ abstract class PlayScene extends Phaser.Scene {
   useNow() {
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
     if (self && WEAR[self]) { this.wearHeld(); return; }
-    if (self && ["HealerKit", "Mirror", "Map", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
+    if (self && ["HealerKit", "Mirror", "Map", "Krotala", "GraiaiEye", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
     if (self === "Lamp") { this.toggleLight(); return; }
@@ -1984,6 +2085,8 @@ abstract class PlayScene extends Phaser.Scene {
         return true;
       }
       case "Map": u.openMap(); return true;
+      case "Krotala": this.rattle(); return true;
+      case "GraiaiEye": this.useEye(); return true;
       case "GorgonHead": {
         const r = (G.data.gorgon ??= { state: "slain" });
         if (r.used === G.dayNumber) { G.say("You lift the bag, but the head is spent for today: its eyes stay shut."); return true; }
@@ -3190,6 +3293,7 @@ abstract class PlayScene extends Phaser.Scene {
     const name = beast(a.kind);
     if (a.kind === "eidolon" && tool !== "torch" && tool !== "SilverDagger" && !(tool && touchesDead(tool))) { G.say("Your blow passes through the shade like smoke. Only fire, or silver, touches the dead."); return; }
     if (a.kind === "skeleton" && a.state === "dead") return;
+    if (a.kind === "nemean" && tool && tool !== "Club") { G.say(`Your ${tool === "spear" ? "spear" : tool === "sword" ? "sword" : tool} turns on the golden hide as if on stone. Only a club, or your bare hands, will hurt this lion.`); SOUND.sfx("chop"); if (a.state !== "charge" && a.state !== "recoil") a.charge(10); return; }
     const thymos = G.data.aretai.Thymos ?? 3;
     // From hiding: creeping up on a creature that hasn't noticed you, the blow is surer and goes deeper.
     const unseen = SNEAK.on && !a.rolled && (a.state === "idle" || a.state === "walk");
@@ -3663,10 +3767,15 @@ abstract class PlayScene extends Phaser.Scene {
       && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= QUARRY[a.kind].size + 3);
     const ret = wonderOn(ammo, "returning");
     if (hit && hit.kind === "eidolon" && !touchesDead(ammo)) { G.say(`Your ${what} passes through the shade and clatters on the stone.`); hit.charge(5); }
+    else if (hit && hit.kind === "nemean") { G.say(`Your ${what} strikes the golden hide and skids off it, its point turned.`); if (hit.state !== "charge" && hit.state !== "recoil") hit.charge(10); }
     else if (hit) {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
-      const dmg = weaponWonder(ammo, hit.kind, hit.kind === "skeleton" ? (jav ? 0 : 1) : SPEAR_THROW.damage - (jav ? 1 : 0)) + (ret?.tier === 3 ? 1 : 0);
+      let dmg = weaponWonder(ammo, hit.kind, hit.kind === "skeleton" ? (jav ? 0 : 1) : SPEAR_THROW.damage - (jav ? 1 : 0)) + (ret?.tier === 3 ? 1 : 0);
+      if (hit.kind === "chimaera" && (hit as Breather).breathing) { // down its throat, as Bellerophon's spear went
+        if (G.count("Lead") > 0) { G.removeItem("Lead", 1); dmg = 999; G.say(`Your ${what} goes deep into the Chimaera's burning jaws, and the lead you carry, bound to its head, melts in its own fire and runs down its throat. It chokes, and thrashes, and is still. So Bellerophon killed it.`); }
+        else { dmg *= 3; G.say(`Your ${what} flies straight into the Chimaera's glowing jaws!`); }
+      }
       hit.hp -= dmg * UNIT; this.poisonHit(hit); this.showHp(hit); this.hitFx(hit, true);
       if (hit.hp <= 0) { G.say(`Your ${what} takes the ${beast(hit.kind)} cleanly.`); this.kill(hit); this.creatureEvent(hit, "slain"); }
       else {
@@ -5538,6 +5647,25 @@ abstract class PlayScene extends Phaser.Scene {
     this.arrows.push({ img, shadow, sx, sy, lx, ly, t: 0, T, h: d * 0.22 + 6, from: a });
   }
 
+  /** Athena's bronze rattles: their din throws the bronze birds into a panic (they reel, and fly low). */
+  rattleAt = -1e9;
+  rattle() {
+    if (performance.now() - this.rattleAt < 8000) { G.say("Your arms are still ringing. Give it a moment."); return; }
+    this.rattleAt = performance.now(); SOUND.sfx("chop"); this.cameras.main.shake(200, 0.003);
+    const birds = this.animals.filter((b) => b.kind === "stymphalian" && b.state !== "dead" && b.state !== "gone" && Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) < 340);
+    if (!birds.length) { G.say("You clash the bronze rattles. The din rolls out over the land and comes back from the hills."); return; }
+    for (const b of birds) { if (b.state !== "charge" && b.state !== "recoil") b.charge(10); b.stagger(3); }
+    G.say(`You clash Athena's rattles, and the din goes through the bronze birds like a blow: ${birds.length > 1 ? "they flap and tumble in the air, dazed" : "it flaps and tumbles in the air, dazed"}. Strike now!`);
+  }
+  /** The Graiai's eye: once a week, it shows you where something terrible lairs. */
+  useEye() {
+    const today = G.dayNumber, last = G.data.eyeDay ?? -99;
+    if (today - last < 7) { G.say(`The eye is clouded and stares at nothing. It will see again in ${7 - (today - last)} days.`); return; }
+    const k = nextUntold(), where = k ? foretellLair(k) : "";
+    if (!k || !where) { G.say("The eye turns in your palm, looking everywhere, and finds nothing left that you haven't found."); return; }
+    G.data.eyeDay = today;
+    G.say(`The eye turns in your palm and looks hard at something far away: ${LAIR_NAME[k]}, ${where}. (Marked on your map.)`);
+  }
   /** Sincere mockery routs an empousa: a Logos or Phoenix check against CR 8 (d12 + the better of the two). */
   mock(a: Animal) {
     const b = labor(EFFORT.mock, 0.5, "Logos"); if (b === null) return;
@@ -5564,11 +5692,13 @@ abstract class PlayScene extends Phaser.Scene {
     const goat = this.animals.find((a) => TAME.has(a.kind) && Math.hypot(a.sprite.x - x, a.sprite.y + 3 - y) <= 10);
     let broke = Math.random() < 0.1;
     if (hit && hit.kind === "eidolon" && !fire) { G.say(`Your ${what} passes through the shade and clatters on the stone.`); hit.charge(5); }
+    else if (hit && hit.kind === "nemean") { G.say(`Your ${what} strikes the golden hide and falls away, blunted.`); if (hit.state !== "charge" && hit.state !== "recoil") hit.charge(10); }
     else if (hit && hit.kind === "skeleton" && !stone) { G.say(`Your ${what} rattles through its ribs and does nothing. Bone wants a crushing blow.`); if (hit.state !== "charge") hit.charge(40); }
     else if (hit) {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
-      hit.hp -= (fire || lead ? 2.5 : 1.5) * UNIT; broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
+      const throat = hit.kind === "chimaera" && (hit as Breather).breathing; if (throat) G.say(`Your ${what} flies into the Chimaera's glowing jaws!`);
+      hit.hp -= (fire || lead ? 2.5 : 1.5) * UNIT * (throat ? 2 : 1); broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
       if (!stone) this.poisonHit(hit);
       if (fire) { const f = this.add.image(x, y - 4, "focusGlow").setTint(0xff8030).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setDepth(y + 20); this.tweens.add({ targets: f, alpha: 0, scale: 1.2, duration: 500, onComplete: () => f.destroy() }); }
       if (!stone) G.practice("archery", 3);
@@ -8515,7 +8645,7 @@ class WildScene extends PlayScene {
     // The screen's landmark (or small feature), somewhere away from the middle.
     // The Gorgon's ruin and the Hydra's pool fill their screens: no landmark, hut, farm, shrine or other monster there.
     const H0 = globalThis as { GORGON_HERE?: boolean; HYDRA_HERE?: boolean };
-    this.uniqueHere = plain && (this.key === G.data.anchors.gorgon || this.key === G.data.anchors.hydra || !!H0.GORGON_HERE || !!H0.HYDRA_HERE);
+    this.uniqueHere = plain && (this.key === G.data.anchors.gorgon || this.key === G.data.anchors.hydra || !!H0.GORGON_HERE || !!H0.HYDRA_HERE || MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind]));
     const lmDef = plain && !this.uniqueHere ? LANDMARKS[this.rec.feature] : undefined;
     this.lm = null;
     if (!plain || this.uniqueHere) { /* a site has its own features (and so do those two) */ }
@@ -8609,7 +8739,7 @@ class WildScene extends PlayScene {
     // The Cyclops: the first screen of the high rough lands ten or more stadia from home (CYCLOPS_HERE forces it in tests).
     const cycHere = (globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
     // The one-of-a-kind dwellers each keep a screen of their own: none of them shares another's.
-    const taken = (but: keyof typeof G.data.anchors) => ((["spring", "satyrs", "cave", "cyclops", "gorgon", "hydra", "pegasus"] as const).filter((k) => k !== but).map((k) => G.data.anchors[k])).includes(this.key);
+    const taken = (but: keyof typeof G.data.anchors) => ((["spring", "satyrs", "cave", ...HINT_KINDS] as const).filter((k) => k !== but).map((k) => G.data.anchors[k])).includes(this.key);
     // A screen a sign promised to one of them that came out otherwise after all (a sea crept up on it): the promise lapses, and the sign with it.
     { const f = G.data.forceTerrain?.[this.key];
       if (f !== undefined) for (const k of HINT_KINDS) if (G.data.anchors[k] === this.key && (!plain || this.rec.terrain !== f)) { G.data.anchors[k] = undefined; delete G.data.hints?.[k]; } }
@@ -8626,6 +8756,8 @@ class WildScene extends PlayScene {
     if (!G.data.anchors.hydra && plain && this.rec.terrain === 5 && Math.abs(wx) + Math.abs(wy) >= HYDRA_DEPTH && !taken("hydra") && signHere()) settle("hydra", HYDRA_DEPTH);
     // Pegasus drinks at one far spring of the high lands, the same for the whole world.
     if (!G.data.anchors.pegasus && plain && PEGASUS_LANDS.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= PEGASUS_DEPTH && !taken("pegasus") && signHere()) settle("pegasus", PEGASUS_DEPTH);
+    // Chiron, the Nemean lion, the bronze birds, the Graiai, the Sphinx, the Chimaera: each in its land, found the same way.
+    for (const L of MYTH_LAIRS) if (!G.data.anchors[L.kind] && plain && L.lands.includes(this.rec.terrain) && Math.abs(wx) + Math.abs(wy) >= L.depth && !taken(L.kind) && signHere()) settle(L.kind, L.depth);
     // (An older world may have put two of them on one screen: the Gorgon and the Hydra keep it, and the other goes, to settle elsewhere if nothing has happened with it yet.)
     { const A = G.data.anchors, c = G.data.cyclops, mine = [A.gorgon, A.hydra].filter(Boolean);
       if (A.cyclops && mine.includes(A.cyclops) && (!c || (c.state === "whole" && !c.named && !c.friend && !c.hoard))) { A.cyclops = undefined; if (c) c.met = false; }
@@ -8737,11 +8869,12 @@ class WildScene extends PlayScene {
     if (this.hasCave) this.placeCaveMouth();
     this.setupBarrow();
     this.monster = undefined;
-    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupHint(); } else { this.folkMeet = undefined; this.lairFolk = []; }
+    this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
+    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupHint(); } else { this.folkMeet = undefined; this.lairFolk = []; this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; } // (a lair keeps no huts or homes: forget the last screen's folk)
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
-    if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it")) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
+    if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it") && !MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind])) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
     this.setupSite(foundNow);
     const arrivingByBoat = !!G.data.boatCarry && this.landBoat();
     this.drawPlaced();
@@ -10786,7 +10919,7 @@ class WildScene extends PlayScene {
     }
     // Walking away from the stranger's invitation is declining it.
     if (a.kind === "empousa" && this.meeting === "talking" && !ui(this).talkPanel) { this.meeting = "done"; this.declineEmpousa(a); }
-    if (a.kind === "sphinx" && this.meeting === "talking" && !ui(this).talkPanel) { this.meeting = "done"; G.say("You turn away without an answer. That is an answer too. The Sphinx springs."); a.charge(30); }
+    if (a.kind === "sphinx" && this.meeting === "talking" && !ui(this).talkPanel) { this.meeting = "done"; G.say("You turn away without an answer. That is an answer too. The Sphinx springs."); this.sphinxSprings(a); }
   }
 
   songT = 0; sungSaid = false;
@@ -10823,19 +10956,21 @@ class WildScene extends PlayScene {
     this.meeting = "talking"; a.state = "idle"; a.timer = 99; a.sprite.setVelocity(0, 0);
     const r = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
     const g = (G.data.aretai.Gnosis ?? 3) + G.lore("sphinx") + G.ex("legends"), roll = 1 + Math.floor(Math.random() * 12);
-    const recall = roll + g >= 9;
+    const known = !!r.lore && G.lore(r.lore) >= 1, recall = roll + g >= 9 || known; // (what you've studied, you know when you hear it)
     const order = [...r.answers].sort(() => Math.random() - 0.5);
     const opts = order.map((ans) => ({ label: ans, fn: () => {
       this.meeting = "done"; u.closeTalk();
       if (ans === r.answers[0]) {
         G.say(`"${ans.split(":")[0]}." She stares at you, and a cry tears out of her, and she throws herself from the rock and is gone like smoke.`);
         G.earn("Kleos", 2, "you answered the Sphinx"); G.giftAmbrosia("Apollo", "the riddle you answered");
+        if (a === this.rockSphinx) this.time.delayedCall(1200, () => this.sphinxGone("answered"));
         if (G.lore("sphinx") < 1) G.learnTo("sphinx", 1);
         a.state = "dead"; this.tweens.add({ targets: a.sprite, alpha: 0, y: a.sprite.y + 20, duration: 900, onComplete: () => { a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); } });
-      } else { G.say(`"${ans}." Wrong. The Sphinx smiles, and springs.`); a.charge(30); }
+      } else { G.say(`"${ans}." Wrong. The Sphinx smiles, and springs.`); this.sphinxSprings(a); }
     } }));
-    u.showTalk("The Sphinx", "a winged lion with a woman's face", `"Answer, traveler, and pass. Fail, and be eaten."\n\n"${r.q}"${recall ? `\n\n(Something stirs in your memory: an old story, a lame king at Thebes... Gnosis d12 ${roll} + ${g} vs 9.)` : ""}`, opts);
-    if (recall) { const right = opts.find((o) => o.label === r.answers[0]); if (right) right.label = `${right.label}  ✦`; u.showTalk("The Sphinx", "a winged lion with a woman's face", `"Answer, traveler, and pass. Fail, and be eaten."\n\n"${r.q}"\n\n(Something stirs in your memory: an old story, a lame king at Thebes... Gnosis d12 ${roll} + ${g} vs 9.)`, opts); }
+    const why = known ? `(You've studied the ${LORE[r.lore!]?.name.toLowerCase() ?? r.lore}: you know it when you hear it.)` : `(Something stirs in your memory: an old story, a lame king at Thebes... Gnosis d12 ${roll} + ${g} vs 9.)`;
+    if (recall) { const right = opts.find((o) => o.label === r.answers[0]); if (right) right.label = `${right.label}  ✦`; }
+    u.showTalk("The Sphinx", "a winged lion with a woman's face", `"Answer, traveler, and pass. Fail, and be eaten."\n\n"${r.q}"${recall ? `\n\n${why}` : ""}`, opts);
   }
 
   /** A centaur's mood, rolled when he appears (CENTAUR_MOOD fixes it in tests): how he behaves and what he wants. */
@@ -11385,7 +11520,11 @@ class WildScene extends PlayScene {
     const [gx, gy] = h.target.split(",").map(Number), dir = compass(gx - wx, gy - wy), x = h.tx * TILE + 8, y = h.ty * TILE + 15;
     const found = !!G.data.screens[h.target], kind = id.startsWith("F") ? "fortress" : (id as HintKind);
     const look = (line: string) => () => G.say(line);
-    if (kind === "fortress") {
+    const mh = kind === "fortress" ? undefined : MYTH_HINTS[kind as HintKind];
+    if (mh) {
+      this.add.image(x, y, "hintmisc", mh.frame).setOrigin(0.5, 1).setDepth(footDepth(y - 4));
+      this.targets.push({ x, y: y - 4, label: mh.label, act: look(found ? mh.found(dir) : mh.first(dir)) });
+    } else if (kind === "fortress") {
       const site = G.data.sites[id], name = site?.name ?? G.data.siteNames?.[id] ?? "a citadel", Name = name[0].toUpperCase() + name.slice(1);
       const c = CITADELS.find((q) => q.name === name);
       this.add.image(x, y, "waysign", gx < wx ? 0 : gx > wx ? 1 : 2).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 3, 6, 5);
@@ -11414,6 +11553,289 @@ class WildScene extends PlayScene {
         : `A ewe as big as a heifer, her fleece matted thick with burrs and grown long, as if no one has sheared her this year. She's strayed a long way from some fold. No shepherd of men keeps sheep like this.\n\nFrom the ${dir}, over the rough ground, a bellow carries, deep as a bull's, calling the flock home. She lifts her head toward it. Whatever keeps her lives a screen or two that way.`) });
     }
   }
+  // ---------------------------------------------------------------- the far lairs of the myths (MYTH_LAIRS)
+  lairOwned = new Set<Animal>();
+  nemean?: Animal; chim?: Animal; rockSphinx?: Animal; chironImg?: Phaser.GameObjects.Image;
+  graiaiSt?: { img: Phaser.GameObjects.Image; t: number; holder: number; passing: boolean };
+  breathCd = 2; breathSaid = false;
+  /** On arrival: if this screen is one of the far lairs, lay it out and set its dweller there. */
+  setupMyth(plain: boolean) {
+    this.lairOwned = new Set(); this.nemean = this.chim = this.rockSphinx = undefined; this.chironImg = undefined; this.graiaiSt = undefined;
+    this.breathCd = 2; this.breathSaid = false;
+    if (this.isSea || !plain) return;
+    const k = MYTH_LAIRS.find((L) => this.key === G.data.anchors[L.kind])?.kind;
+    if (k === "chiron") this.setupChiron(); else if (k === "sphinx") this.setupSphinxRock(); else if (k === "graiai") this.setupGraiai();
+    else if (k === "nemea") this.setupNemea(); else if (k === "stymphalos") this.setupStym(); else if (k === "chimaera") this.setupChimaera();
+  }
+  mythTick(dt: number) { this.graiaiTick(dt); this.chimTick(dt); }
+  /** Clear a stretch of the screen of trees, bushes and rocks (not water), and of cliffs. */
+  clearArea(x0: number, y0: number, x1: number, y1: number) {
+    this.unCliff(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const t = this.objects.getTileAt(x, y); if (!t || t.index === T.EDGE || waterKind(t.index)) continue;
+      this.objects.removeTileAt(x, y); this.removeTrunk(x, y);
+    }
+    this.spots = this.spots.filter((sp) => { const inA = sp.tx >= x0 && sp.tx <= x1 && sp.ty >= y0 && sp.ty <= y1; if (inA) { sp.base.destroy(); sp.fruit.destroy(); } return !inA; });
+    this.dressCrags();
+  }
+
+  // Chiron, on his wooded mountain: friendship over days, healing, teaching, and word of the monsters.
+  setupChiron() {
+    const c = (G.data.chiron ??= { healDay: -99, teachDay: -99, tellDay: -99, giftDay: -99 });
+    this.clearArea(14, 5, 27, 17);
+    const mx = 20 * TILE + 8, my = 8 * TILE + 8;
+    this.add.image(mx, my, "cavemouth").setDepth(standDepth(my + 5)); this.solidAt(mx, my - 2, 30, 14);
+    const fx = 17 * TILE + 8, fy = 12 * TILE + 14;
+    this.add.image(fx, fy, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(fy)); this.solidAt(fx, fy - 4, 12, 6);
+    const x = 23 * TILE + 8, y = 12 * TILE + 14;
+    const img = this.add.image(x, y, "chiron", 0).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 4, 16, 6); this.chironImg = img;
+    this.time.addEvent({ delay: 1500, loop: true, callback: () => { if (img.active) img.setFrame(Math.random() < 0.4 ? 1 : 0); } });
+    this.targets.push({ x, y: y - 6, get label() { return c.met ? "Speak with Chiron" : "Speak with the old centaur"; }, act: () => this.talkChiron() });
+    this.time.delayedCall(900, () => G.say(c.met ? "Chiron's cave, and the old centaur by his fire, a lyre across his knees." : "A cave in the wooded mountainside, a fire before it, and by the fire an old centaur with a white beard, playing softly on a lyre. He looks up as if he had expected you."));
+  }
+  talkChiron() {
+    const c = G.data.chiron!, u = ui(this), today = G.dayNumber, rec = G.npcRec("chiron"), rel = rec.rel, sub = "the wise centaur of Pelion, teacher of heroes";
+    const first = !c.met; c.met = true;
+    const back = () => this.talkChiron();
+    const say = (t: string) => u.showTalk("Chiron", sub, t, [{ label: "Back", fn: back }]);
+    const text = first ? `"Sit, sit. I am Chiron. Kronos was my father and the nymph Philyra my mother, and I am not like the other centaurs, who drink and fight and carry off brides. I taught Asclepius to heal, and Jason to sail, and Achilles to run down a deer. Perhaps I will teach you something, if you come back."`
+      : rel >= 6 ? `"My friend." He sets the lyre aside and makes room for you by the fire.` : rel >= 3 ? `"Ah, you again. Good." He goes on playing, and nods you to a seat.` : `The old centaur looks up from his lyre. "Welcome, traveler."`;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (rec.talked !== today) opts.push({ label: "Sit with him and listen", fn: () => {
+      rec.talked = today;
+      const need = Math.max(G.data.aretai.Phoenix ?? 3, G.data.aretai.Gnosis ?? 3) + 2 - wk(), roll = d12(), ok = roll <= need;
+      if (ok) G.addRel("chiron", 1); G.practice("legends", 2);
+      say(`${CHIRON_SAYS[Math.floor(Math.random() * CHIRON_SAYS.length)]}\n\n${ok ? "(He is glad of your company.)" : "(You listen, but your thoughts wander, and he notices.)"} (d12 ${roll}, needed 1–${need})`);
+    } });
+    const gifts = CHIRON_LIKES.filter((id) => ITEMS[id] && G.count(id) > 0);
+    if (c.giftDay !== today && gifts.length) opts.push({ label: "Offer him a gift", fn: () => u.showTalk("Chiron", sub, "What will you give him?", [
+      ...gifts.slice(0, 8).map((id) => ({ label: ITEMS[id].name, fn: () => {
+        G.removeItem(id, 1); c.giftDay = today; const love = CHIRON_LOVES.includes(id); G.addRel("chiron", love ? 2 : 1);
+        say(love ? `His old face lights up. "${id === "Lyre" ? "A lyre! Well made, too. Apollo himself taught me on one like this." : id === "Honey" ? "Honey from the hills. I was raised on it, you know, in this very cave." : "Now this is a gift for a healer. Thank you."}"` : `"Thank you, friend." He sets it carefully by the fire.`);
+      } })), { label: "Never mind", fn: back }]) });
+    if (rel >= 2 && c.healDay !== today) opts.push({ label: "Ask him to tend your hurts", fn: () => {
+      c.healDay = today; G.heal(G.vitalityMax); G.addFatigue(-20); G.practice("healing", 4, true);
+      say(`He looks you over with a physician's eye, cleans what needs cleaning with wine, packs it with yarrow and dittany, and binds it, talking all the while of how and why. "There. Rest, and eat, and let the body do its work." (Vitality restored, Energy +20)`);
+    } });
+    if (rel >= 4) opts.push({ label: c.teachDay > today - 7 ? `Ask him to teach you (in ${c.teachDay + 7 - today} days)` : "Ask him to teach you", fn: () => {
+      if (c.teachDay > today - 7) { say(`"Not yet. What I showed you last needs time to settle in your hands. Come back in ${c.teachDay + 7 - today} days."`); return; }
+      u.showTalk("Chiron", sub, `"What would you learn?"`, [...CHIRON_TEACH.filter((id) => EX[id]).map((id) => ({ label: `${EX[id].name} (you: ${G.ex(id)})`, fn: () => {
+        c.teachDay = today; const xx = G.data.ex; G.practice(id, Math.max(10, exNeed((xx?.lv[id] ?? 0) + 1) - (xx?.pts[id] ?? 0)), true); G.addRel("chiron", 1); // a lesson from Chiron: a whole level, as far as your Arete allows
+        say(`${CHIRON_LESSON[id] ?? "He teaches you through the long afternoon, patiently, as he taught the heroes."}\n\n(${EX[id].name}: a lesson from Chiron. You are now at ${G.ex(id)}.)`);
+      } })), { label: "Never mind", fn: back }]);
+    } });
+    if (rel >= 6) opts.push({ label: "Ask him about the monsters of the far lands", fn: () => {
+      if (c.tellDay > today - 7) { say(`"I've told you what I know for now. Go and see it, then come back and tell me."`); return; }
+      const k = nextUntold("nemea"), where = k ? foretellLair(k) : "";
+      if (!k || !where) { say(`"You have found them all, I think, or they you. I have nothing more to tell you."`); return; }
+      c.tellDay = today;
+      say(`He is quiet a while. "${CHIRON_TELLS[k]} You will find it ${where}." (Marked on your map.)`);
+    } });
+    u.showTalk("Chiron", sub, text, opts);
+  }
+
+  // The Sphinx on her rock above the way: a riddle, or a fight.
+  setupSphinxRock() {
+    const s = (G.data.sphinxRock ??= { state: "alive" });
+    this.clearArea(14, 5, 26, 17);
+    const rx = 20 * TILE + 8, ry = 10 * TILE + 14;
+    this.add.image(rx, ry, "sphinxrock").setOrigin(0.5, 1).setDepth(ry - 27); this.solidAt(rx, ry - 8, 36, 14);
+    for (const [dx, dy] of [[-34, 12], [30, 16], [-8, 26]]) this.add.image(rx + dx, ry + dy, "hintmisc", 1).setOrigin(0.5, 1).setDepth(footDepth(ry + dy));
+    if (s.state === "alive") {
+      const a = new Animal(this, "sphinx", rx, ry - 26, new Phaser.Geom.Rectangle(rx - 1, ry - 27, 2, 2), (x, y) => this.free(x, y));
+      a.decide = () => {}; a.rolled = true; a.sprite.setImmovable(true);
+      this.animals.push(a); this.monster = a; this.meeting = ""; this.rockSphinx = a; this.lairOwned.add(a);
+      this.targets.push({ x: rx, y: ry + 6, get label() { return a.state === "dead" || a.state === "charge" || a.state === "recoil" || a.sprite.y > ry - 10 ? "" : "Call up to the Sphinx"; }, act: () => this.meetSphinx(a) });
+      const met = G.data.met.sphinx ?? 0; G.data.met.sphinx = met + 1;
+      this.time.delayedCall(900, () => G.say(met ? "The Sphinx on her rock, waiting, her tail curling." : "A tall rock stands over the way, bones scattered at its foot, and on its top, at her ease, a lion with eagle's wings and a woman's face. She has been watching you come."));
+    } else this.time.delayedCall(900, () => G.say("The Sphinx's rock, empty now. The bones at its foot are only bones."));
+  }
+  /** Wrong, or no answer: she comes down off the rock at you. */
+  sphinxSprings(a: Animal) {
+    if (a === this.rockSphinx) { a.sprite.setImmovable(false).setPosition(a.sprite.x, a.sprite.y + 40); a.home = new Phaser.Geom.Rectangle(a.sprite.x - 120, a.sprite.y - 60, 240, 160); }
+    a.charge(30);
+  }
+  sphinxGone(how: "answered" | "slain") {
+    const s = (G.data.sphinxRock ??= { state: "alive" }); if (s.state !== "alive") return;
+    s.state = how; G.note("kill:sphinx");
+    G.earn("Kleos", how === "answered" ? 4 : 3, how === "answered" ? "the Sphinx of the rock undone by your answer" : "the Sphinx of the rock slain");
+    if (how === "answered") G.addFavor("Apollo", 1);
+    G.data.silver += 40; G.addOrDrop("OldCoin", 4); G.addOrDrop("Amber", 1);
+    G.say("Among the bones at the rock's foot lie the purses and trinkets of all who answered wrong. They have no more use for them. (+40 silver, old coins, a piece of amber)");
+  }
+
+  // The Graiai: three grey sisters with one eye between them. Snatch it as it passes, and bargain.
+  setupGraiai() {
+    const g = (G.data.graiai ??= { state: "whole", day: -1 });
+    this.clearArea(14, 6, 26, 15);
+    const x = 20 * TILE + 8, y = 11 * TILE + 12;
+    this.add.image(x, y - 16, "nymph_rocks").setOrigin(0.5, 1).setDepth(footDepth(y - 16)).setTint(0xb0aca4); this.solidAt(x, y - 20, 30, 6);
+    const img = this.add.image(x, y, "graiai", g.state === "robbed" ? 4 : 0).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 4, 36, 6);
+    this.graiaiSt = { img, t: 0, holder: 0, passing: false };
+    const sc = this;
+    this.targets.push({ x, y: y - 4, get label() { return g.state !== "whole" ? (g.state === "told" ? "The grey sisters" : "The blind sisters") : sc.graiaiSt?.passing ? "Snatch the eye!" : "Watch the grey sisters"; }, act: () => this.graiaiAct() });
+    this.time.delayedCall(900, () => G.say(g.state === "whole" ? "Under a grey crag, three old women sit hunched together, grey from birth, passing something small and wet from hand to hand: one eye, which they share, and one tooth." : g.state === "told" ? "The grey sisters under their crag, passing their eye from hand to hand, muttering." : "The three grey sisters, blind now, groping at the air and wailing."));
+  }
+  graiaiTick(dt: number) {
+    const st = this.graiaiSt, g = G.data.graiai; if (!st || !g || g.state !== "whole" || this.paused) return;
+    st.t += dt;
+    if (!st.passing && st.t > 2.6) { st.passing = true; st.t = 0; st.img.setFrame(3); }
+    else if (st.passing && st.t > 0.9) { st.passing = false; st.t = 0; st.holder = (st.holder + 1) % 3; st.img.setFrame(st.holder); }
+  }
+  graiaiAct() {
+    const g = G.data.graiai!, st = this.graiaiSt!, u = ui(this), today = G.dayNumber, sub = "the Graiai, Phorcys' grey daughters";
+    if (g.state === "told") { G.say(`"You have what you came for," they hiss, and turn their eye away from you. "Go and look at her, then. Go on."`); return; }
+    if (g.state === "robbed") { G.say("They grope toward the sound of you, wailing for their eye. It is a pitiful thing to hear."); return; }
+    if (g.day === today) { G.say("At your step all three blind faces turn toward you, and the one with the eye glares. They are watching for you now. Another day."); return; }
+    if (!st.passing) { G.say("You watch them. The eye goes from hand to hand to hand, and for a moment as it passes between them, none of the three can see at all."); return; }
+    const need = (G.data.aretai.Aiolos ?? 3) + 4 + Math.floor(G.ex("silent") / 2) - wk(), roll = d12();
+    if (roll > need) {
+      g.day = today; this.harm(9, "They shriek and claw at you with long grey nails!", "claws", true);
+      G.say(`Too slow: the next sister has the eye before your hand closes. (d12 ${roll}, needed 1–${need}) They will watch for you today.`); return;
+    }
+    st.img.setFrame(4); st.passing = false;
+    const kind = nextUntold("gorgon");
+    u.showTalk("The Graiai", sub, `Your hand closes on the eye as it passes. All three of them scream. "Give it back! Give it back, thief! What do you want? Anything, anything!" (Aiolos: d12 ${roll}, needed 1–${need})`, [
+      { label: kind ? `"Tell me where ${kind === "gorgon" ? "your sister the Gorgon lives" : LAIR_NAME[kind] + " is"}, and you'll have it."` : `"Nothing. Here." (give it back)`, fn: () => {
+        const where = kind ? foretellLair(kind) : "";
+        g.state = "told"; st.img.setFrame(0); G.earn("Kleos", 1, "you outwitted the Graiai");
+        u.showTalk("The Graiai", sub, kind && where ? `They tell you, cursing you the while: ${LAIR_NAME[kind]} lies ${where}. You put the eye back into a groping hand, and they snatch it from each other, quarreling. (Marked on your map.)` : "You put the eye back into a groping hand. They snatch it from each other, quarreling, and forget you.", [{ label: "Leave them", fn: () => u.closeTalk() }]);
+      } },
+      { label: "Keep the eye", fn: () => {
+        g.state = "robbed"; G.addOrDrop("GraiaiEye", 1); G.earn("Hubris", 2, "you robbed three blind old women of their only eye");
+        u.showTalk("The Graiai", sub, "You walk away with it. Behind you they wail and grope, blind, cursing you by the sea and the night. The eye in your palm turns, and looks at you.", [{ label: "Leave them", fn: () => u.closeTalk() }]);
+      } },
+    ]);
+  }
+
+  // The Nemean lion in its cave of two mouths: no blade or arrow harms it.
+  setupNemea() {
+    const n = (G.data.nemea ??= { state: "alive" });
+    this.clearArea(8, 5, 31, 18);
+    const L = this.objects;
+    for (let x = 9; x <= 30; x++) if (!(x >= 12 && x <= 14) && !(x >= 26 && x <= 28)) { L.putTileAt(T.BOULDER, x, 7); if (x % 3 === 0) L.putTileAt(T.BOULDER, x, 6); }
+    this.dressCrags();
+    for (const mx of [13 * TILE + 8, 27 * TILE + 8]) {
+      const my = 7 * TILE + 8;
+      this.add.image(mx, my, "cavemouth").setDepth(standDepth(my + 5)); this.solidAt(mx, my - 2, 30, 14);
+      this.targets.push({ x: mx, y: my + 12, label: "Look into the cave", act: () => G.say(n.state === "alive" ? "Darkness, a smell of old blood, bones gnawed and cracked. The cave runs back into the hill and comes out again by the other mouth: a beast's den with two doors." : "The lion's den, empty, its two mouths letting the wind through.") });
+    }
+    if (n.state !== "alive") { this.time.delayedCall(900, () => G.say("The lion's cave of two mouths, quiet now.")); return; }
+    const a = this.makeCreature("nemean", 20 * TILE + 8, 11 * TILE + 8); a.home = new Phaser.Geom.Rectangle(9 * TILE, 8 * TILE, 22 * TILE, 9 * TILE);
+    this.nemean = a; this.lairOwned.add(a);
+    const sc = this;
+    this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y; }, get label() { const hp = a.hp < 0 ? QUARRY.nemean.hp : a.hp; return a.state === "dead" || !a.sprite.active || Math.hypot(a.sprite.x - sc.player.x, a.sprite.y - sc.player.y) > 30 || !(a.reeling || hp <= QUARRY.nemean.hp * 0.4) ? "" : "Wrestle the lion!"; }, act: () => this.wrestleLion() });
+    this.time.delayedCall(900, () => G.say(n.met ? "The lion of Nemea is here, golden, watching you from between its two caves." : "Two cave mouths in a wall of rock, bones before them, and between them, rising from the grass like the sun coming up, a lion: bigger than any lion, its hide shining gold."));
+    n.met = true;
+  }
+  /** Close with the lion and strangle it, as Heracles did: three good holds (Kratos) before it throws you twice. */
+  wrestleLion() {
+    const a = this.nemean; if (!a || a.state === "dead") return;
+    if (labor(EFFORT.strike * 3, 10, "Kratos") === null) return;
+    const k = (G.data.aretai.Kratos ?? 3) + 1 + Math.floor(G.ex("fist") / 2) + (G.patron?.aretai === "Kratos" ? 1 : 0) - wk();
+    let holds = 0, throws = 0; const log: string[] = [];
+    while (holds < 3 && throws < 2) { const r = d12(); if (r <= k) { holds++; log.push(`${r} hold`); } else { throws++; log.push(`${r} thrown`); } }
+    G.practice("fist", 4);
+    const dice = `(Kratos: ${log.join(", ")}; needed 1–${k})`;
+    if (holds >= 3) { G.say(`You close with the lion, get your arms round its neck from behind, and hold on while it roars and rolls and rakes the ground. You hold on until it is still. ${dice}`); this.kill(a); this.creatureEvent(a, "slain"); return; }
+    this.harm(12, "The lion twists free and rakes you as it goes!", "claws", true);
+    G.say(`It throws you off. ${dice}`); a.charge(10);
+  }
+  nemeaSlain() {
+    const n = (G.data.nemea ??= { state: "alive" }); n.state = "slain"; G.note("kill:nemean");
+    G.earn("Kleos", 6, "you killed the Nemean lion with your hands"); G.addFavor("Zeus", 1); if (G.lore("nemean") < 3) G.learnTo("nemean", 3);
+    G.say("The lion of Nemea is dead. Its skin will not cut, but its own claws will: with them you take the golden hide. (The Nemean lion's skin: wear it on your back.)");
+  }
+
+  // The Stymphalian marsh: a flock of bronze birds round a mere, and Athena's old altar with her rattles.
+  setupStym() {
+    const s = (G.data.stym ??= { left: 8 });
+    const L = this.objects, cx = 22, cy = 15;
+    this.clearArea(11, 7, 33, 23);
+    for (let y = cy - 6; y <= cy + 6; y++) for (let x = cx - 7; x <= cx + 7; x++) {
+      const d = Math.hypot((x - cx) / 1.25, y - cy), t = L.getTileAt(x, y); if (t?.index === T.EDGE) continue;
+      if (d <= 2.6) L.putTileAt(T.WATER, x, y); else if (d <= 4.2) L.putTileAt(T.SHALLOW, x, y); else if (d <= 5.4 && (x * 7 + y * 13) % 3) L.putTileAt(T.REEDS, x, y);
+    }
+    const ax = 13 * TILE + 8, ay = 9 * TILE + 14;
+    this.add.image(ax, ay, "altar").setOrigin(0.5, 1).setDepth(footDepth(ay)); this.solidAt(ax, ay - 4, 12, 6);
+    this.targets.push({ x: ax, y: ay - 4, get label() { return s.krotala ? "Athena's old altar" : "Athena's old altar, with bronze rattles on it"; }, act: () => this.stymAltar() });
+    if (s.left <= 0) { this.time.delayedCall(900, () => G.say("The marsh is quiet. Bronze feathers lie green and rusting among the reeds.")); return; }
+    const home = new Phaser.Geom.Rectangle((cx - 9) * TILE, (cy - 7) * TILE, 18 * TILE, 14 * TILE);
+    for (let i = 0; i < s.left; i++) {
+      const ang = (i / s.left) * Math.PI * 2, b = this.makeCreature("stymphalian", (cx + Math.cos(ang) * 5.5) * TILE, (cy + Math.sin(ang) * 4.5) * TILE);
+      b.home = home; this.lairOwned.add(b);
+    }
+    this.time.delayedCall(900, () => G.say(s.met ? `The marsh of the bronze birds. ${s.left} of them are left, roosting in the reeds.` : "A wide marsh round a dark mere, and in the reeds a sound like hail on a shield: birds, dozens of them, with beaks and feathers of bronze, turning their heads to look at you."));
+    s.met = true;
+  }
+  stymAltar() {
+    const s = G.data.stym!;
+    if (s.krotala) { G.say("Athena's old altar by the marsh, bare now. You have her rattles."); return; }
+    const favored = G.favor("Athena") >= 1, oil = G.count("OliveOil") > 0;
+    if (!favored && !oil) { G.say("An old altar of Athena, half sunk in the reeds. On it lie a pair of bronze clappers, green with age, left as an offering long ago. You would want her goodwill, or at least an offering of oil, before you took them."); return; }
+    if (!favored) G.removeItem("OliveOil", 1);
+    s.krotala = true; G.addOrDrop("Krotala", 1); G.addFavor("Athena", 1);
+    G.say(`${favored ? "You pray to Athena" : "You pour oil on the old altar and pray to Athena"}, and take up the bronze clappers. They are heavier than they look. (The bronze rattles: hold them and press Space, and the birds panic.)`);
+  }
+  stymKilled() {
+    const s = (G.data.stym ??= { left: 8 }); s.left = Math.max(0, s.left - 1);
+    if (s.left > 0) { if (s.left <= 3) G.say(`${s.left} of the bronze birds left.`); return; }
+    G.note("kill:stymphalos"); G.earn("Kleos", 5, "you cleared the Stymphalian marsh of its bronze birds"); G.addFavor("Athena", 1); G.addFavor("Hephaestus", 1);
+    G.say("The last of the bronze birds falls clattering into the reeds. The marsh is quiet for the first time in a long age.");
+  }
+
+  // The Chimaera on its smoking ground: fire along a line, and a spear down its throat.
+  setupChimaera() {
+    const c = (G.data.chimaera ??= { state: "alive" });
+    this.clearArea(9, 6, 31, 22);
+    const gl = this.groundLayer!, gr = rng((screenSeed(G.data.wx, G.data.wy) ^ 0xc41) >>> 0);
+    for (let y = 6; y <= 22; y++) for (let x = 9; x <= 31; x++) if (Math.hypot((x - 20) / 1.4, y - 14) < 7 + gr() * 2) { gl.putTileAt(T.DIRT, x, y); for (const o of this.overlays) o?.removeTileAt(x, y); }
+    for (let i = 0; i < 7; i++) { const x = (11 + Math.floor(gr() * 18)) * TILE + 8, y = (8 + Math.floor(gr() * 12)) * TILE + 12; this.add.image(x, y, "hintmisc", i % 2 ? 1 : 5).setOrigin(0.5, 1).setDepth(footDepth(y)); }
+    const vents = [[14, 10], [26, 12], [19, 19]].map(([x, y]) => [x * TILE + 8, y * TILE + 8]);
+    this.time.addEvent({ delay: 700, loop: true, callback: () => { const [vx, vy] = vents[Math.floor(Math.random() * vents.length)]; const p = this.add.image(vx, vy, "puff").setDepth(vy).setAlpha(0.45).setScale(0.5).setTint(0x8a8680); this.tweens.add({ targets: p, y: vy - 26, alpha: 0, scale: 1.1, duration: 1800, onComplete: () => p.destroy() }); } });
+    if (c.state !== "alive") { this.time.delayedCall(900, () => G.say("The Chimaera's ground. The vents still smoke, but nothing lives here now.")); return; }
+    const a = this.makeCreature("chimaera", 20 * TILE + 8, 13 * TILE + 8); a.home = new Phaser.Geom.Rectangle(10 * TILE, 7 * TILE, 20 * TILE, 15 * TILE);
+    this.chim = a; this.lairOwned.add(a);
+    this.time.delayedCall(900, () => G.say(c.met ? "The Chimaera, pacing its scorched ground, smoke curling from its jaws." : "The ground here is black and smoking, littered with burnt bones. Something paces through the smoke: a lion in front, a goat rising from its back, a serpent for a tail. When it turns its head toward you, fire flickers in its jaws."));
+    c.met = true;
+  }
+  chimTick(dt: number) {
+    const a = this.chim; if (!a || a.state === "dead" || !a.sprite.active || this.paused) return;
+    const B = a as Breather, p = this.player, dx = p.x - a.sprite.x, dy = p.y - a.sprite.y, d = Math.hypot(dx, dy);
+    if (this.flying() && d < 56 && (a.state === "charge" || a.state === "recoil")) a.sprite.setVelocity(-dx / d * 70, -dy / d * 70); // it can't reach you in the air
+    if (B.breathing) {
+      a.sprite.setVelocity(0, 0); B.breathT = (B.breathT ?? 0) - dt;
+      if (B.breathT <= 0) { B.breathing = false; a.sprite.clearTint(); this.chimFire(a, B.breathAng ?? 0); this.breathCd = 3 + Math.random() * 2; a.state = "charge"; }
+      return;
+    }
+    if (a.state === "charge" && !a.reeling && d > 30 && d < 130 && (this.breathCd -= dt) <= 0) {
+      B.breathing = true; B.breathT = 0.85; B.breathAng = Math.atan2(dy, dx); a.state = "recoil"; a.timer = 2; a.sprite.setVelocity(0, 0).setTint(0xffa040).setFlipX(dx < 0);
+      if (d < 220) SOUND.sfx("growl");
+      if (!this.breathSaid) { this.breathSaid = true; G.say("The Chimaera stops, and its jaws begin to glow. It's drawing breath!"); }
+    }
+  }
+  /** The fire, along a line from its jaws: pixel flames, and you burn if you're in their way. */
+  chimFire(a: Animal, ang: number) {
+    const sx = a.sprite.x + Math.cos(ang) * 10, sy = a.sprite.y - 4 + Math.sin(ang) * 6, range = this.flying() ? 60 : 125;
+    const g = this.add.graphics().setDepth(100000), cols = [0xfff0a0, 0xf8c040, 0xf08020, 0xc83a18];
+    for (let i = 1; i <= 16; i++) {
+      const t = (range * i) / 16, spread = 4 + t * 0.32;
+      for (let j = 0; j < 3; j++) { const o = (Math.random() - 0.5) * spread, x = sx + Math.cos(ang) * t - Math.sin(ang) * o, y = sy + Math.sin(ang) * t + Math.cos(ang) * o, sz = 3 + Math.floor(Math.random() * 3);
+        g.fillStyle(cols[Math.min(3, Math.floor((i / 16) * 3 + Math.random()))], 1).fillRect(Math.round(x), Math.round(y), sz, sz); }
+    }
+    this.tweens.add({ targets: g, alpha: 0, duration: 500, onComplete: () => g.destroy() });
+    const px = this.player.x - sx, py = this.player.y - sy, pd = Math.hypot(px, py), diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(py, px) - ang));
+    if (pd > range || diff > 0.42 || this.invuln > 0 || this.leaving) return;
+    if (this.dodgeT > 0) { this.dodgeT = 0; this.afterimage(); G.say("You throw yourself aside, and the fire roars past."); return; }
+    const shield = this.shieldBlock(sx, sy);
+    this.harm(shield ? 6 : 15, shield ? "The fire breaks on your shield, and scorches round its rim!" : "The Chimaera's fire washes over you!", "fire", true); this.invuln = 0.8;
+  }
+  chimaeraSlain() {
+    const c = (G.data.chimaera ??= { state: "alive" }); c.state = "slain"; G.note("kill:chimaera");
+    G.earn("Kleos", 8, "you killed the Chimaera"); G.addFavor("Athena", 1); G.addFavor("Poseidon", 1); if (G.lore("chimaera") < 3) G.learnTo("chimaera", 3);
+    G.say("The Chimaera falls, and the fire goes out of its jaws in a last gust of smoke. Lion, goat and serpent lie still together.");
+  }
+
   clearPatch(w: number, h: number, far = 110): [number, number] | null {
     for (let i = 0; i < 140; i++) {
       const ox = 3 + Math.floor(Math.random() * (WW - w - 6)), oy = 3 + Math.floor(Math.random() * (WH - h - 6));
@@ -13384,6 +13806,10 @@ class WildScene extends PlayScene {
   kill(a: Animal) {
     if (a.kind === "hydrahead") { this.severHead(a); return; }
     if (a.kind === "gorgon") { super.kill(a); this.gorgonSlain(); return; }
+    if (a.kind === "nemean") { super.kill(a); this.nemeaSlain(); return; }
+    if (a.kind === "chimaera") { super.kill(a); this.chimaeraSlain(); return; }
+    if (a === this.rockSphinx) { super.kill(a); this.sphinxGone("slain"); return; }
+    if (a.kind === "stymphalian" && this.lairOwned.has(a)) { super.kill(a); this.stymKilled(); return; }
     if (a.kind !== "brigand") { super.kill(a); return; }
     G.note("kill"); G.note("kill:brigand");
     { const g0 = this.ways.find((x) => x.foes.includes(a as FigureFoe)); if ((a as FigureFoe).routed || g0?.phase === "paid" || g0?.phase === "quarter" || g0?.phase === "gaveup") G.earn("Hubris", 1, "you killed a man who had yielded", "Zeus"); }
@@ -13712,6 +14138,7 @@ class WildScene extends PlayScene {
     if (!this.common(dt)) return;
     this.maybeWolves();
     this.monsterTick(dt);
+    this.mythTick(dt);
     this.desertHeat(dt);
     const px = this.player.x, py = this.player.y;
     if (this.knock > 0) return; // a blow can't throw you onto the next map
@@ -13771,7 +14198,7 @@ class WildScene extends PlayScene {
     if (this.isSea || this.site) return;
     const owned = this.owned(), mem: ScreenMemory = { at: Date.now(), creatures: [], ways: [] };
     for (const a of this.animals) {
-      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || a.kind === "gorgon" || a === this.hintEwe || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || a.def.flies || owned.has(a) || a.orbit || a.kind === "brigand" || a.kind === "hydrahead" || a.kind === "gorgon" || a === this.hintEwe || this.lairOwned.has(a) || this.lmGuards.includes(a) || this.offScreen(a.sprite)) continue;
       mem.creatures.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, hp: a.hp, chasing: a.state === "charge" || a.state === "recoil" || (a === this.monster && this.meeting === "coming"), monster: a === this.monster, appeased: a.appeased && !this.ruts.some((r) => r.a === a || r.b === a) });
     }
     for (const g of this.ways) {
@@ -18815,8 +19242,8 @@ class UIScene extends Phaser.Scene {
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
     }
     const seen = (key?: string) => !!key && !!G.data.screens[key];
-    for (const [kind, key] of [["cyclops", an.cyclops], ["gorgon", an.gorgon], ["hydra", an.hydra], ["pegasus", an.pegasus], ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
-      if (seen(key)) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
+    for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
+      if (seen(key) || (key && G.data.told?.[kind])) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
     const [hx, hy] = at(here[0], here[1]), home = !here[0] && !here[1], you = this.add.circle(hx + (home ? c * 0.8 : c / 2), hy + (home ? c * 0.2 : c / 2), Math.max(2, c / (home ? 6 : 4)), 0xd8402a).setStrokeStyle(1, 0xffffff);
     root.add(you); this.tweens.add({ targets: you, scale: 1.4, yoyo: true, repeat: -1, duration: 500 });
     // A legend of the lands, along the bottom, and of the marks.

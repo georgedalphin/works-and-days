@@ -4,7 +4,7 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon";
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -13,7 +13,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
 export const STEALTH: Partial<Record<Species, number>> = {
   hare: 4, fox: 5, wolf: 4, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
-  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2,
+  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
 
@@ -79,6 +79,8 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // One of the Hydra's heads (main.ts setupHydra/hydraTick): it never leaves the body, and the scene does its biting.
   hydrahead: { name: "hydra's head", walk: 0, flee: 0, scare: 0, notice: 0, idle: [99, 99], body: [10, 8, 2, 4], frameRate: 0, aggression: 0, charge: 0, damage: 15 },
   // The Gorgon (main.ts setupGorgon/gorgonTick): her serpent hair bites, but her face is the danger: the scene does the stone.
+  nemean: { name: "Nemean lion", walk: 20, flee: 0, scare: 0, idle: [1.5, 4], body: [16, 6, 4, 13], frameRate: 6, aggression: 10, charge: 124, damage: 22, notice: 130, giveUp: 360, temper: "hunter" },
+  chimaera: { name: "Chimaera", walk: 16, flee: 0, scare: 0, idle: [1.5, 4], body: [18, 6, 5, 15], frameRate: 5, aggression: 10, charge: 104, damage: 18, notice: 150, giveUp: 360, temper: "hunter" },
   gorgon: { name: "gorgon", walk: 12, flee: 0, scare: 0, notice: 120, giveUp: 240, idle: [2, 5], body: [10, 6, 3, 15], frameRate: 4, aggression: 9, charge: 66, damage: 18, temper: "hunter" },
   bustard: { name: "bustard", walk: 14, flee: 92, scare: 52, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // More wandering monsters (AEGIS Terata).
@@ -149,6 +151,7 @@ export const FIGHT: Record<string, FightStyle> = {
   deer: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ibex: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ram: STYLE([1, 2], ["display", "dart"], 0.5, 1.45, 44), // head down, stamping
   skeleton: STYLE([1, 2], ["circle", "display"], 0.5, 1.2, 34), eidolon: STYLE([2, 3], ["circle", "dart"], 0.4, 1.3, 36), // lurching; drifting in and out
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
+  nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
   gorgon: STYLE([1, 2], ["circle", "display"], 0.6, 1.35, 40), // she circles slowly, hair writhing, then strikes
   bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), snake: STYLE([0, 1], ["display"], 0.35, 1.6, 22), // the bull paws and snorts; the viper coils, then strikes fast
   crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),

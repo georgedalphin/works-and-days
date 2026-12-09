@@ -247,6 +247,20 @@ export interface SaveData {
   seaReserved?: Record<string, "N" | "S" | "E" | "W">;
   /** Your nymph wife's record, carried home from her old place (nymphs.ts). */
   nymphWife?: import("./nymphs").NymphRec;
+  /** Chiron on Pelion: the days he last healed you, taught you, told you of a lair; who he has taught (friendship is npcRec("chiron")). */
+  chiron?: { met?: boolean; healDay: number; teachDay: number; tellDay: number; giftDay: number };
+  /** The Sphinx on her rock: still there, or gone (answered or slain). */
+  sphinxRock?: { state: "alive" | "answered" | "slain" };
+  /** The Graiai: their eye still theirs, bargained back for a secret, or kept; the day they last drove you off. */
+  graiai?: { state: "whole" | "told" | "robbed"; day: number };
+  nemea?: { state: "alive" | "slain"; met?: boolean };
+  /** The Stymphalian marsh: how many of the bronze birds are left, and whether Athena's rattles are yours. */
+  stym?: { left: number; krotala?: boolean; met?: boolean };
+  chimaera?: { state: "alive" | "slain"; met?: boolean };
+  /** Lairs someone has told you of (Chiron, the Graiai, their eye): shown on the map before you've found them. */
+  told?: Record<string, boolean>;
+  /** The Graiai's eye: the day it last showed you a lair. */
+  eyeDay?: number;
   /** Screens promised to a far dweller before they were walked: key → the terrain they must be (hints.ts). */
   forceTerrain?: Record<string, number>;
   /** Signs of what lies a screen or two on: a stone man, a strayed ewe, a signpost (hints.ts). Keyed by "cyclops" etc., or a fortress's id. */
@@ -265,7 +279,7 @@ export interface SaveData {
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
-  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; tirShrine?: string; tirGrave?: string };
+  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]> }>;
   cave: { key: string; level: number }; // where you are underground
   torchLit: boolean; // some light is burning (your torch or lamp, a fire-bound weapon, Hecate's torch): set each frame
