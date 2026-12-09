@@ -156,6 +156,8 @@ export const FIGHT: Record<string, FightStyle> = {
   cyclops: STYLE([1, 1], ["display"], 0.85, 1.35, 56), // raises the club high, and brings it down: slow to come, easy to see
   sphinx: STYLE([1, 2], ["display", "circle"], 0.55, 1.45, 46), empousa: STYLE([1, 2], ["circle", "dart"], 0.4, 1.4, 36), lampad: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 38),
 };
+/** The chance a round opens with no feints at all, and the chance after each feint that it breaks off feinting and attacks. */
+const STRAIGHT_IN = 0.3, FEINT_BREAK = 0.3;
 const randInt = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
 
 export class Animal {
@@ -319,7 +321,7 @@ export class Animal {
     switch (this.fightPhase) {
       case "close": // run in to its ring
         if (dist > st.ring) { go(ang, d.charge); break; }
-        this.feintsLeft = randInt(st.feints[0], st.feints[1]); this.nextFeint(st);
+        this.beginBout(st);
         break;
       case "feint": {
         if (dist > st.ring * 2.4) { this.fightPhase = "close"; this.restoreTint(); break; } // you got clear: it closes again
@@ -330,7 +332,7 @@ export class Animal {
           const inward = this.fightT > this.feintLen / 2;
           if (inward && dist < 16) go(ang + Math.PI, d.charge * 0.6); else go(inward ? ang : ang + Math.PI, d.charge * (inward ? 0.8 : 0.6));
         } else { s.setVelocity(0, 0); this.flicker(0xffe6c4, 7); } // a display: pawing, rearing, swaying
-        if (this.fightT <= 0) { this.restoreTint(); if (--this.feintsLeft > 0) this.nextFeint(st); else this.startWindup(st); }
+        if (this.fightT <= 0) { this.restoreTint(); if (--this.feintsLeft > 0 && Math.random() > FEINT_BREAK) this.nextFeint(st); else this.startWindup(st); }
         break;
       }
       case "windup": // the warning: still, and flashing
@@ -350,11 +352,16 @@ export class Animal {
         break;
       case "back": // gives ground, then begins again
         if (dist < st.ring) go(ang + Math.PI, d.charge * 0.4); else s.setVelocity(0, 0);
-        if (this.fightT <= 0) { this.feintsLeft = randInt(st.feints[0], st.feints[1]); this.nextFeint(st); }
+        if (this.fightT <= 0) this.beginBout(st);
         break;
     }
   }
 
+  /** A new round of feints, fewer than its style's most, and sometimes none at all: it comes straight on (after its wind-up). */
+  private beginBout(st: FightStyle) {
+    this.feintsLeft = Math.random() < STRAIGHT_IN ? 0 : randInt(Math.max(1, st.feints[0] - 1), st.feints[1]);
+    if (this.feintsLeft <= 0) this.startWindup(st); else this.nextFeint(st);
+  }
   private nextFeint(st: FightStyle) {
     this.fightPhase = "feint";
     this.feintMove = st.moves[Math.floor(Math.random() * st.moves.length)];
