@@ -122,6 +122,21 @@ const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** The Hydra's pool: one far marsh, at least this many stadia out; where its body lies on that screen; its five heads, and how long a stump takes to grow a head again. */
 /** The Gorgon's ruined fortress: a far screen of the badlands, heights or desert; the walls' square on that screen. */
 const GORGON_LANDS = [11, 12, 8], GORGON_DEPTH = 10, RUIN = { x0: 9, y0: 5, x1: 30, y1: 22 };
+/** The map's little painted marks (UIScene.openMap): 7 pixels wide, a letter a color. */
+const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a, g: 0x8a8780, G: 0x5a5650, y: 0xe8c050, k: 0x6a4a2a, b: 0x5a9ad0, B: 0xd8f0ff, e: 0x4a7a2a, s: 0x9ab07a, q: 0x8a8378, p: 0xffffff, o: 0x7a4a20 };
+const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
+  farm: { name: "your farm", rows: ["...r...", "..rrr..", ".rrrrr.", ".wwdww.", ".wwdww."] },
+  village: { name: "the village", rows: [".r...r.", "rrr.rrr", "www.www", "wdw.wdw"] },
+  fortress: { name: "citadel", rows: ["g.g.g.g", "ggggggg", ".gGgGg.", ".ggggg.", ".ggdgg.", ".ggdgg."] },
+  delphi: { name: "Delphi", rows: ["...y...", ".yyyyy.", "yyyyyyy", ".w.w.w.", ".w.w.w.", "yyyyyyy"] },
+  knossos: { name: "Knossos", rows: ["r..k..r", "rr.k.rr", "rrrkrrr", "rr.k.rr", "r..k..r", "...k..."] },
+  cyclops: { name: "the Cyclops", rows: ["..www..", ".wwwww.", "wwwowww", "wwodoww", ".wwoww.", "..www.."] },
+  gorgon: { name: "the Gorgon", rows: ["e.e.e.e", ".eeeee.", "essssse", ".sdsds.", ".sssss.", "..sss.."] },
+  hydra: { name: "the Hydra", rows: ["e..e..e", "e..e..e", ".e.e.e.", "..eee..", ".eeeee."] },
+  pegasus: { name: "Pegasus' spring", rows: ["......p", "....ppp", "..ppppp", ".pppppp", "pppppp.", ".ppp..."] },
+  cave: { name: "the cave", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
+  spring: { name: "the Naiad's spring", rows: ["...b...", "..bbb..", ".bbBbb.", ".bbbbb.", "..bbb.."] },
+};
 /** The far dwellers found first by a sign of them, a screen or two before their own (WildScene.setupHint). */
 const HINT_KINDS = ["cyclops", "gorgon", "hydra", "pegasus"] as const; type HintKind = (typeof HINT_KINDS)[number];
 const HYDRA_DEPTH = 9, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
@@ -13437,7 +13452,7 @@ class WildScene extends PlayScene {
         news("I came by"); share("Zeus", 5, "\"Bless you. A stranger's bread tastes of the gods.\" Zeus Xenios sees it.");
         break;
       case "peddler":
-        buy("Torch", 3); buy("Wax", 4); buy("Arrow", 5, 3); buy("Fiber", 3, 4); buy("Cloth", 12); buy("Waterskin", 6); buy("Map", 20); if (screenSeed(G.data.wx, G.data.wy) % 4 === 0 && !G.count("Loadstone")) buy("Loadstone", 55); news("A carter told me of"); opts.push({ label: "Offer him something you're carrying", fn: () => u.openTrader("peddler", w.folk.name, "a peddler", `"I'll take anything I can sell on, friend. At a price that lets me sell it on, mind."`) });
+        buy("Torch", 3); buy("Wax", 4); buy("Arrow", 5, 3); buy("Fiber", 3, 4); buy("Cloth", 12); buy("Waterskin", 6); if (screenSeed(G.data.wx, G.data.wy) % 4 === 0 && !G.count("Loadstone")) buy("Loadstone", 55); news("A carter told me of"); opts.push({ label: "Offer him something you're carrying", fn: () => u.openTrader("peddler", w.folk.name, "a peddler", `"I'll take anything I can sell on, friend. At a price that lets me sell it on, mind."`) });
         break;
       case "pilgrim": case "pilgrims": {
         const known = Object.entries(G.data.screens).find(([k, s]) => s.shrine && k !== this.key);
@@ -15462,7 +15477,8 @@ class UIScene extends Phaser.Scene {
       if ((e.key === "l" || e.key === "L") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook && !this.ritual) { if (this.talkPanel) { if (this.talkLast?.title === "What has been said") this.closeTalk(); } else this.openHistory(); }
       if ((e.key === "k" || e.key === "K") && !this.market && !this.inv && !this.craft) { if (this.loreBook) this.closeLore(); else this.openLore(); }
       if ((e.key === "q" || e.key === "Q") && this.loreBook) { this.closeLore(); this.loreClosedAt = this.time.now; return; } // Q led you to it; Q takes you back
-      if (e.key === "m" || e.key === "M") G.say(SOUND.toggleMute() ? "Sound off (M to turn it back on)." : "Sound on.");
+      if ((e.key === "m" || e.key === "M") && e.shiftKey) G.say(SOUND.toggleMute() ? "Sound off (Shift+M to turn it back on)." : "Sound on.");
+      else if ((e.key === "m" || e.key === "M") && !this.mapPanel && !this.modal && !this.talkPanel) this.openMap(); // (an open map closes on any key)
       if ((e.key === "t" || e.key === "T") && !this.talkPanel && !this.modal) this.playScene()?.toggleLight();
       if (e.key === "n" || e.key === "N") G.say(SOUND.toggleMusic() ? "Music on." : "Music off (N to bring it back). The world still sounds.");
       if ((e.key === "c" || e.key === "C") && !this.market && !this.inv && !this.loreBook && !this.chestPanel) { if (this.craft) this.closeCraft(); else this.openCraft(); }
@@ -15541,7 +15557,7 @@ class UIScene extends Phaser.Scene {
       "A beast that comes for you doesn't just rush in. It circles, darts in and out, paws the ground or rears up: feints, to unsettle you. Then it stops and flashes red, with a growl: the warning. Its lunge goes straight at where you stood, so step aside and it misses. Wolves and jackals give little warning; a boar or a bear gives more, and hits harder. Strike while it feints, or in the moment after it misses.",
       "",
       "ERRANDS",
-      "Now and then someone looks troubled: a villager, a neighbor in the village, a traveler on the road, a farmer, the folk of a hut. Ask what's wrong. Something lost out in a certain stretch of country (it glints when you come near: nearer with Kardia); a goat or ewe strayed (hold out food, or a crook, and lead it home on a cord); someone gone into the cave who never came out (find them, and they follow your light up the ladder); a sealed tablet to carry to a farm or hut, and the answer back; something to gather fresh in a certain land; a traveler to walk safely to the village. Sometimes a beast or the dead are there first. One errand at a time; the journal (J) says where and how many days are left, and your map (use the Map item) marks it ✕. A traveler waits at the inn: give it to Eudora.",
+      "Now and then someone looks troubled: a villager, a neighbor in the village, a traveler on the road, a farmer, the folk of a hut. Ask what's wrong. Something lost out in a certain stretch of country (it glints when you come near: nearer with Kardia); a goat or ewe strayed (hold out food, or a crook, and lead it home on a cord); someone gone into the cave who never came out (find them, and they follow your light up the ladder); a sealed tablet to carry to a farm or hut, and the answer back; something to gather fresh in a certain land; a traveler to walk safely to the village. Sometimes a beast or the dead are there first. One errand at a time; the journal (J) says where and how many days are left, and your map (M) marks it ✕. A traveler waits at the inn: give it to Eudora.",
       "Great deeds: the four villagers have bigger things to ask, one at a time, each further out than the last: past the hills, into the caves, to the giants' walls and the citadels' treasuries, after the monsters of the far roads, to Delphi, the Cyclops, the Gorgon, the Hydra and at last the Minotaur. Ask them if anything wants doing out in the world; when one is done, the next is asked the day after (Theron, Lykos, Myrrhine and Eudora take turns). Your map marks the place ★ once anyone knows where it is; O lists the deed with your quests.",
       "",
       "HEARSAY",
@@ -15628,7 +15644,8 @@ class UIScene extends Phaser.Scene {
       ["Z", "Call on a Thaumata (your heroic gifts)"],
       ["H, /, ?", "This help (← → turn the page)"],
       ["T", "Light or put out your torch or lamp"],
-      ["M", "Sound on or off"],
+      ["M", "Your map"],
+      ["Shift+M", "Sound on or off"],
       ["N", "Music on or off"],
       ["Esc", "Close a window; with none open, pause and save"],
       ["Right click", "Close any window"],
@@ -16722,7 +16739,7 @@ class UIScene extends Phaser.Scene {
         d.said = d.step; d.base = deedBase(G, d.step); d.where = deed.place?.(G); G.note("deed:take");
         this.talkTo(v, `${words()}
 
-(${cap1(TIER_NAME[deed.tier])}: ${deed.title}. ${deed.how}${deed.place?.(G) ? " Your map (use the Map item) marks the place ★." : ""} O lists it with your quests.)`);
+(${cap1(TIER_NAME[deed.tier])}: ${deed.title}. ${deed.how}${deed.place?.(G) ? " Your map (M) marks the place ★." : ""} O lists it with your quests.)`);
       } });
       return;
     }
@@ -17102,7 +17119,7 @@ class UIScene extends Phaser.Scene {
     const er = errandOn();
     const fam = familyLines();
     const text = `${fam.length ? `AT HOME\n${fam.join("\n")}\n\n` : ""}${er ? `ERRAND\n• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.\n\n` : ""}FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${growText}${companions}`;
-    this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, [{ label: "Your quests, all together (O)", fn: () => { this.closeTalk(); this.openQuests(); } }, ...(G.count("Map") > 0 ? [{ label: "Look at your map", fn: () => { this.closeTalk(); this.openMap(); } }] : [])]);
+    this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, [{ label: "Your quests, all together (O)", fn: () => { this.closeTalk(); this.openQuests(); } }, { label: "Look at your map (M)", fn: () => { this.closeTalk(); this.openMap(); } }]);
   }
 
   smithOptions(v: Villager, opts: { label: string; fn: () => void }[]) {
@@ -18727,8 +18744,17 @@ class UIScene extends Phaser.Scene {
     const at = (x: number, y: number): [number, number] => [ox + (x - minX) * c, oy + (y - minY) * c];
     for (const [k, t] of cells) {
       const [x, y] = k.split(",").map(Number), [px, py] = at(x, y);
-      g.fillStyle(COL[t] ?? 0x999999, 1).fillRect(px, py, c - (c > 8 ? 1 : 0), c - (c > 8 ? 1 : 0));
-      if (t === 7 && c > 8) { g.fillStyle(0xd8c48a, 1).fillRect(px, py, c - 1, Math.floor((c - 1) / 2)); } // a coast: sand and sea
+      const n = c - (c > 8 ? 1 : 0), sh = t === 7 ? G.data.screens[k]?.shore : undefined;
+      if (sh) { // a coast: its sea where its sides say, sand where the land comes down to it
+        const m = coastMask(sh, WW, WH, rng(screenSeed(x, y) ^ 0x3a9)), step = Math.max(1, Math.floor(n / 12));
+        for (let yy = 0; yy < n; yy += step) for (let xx = 0; xx < n; xx += step) {
+          const tx = Math.min(WW - 1, Math.floor(((xx + step / 2) / n) * WW)), ty = Math.min(WH - 1, Math.floor(((yy + step / 2) / n) * WH));
+          g.fillStyle(m[ty][tx] ? COL[6] : 0xd8c48a, 1).fillRect(px + xx, py + yy, Math.min(step, n - xx), Math.min(step, n - yy));
+        }
+      } else {
+        g.fillStyle(COL[t] ?? 0x999999, 1).fillRect(px, py, n, n);
+        if (t === 7 && c > 8) { g.fillStyle(0xd8c48a, 1).fillRect(px, py, c - 1, Math.floor((c - 1) / 2)); } // (an isle's shore, or one from before shores were kept)
+      }
     }
     // Sites: an outline round each, in its color.
     for (const st of Object.values(G.data.sites)) {
@@ -18750,18 +18776,46 @@ class UIScene extends Phaser.Scene {
       if (!cells.has(`${dmark[0]},${dmark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
       root.add(this.add.text(mx + c / 2, my + c / 2, "★", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#ffe9a0", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
     }
-    const [fx, fy] = at(0, 0);
-    root.add(this.add.text(fx + c / 2, fy + c / 2, "⌂", { ...font, fontSize: `${Math.max(10, Math.min(20, c))}px`, color: "#3a1a10" }).setOrigin(0.5));
+    // Little painted marks for the places that matter: home, the village, citadels, the sanctuaries, and the lairs of
+    // the one-of-a-kind dwellers once you've set foot on their ground.
+    const ig = this.add.graphics(); root.add(ig);
+    const s = Math.max(1, Math.floor((Math.min(c, 44) * 0.8) / 7)), shown = new Set<string>();
+    const icon = (key: string, x: number, y: number) => {
+      const d = MAP_ICONS[key]; if (!d) return; shown.add(key);
+      const [px, py] = at(x, y), cx = px + c / 2 - 3.5 * s, cy = py + c / 2 - (d.rows.length / 2) * s;
+      for (const pass of [0, 1]) d.rows.forEach((row, j) => [...row].forEach((ch, i) => {
+        if (ch === ".") return;
+        if (pass === 0) ig.fillStyle(0x2a1a10, 0.85).fillRect(cx + i * s + Math.max(1, s / 2), cy + j * s + Math.max(1, s / 2), s, s);
+        else ig.fillStyle(MAP_PAL[ch] ?? 0xffffff, 1).fillRect(cx + i * s, cy + j * s, s, s);
+      }));
+    };
+    icon("farm", 0, 0); icon("village", 0, 1);
+    for (const st of Object.values(G.data.sites)) {
+      const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
+      if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
+    }
+    const seen = (key?: string) => !!key && !!G.data.screens[key];
+    for (const [kind, key] of [["cyclops", an.cyclops], ["gorgon", an.gorgon], ["hydra", an.hydra], ["pegasus", an.pegasus], ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
+      if (seen(key)) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
     const [hx, hy] = at(here[0], here[1]), home = !here[0] && !here[1], you = this.add.circle(hx + (home ? c * 0.8 : c / 2), hy + (home ? c * 0.2 : c / 2), Math.max(2, c / (home ? 6 : 4)), 0xd8402a).setStrokeStyle(1, 0xffffff);
     root.add(you); this.tweens.add({ targets: you, scale: 1.4, yoyo: true, repeat: -1, duration: 500 });
-    // A legend of the lands, along the bottom.
+    // A legend of the lands, along the bottom, and of the marks.
     const used = [...new Set(cells.values())].sort((a, b) => a - b);
     used.forEach((t, i) => {
-      const lx = x0 + 20 + (i % 6) * 132, ly = y0 + h - 78 + Math.floor(i / 6) * 18;
+      const lx = x0 + 20 + (i % 6) * 132, ly = y0 + h - 84 + Math.floor(i / 6) * 18;
       root.add(this.add.rectangle(lx, ly + 2, 12, 12, COL[t] ?? 0x999999).setOrigin(0, 0));
+      if (t === 7) { root.add(this.add.rectangle(lx, ly + 2, 12, 6, 0xd8c48a).setOrigin(0, 0)); root.add(this.add.rectangle(lx, ly + 8, 12, 6, COL[6]).setOrigin(0, 0)); }
       root.add(this.add.text(lx + 16, ly, terrain(t)?.name ?? "", { ...font, fontSize: "12px" }));
     });
-    root.add(this.add.text(W / 2, y0 + h - 24, `⌂ your farm  ·  red: you are here${mark ? "  ·  ✕ your errand" : ""}${dmark ? "  ·  ★ your great deed" : ""}  ·  any key or click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    const lg = this.add.graphics(); root.add(lg); let lx = x0 + 20, ly = y0 + h - 47;
+    for (const key of Object.keys(MAP_ICONS).filter((k) => shown.has(k))) {
+      const d = MAP_ICONS[key], tx = this.add.text(0, 0, d.name, { ...font, fontSize: "12px" });
+      if (lx + 18 + tx.width > x0 + w - 16) { lx = x0 + 20; ly += 15; }
+      d.rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== ".") lg.fillStyle(MAP_PAL[ch] ?? 0xffffff, 1).fillRect(lx + i * 2, ly + j * 2 + (7 - d.rows.length), 2, 2); }));
+      tx.setPosition(lx + 18, ly); root.add(tx);
+      lx += 18 + tx.width + 12;
+    }
+    root.add(this.add.text(W / 2, y0 + h - 20, `red: you are here${mark ? "  ·  ✕ your errand" : ""}${dmark ? "  ·  ★ your great deed" : ""}  ·  any key or click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const close = () => { this.mapPanel?.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", close); this.input.off("pointerdown", close); };
     this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", close); this.input.on("pointerdown", close); });
   }

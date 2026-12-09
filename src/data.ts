@@ -180,7 +180,7 @@ export const ITEMS: Record<string, ItemDef> = {
   Mirror: { id: "Mirror", value: 20, name: "Bronze mirror", greek: "katoptron", kind: "tool", desc: "A polished bronze disc. Carried in a cave, it throws your light further; held up, it shows things as they truly are (Space)." },
   Waterskin: { id: "Waterskin", value: 4, name: "Waterskin", greek: "askos", kind: "tool", desc: "A goatskin bag. Fill it at water (Space, facing a well, spring, river or the sea), and drink from it anywhere: it eases weariness and keeps off the desert heat a while." },
   Tent: { id: "Tent", value: 10, name: "Tent and bedroll", greek: "skene", kind: "place", desc: "Hides on poles, and a fleece to lie on. Pitch it anywhere and sleep in it: nearly a bed's rest, rain or shine. You wake where you pitched it." },
-  Map: { id: "Map", value: 15, name: "Map", greek: "pinax", kind: "tool", desc: "A painted map of the lands you've walked. Hold it and press Space to look at it." },
+  Map: { id: "Map", value: 15, name: "Map", greek: "pinax", kind: "tool", desc: "A painted map of the lands you've walked. (You keep the map in your head now: press M.)" },
   Loadstone: { id: "Loadstone", value: 40, name: "Loadstone", greek: "magnetis lithos", kind: "find", desc: "A dark stone that turns to the north when floated on water. Carried, you always know which way home lies." },
   Scale: { id: "Scale", value: 15, name: "Merchant's scale", greek: "stathmos", kind: "material", desc: "A beam scale with bronze weights. Carried, nobody cheats you: the miller pays you a sixth more." },
   Knife: { id: "Knife", value: 5, name: "Bronze knife", greek: "encheiridion", kind: "material", desc: "A short blade for every small job. Carried, you skin what you hunt cleanly: an extra hide from any beast that gives one." },
@@ -469,7 +469,6 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "FireArrow", qty: 3, needs: [["Arrow", 3], ["Wax", 1]], desc: "Arrows wrapped in waxed fiber." },
   { out: "HealerKit", qty: 1, needs: [["Cloth", 2], ["Honey", 1], ["Thyme", 2]], desc: "Bandages, honey and thyme: bind your wounds once a day." },
   { out: "Waterskin", qty: 1, needs: [["Hide", 3], ["Fiber", 1]], desc: "A skin for water." },
-  { out: "Map", qty: 1, needs: [["Cloth", 1], ["Ochre", 2]], desc: "Paint what you know of the land: a map of everywhere you've been." },
   { out: "Knife", qty: 1, needs: [["Obsidian", 1], ["Wood", 1]], desc: "An obsidian blade in a wooden haft: skins cleanly." },
   // Armor at the workbench.
   { out: "Kynee", qty: 1, needs: [["Hide", 3], ["Fiber", 1]], desc: "A leather cap: head armor 1.", at: "workbench" },
