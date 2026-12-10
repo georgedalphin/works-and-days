@@ -166,6 +166,8 @@ function consecratedReady(id: string): number {
 }
 /** One consecrated thing used up in a working. */
 function useConsecrated(id: string) { const c = G.data.consecrated?.[id]; if (c && consecratedReady(id) > 0) { c.n--; if (c.n <= 0) delete G.data.consecrated![id]; } }
+/** The map's smallest scale, in pixels a screen: past this it scrolls rather than shrinking further. */
+const MAP_MIN_CELL = 22;
 /** The map's little painted marks (UIScene.openMap): 7 pixels wide, a letter a color. */
 const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a, g: 0x8a8780, G: 0x5a5650, y: 0xe8c050, k: 0x6a4a2a, b: 0x5a9ad0, B: 0xd8f0ff, e: 0x4a7a2a, s: 0x9ab07a, q: 0x8a8378, p: 0xffffff, o: 0x7a4a20, f: 0xf08020 };
 const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
@@ -179,7 +181,7 @@ const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   gorgon: { name: "the Gorgon", rows: ["e.e.e.e", ".eeeee.", "essssse", ".sdsds.", ".sssss.", "..sss.."] },
   hydra: { name: "the Hydra", rows: ["e..e..e", "e..e..e", ".e.e.e.", "..eee..", ".eeeee."] },
   pegasus: { name: "Pegasus' spring", rows: ["......p", "....ppp", "..ppppp", ".pppppp", "pppppp.", ".ppp..."] },
-  cave: { name: "the cave", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
+  cave: { name: "a cave", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
   spring: { name: "the Naiad's spring", rows: ["...b...", "..bbb..", ".bbBbb.", ".bbbbb.", "..bbb.."] },
   chiron: { name: "Chiron", rows: [".y...y.", ".y...y.", ".ywwwy.", ".ywwwy.", "..yyy..", "...y..."] },
   sphinx: { name: "the Sphinx", rows: ["w.....w", "ww...ww", ".wwyww.", "..yyy..", ".yy.yy."] },
@@ -20340,9 +20342,14 @@ class UIScene extends Phaser.Scene {
     { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q) extra.push([q.x, q.y]); }
     const ex = extra.map((e) => e[0]), ey = extra.map((e) => e[1]);
     const minX = Math.min(...xs, ...ex, here[0]), maxX = Math.max(...xs, ...ex, here[0]), minY = Math.min(...ys, ...ey, here[1]), maxY = Math.max(...ys, ...ey, here[1]);
-    const aw = w - 40, ah = h - 150, c = Math.max(4, Math.min(48, Math.floor(aw / (maxX - minX + 1)), Math.floor(ah / (maxY - minY + 1))));
-    const ox = x0 + 20 + (aw - c * (maxX - minX + 1)) / 2, oy = y0 + 54 + (ah - c * (maxY - minY + 1)) / 2;
-    const g = this.add.graphics(); root.add(g);
+    // The cloth shows the whole of what you know, down to a smallest scale (MAP_MIN_CELL); past that it scrolls.
+    const aw = w - 40, ah = h - 150, c = Math.max(MAP_MIN_CELL, Math.min(48, Math.floor(aw / (maxX - minX + 1)), Math.floor(ah / (maxY - minY + 1))));
+    const mapW = c * (maxX - minX + 1), mapH = c * (maxY - minY + 1), panW = mapW > aw, panH = mapH > ah;
+    const ox = x0 + 20 + (panW ? 0 : (aw - mapW) / 2), oy = y0 + 54 + (panH ? 0 : (ah - mapH) / 2);
+    const layer = this.add.container(0, 0); root.add(layer);
+    const clip = this.make.graphics({}, false); clip.fillStyle(0xffffff).fillRect(x0 + 10, y0 + 44, w - 20, h - 130); layer.setMask(clip.createGeometryMask());
+    const marks: [number, number][] = []; // where the marks are, for the arrows at the edge when they're scrolled out of view
+    const g = this.add.graphics(); layer.add(g);
     const at = (x: number, y: number): [number, number] => [ox + (x - minX) * c, oy + (y - minY) * c];
     for (const [k, t] of cells) {
       const [x, y] = k.split(",").map(Number), [px, py] = at(x, y);
@@ -20362,29 +20369,29 @@ class UIScene extends Phaser.Scene {
     for (const st of Object.values(G.data.sites)) {
       const [px, py] = at(st.x0, st.y0), col = st.kind === "fortress" ? 0x8a5a2a : st.kind === "delphi" ? 0xf2c14e : st.kind === "knossos" || st.isle === "crete" ? 0xb0412f : 0x2a4a6a;
       g.lineStyle(2, col, 1).strokeRect(px, py, st.w * c - 1, st.h * c - 1);
-      if (c >= 10) root.add(this.add.text(px + (st.w * c) / 2, py + st.h * c + 1, st.name[0].toUpperCase() + st.name.slice(1), { ...font, fontSize: "11px", color: "#3a2a1a" }).setOrigin(0.5, 0));
+      if (c >= 10) layer.add(this.add.text(px + (st.w * c) / 2, py + st.h * c + 1, st.name[0].toUpperCase() + st.name.slice(1), { ...font, fontSize: "11px", color: "#3a2a1a" }).setOrigin(0.5, 0));
     }
     // The errand's place: a mark, even on land you haven't walked.
     if (mark) {
       const [mx, my] = at(mark[0], mark[1]);
       if (!cells.has(`${mark[0]},${mark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
-      root.add(this.add.text(mx + c / 2, my + c / 2, "✕", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#f2c14e", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
+      marks.push([mx + c / 2, my + c / 2]); layer.add(this.add.text(mx + c / 2, my + c / 2, "✕", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#f2c14e", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
     }
     // Celestial Navigation: every place anyone has told of.
-    for (const [n, nx, ny] of nav) { const [mx, my] = at(nx, ny); root.add(this.add.text(mx + c / 2, my + c / 2, "◆", { ...font, fontSize: `${Math.max(9, Math.min(18, c))}px`, color: "#a8d8ff", stroke: "#10203a", strokeThickness: 3 }).setOrigin(0.5)); root.add(this.add.text(mx + c / 2, my + c + 2, n, { ...font, fontSize: "10px", color: "#a8d8ff", stroke: "#10203a", strokeThickness: 2 }).setOrigin(0.5, 0)); }
+    for (const [n, nx, ny] of nav) { const [mx, my] = at(nx, ny); marks.push([mx + c / 2, my + c / 2]); layer.add(this.add.text(mx + c / 2, my + c / 2, "◆", { ...font, fontSize: `${Math.max(9, Math.min(18, c))}px`, color: "#a8d8ff", stroke: "#10203a", strokeThickness: 3 }).setOrigin(0.5)); layer.add(this.add.text(mx + c / 2, my + c + 2, n, { ...font, fontSize: "10px", color: "#a8d8ff", stroke: "#10203a", strokeThickness: 2 }).setOrigin(0.5, 0)); }
     // The great deed's place: a star.
     if (dmark) {
       const [mx, my] = at(dmark[0], dmark[1]);
       if (!cells.has(`${dmark[0]},${dmark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
-      root.add(this.add.text(mx + c / 2, my + c / 2, "★", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#ffe9a0", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
+      marks.push([mx + c / 2, my + c / 2]); layer.add(this.add.text(mx + c / 2, my + c / 2, "★", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#ffe9a0", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
     }
     // Little painted marks for the places that matter: home, the village, citadels, the sanctuaries, and the lairs of
     // the one-of-a-kind dwellers once you've set foot on their ground.
-    const ig = this.add.graphics(); root.add(ig);
+    const ig = this.add.graphics(); layer.add(ig);
     const s = Math.max(1, Math.floor((Math.min(c, 44) * 0.8) / 7)), shown = new Set<string>();
     const icon = (key: string, x: number, y: number) => {
       const d = MAP_ICONS[key]; if (!d) return; shown.add(key);
-      const [px, py] = at(x, y), cx = px + c / 2 - 3.5 * s, cy = py + c / 2 - (d.rows.length / 2) * s;
+      const [px, py] = at(x, y), cx = px + c / 2 - 3.5 * s, cy = py + c / 2 - (d.rows.length / 2) * s; marks.push([px + c / 2, py + c / 2]);
       for (const pass of [0, 1]) d.rows.forEach((row, j) => [...row].forEach((ch, i) => {
         if (ch === ".") return;
         if (pass === 0) ig.fillStyle(0x2a1a10, 0.85).fillRect(cx + i * s + Math.max(1, s / 2), cy + j * s + Math.max(1, s / 2), s, s);
@@ -20392,17 +20399,17 @@ class UIScene extends Phaser.Scene {
       }));
     };
     icon("farm", 0, 0); icon("village", 0, 1); if (G.data.screens["1,1"]) icon("gym", 1, 1);
-    for (const k of Object.keys(G.data.screens)) { const [x, y] = k.split(",").map(Number), t = G.data.screens[k].terrain, hm = t !== 6 && t !== 7 && !G.data.screens[k].site ? hamletAt(G.data.seed, x, y) : null; if (hm) { icon("village", x, y); const [px, py] = at(x, y); if (c >= 18) root.add(this.add.text(px + c / 2, py + c + 1, hm.name, { ...font, fontSize: "10px", color: "#3a2a1a" }).setOrigin(0.5, 0)); } }
+    for (const k of Object.keys(G.data.screens)) { const [x, y] = k.split(",").map(Number), t = G.data.screens[k].terrain, hm = t !== 6 && t !== 7 && !G.data.screens[k].site ? hamletAt(G.data.seed, x, y) : null; if (hm) { icon("village", x, y); const [px, py] = at(x, y); if (c >= 18) layer.add(this.add.text(px + c / 2, py + c + 1, hm.name, { ...font, fontSize: "10px", color: "#3a2a1a" }).setOrigin(0.5, 0)); } }
     for (const st of Object.values(G.data.sites)) {
       const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
     }
-    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q && !G.data.sites[q.id]) { icon("fortress", q.x, q.y); const [px, py] = at(q.x, q.y); root.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
+    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q && !G.data.sites[q.id]) { icon("fortress", q.x, q.y); const [px, py] = at(q.x, q.y); layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
     const seen = (key?: string) => !!key && !!G.data.screens[key];
     for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
       if (seen(key) || (key && G.data.told?.[kind])) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
     const [hx, hy] = at(here[0], here[1]), home = !here[0] && !here[1], you = this.add.circle(hx + (home ? c * 0.8 : c / 2), hy + (home ? c * 0.2 : c / 2), Math.max(2, c / (home ? 6 : 4)), 0xd8402a).setStrokeStyle(1, 0xffffff);
-    root.add(you); this.tweens.add({ targets: you, scale: 1.4, yoyo: true, repeat: -1, duration: 500 });
+    layer.add(you); marks.push([you.x, you.y]); this.tweens.add({ targets: you, scale: 1.4, yoyo: true, repeat: -1, duration: 500 });
     // A legend of the lands, along the bottom, and of the marks.
     const used = [...new Set(cells.values())].sort((a, b) => a - b);
     used.forEach((t, i) => {
@@ -20419,9 +20426,37 @@ class UIScene extends Phaser.Scene {
       tx.setPosition(lx + 18, ly); root.add(tx);
       lx += 18 + tx.width + 12;
     }
-    root.add(this.add.text(W / 2, y0 + h - 20, `red: you are here${mark ? "  ·  ✕ your errand" : ""}${dmark ? "  ·  ★ your great deed" : ""}  ·  any key or click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
-    const close = () => { this.mapPanel?.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", close); this.input.off("pointerdown", close); };
-    this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", close); this.input.on("pointerdown", close); });
+    const pans = panW || panH;
+    root.add(this.add.text(W / 2, y0 + h - 20, `red: you are here${mark ? "  ·  ✕ your errand" : ""}${dmark ? "  ·  ★ your great deed" : ""}${pans ? "  ·  drag or arrow keys to look around" : ""}  ·  any other key or a click to close`, { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    // Scrolling: the cloth moves under the frame, never past its edges; starts with you in the middle.
+    const vx0 = x0 + 10, vy0 = y0 + 44, vw = w - 20, vh = h - 130;
+    const minPX = panW ? Math.min(0, vx0 + vw - 10 - (ox + mapW)) : 0, minPY = panH ? Math.min(0, vy0 + vh - 10 - (oy + mapH)) : 0;
+    const setPan = (x: number, y: number) => { layer.setPosition(Math.max(minPX, Math.min(0, x)), Math.max(minPY, Math.min(0, y))); drawArrows(); };
+    // Arrows at the frame's edge point to marks scrolled out of sight, each where its own direction meets the edge.
+    const arrows = this.add.graphics(); root.add(arrows);
+    const drawArrows = () => {
+      arrows.clear(); if (!pans) return;
+      const done = new Set<string>(), L = vx0 + 8, R = vx0 + vw - 8, T0 = vy0 + 8, B = vy0 + vh - 8;
+      for (const [mx0, my0] of marks) {
+        const mx = mx0 + layer.x, my = my0 + layer.y; if (mx >= L && mx <= R && my >= T0 && my <= B) continue;
+        const ax = Math.max(L, Math.min(R, mx)), ay = Math.max(T0, Math.min(B, my)), key = `${Math.round(ax / 28)},${Math.round(ay / 28)}`;
+        if (done.has(key)) continue; done.add(key);
+        const dx = mx < L ? -1 : mx > R ? 1 : 0, dy = my < T0 ? -1 : my > B ? 1 : 0;
+        arrows.fillStyle(0x2a1a10, 0.9).fillCircle(ax, ay, 8).fillStyle(0xf2c14e, 1);
+        const pts = dx && dy ? [[ax + dx * 6, ay + dy * 6], [ax - dx * 5, ay + dy * 3], [ax + dx * 3, ay - dy * 5]] : dx ? [[ax + dx * 6, ay], [ax - dx * 4, ay - 5], [ax - dx * 4, ay + 5]] : [[ax, ay + dy * 6], [ax - 5, ay - dy * 4], [ax + 5, ay - dy * 4]];
+        arrows.fillTriangle(pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
+      }
+    };
+    if (pans) { const [hx2, hy2] = at(here[0], here[1]); setPan(vx0 + vw / 2 - (hx2 + c / 2), vy0 + vh / 2 - (hy2 + c / 2)); }
+    let drag: { x: number; y: number; lx: number; ly: number; moved: boolean } | null = null;
+    const PAN_KEYS: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1], A: [1, 0], D: [-1, 0], W: [0, 1], S: [0, -1] };
+    const onKey = (e: KeyboardEvent) => { const k = PAN_KEYS[e.key]; if (k && pans) { setPan(layer.x + k[0] * c * 2, layer.y + k[1] * c * 2); return; } close(); };
+    const onDown = (p: Phaser.Input.Pointer) => { if (p.rightButtonDown()) { close(); return; } drag = { x: p.x, y: p.y, lx: layer.x, ly: layer.y, moved: false }; };
+    const onMove = (p: Phaser.Input.Pointer) => { if (!drag || !p.isDown) return; if (Math.hypot(p.x - drag.x, p.y - drag.y) > 5) drag.moved = true; if (drag.moved && pans) setPan(drag.lx + p.x - drag.x, drag.ly + p.y - drag.y); };
+    const onUp = () => { const d = drag; drag = null; if (d && !d.moved) close(); };
+    const close = () => { this.mapPanel?.destroy(); clip.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", onKey); this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp); };
+    drawArrows();
+    this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", onKey); this.input.on("pointerdown", onDown); this.input.on("pointermove", onMove); this.input.on("pointerup", onUp); });
   }
   openMarket(mode: "cart" | "mill" = "cart") { if (this.market || this.dialog) return; if (this.inv) this.toggleInventory(); this.closeTalk(); this.marketMode = mode; this.modal = true; this.buildMarket(); }
   closeMarket() { this.market?.destroy(); this.market = undefined; this.modal = this.help.visible || !!this.inv; }
