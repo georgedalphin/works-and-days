@@ -32,6 +32,17 @@ import {
   CROPS, seedId, START_SEEDS, START_SILVER, STARTING_ARROWS, ARCHERY, START_LIFE_THREAD, DRY_LIMIT, QUALITY_MULT,
 } from "./data";
 
+/** Perses' thread (main.ts persesTick and the rest). */
+export interface PersesRec {
+  /** 0 no stranger yet; 1 the first letter read; 2 the second letter (he's held); 3 found and freed; 4 settled. */
+  step: number;
+  strangerDay: number; welcomed?: boolean; revealed?: boolean; letterDay?: number;
+  /** The living citadel (site id, name, centre screen), the lair (kind) and the brigands' citadel. */
+  a?: { id: string; name: string; x: number; y: number }; lair?: string; b?: { id: string; name: string; x: number; y: number };
+  letters: string[]; kingTold?: boolean; lairSeen?: boolean;
+  /** How it ended: brought home, given up to the king's judgment, or sent off on his own. */
+  end?: "home" | "judged" | "gone";
+}
 export interface Slot { id: string; qty: number; q?: number } // q: quality 1-3 for produce
 export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean }
 /** What a young farmer already knows on the first day. */
@@ -257,6 +268,11 @@ export interface SaveData {
   /** The Stymphalian marsh: how many of the bronze birds are left, and whether Athena's rattles are yours. */
   stym?: { left: number; krotala?: boolean; met?: boolean };
   chimaera?: { state: "alive" | "slain"; met?: boolean };
+  /**
+   * Perses, your older brother, who took the better half of your father's land and went: his letters, the places they
+   * name (a living citadel he wronged, a lair he fled, the brigands' citadel that holds him), and how it ends.
+   */
+  perses?: PersesRec;
   /** The Golden Fleece in Ares' grove: still hanging, or yours; the sleepless serpent under it, alive or slain. */
   fleece?: { state: "hanging" | "taken"; drakon: "alive" | "slain"; met?: boolean };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */

@@ -34,7 +34,7 @@ import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLE
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
-import type { CropRec, HintRec } from "./state";
+import type { CropRec, HintRec, PersesRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
@@ -249,6 +249,57 @@ function foretellLair(kind: HintKind): string {
   const [x, y] = k.split(",").map(Number);
   return directions(x, y);
 }
+// ------------------------------------------------------------------ Perses, your older brother
+/** Run by a test harness (Playwright sets navigator.webdriver): the opening view and the stranger wait to be asked for. */
+const AUTOMATED = () => typeof navigator !== "undefined" && !!navigator.webdriver;
+/** Is this a life still in its parents' keeping (Child, Youth, Adolescent): the letters come to them. */
+const persesYoung = () => G.data.lifeStage <= 2 && !!G.data.family?.parents?.length;
+/** What Perses calls you in his letters. */
+const persesYou = () => G.data.name || "you";
+/**
+ * Choose the places his first letter names: a living citadel where he was a guest (and stole), a lair he fled, and a
+ * citadel the brigands hold, farther out. Names are promised on the map (siteNames), so they'll be called so when found.
+ */
+function persesPlan(p: PersesRec) {
+  const seed = G.data.seed, seenIds = new Set<string>(), cands: { id: string; x: number; y: number; d: number; fate: string; name?: string }[] = [];
+  for (let r = 5; r <= 40; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    if (Math.max(Math.abs(x), Math.abs(y)) !== r) continue;
+    const f = fortressAt(seed, x, y); if (!f || seenIds.has(f.id)) continue; seenIds.add(f.id);
+    const found = G.data.sites[f.id], cx = f.x0 + 1, cy = f.y0 + 1;
+    cands.push({ id: f.id, x: cx, y: cy, d: Math.abs(cx) + Math.abs(cy), fate: found?.fate ?? f.fate ?? "brigands", name: found?.name });
+  }
+  const names = (G.data.siteNames ??= {}), taken = () => new Set([...Object.values(G.data.sites).map((s) => s.name), ...Object.values(names)]);
+  const nameFor = (c: (typeof cands)[number], fate: string) => {
+    if (c.name) return c.name; if (names[c.id]) return names[c.id];
+    const t = taken(), q = CITADELS.find((k) => !t.has(k.name) && (!k.fate || k.fate === fate)) ?? CITADELS.find((k) => !t.has(k.name) && !k.fate);
+    const n = q?.name ?? "a nameless citadel"; names[c.id] = n; return n;
+  };
+  const a = cands.find((c) => c.fate === "thriving" && c.d >= 8) ?? cands.find((c) => c.fate === "thriving") ?? cands[0];
+  const b = cands.find((c) => c !== a && c.fate === "brigands" && c.d >= (a?.d ?? 0) + 3 && !G.data.sites[c.id]?.cleared) ?? cands.find((c) => c !== a && c.fate === "brigands") ?? cands.find((c) => c !== a);
+  if (a) p.a = { id: a.id, name: nameFor(a, "thriving"), x: a.x, y: a.y };
+  if (b) p.b = { id: b.id, name: nameFor(b, "brigands"), x: b.x, y: b.y };
+  const kind = (["nemea", "stymphalos", "sphinx", "graiai", "chimaera"] as HintKind[]).find((k) => !lairDone(k) && !G.data.told?.[k] && !(G.data.anchors[k] && G.data.screens[G.data.anchors[k]!]))
+    ?? (["nemea", "stymphalos", "sphinx", "graiai", "chimaera"] as HintKind[]).find((k) => !lairDone(k));
+  if (kind && foretellLair(kind)) p.lair = kind;
+}
+const persesKing = (p: PersesRec) => { const s = p.a ? Object.values(G.data.sites).find((q) => q.name === p.a!.name) : undefined; return s?.king ?? (p.a ? CITADELS.find((c) => c.name === p.a!.name)?.king : undefined) ?? "the king"; };
+const persesWhere = (c?: { x: number; y: number }) => (c ? directions(c.x, c.y) : "somewhere far off");
+/** His first letter. */
+function persesLetter1(p: PersesRec): string {
+  const young = persesYoung(), A = p.a?.name ?? "a citadel", B = p.b?.name ?? "a citadel", K = persesKing(p), lair = p.lair ? LAIR_NAME[p.lair as HintKind] : "a place I won't name";
+  const to = young ? "To my mother and father, from Perses." : `To ${persesYou()}, from Perses, your brother.`;
+  const sorry = young
+    ? "I know what you think of me. I took the better half of the land when Father divided it, and sold it, and the silver is gone. I won't pretend it went on anything but cups and dice and the favor of kings."
+    : "I know what you think of me. You're right, mostly. I took the better half of Father's land when he divided it, and sold it, and the silver is gone. I won't pretend it went on anything but cups and dice and the favor of kings.";
+  return `${to}\n\n${sorry}\n\nI went to ${A}, ${persesWhere(p.a)}, to King ${K}. He took me in as a guest, and I did a thing there I'm not proud of. Don't believe all he tells you. Believe some.\n\nOn the road after, I passed ${lair}, and saw what lives there. I'm not ashamed to say I ran.\n\nNow I'm going on to ${B}, ${persesWhere(p.b)}. There's a man there who owes me. If you don't hear from me again, that's where to look.\n\n${young ? `Tell the little one I'm sorry about the goat. — Perses` : "Don't come for me. Or come. I don't know anymore. — P."}`;
+}
+/** His second, scratched in a hurry. */
+function persesLetter2(p: PersesRec): string {
+  const B = p.b?.name ?? "the citadel";
+  return `The wax is gouged, the letters crooked, as if written against a knee in the dark.\n\n"${persesYoung() ? "Mother. Father." : `${persesYou()}.`} The man at ${B} didn't owe me anything. The men who hold it now are brigands, and they have me. They want a hundred silver, or they'll sell me over the sea for a rower. ${persesWhere(p.b)[0].toUpperCase() + persesWhere(p.b).slice(1)}. I'm sorry. I'm always sorry. — P."`;
+}
+const PERSES_RANSOM = 100;
+
 /** A creature drawing breath to breathe fire (the Chimaera). */
 type Breather = Animal & { breathing?: boolean; breathT?: number; breathAng?: number };
 /** Chiron: what he likes, loves, teaches, says, and what he tells of each lair. */
@@ -2679,13 +2730,67 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   /** Per-frame upkeep shared by every play scene. Returns false if paused. */
+  // ---------------------------------------------------------------- Perses (persesPlan and the letters, above)
+  persesWalker?: Walker;
+  /** Once a second: the stranger at dusk with the first letter, the god revealed by morning, the second letter. */
+  persesTick() {
+    const key = this.scene.key, home = key === "Farm" || key === "House", today = G.dayNumber;
+    let p = G.data.perses;
+    if (!p) {
+      if (AUTOMATED() && !(globalThis as { PERSES?: boolean }).PERSES) return; // (tests ask for him by name)
+      if (!home || today < 1 || this.paused || ui(this).modal || ui(this).talkPanel) return;
+      if (!(G.data.clock >= G.daylight - 1.2 && G.data.clock < G.daylight + 2)) return;
+      p = G.data.perses = { step: 0, strangerDay: today, letters: [] };
+      G.say(key === "Farm" ? "Someone is coming up the track in the dusk: a stranger, alone, with a staff." : "Someone knocks at the door: a stranger, at this hour.");
+      if (key === "Farm") { const f = makeFolk(rng(G.data.seed ^ 0x9e55), "stranger_perses", "adult", false, new Set()); f.name = "the stranger"; f.extras = { ...f.extras, hat: "#6a5a3a", pole: "staff" }; this.persesWalker = new Walker(this, f, DOOR_X, (MH - 3) * TILE, [DOOR_X + 20, (DOOR.ty + 3) * TILE]); this.persesWalker.goTo(DOOR_X + 20, (DOOR.ty + 3) * TILE); }
+      this.time.delayedCall(key === "Farm" ? 4500 : 1200, () => this.persesStranger());
+      return;
+    }
+    if (p.step === 0 && today > p.strangerDay && home && !this.paused && !ui(this).modal && !ui(this).talkPanel) { // he went without a word: the tablet's on the doorstep
+      p.step = 1; p.letterDay = today; persesPlan(p); const L = persesLetter1(p); p.letters.push(L); this.persesLeave();
+      ui(this).showTalk("A letter from Perses", "left on the doorstep", `The stranger is gone. On the doorstep, weighted with a stone, is a wax tablet.\n\n${L}\n\n(Your quests, O, and your map, M, mark the places he names.)`, []);
+      return;
+    }
+    if (p.welcomed && !p.revealed && today > p.strangerDay && home && !ui(this).talkPanel) {
+      p.revealed = true; const v = G.addFavor("Hermes", 1, 6);
+      G.say(`The stranger is gone with the dawn, no one saw which way. The cup he drank from is full again, of wine you didn't pour, and by the door lies a single feather from a hat's brim. Hermes, the god of roads and messages, keeps guest-right too. (Hermes ${v >= 0 ? "+" : ""}${v})`);
+    }
+    if (p.step === 1 && p.letterDay !== undefined && today >= p.letterDay + 5 && (home || key === "Village") && !this.paused && !ui(this).modal && !ui(this).talkPanel) {
+      p.step = 2; const L = persesLetter2(p); p.letters.push(L);
+      ui(this).showTalk("A second letter", persesYoung() ? "for your mother and father" : "from Perses", `A boy from the village runs up with a tablet a carter brought in from the road.\n\n${L}\n\n(Your quests, O, and your map, M, mark ${p.b?.name ?? "the place"}.)`, []);
+    }
+  }
+  /** The stranger at the door with the first letter: welcome him as Zeus Xenios bids, or don't. */
+  persesStranger() {
+    const p = G.data.perses!, u = ui(this), young = persesYoung(), [mom, dad] = G.data.family?.parents ?? [];
+    const intro = young
+      ? `A young man in a traveler's hat, dusty to the knees, with a staff, stands at the gate. "Is this the house of ${mom?.name ?? "your mother"} and ${dad?.name ?? "your father"}? I have something for them. From their son Perses."`
+      : `A young man in a traveler's hat, dusty to the knees, with a staff, stands at the gate. "${persesYou()}? I've carried something a long way for you. From your brother, Perses."`;
+    const give = (welcomed: boolean) => {
+      p.welcomed = welcomed; p.step = 1; p.letterDay = G.dayNumber; persesPlan(p); const L = persesLetter1(p); p.letters.push(L);
+      if (welcomed) { const v = G.addFavor("Zeus", 1, 4); G.note("hospitality"); G.addFatigue(-10); void v; }
+      else G.addFavor("Zeus", -1);
+      const how = welcomed
+        ? (young ? `Your mother brings water for his feet, your father sets bread and cheese before him and the good wine, and no one asks his business until he has eaten: that is the law of Zeus Xenios. Then he takes a wax tablet from his bag, and your mother reads it aloud by the fire while your father stares at the hearth. (Zeus +1)` : `You bring water for his feet and set bread and cheese before him, and pour the good wine, and you don't ask his business until he has eaten: that is the law of Zeus Xenios. Then he takes a wax tablet from his bag and puts it in your hands. He doesn't watch while you read. (Zeus +1, Energy +10)`)
+        : `He doesn't argue. He sets the tablet on the gatepost and goes back down the track, and as he goes you could swear there are little wings on his sandals. (Zeus −1: Zeus watches the gate of every house.)`;
+      u.showTalk("The stranger", "a traveler at dusk", how, [{ label: "Read the tablet", fn: () => {
+        u.showTalk("A letter from Perses", young ? "read aloud by your mother" : "scratched in a wax tablet", `${L}\n\n(Your quests, O, and your map, M, mark the places he names.)`, [{ label: "Put it away", fn: () => { u.closeTalk(); this.persesLeave(); } }]);
+      } }]);
+    };
+    u.showTalk("The stranger", "a traveler at dusk", intro, [
+      { label: young ? "Run to fetch your mother, and bring him in" : "Welcome him in, as Zeus Xenios bids", fn: () => give(true) },
+      { label: young ? "Tell him to go away before anyone sees" : "Turn him away: you've nothing to spare", fn: () => give(false) },
+    ]);
+  }
+  persesLeave() { const w = this.persesWalker; if (w?.sprite.active) { w.goTo(DOOR_X, (MH + 2) * TILE); this.time.delayedCall(6000, () => w.sprite.destroy()); } this.persesWalker = undefined; }
   common(dt: number): boolean {
     this.spellTick(dt);
+    if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
     this.ambience?.update(dt, this.paused);
     if (this.fish) this.fishTick();
     if ((this.mealT -= dt) <= 0) {
-      this.mealT = 1; for (const m of G.mealTick()) G.say(m); this.thaumTick(); this.eclipseWords();
+      this.mealT = 1; for (const m of G.mealTick()) G.say(m); this.thaumTick(); this.eclipseWords(); this.persesTick();
       if (G.crownChanged) { G.crownChanged = false; dressPlayer(this); }
       if (!this.paused) this.maybeHearSong();
       for (const o of this.placedObjs) if (o.p.id === "Campfire") this.showFire(o);
@@ -6185,6 +6290,96 @@ const HESIOD = [
 ];
 const HORIZON = 330;
 
+/**
+ * The opening of a new life: the view from the hill above the farm, panning slowly across the world you'll walk:
+ * the sea and a sail, a king's citadel smoking, a god's house high on the mountain, the dark plume of the broken
+ * country, and far off at the edge of everything, a glint of gold. Then home. Painted at a third of the scale, like the title.
+ */
+class VistaScene extends Phaser.Scene {
+  state?: GameState; done = false;
+  constructor() { super("Vista"); }
+  init(d: { state: GameState }) { this.state = d.state; this.done = false; }
+  paint() {
+    if (this.textures.exists("vista")) return;
+    const P = 3, w = 640, h = Math.ceil(H / P), hz = 112;
+    const t = this.textures.createCanvas("vista", w, h)!, c = t.getContext();
+    const fill = (col: string, x: number, y: number, ww: number, hh: number) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+    let sd = 11; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    // The morning sky, in bands; a warmer glow low in the west (the far right).
+    for (const [y0, y1, col] of [[0, 18, "#2e4270"], [18, 36, "#3c5682"], [36, 54, "#4e6c96"], [54, 72, "#6886aa"], [72, 88, "#86a2ba"], [88, 100, "#a8bcc6"], [100, hz + 12, "#c8d0c4"]] as [number, number, string][]) fill(col, 0, y0, w, y1 - y0);
+    for (const [y0, y1, col, x0] of [[76, 86, "#a8b4b8", 560], [86, 94, "#c8bca0", 540], [94, 102, "#e0c890", 520], [102, hz, "#f0d898", 500]] as [number, number, string, number][]) for (let y = y0; y < y1; y++) { const sx = x0 + ((y * 7) % 5) * 3; fill(col, sx, y, w - sx, 1); } // the warm west, in steps
+    for (const [x, y, r] of [[60, 30, 10], [74, 27, 8], [200, 46, 12], [214, 43, 9], [380, 24, 11], [394, 22, 8], [470, 52, 9]] as [number, number, number][]) disc(c, x, y, r, r * 0.45, "#dde4e8"); // clouds
+    // Far mountains, blue with distance, all the way across.
+    const ridge = (base: number, amp: number, f: number, ph: number, col: string) => { for (let x = 0; x < w; x++) { const y = Math.round(base - amp * (0.5 + 0.5 * Math.sin(x * f + ph)) - amp * 0.4 * Math.sin(x * f * 2.7 + ph * 2)); fill(col, x, y, 1, h - y); } };
+    ridge(hz - 2, 14, 0.035, 1.2, "#8496b2");
+    // The god's mountain: a tall peak in the middle distance, and on its shoulder the white house of a god.
+    ppoly(c, [[250, hz], [300, 62], [318, 56], [340, 68], [400, hz]], "#6a7c9a"); ppoly(c, [[300, 62], [318, 56], [330, 62], [316, 66]], "#e8ecf0"); // snow
+    const dx = 322, dy = 80; fill("#f4f0e4", dx, dy, 9, 1); for (let k = 0; k < 4; k++) fill("#f4f0e4", dx + k * 2 + 1, dy + 1, 1, 3); fill("#f4f0e4", dx, dy + 4, 9, 1); ppoly(c, [[dx - 1, dy], [dx + 4, dy - 3], [dx + 9, dy]], "#f4f0e4");
+    ridge(hz + 6, 8, 0.05, 0.4, "#6a8098");
+    // The sea on the left, out to the horizon, with an island.
+    for (const [y0, y1, col] of [[hz - 4, hz, "#7aa0c0"], [hz, hz + 8, "#5a88b0"], [hz + 8, hz + 20, "#4a78a2"], [hz + 20, hz + 34, "#3e6a94"]] as [number, number, string][]) fill(col, 0, y0, 150, y1 - y0);
+    for (let x = 150; x < 170; x++) fill("#4a78a2", x, hz, 1, Math.max(0, 34 - (x - 150) * 2));
+    ppoly(c, [[40, hz - 4], [52, hz - 10], [62, hz - 8], [72, hz - 4]], "#5e7488"); // an island
+    for (let i = 0; i < 26; i++) fill("#c8dce8", Math.floor(rnd() * 150), hz + 2 + Math.floor(rnd() * 30), 2, 1); // glints
+    // The middle land: green plains and hills running off toward the mountains (sloping down into the sea on the left), the broken red country to the west.
+    for (let x = 100; x < w; x++) { const y = Math.round(hz + 6 + 3 * Math.sin(x * 0.04) + Math.max(0, 168 - x) * 0.9); fill("#7e9a5a", x, y, 1, h - y); if (y > hz + 7) fill("#d8cc98", x, y, 1, 1); }
+    for (let x = 412; x < 548; x++) { const edge = Math.min(x - 412, 548 - x), deep = Math.min(18, edge * 0.9) + 4 * Math.sin(x * 0.2); const y0 = Math.round(hz + 6 + 3 * Math.sin(x * 0.04)); for (let y = y0; y < y0 + deep; y++) if (edge > 8 || rnd() < edge / 8) fill(rnd() < 0.15 ? "#b08060" : "#9a7a58", x, y, 1, 1); }
+    // A sail on the sea.
+    fill("#5a4030", 88, hz + 9, 9, 2); ppoly(c, [[91, hz + 9], [91, hz - 1], [97, hz + 8]], "#f4f0e4"); fill("#3a2a1a", 91, hz - 1, 1, 10);
+    for (let i = 0; i < 18; i++) { const x = 160 + Math.floor(rnd() * 260), y = hz + 10 + Math.floor(rnd() * 14); fill("#5e7a44", x, y, 3, 2); } // copses
+    // The citadel on its crag, its hearths smoking: a living city.
+    ppoly(c, [[186, hz + 16], [196, hz + 2], [212, hz - 2], [228, hz + 2], [240, hz + 16]], "#6a7a58");
+    for (let x = 198; x < 228; x += 3) fill("#a09a88", x, hz - 6, 3, 5); fill("#8a8476", 198, hz - 2, 30, 2); fill("#4a4438", 211, hz - 4, 3, 3); // walls of great stones, the gate
+    fill("#b8b0a0", 208, hz - 10, 9, 4); fill("#8a5a3a", 207, hz - 11, 11, 1); // the king's hall
+    const smoke = (x0: number, y0: number, n: number, col: string, wd: number) => { for (let i = 0; i < n; i++) { const x = Math.round(x0 + i * 0.35 + Math.sin(i * 0.3) * 2), y = y0 - i; fill(col, x, y, wd + Math.floor(i / 12), 1); } };
+    smoke(204, hz - 7, 26, "#d8d8d4", 1); smoke(214, hz - 12, 32, "#e0e0dc", 1); smoke(222, hz - 7, 22, "#d0d0cc", 1);
+    // The dark plume over the broken country.
+    for (let i = 0; i < 70; i++) { const x = Math.round(470 + i * 0.5 + Math.sin(i * 0.15) * 3), y = hz + 4 - i, wd = 2 + Math.floor(i / 6); fill(i < 6 ? "#e08040" : i % 9 === 0 ? "#4a3a36" : "#3a302e", x - (wd >> 1), y, wd, 1); }
+    // The far west's edge: a glint of gold, low on the horizon, a tree too bright to be a tree.
+    fill("#f8e0a0", 600, hz - 3, 14, 3); disc(c, 607, hz - 7, 5, 4, "#e8b830"); fill("#fff0b0", 605, hz - 9, 2, 1); fill("#a8781a", 606, hz - 3, 2, 3);
+    // The near land: your hill, the ploughed fields below it, the farm's roof and an olive, your village's smoke.
+    for (let x = 0; x < w; x++) { const y = Math.round(150 + 10 * Math.sin(x * 0.012 + 0.8) + 4 * Math.sin(x * 0.05)); fill("#5a7a3a", x, y, 1, h - y); fill("#6e8e48", x, y, 1, 1); }
+    for (let x = 0; x < w; x++) { const y = Math.round(176 + 6 * Math.sin(x * 0.02)); fill("#3e5a2a", x, y, 1, h - y); }
+    for (let k = 0; k < 9; k++) pline(c, 10 + k * 10, 200, 30 + k * 6, 176, "rgba(40,30,15,0.35)"); // furrows on the near field
+    const fx = 70, fy = 166; fill("#d8c8a0", fx, fy, 16, 8); ppoly(c, [[fx - 2, fy], [fx + 8, fy - 6], [fx + 18, fy]], "#a8482a"); fill("#5a3a20", fx + 7, fy + 3, 3, 5); smoke(fx + 12, fy - 5, 14, "#e0e0dc", 1); // the farm
+    for (const [hx, hy] of [[120, 158], [130, 156], [140, 159]] as [number, number][]) { fill("#d8ccb0", hx, hy, 6, 4); ppoly(c, [[hx - 1, hy], [hx + 3, hy - 3], [hx + 7, hy]], "#9a5a3a"); } // the village below
+    leafy(c, [[36, 160, 8], [44, 156, 7], [30, 156, 6]], "#28361e", "#3a4a2a", "#56683a", 5); fill("#3a2a1a", 36, 162, 2, 10); // an olive on the hill
+    fill("#2a2018", 52, 162, 2, 7); fill("#2a2018", 51, 160, 4, 3); fill("#2a2018", 52, 158, 2, 2); // you, standing on the hill
+    t.refresh();
+    for (const k of ["vistaGlint"]) { const g = this.textures.createCanvas(k, 7, 7)!, gc = g.getContext(); gc.fillStyle = "#fff6d0"; gc.fillRect(3, 0, 1, 7); gc.fillRect(0, 3, 7, 1); gc.fillRect(2, 2, 3, 3); g.refresh(); }
+  }
+  create() {
+    if (AUTOMATED() && !(globalThis as { SHOW_VISTA?: boolean }).SHOW_VISTA) { this.done = true; startLife(this, this.state!); return; } // (the tests go straight in)
+    this.paint();
+    this.cameras.main.setBackgroundColor("#000000").fadeIn(1200, 0, 0, 0);
+    const img = this.add.image(0, 0, "vista").setOrigin(0, 0).setScale(3);
+    const pan = img.displayWidth - W, dur = 26000, root = this.add.container(0, 0, [img]);
+    // Glints on the god's house and on the gold at the world's edge.
+    for (const [x, y, d] of [[326, 79, 900], [607, 104, 0]] as [number, number, number][]) { const gl = this.add.image(x * 3, y * 3, "vistaGlint").setScale(3).setAlpha(0); root.add(gl); this.tweens.add({ targets: gl, alpha: 0.9, yoyo: true, repeat: -1, duration: 700, delay: 2000 + d, hold: 200, repeatDelay: 1600 }); }
+    this.tweens.add({ targets: root, x: -pan, duration: dur, ease: "Sine.easeInOut", delay: 1500 });
+    const young = this.state!.data.lifeStage <= 2, lines: [number, string][] = [
+      [1000, `From the hill above ${young ? "your family's" : "your father's"} farm, on a clear morning, you can see half the world.`],
+      [5500, "Down on the left, the sea, and a sail going somewhere you have never been."],
+      [10000, "On its crag, the smoke of a citadel's hearths: a king's city, behind walls the Cyclopes built."],
+      [14500, "High on the mountain, something white catches the sun: a god's house, they say."],
+      [19500, "Beyond, over the broken red country, a dark smoke that never thins. No one from the village goes that way."],
+      [24000, "And far off at the edge of everything, where the sun goes down, a glint of gold."],
+      [29000, young ? "Somewhere out there is your big brother, Perses." : "Somewhere out there is your brother Perses, with the better half of your father's land sold and spent."],
+    ];
+    const txt = this.add.text(W / 2, H - 92, "", { fontFamily: FONT, fontSize: "21px", color: "#f8f0dc", stroke: "#1a140c", strokeThickness: 5, align: "center", wordWrap: { width: W - 160 } }).setOrigin(0.5).setAlpha(0).setDepth(10);
+    for (const [at, line] of lines) this.time.delayedCall(at, () => { if (this.done) return; this.tweens.killTweensOf(txt); txt.setAlpha(0).setText(line); this.tweens.add({ targets: txt, alpha: 1, duration: 700, hold: 3000, yoyo: true }); });
+    this.add.text(W - 14, H - 14, "any key to go on", { fontFamily: FONT, fontSize: "12px", color: "#c8c0b0" }).setOrigin(1, 1).setDepth(10).setAlpha(0.7);
+    this.time.delayedCall(33500, () => this.finish());
+    this.time.delayedCall(800, () => { this.input.keyboard!.on("keydown", () => this.finish()); this.input.on("pointerdown", () => this.finish()); });
+  }
+  update(_t: number, dms: number) { SOUND.update(dms / 1000, { scene: "Title", terrain: 3, season: "Summer", day: true, dusk: false, weather: "clear", danger: false }); }
+  finish() {
+    if (this.done) return; this.done = true;
+    this.cameras.main.fadeOut(900, 0, 0, 0);
+    this.time.delayedCall(950, () => startLife(this, this.state!));
+  }
+}
+
 class TitleScene extends Phaser.Scene {
   starting = false;
   menu?: Phaser.GameObjects.Container;
@@ -7353,7 +7548,7 @@ class CreationScene extends Phaser.Scene {
       st.say(`You are ${this.ls.age}, and you live with your mother ${m.name} and your father ${f.name} on their farm. Talk to them (E): they'll have something for you to do.`);
       const c = setChore(st); if (c) st.say(c);
     }
-    startLife(this, st);
+    this.scene.start("Vista", { state: st }); // the view from the hill first, then home
   }
 }
 const WC = { x: 250, y: 330, r0: 95, r1: 205 };
@@ -8588,7 +8783,7 @@ interface WayGroup {
   exit?: [number, number]; first?: [number, number][]; after?: [number, number][]; outT?: number; leaving?: boolean;
   tree?: [number, number]; water?: [number, number]; fire?: Phaser.GameObjects.Image; glow?: Phaser.GameObjects.Image; stone?: Phaser.GameObjects.Image; gfx?: Phaser.GameObjects.Graphics;
   bite?: number; swing?: number; stray?: Animal; leading?: boolean; quest?: string; raidT?: number; raidOn?: boolean; helpedRaid?: boolean; lost?: number;
-  cool?: Map<Animal, number>; pack?: Animal[]; prey?: Animal; fortress?: boolean; beast?: Animal; killedBeast?: boolean;
+  cool?: Map<Animal, number>; pack?: Animal[]; prey?: Animal; fortress?: boolean; ransomOk?: boolean; beast?: Animal; killedBeast?: boolean;
   /**
    * Brigands' temper. Most bands are robbers: they want your purse, not your life, so in a fight they offer you
    * quarter once you're hurt, and let you go if you run. A cutthroat band (rarer, farther out, more at night) means to
@@ -9340,6 +9535,8 @@ class WildScene extends PlayScene {
         this.targets.push({ x: at(L.tholos)[0], y: at(L.tholos)[1] + 6, get label() { return s.marks!.tholos ? "" : "Search the beehive tomb"; }, act: () => sc.searchTholos() });
         if (s.fate === "haunted" && !s.cleared && !G.isDay) this.time.delayedCall(1500, () => this.summon("eidolon", 1));
       }
+      // Perses, held here (his second letter): tied by the hearth.
+      { const pr = G.data.perses; if (heart && pr && pr.b?.name === s.name && pr.step >= 1 && pr.step < 4) this.persesCaptive(s, at(L.hearth)); }
       // What holds the citadel now.
       if (heart && !s.cleared) {
         if (s.fate === "brigands") { const g = this.spawnWay(this.wayDefs.find((w) => w.id === "brigands")!, false); if (g) g.fortress = true; }
@@ -11801,8 +11998,63 @@ class WildScene extends PlayScene {
       const [gx, gy] = at(L.gateAt), f = makeFolk(rng((s.seed ^ (77 + d)) >>> 0), `${place.id}g${d}`, "adult", false, used); f.extras = { ...f.extras, pole: "spear", gear: { body: "Chiton", head: "TuskHelm" } };
       const g = new Walker(this, f, gx + d * 30, gy, [gx + d * 30, gy]); g.wait = 1e9;
     }
+    { const pr = G.data.perses; if (pr?.end === "judged" && pr.a?.name === s.name && here(L.altar)) { const [px, py] = at(L.altar), pw = this.persesFigure(px - 60, py - 30); this.targets.push({ x: px - 60, y: py - 36, label: "Speak with Perses", act: () => ui(sc).showTalk("Perses", "your brother, working off his debt", pick([`He sets down two buckets of water and wipes his face. "Don't. I know. I know." Then, despite himself, he grins. "The king's grooms are terrible at dice."`, `"It's not so bad. A roof, bread, and nobody owes anybody anything. When the year turns I'll come home, if you'll have me. I'll even plough."`, `"Tell Mother and Father... no. I'll tell them myself."`]), []) }); void pw; } }
     const first = !G.data.met[place.id]; G.data.met[place.id] = (G.data.met[place.id] ?? 0) + 1;
     if (first && partOf(s, G.data.wx, G.data.wy) !== "the heart of it") this.time.delayedCall(1600, () => G.say(`People look up as you pass: a stranger in ${s.name}. The king's hall is at the heart of the citadel.`));
+  }
+  /** Perses himself: your older brother, with your own family's hair and skin, a beard, a traveler's tunic gone to rags. */
+  persesFigure(x: number, y: number): Walker {
+    const f = makeFolk(rng(G.data.seed ^ 0x5e75e5), "perses", "adult", false, new Set());
+    f.name = "Perses"; f.look = { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }; f.extras = { beard: true };
+    const w = new Walker(this, f, x, y, [x, y]); w.wait = 1e9; return w;
+  }
+  /** The brigands' citadel: Perses tied by the hearth, until he's bought free or they're beaten. */
+  persesCaptive(s: SiteRec, [hx, hy]: [number, number]) {
+    const sc = this, x = hx, y = hy + 34, w = this.persesFigure(x, y);
+    w.sprite.setTint(0xd8c8b8);
+    const rope = this.add.rectangle(x, y - 6, 10, 2, 0x8a6a3a).setDepth(w.sprite.depth + 0.1);
+    this.persesHere = { w, rope };
+    this.targets.push({ x, y: y - 6, get label() { return sc.persesHere ? (G.data.perses!.step >= 1 ? "Speak with Perses" : "Speak with the bound man") : ""; }, act: () => sc.persesTalk(s) });
+    this.time.delayedCall(2600, () => { if (this.persesHere) G.say(s.cleared ? "By the cold hearth, a man sits tied hand and foot, alone. Perses." : "By the brigands' fire, a man sits tied hand and foot, his head down. You'd know that slouch anywhere: Perses."); });
+  }
+  persesHere?: { w: Walker; rope: Phaser.GameObjects.Rectangle };
+  persesTalk(s: SiteRec) {
+    const p = G.data.perses!, u = ui(this), young = persesYoung(), sub = "your older brother";
+    const band = this.ways.find((g) => g.fortress && g.foes.some((f) => f.state !== "dead") && g.phase !== "paid" && g.phase !== "gaveup");
+    if (band && !s.cleared) {
+      u.showTalk("Perses", sub, `He looks up. He's thinner than you remember, and there's a bruise going yellow on his cheek. "${young ? "Little one? What are you doing here? Does Mother know?" : `${persesYou()}. You came.`}" A pause. "Don't look at me like that. They want ${PERSES_RANSOM} silver for me, or they'll sell me over the sea to pull an oar."`, [
+        ...(G.data.silver >= PERSES_RANSOM ? [{ label: `Pay them the ${PERSES_RANSOM} silver`, fn: () => { G.data.silver -= PERSES_RANSOM; s.cleared = true; this.brigandsLeave(band, "They count the silver twice, cut his ropes, and go off down the road laughing, with your money."); this.time.delayedCall(1200, () => this.persesFreed(s)); u.closeTalk(); } }] : []),
+        { label: "Then I'll take you from them", fn: () => { u.closeTalk(); G.say(`"Oh, good," says Perses. "Try not to die. Mother would never forgive me."`); } },
+        { label: "Maybe you belong here", fn: () => { u.closeTalk(); G.say(`"Maybe I do," he says, and looks at the floor. You go. You can come back.`); } },
+      ]);
+      return;
+    }
+    this.persesFreed(s);
+  }
+  /** Free: the cup, and what to do with him. Home, to the king's judgment, or off on his own. */
+  persesFreed(s: SiteRec) {
+    const p = G.data.perses!, u = ui(this), young = persesYoung(), K = persesKing(p), A = p.a?.name ?? "the king's citadel", sub = "your older brother";
+    if (p.step < 3) { p.step = 3; this.persesHere?.rope.destroy(); this.persesHere?.w.sprite.clearTint(); G.earn("Kleos", 2, "you freed your brother from the brigands"); }
+    const settle = (end: "home" | "judged" | "gone", text: string) => {
+      p.end = end; p.step = 4; const here = this.persesHere; this.persesHere = undefined;
+      if (here) { here.w.goTo(here.w.sprite.x, (WH + 2) * TILE); this.time.delayedCall(7000, () => here.w.sprite.destroy()); }
+      u.showTalk("Perses", sub, text, []);
+    };
+    u.showTalk("Perses", sub, `He rubs his wrists. "I suppose you want to know about the cup." He takes it out of his ragged bag: a gold cup with little doves on its handles. King ${poss(K)}. "I was going to sell it. Every day I was going to sell it. I didn't. I don't know why."\n\n"So. What happens to me now, ${young ? "little one" : persesYou()}?"`, [
+      { label: "Come home. There's work enough for two.", fn: () => {
+        if (!(G.data.friends ?? []).some((f) => f.id === "perses")) (G.data.friends ??= []).push({ id: "perses", name: "Perses", female: false, age: "adult", look: { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }, extras: { beard: true }, from: "village", trade: "goatherd", title: "your brother", role: "home", chore: "fields", since: G.dayNumber } as Friend);
+        G.addOrDrop("GoldCup", 1); G.addFavor("Demeter", 1, 6); G.earn("Pathos", 1, "you brought your brother home");
+        settle("home", `He looks at you a long time. "Home." Then he laughs, and it sounds almost like crying. "Father will make me plough. Good. Hesiod down the road says honest work is the good kind of strife, and the other kind is what I've been doing." He puts the cup in your hands. "You decide about this. You're better at deciding than me." (Perses will live with you and water the fields. The king's cup is yours to return or keep. Demeter +1)`);
+      } },
+      { label: `You'll answer to King ${K} for the cup.`, fn: () => {
+        G.earn("Kleos", 3, `you brought Perses to King ${poss(K)} judgment`); G.addFavor("Zeus", 1, 8); G.addRel(`king:${A}`, 3); G.earn("Pathos", 1, "you gave your brother up to justice");
+        settle("judged", `His face goes still. "That's fair," he says at last. "That's horribly fair." He walks out of ${s.name} beside you and all the long road to ${A}, and he hands the king his cup himself. The king sets him to work off the debt in his stables until the year turns. (Zeus +1: Dike, justice, is his daughter. Kleos +3)`);
+      } },
+      { label: "Go where you like. I'm done with you.", fn: () => {
+        G.addOrDrop("GoldCup", 1); G.earn("Pathos", 2, "you let your brother go");
+        settle("gone", `"Fair," he says, and it doesn't sound like he means it. He presses the cup into your hands. "Here. You'll know what to do with it. I never did." He goes out through the broken gate and doesn't look back. You stand a while among the dead brigands' things.${young ? " You'll have to tell Mother." : ""} (The king's cup is yours: return it to ${A}, or keep it. Pathos +2)`);
+      } },
+    ]);
   }
   /** An audience with a living citadel's king: guest-right (a bath, a meal, a guest-gift), his table, your deeds told in his hall, a bed. */
   kingTalk(s: SiteRec) {
@@ -11831,6 +12083,18 @@ class WildScene extends PlayScene {
       m.kingGift = today; const n = 20 + Math.floor(Math.random() * 30); G.data.silver += n;
       say(`"For my guest-friend." He has the steward bring silver from the strong room, and gives it into your hands himself. (+${n} silver)`);
     } });
+    const pr = G.data.perses;
+    if (pr && pr.a?.name === s.name) {
+      if (pr.step >= 1 && !pr.kingTold && !pr.end) opts.push({ label: "Ask about your brother Perses", fn: () => {
+        pr.kingTold = true;
+        say(`The king's face closes like a door. "Perses. Your brother? Yes, I see it now, about the eyes." He is quiet a while. "He came to my gate as you did, and I gave him guest-right as I gave it to you. He sat at my table for a month. He was good company: he can make a whole hall laugh. And the night he left, my gold cup went with him, the one with the doves on its handles that my grandfather had from the gods."\n\n"The men who hold ${pr.b?.name ?? "the old citadel"} have him now, I hear. Perhaps that's justice, and perhaps it isn't mine. If you find him, bring him here to answer for it. Or bring me the cup, and I will call it settled between your house and mine."`);
+      } });
+      if (G.count("GoldCup") > 0) opts.push({ label: "Give back the king's gold cup", fn: () => {
+        G.removeItem("GoldCup", 1); G.addRel(`king:${s.name}`, 3); const n = 40; G.data.silver += n; G.earn("Kleos", 2, `you returned King ${s.king}'s cup`); G.addFavor("Zeus", 1, 6);
+        say(`He turns the cup in his hands, the little gold doves on its handles, and for a moment looks like an old man. "Your brother took it. You brought it back. I'll remember which of you I'm dealing with." He gives you silver for your trouble, and won't hear no. (+${n} silver; Zeus +1)`);
+      } });
+      if (pr.end === "judged") opts.push({ label: "Ask after Perses", fn: () => say(`"He mucks out my stables and carries water for my kitchens, and he'll do it until the year turns. Then he's free to go." The king almost smiles. "He's made the grooms laugh already. Go and see him, if you like: he's about the court."`) });
+    }
     if (G.isDay) opts.push({ label: "Sell to the king's steward", fn: () => u.openTrader("palace", "the steward", `the king's steward in ${s.name}`, `"If you've something worth the king's table or his stores, I'll buy it."`) });
     opts.push({ label: "Ask for a bed in the palace", fn: () => {
       if (G.isDay && G.data.clock < G.daylight - 2) { say(`"So early? Stay as long as you like, but the day's not done. Come back at dusk."`); return; }
@@ -11935,6 +12199,8 @@ class WildScene extends PlayScene {
     if (k === "chiron") this.setupChiron(); else if (k === "sphinx") this.setupSphinxRock(); else if (k === "graiai") this.setupGraiai();
     else if (k === "nemea") this.setupNemea(); else if (k === "stymphalos") this.setupStym(); else if (k === "chimaera") this.setupChimaera();
     else if (k === "fleece") this.setupFleece(); else if (k === "hesperides") this.setupHesperides();
+    const pr = G.data.perses;
+    if (k && pr && pr.lair === k && pr.step >= 1 && !pr.lairSeen) { pr.lairSeen = true; this.time.delayedCall(3200, () => G.say(`On a flat rock at the edge of this place someone has scratched, with a knife point: PERSES SON OF DIOS WAS HERE. And under it, in a shakier hand: AND RAN.`)); }
   }
   mythTick(dt: number) { if (this.cityFolk.length) this.folkTick(this.cityFolk, dt); this.serpentTick(); this.graiaiTick(dt); this.chimTick(dt); if (this.hamletFolk.length) this.hamletTick(dt); }
   /** Clear a stretch of the screen of trees, bushes and rocks (not water), and of cliffs. */
@@ -18123,6 +18389,15 @@ class UIScene extends Phaser.Scene {
       if (dd && de && dd.said === dd.step) { const [ok, prog] = de.check(deedCtx(G)); add("A GREAT DEED", [`• ${de.title}, for ${VILLAGERS[de.from].name} (${TIER_NAME[de.tier]}). ${ok ? `Done: go and tell ${VILLAGERS[de.from].name}.` : `${cap1(prog)}.`} ${de.how}${de.place || de.rumor ? ` Where: ${deedWhere(G, de)}.` : ""}`]); } }
     const ts = G.data.tir, st = TIRESIAS[ts.step];
     add(G.data.family?.elder ? "FAMILY" : "AT HOME", familyLines());
+    { const p = G.data.perses, lines: string[] = [];
+      if (p && p.step >= 1 && !p.end) {
+        if (p.step === 1) lines.push(`• His letter names ${p.a?.name ?? "a citadel"} (${persesWhere(p.a)}), where King ${persesKing(p)} took him in${p.kingTold ? ": you've heard the king's side" : ""}; ${p.lair ? LAIR_NAME[p.lair as HintKind] : "a lair"}${p.lairSeen ? " (you found his name scratched there)" : ""}; and ${p.b?.name ?? "a citadel"} (${persesWhere(p.b)}), where he was going.`);
+        if (p.step === 2) lines.push(`• Brigands hold him at ${p.b?.name ?? "a citadel"}, ${persesWhere(p.b)}. They want ${PERSES_RANSOM} silver, or they'll sell him over the sea.${p.kingTold ? "" : ` King ${persesKing(p)} of ${p.a?.name ?? "a citadel"} has a grudge against him too.`}`);
+        if (p.step === 3) lines.push(`• You freed him at ${p.b?.name ?? "the citadel"}. He's waiting to hear what you'll do with him.`);
+      }
+      if (p?.end && G.count("GoldCup") > 0) lines.push(`• King ${poss(persesKing(p))} gold cup is in your pack. He's at ${p.a?.name ?? "his citadel"}, ${persesWhere(p.a)}.`);
+      if (p?.end === "judged") lines.push(`• Perses is working off his debt at ${p.a?.name ?? "the king's citadel"} until the year turns.`);
+      add("YOUR BROTHER PERSES", lines); }
     if (st && ts.said === ts.step) add("TIRESIAS", [`• ${st.title}. ${st.check(this.tirCtx())[0] ? "Done: go and tell him." : `${st.check(this.tirCtx())[1]}.`} ${st.how}`]);
     const hh = villageHouseholds(G.data.seed), favors: string[] = [];
     for (const [id, q] of Object.entries(G.data.folkQuest ?? {})) {
@@ -18139,7 +18414,9 @@ class UIScene extends Phaser.Scene {
     const w = G.data.wonders.work;
     if (w) add("AT THE FORGE", [`• ${WONDERS[w.wid].name} on your ${ITEMS[w.item]?.name.toLowerCase() ?? w.item}: day ${w.done} of ${w.of}${w.last === G.dayNumber ? " (worked today)" : ""}. Work on it again at a forge.`]);
     const text = sec.length ? sec.join("\n\n") : "Nothing taken on. Villagers, households, travelers, farm folk and hut folk will ask now and then; the gods ask too, at their shrines.";
-    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · J for the journal`, text, [{ label: "Open the journal", fn: () => { this.closeTalk(); this.openJournal(); } }]);
+    const letters = G.data.perses?.letters ?? [];
+    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · J for the journal`, text, [{ label: "Open the journal", fn: () => { this.closeTalk(); this.openJournal(); } },
+      ...(letters.length ? [{ label: "Read Perses' letters", fn: () => this.showTalk("Perses' letters", `${letters.length} tablet${letters.length > 1 ? "s" : ""}`, letters.join("\n\n— — —\n\n"), [{ label: "Back", fn: () => this.openQuests() }]) }] : [])]);
   }
   openJournal() {
     const reqs = G.data.requests.map((q) => `• ${UIScene.reqText(q)}`);
@@ -19915,7 +20192,12 @@ class UIScene extends Phaser.Scene {
     const nav: [string, number, number][] = navOn ? ([["Delphi", an.delphi], ["the Cyclops", an.cyclops], ["the Gorgon", an.gorgon], ["the Hydra", an.hydra], ["Knossos", an.knossosAt ?? an.crete], ["a citadel", nearestCitadel(G)]] as [string, string | undefined][]).filter(([, k]) => !!k).map(([n, k]) => { const [x, y] = k!.split(",").map(Number); return [n, x, y]; }) : [];
     const dd = G.data.deeds, dk = dd && dd.said === dd.step && DEEDS[dd.step] ? (DEEDS[dd.step].place?.(G) ?? dd.where) : undefined, dmark = dk ? dk.split(",").map(Number) : null;
     const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])).concat(mark ? [mark[0]] : [], dmark ? [dmark[0]] : [], nav.map((n) => n[1])), ys = [...cells.keys()].map((k) => Number(k.split(",")[1])).concat(mark ? [mark[1]] : [], dmark ? [dmark[1]] : [], nav.map((n) => n[2]));
-    const minX = Math.min(...xs, here[0]), maxX = Math.max(...xs, here[0]), minY = Math.min(...ys, here[1]), maxY = Math.max(...ys, here[1]);
+    // Places you've been told of (the lairs, the citadels in Perses' letters) count too, so their marks fall on the cloth.
+    const extra: [number, number][] = [];
+    for (const k of HINT_KINDS) { const a = an[k]; if (a && (G.data.told?.[k] || G.data.screens[a])) extra.push(a.split(",").map(Number) as [number, number]); }
+    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q) extra.push([q.x, q.y]); }
+    const ex = extra.map((e) => e[0]), ey = extra.map((e) => e[1]);
+    const minX = Math.min(...xs, ...ex, here[0]), maxX = Math.max(...xs, ...ex, here[0]), minY = Math.min(...ys, ...ey, here[1]), maxY = Math.max(...ys, ...ey, here[1]);
     const aw = w - 40, ah = h - 150, c = Math.max(4, Math.min(48, Math.floor(aw / (maxX - minX + 1)), Math.floor(ah / (maxY - minY + 1))));
     const ox = x0 + 20 + (aw - c * (maxX - minX + 1)) / 2, oy = y0 + 54 + (ah - c * (maxY - minY + 1)) / 2;
     const g = this.add.graphics(); root.add(g);
@@ -19973,6 +20255,7 @@ class UIScene extends Phaser.Scene {
       const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
     }
+    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q && !G.data.sites[q.id]) { icon("fortress", q.x, q.y); const [px, py] = at(q.x, q.y); root.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
     const seen = (key?: string) => !!key && !!G.data.screens[key];
     for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
       if (seen(key) || (key && G.data.told?.[kind])) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
@@ -20531,7 +20814,7 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
   pixelArt: true,
   physics: { default: "arcade", arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UIScene, SettingsScene],
+  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UIScene, SettingsScene],
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
