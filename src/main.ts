@@ -167,6 +167,7 @@ const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a,
 const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   farm: { name: "your farm", rows: ["...r...", "..rrr..", ".rrrrr.", ".wwdww.", ".wwdww."] },
   village: { name: "the village", rows: [".r...r.", "rrr.rrr", "www.www", "wdw.wdw"] },
+  gym: { name: "the gymnasion and theater", rows: ["ooooooo", ".......", "g.....g", "gg...gg", ".ggggg."] },
   fortress: { name: "citadel", rows: ["g.g.g.g", "ggggggg", ".gGgGg.", ".ggggg.", ".ggdgg.", ".ggdgg."] },
   delphi: { name: "Delphi", rows: ["...y...", ".yyyyy.", "yyyyyyy", ".w.w.w.", ".w.w.w.", "yyyyyyy"] },
   knossos: { name: "Knossos", rows: ["r..k..r", "rr.k.rr", "rrrkrrr", "rr.k.rr", "r..k..r", "...k..."] },
@@ -8654,6 +8655,8 @@ class WildScene extends PlayScene {
 
   create() {
     this.leaving = false; this.heatSaid = false; this.trackT = 10 + Math.random() * 10; this.melinoe = undefined;
+    // (1,1) is the gymnasion's screen: an older save standing there in the wild goes to it.
+    if (G.data.wx === 1 && G.data.wy === 1) { G.data.scene = "Gym"; G.data.entry = "W"; this.scene.start("Gym"); return; }
     const wx = G.data.wx, wy = G.data.wy;
     this.key = `${wx},${wy}`;
     for (const sd of ["N", "S", "E", "W"] as Side[]) this.open[sd] = this.sideOpen(wx, wy, sd);
@@ -14323,6 +14326,7 @@ class WildScene extends PlayScene {
     G.data.entryAt = dx !== 0 ? Math.floor(this.player.y / TILE) : Math.floor(this.player.x / TILE);
     if (nx === 0 && ny === 0) { G.data.scene = "Farm"; this.goTo("Farm"); return; }
     if (nx === 0 && ny === 1) { G.data.scene = "Village"; this.goTo("Village"); return; }
+    if (nx === 1 && ny === 1) { G.data.scene = "Gym"; this.goTo("Gym"); return; } // the gymnasion is that screen
     G.data.wx = nx; G.data.wy = ny; G.data.scene = "Wild";
     this.goTo("Wild");
   }
@@ -15754,9 +15758,22 @@ const HOTBAR_X = (W - (SLOT * 10 + GAP * 9)) / 2, HOTBAR_Y = H - SLOT - 14;
 const MSG_TOP = 132, MSG_BOTTOM = 286, MSG_WIDTH = 520; // the character's head is about at 300
 
 // ------------------------------------------------------------------ the gymnasion
-const GW = 56, GH = 22;
+const GW = 40, GH = 30; // the size of any screen of the wild
+/** Where the gymnasion opens: west to the village road, north, east and south to the country (tile spans). */
+const GYM_GATE = { y0: 2, y1: GH - 3, x0: 2, x1: GW - 3 }; // (open along every side, like the open country round it)
+/** The theater's orchestra (tiles), with the benches rising south of it. */
+const THEATER = { cx: 10, cy: 19 };
+/** How many sit in the theater: none at night; more on market days and festivals; the same all day. */
+function theaterCrowd(): number {
+  if (!G.isDay || G.data.clock < 1) return 0;
+  let h = (G.data.seed ^ Math.imul(G.dayNumber, 0x2c1b3c6d)) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x297a2d39) >>> 0;
+  let n = h % 5; // 0–4 on an ordinary day
+  if (isMarketDay(G.dayNumber)) n += 2;
+  if (festToday()) n += 4;
+  return Math.min(10, n);
+}
 /** The stadion track runs east-west on rows 8–11, from the start sills to the finish post: about a stade, scaled down. */
-const TRACK = { y0: 8, y1: 11, start: 6, finish: 50 };
+const TRACK = { y0: 5, y1: 8, start: 5, finish: 35 };
 class GymScene extends PlayScene {
   objects!: Phaser.Tilemaps.TilemapLayer;
   youths: Walker[] = [];
@@ -15764,22 +15781,28 @@ class GymScene extends PlayScene {
   constructor() { super("Gym"); }
   create() {
     this.leaving = false; this.race = undefined; this.hold = false;
+    G.data.wx = 1; G.data.wy = 1; // the gymnasion is the screen east of the village, joined to the wild on its other sides
+    // (A land record, so the coasts beside it keep it dry, and the map knows it.)
+    if (!G.data.screens["1,1"] || G.data.screens["1,1"].terrain !== 3) G.data.screens["1,1"] = { terrain: 3, special: false, feature: "The gymnasion", cleared: [] } as ScreenRec;
     const r = rng(G.data.seed ^ 0x6e7a5);
     const ground: number[][] = [], objs: number[][] = [];
+    const gap = (x: number, y: number) => (x === 0 || x === GW - 1 ? y >= GYM_GATE.y0 && y <= GYM_GATE.y1 : x >= GYM_GATE.x0 && x <= GYM_GATE.x1);
     for (let y = 0; y < GH; y++) {
       ground.push([]); objs.push([]);
       for (let x = 0; x < GW; x++) {
         ground[y].push(r() < 0.25 ? T.GRASS2 : T.GRASS);
         const edge = x < 1 || y < 1 || x >= GW - 1 || y >= GH - 1;
-        let o = edge && !(x === 0 && y >= 14 && y <= 16) ? T.EDGE : -1;
-        // Plane trees along the north and south, for shade, as at every gymnasion.
-        if (!edge && (y === 2 || y === 19) && x % 4 === (y === 2 ? 1 : 3) && x > 2 && x < GW - 3) o = T.TREE;
+        let o = edge && !gap(x, y) ? T.EDGE : -1;
+        // Plane trees along the north and south, for shade, as at every gymnasion; a few in the corners.
+        if (!edge && (y === 2 || y === GH - 3) && x % 4 === 1 && x > 2 && x < GW - 3 && Math.abs(x - 20) > 2) o = T.TREE;
+        if (!edge && x >= 30 && y >= 20 && y <= GH - 4 && (x * 7 + y * 3) % 9 === 0) o = T.TREE;
         objs[y].push(o);
       }
     }
     for (let y = TRACK.y0; y <= TRACK.y1; y++) for (let x = TRACK.start - 2; x <= TRACK.finish + 2; x++) ground[y][x] = T.PATH; // the track, beaten earth
-    for (let x = 0; x <= 20; x++) ground[15][x] = T.PATH; // the way in, past the herm to the palaestra
-    for (let y = 12; y <= 15; y++) ground[y][6] = T.PATH;
+    for (let x = 0; x < GW; x++) ground[15][x] = T.PATH; // the road through, from the village gate to the east
+    for (let y = 0; y < GH; y++) ground[y][20] = T.PATH; // and the way north and south
+    for (let y = 12; y <= 15; y++) ground[y][5] = T.PATH;
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: GW, height: GH });
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
     const gl = map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
@@ -15796,15 +15819,40 @@ class GymScene extends PlayScene {
     g.fillStyle(0xe9e1cf, 0.55).fillRect(TRACK.finish * TILE + 7, TRACK.y0 * TILE, 2, (TRACK.y1 - TRACK.y0 + 1) * TILE);
     for (const y of [TRACK.y0 * TILE - 10, (TRACK.y1 + 1) * TILE]) { g.fillStyle(0xe9e1cf).fillRect(TRACK.finish * TILE + 6, y, 4, 12); g.fillStyle(0xc4402a).fillRect(TRACK.finish * TILE + 5, y, 6, 3); }
     // The palaestra: a colonnaded court for wrestling, roofed in red tile.
-    const px0 = 9 * TILE, py0 = 16 * TILE, pw = 11 * TILE;
+    const px0 = 24 * TILE, py0 = 17 * TILE, pw = 11 * TILE;
     const pg = this.add.graphics().setDepth(py0 + 3 * TILE);
     pg.fillStyle(0xa8987a).fillRect(px0, py0 - 4, pw, 6); pg.fillStyle(0x9c4a32).fillRect(px0 - 4, py0 - 14, pw + 8, 11); pg.fillStyle(0x7a3a28).fillRect(px0 - 4, py0 - 4, pw + 8, 2);
     pg.fillStyle(0x8a7a62).fillRect(px0, py0 + 2, pw, 30);
     for (let x = px0 + 4; x < px0 + pw - 2; x += 14) { pg.fillStyle(0xf2ecd8).fillRect(x, py0 + 2, 5, 30); pg.fillStyle(0xd8d0bc).fillRect(x - 1, py0 + 2, 7, 2); }
     pg.fillStyle(0xd8d0bc).fillRect(px0 - 4, py0 + 32, pw + 8, 5);
     solid(px0 + pw / 2, py0 + 18, pw, 30);
+    // The theater: a hollow in the slope with rows of stone benches round a flat orchestra of beaten earth, and
+    // a plain wooden skene behind it. Rudimentary: the village's, for festivals and for anyone with a tale.
+    const tcx = THEATER.cx * TILE + 8, ocy = THEATER.cy * TILE + 8;
+    const tg = this.add.graphics().setDepth(1.6);
+    tg.fillStyle(0xc8b08a).fillRect(tcx - 36, ocy - 20, 72, 40); tg.fillStyle(0xc8b08a).fillRect(tcx - 28, ocy - 26, 56, 52); tg.fillStyle(0xd8c49c).fillRect(tcx - 30, ocy - 18, 60, 36); // the orchestra, stepped round
+    tg.fillStyle(0xe8dcc0).fillRect(tcx - 3, ocy - 3, 6, 6); // the altar stone of Dionysus at its middle
+    for (let i = 0; i < 5; i++) { // the benches: each row wider, stepping up the slope to the south
+      const y = ocy + 32 + i * 10, half = 46 + i * 12;
+      tg.fillStyle(0x8a8478).fillRect(tcx - half, y + 6, half * 2, 3); tg.fillStyle(0xb8b0a0).fillRect(tcx - half, y, half * 2, 6); tg.fillStyle(0xd0c8b8).fillRect(tcx - half, y, half * 2, 1);
+      for (const sx of [-1, 1]) { tg.fillStyle(0xb8b0a0).fillRect(tcx + sx * half - (sx > 0 ? 0 : 6), y - 8 - i * 2, 6, 14); } // the wings curving north
+    }
+    tg.fillStyle(0x9a8e7a).fillRect(tcx - 2, ocy + 30, 4, 52); // the aisle up the middle
+    const sk = this.add.graphics().setDepth(ocy - 34);
+    sk.fillStyle(0x7a5a3a).fillRect(tcx - 30, ocy - 56, 60, 26); sk.fillStyle(0x5a3e26).fillRect(tcx - 32, ocy - 60, 64, 5); sk.fillStyle(0x9a7450).fillRect(tcx - 30, ocy - 55, 60, 2);
+    for (const dx of [-20, 0, 20]) { sk.fillStyle(0x3a281a).fillRect(tcx + dx - 5, ocy - 46, 10, 16); } // the skene's three doors
+    solid(tcx, ocy - 44, 60, 20);
+    // The audience, by day: people from the village and the road, sitting on the benches.
+    this.audience = [];
+    const n = theaterCrowd(), aUsed = new Set<string>();
+    for (let i = 0; i < n; i++) {
+      const row = i % 4, half = 40 + row * 12, f = makeFolk(rng((G.data.seed ^ (0x7e4 + i * 131) ^ G.dayNumber) >>> 0), `th${i}`, i % 5 === 4 ? "child" : "adult", i % 2 === 1, aUsed);
+      const x = tcx + (((i * 37) % (half * 2)) - half), y = ocy + 34 + row * 10;
+      const w = new Walker(this, f, x, y, [x, y]); w.sprite.setFrame(3 * POSES + POSE.stand).setDepth(y + 2);
+      this.audience.push(w);
+    }
     // The herm of Hermes, lord of the gymnasion.
-    const hx = 4 * TILE + 8, hy = 14 * TILE + 6;
+    const hx = 3 * TILE + 8, hy = 14 * TILE + 6;
     this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy)); solid(hx, hy - 3, 8, 6);
     const sc = this;
     this.targets = [
@@ -15815,16 +15863,21 @@ class GymScene extends PlayScene {
       } },
       { x: TRACK.start * TILE + 12, y: (TRACK.y1 + 1) * TILE + 4, get label() { return G.isDay ? "Race the young men (wager 5 silver)" : "The start line"; }, act: () => sc.offerRace() },
       { x: px0 + pw / 2, y: py0 + 40, get label() { return G.isDay ? "Wrestle in the palaestra (wager 5 silver)" : "The palaestra"; }, act: () => sc.offerWrestle() },
+      { x: tcx, y: ocy, get label() { return sc.audience.length >= 2 ? (G.data.untold.length ? "Tell of your deeds from the orchestra" : "Stand in the orchestra") : "The theater's orchestra"; }, act: () => sc.tellTales() },
     ];
     this.physics.world.setBounds(0, 0, GW * TILE, GH * TILE);
     this.cameras.main.setBounds(0, 0, GW * TILE, GH * TILE);
     this.setupInput();
     let sx = G.data.px, sy = G.data.py;
-    if (G.data.entry === "W") { sx = 1.5 * TILE; sy = 15 * TILE + 8; }
-    G.data.entry = ""; G.data.scene = "Gym";
+    const at = G.data.entryAt, clampG = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v ?? Math.round((lo + hi) / 2)));
+    if (G.data.entry === "W") { sx = 1.5 * TILE; sy = clampG(at ?? 15, GYM_GATE.y0, GYM_GATE.y1) * TILE + 8; }
+    if (G.data.entry === "E") { sx = (GW - 1.5) * TILE; sy = clampG(at ?? 15, GYM_GATE.y0, GYM_GATE.y1) * TILE + 8; }
+    if (G.data.entry === "N") { sx = clampG(at ?? 20, GYM_GATE.x0, GYM_GATE.x1) * TILE + 8; sy = 1.5 * TILE; }
+    if (G.data.entry === "S") { sx = clampG(at ?? 20, GYM_GATE.x0, GYM_GATE.x1) * TILE + 8; sy = (GH - 1.5) * TILE; }
+    G.data.entry = ""; G.data.entryAt = null; G.data.scene = "Gym";
     this.makePlayer(sx, sy);
     this.ambience = new Ambience(this, G, { outdoor: true, terrain: 3, layer: this.objects, chimneys: [] });
-    this.player.setCollideWorldBounds(true);
+    this.player.setCollideWorldBounds(false);
     this.physics.add.collider(this.player, this.objects); this.buildTrunks();
     this.physics.add.collider(this.player, solids);
     this.animals = [];
@@ -15837,10 +15890,25 @@ class GymScene extends PlayScene {
       w.sprite.setVisible(G.isDay); this.youths.push(w);
     }
     this.cameras.main.fadeIn(250);
-    G.say(G.isDay ? "The gymnasion: a track of beaten earth under the plane trees, and the palaestra's colonnade. Young men are training, oiled and dusty." : "The gymnasion is empty under the stars.");
+    G.say(G.isDay ? `The gymnasion: a track of beaten earth under the plane trees, the palaestra's colonnade, and below, the theater cut into the slope${n ? `, ${n >= 5 ? "its benches filling" : "a few people sitting on its benches"}` : ""}. Young men are training, oiled and dusty.` : "The gymnasion is empty under the stars, and the theater's benches are cold.");
     // A festival footrace waiting to be run.
     const fid = G.data.raceFor;
     if (fid) { G.data.raceFor = undefined; const f = festival(fid); this.time.delayedCall(900, () => this.startRace((place, n) => ui(this).awardAgon(f, place, `${f.agon!.name[0].toUpperCase() + f.agon!.name.slice(1)} at the ${f.name}: you finished ${["", "first", "second", "third", "fourth", "fifth"][place]} of ${n}.`))); }
+  }
+  audience: Walker[] = [];
+  /** Telling your deeds from the orchestra: like the inn, but the more who listen, the farther it goes. */
+  tellTales() {
+    const n = this.audience.length, today = G.dayNumber;
+    if (n < 2) { G.say(G.isDay ? "The benches are empty. A tale wants listeners." : "No one sits in the theater at night."); return; }
+    if (!G.data.untold.length) { G.say("You stand in the orchestra. The people on the benches look at you expectantly, but you have no new deed to tell."); return; }
+    if (G.data.toldDay === today) { G.say("You've told your tale once today already. Let it travel."); return; }
+    G.data.toldDay = today;
+    const k = G.data.untold.reduce((a, u) => a + u.n, 0), what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
+    const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory");
+    const base = roll <= need ? k : Math.ceil(k / 2), crowd = n >= 6 ? Math.ceil(base / 2) : n >= 4 ? Math.ceil(base / 4) : 0, got = (base + crowd) * (mem ? 2 : 1);
+    G.practice("oratory", 4); G.data.untold = []; G.data.currencies.Kleos += got;
+    if (roll <= need) for (const w of this.audience) this.tweens.add({ targets: w.sprite, y: w.sprite.y - 2, duration: 120, yoyo: true, repeat: 2, delay: Math.random() * 300 });
+    ui(this).showTalk("The theater", `${n} listening on the benches`, `You stand in the orchestra, by the altar stone, and tell it to the benches: ${what}. ${roll <= need ? "The theater carries your voice up to the last row; they lean forward, and at the end they stamp and shout." : "The wind takes half your words, and someone on the end gets up and leaves; still, some of it will travel."}${crowd ? ` So many heard it that it will go farther than the inn could send it.` : ""} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)}${crowd ? `; a crowd of ${n}: +${crowd}` : ""})`, [{ label: "Step down", fn: () => ui(this).closeTalk() }]);
   }
   offerRace() {
     if (!G.isDay) { G.say("No one runs here at night."); return; }
@@ -15914,7 +15982,17 @@ class GymScene extends PlayScene {
     if (this.race) this.raceTick(dt);
     if (!this.common(dt)) return;
     if (this.knock > 0) return;
-    if (this.player.x < 6 && !this.race) { if (!this.leaving) { G.data.entry = "E"; G.data.scene = "Village"; this.goTo("Village"); } }
+    if (this.race || this.leaving) return;
+    // Out by any side: west to the village, north, east and south into the country, like any screen.
+    const px = this.player.x, py = this.player.y;
+    if (px < 6) { G.data.entry = "E"; G.data.entryAt = null; G.data.scene = "Village"; this.goTo("Village"); }
+    else if (px > GW * TILE - 6) this.toWild(2, 1, "W", Math.floor(py / TILE));
+    else if (py < 6) this.toWild(1, 0, "S", Math.floor(px / TILE));
+    else if (py > GH * TILE - 6) this.toWild(1, 2, "N", Math.floor(px / TILE));
+  }
+  toWild(wx: number, wy: number, entry: Side, at: number) {
+    G.data.wx = wx; G.data.wy = wy; G.data.entry = entry; G.data.entryAt = at; G.data.lastTerrain = 3; G.data.scene = "Wild";
+    this.goTo("Wild");
   }
   subjectAt(): string | null { return null; }
   clearObject() {}
@@ -19450,7 +19528,7 @@ class UIScene extends Phaser.Scene {
     const cells = new Map<string, number>([["0,0", 3], ["0,1", 3]]);
     for (const [k, r] of Object.entries(G.data.screens)) cells.set(k, r.terrain);
     for (const st of Object.values(G.data.sites)) for (let y = st.y0; y < st.y0 + st.h; y++) for (let x = st.x0; x < st.x0 + st.w; x++) if (!cells.has(`${x},${y}`)) cells.set(`${x},${y}`, st.kind === "isle" ? 7 : st.terrain);
-    const here = G.data.scene === "Wild" ? [G.data.wx, G.data.wy] : G.data.scene === "Village" ? [0, 1] : [0, 0];
+    const here = G.data.scene === "Wild" ? [G.data.wx, G.data.wy] : G.data.scene === "Village" ? [0, 1] : G.data.scene === "Gym" ? [1, 1] : [0, 0];
     const er = errandOn(), mark = er ? (er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found") ? null : er.where.split(",").map(Number) : null;
     const an = G.data.anchors, navOn = th("navigation");
     const nav: [string, number, number][] = navOn ? ([["Delphi", an.delphi], ["the Cyclops", an.cyclops], ["the Gorgon", an.gorgon], ["the Hydra", an.hydra], ["Knossos", an.knossosAt ?? an.crete], ["a citadel", nearestCitadel(G)]] as [string, string | undefined][]).filter(([, k]) => !!k).map(([n, k]) => { const [x, y] = k!.split(",").map(Number); return [n, x, y]; }) : [];
@@ -19508,7 +19586,7 @@ class UIScene extends Phaser.Scene {
         else ig.fillStyle(MAP_PAL[ch] ?? 0xffffff, 1).fillRect(cx + i * s, cy + j * s, s, s);
       }));
     };
-    icon("farm", 0, 0); icon("village", 0, 1);
+    icon("farm", 0, 0); icon("village", 0, 1); if (G.data.screens["1,1"]) icon("gym", 1, 1);
     for (const st of Object.values(G.data.sites)) {
       const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
