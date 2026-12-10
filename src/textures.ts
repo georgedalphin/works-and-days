@@ -1470,18 +1470,62 @@ export function makeTextures(scene: Phaser.Scene) {
     }
   });
   nem.add(0, 0, 0, 0, 24, 20); nem.add(1, 0, 24, 0, 24, 20);
-  // The giants of the lesser kinds: their little cousins drawn twice as big, and darker or redder.
-  for (const [key, base, mul] of [["gcrab", "crab", [0.82, 0.62, 0.6]], ["gscorpion", "scorpion", [0.78, 0.58, 0.5]], ["gsnake", "snake", [0.72, 0.8, 0.55]]] as [string, string, number[]][]) {
-    if (!scene.textures.exists(base)) continue;
-    const src = scene.textures.get(base).getSourceImage() as HTMLCanvasElement;
-    const t = canvasTex(scene, key, 64, 32, (c) => {
-      c.imageSmoothingEnabled = false; c.drawImage(src, 0, 0, 32, 16, 0, 0, 64, 32);
-      const d = c.getImageData(0, 0, 64, 32), a = d.data;
-      for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 200) { a[i] = Math.min(255, a[i] * mul[0]); a[i + 1] = Math.min(255, a[i + 1] * mul[1]); a[i + 2] = Math.min(255, a[i + 2] * mul[2]); }
-      c.putImageData(d, 0, 0);
-    });
-    t.add(0, 0, 0, 0, 32, 32); t.add(1, 0, 32, 0, 32, 32);
-  }
+  // The giants of the lesser kinds, drawn at full size (32 × 32, two frames, facing right).
+  const giant = (key: string, draw: (c: Ctx, o: number, f: number) => void, w = 32) => {
+    const t = canvasTex(scene, key, w * 2, 32, (c) => { draw(c, 0, 0); draw(c, w, 1); });
+    t.add(0, 0, 0, 0, w, 32); t.add(1, 0, w, 0, w, 32);
+  };
+  // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
+  giant("gcrab", (c, o, f) => {
+    const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
+    px(c, o + 5, 28, 22, 2, "rgba(0,0,0,0.22)");
+    for (const [x, d] of [[9, -1], [11, -1], [13, -1], [18, 1], [20, 1], [22, 1]] as [number, number][]) { px(c, o + x + d * (f ? 1 : 0), 25, 1, 2, D); px(c, o + x + d * 2 + d * (f ? 1 : 0), 27, 1, 1, D); } // legs
+    px(c, o + 9, 18, 14, 7, R); px(c, o + 8, 19, 16, 5, R); px(c, o + 10, 17, 12, 1, R); px(c, o + 10, 18, 12, 1, L); px(c, o + 11, 19, 3, 1, L); px(c, o + 9, 24, 14, 1, D); // the shell
+    px(c, o + 13, 14, 1, 3, D); px(c, o + 18, 14, 1, 3, D); px(c, o + 12, 13, 2, 2, K); px(c, o + 18, 13, 2, 2, K); px(c, o + 12, 13, 1, 1, "#ffffff"); px(c, o + 18, 13, 1, 1, "#ffffff"); // eyes on stalks
+    for (const side of [-1, 1]) { // the arms and the claws
+      const ax = side < 0 ? 6 : 24;
+      px(c, o + (side < 0 ? 6 : 23), 18, 3, 2, R); px(c, o + ax, 15, 2, 4, R); px(c, o + ax + (side < 0 ? 0 : 1), 15, 1, 3, L);
+      const cx = side < 0 ? 1 : 24, open = f ? 2 : 0;
+      px(c, o + cx, 9, 7, 6, R); px(c, o + cx + 1, 9, 5, 1, L); px(c, o + cx, 14, 7, 1, D); // the palm of the claw
+      px(c, o + cx + (side < 0 ? 0 : 4), 3 - open, 3, 6 + open, R); px(c, o + cx + (side < 0 ? 0 : 4), 3 - open, 1, 2, P); // the fixed finger, tipped pale
+      px(c, o + cx + (side < 0 ? 4 : 0), 5, 3, 4, D); px(c, o + cx + (side < 0 ? 5 : 1), 4 + open, 2, 1, P); // the moving finger
+      px(c, o + cx + 3, 7 - open, 1, 2, K); // the gap between
+    }
+  });
+  // The giant scorpion: a dark armored body, forward claws, and the tail arched high over its back with a great barbed sting.
+  giant("gscorpion", (c, o, f) => {
+    const S = "#3e2a1c", L = "#6e5236", D = "#22160e", B = "#d8c070", V = "#9ac040";
+    px(c, o + 6, 28, 30, 2, "rgba(0,0,0,0.22)");
+    for (const x of [13, 16, 19, 22]) { px(c, o + x - (f ? 1 : 0), 25, 1, 2, D); px(c, o + x + 1 - (f ? 0 : 1), 27, 1, 1, D); } // legs
+    px(c, o + 12, 20, 13, 5, S); px(c, o + 12, 20, 13, 1, L); for (const x of [15, 18, 21]) px(c, o + x, 20, 1, 5, D); // the plated body
+    px(c, o + 24, 19, 4, 5, S); px(c, o + 25, 19, 2, 1, L); px(c, o + 26, 20, 1, 1, "#e04030"); px(c, o + 25, 21, 1, 1, "#e04030"); // head, red eyes
+    for (const [ay, up] of [[15, f ? 1 : 0], [22, 0]] as [number, number][]) { // two claws held forward, pincers parted
+      px(c, o + 26, ay + 3, 4, 2, S); px(c, o + 29, ay + 1, 5, 4, S); px(c, o + 29, ay + 1, 5, 1, L); // arm and palm
+      px(c, o + 33, ay - 1 - up, 4, 2, S); px(c, o + 36, ay - up, 2, 1, S); px(c, o + 37, ay + 1 - up, 1, 1, "#f0e0a0"); // the upper finger, hooked
+      px(c, o + 34, ay + 4, 3, 2, D); px(c, o + 37, ay + 4, 1, 1, "#f0e0a0"); // the lower finger
+    }
+    // The tail: five segments rising behind and curling forward, the sting poised over its head (struck further forward in frame 1).
+    const seg = f === 0 ? [[10, 19], [7, 16], [5, 12], [6, 8], [9, 5], [13, 4]] : [[10, 19], [7, 16], [6, 12], [8, 8], [12, 6], [16, 6]];
+    for (const [x, y] of seg) { px(c, o + x, y, 4, 4, S); px(c, o + x, y, 4, 1, L); px(c, o + x + 3, y + 3, 1, 1, D); }
+    const [sx, sy] = seg[seg.length - 1];
+    px(c, o + sx + 3, sy - 1, 5, 6, "#7a2a1a"); px(c, o + sx + 4, sy - 1, 3, 1, "#b84a2a"); px(c, o + sx + 4, sy, 1, 2, "#b84a2a"); px(c, o + sx + 3, sy + 4, 5, 1, "#4a160c"); // the swollen venom bulb
+    px(c, o + sx + 7, sy + 2, 2, 3, D); px(c, o + sx + 8, sy + 5, 2, 2, D); px(c, o + sx + 9, sy + 7, 1, 2, "#f0e0a0"); // the barb, long, black and hooked down
+    px(c, o + sx + 9, sy + 9 + f, 1, 1, V); if (f) px(c, o + sx + 9, sy + 12, 1, 1, V); // venom beading at the point, dripping
+  }, 40);
+  // The giant viper: coils heaped on the ground, and the neck reared up high, head drawn back to strike, jaws open.
+  giant("gsnake", (c, o, f) => {
+    const B = "#6a7040", L = "#9aa060", D = "#2e3018", Y = "#e8c040", K = "#1a1210";
+    px(c, o + 1, 28, 24, 2, "rgba(0,0,0,0.2)");
+    for (let i = 0; i < 9; i++) { const x = 1 + i * 2, y = 23 + Math.round(Math.sin(i * 1.1 + f) * 2); px(c, o + x, y, 3, 4, B); px(c, o + x, y, 3, 1, L); if (i % 2) px(c, o + x + 1, y + 2, 1, 1, D); } // the coils
+    px(c, o + 8, 20, 10, 3, B); px(c, o + 8, 20, 10, 1, L); for (const x of [10, 14]) px(c, o + x, 21, 1, 1, D);
+    const sw = f ? 1 : 0, neck = [[18, 19], [19, 16], [20, 13], [20, 10], [21, 7]];
+    for (const [x, y] of neck) { px(c, o + x + sw, y, 4, 4, B); px(c, o + x + sw, y, 1, 4, L); px(c, o + x + sw + 3, y + 1, 1, 2, "#c8c08a"); } // the neck, pale-bellied
+    const hx = 21 + sw, hy = 2 + (f ? 1 : 0);
+    px(c, o + hx, hy, 8, 5, B); px(c, o + hx + 1, hy, 6, 1, L); px(c, o + hx - 1, hy + 1, 2, 4, B); // the head, broad and flat
+    px(c, o + hx + 3, hy + 1, 2, 2, Y); px(c, o + hx + 4, hy + 2, 1, 1, K); // a yellow eye, slit
+    px(c, o + hx + 5, hy + 5, 4, 1, "#c84a3a"); px(c, o + hx + 5, hy + 6, 4, 2, B); px(c, o + hx + 6, hy + 5, 1, 2, "#f0ece0"); px(c, o + hx + 8, hy + 5, 1, 2, "#f0ece0"); // jaws open, fangs
+    if (f) { px(c, o + hx + 9, hy + 6, 2, 1, "#c84a3a"); px(c, o + hx + 11, hy + 5, 1, 1, "#c84a3a"); px(c, o + hx + 11, hy + 7, 1, 1, "#c84a3a"); } // the tongue flicking
+  });
   // The great serpents: the sleepless drakon of the Golden Fleece (green-black), and Ladon of the Hesperides (gold-green).
   for (const [key, B, L, D] of [["drakon", "#2a5a3a", "#4a8a4a", "#122a1a"], ["ladon", "#5a7a2a", "#b8a83a", "#2a3a12"]] as [string, string, string, string][]) {
     const t = canvasTex(scene, key, 80, 26, (c) => {

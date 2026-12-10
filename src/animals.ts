@@ -82,9 +82,9 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   nemean: { name: "Nemean lion", walk: 20, flee: 0, scare: 0, idle: [1.5, 4], body: [16, 6, 4, 13], frameRate: 6, aggression: 10, charge: 124, damage: 22, notice: 130, giveUp: 360, temper: "hunter" },
   chimaera: { name: "Chimaera", walk: 16, flee: 0, scare: 0, idle: [1.5, 4], body: [18, 6, 5, 15], frameRate: 5, aggression: 10, charge: 104, damage: 18, notice: 150, giveUp: 360, temper: "hunter" },
   // The giants of the lesser kinds: very rare, far from home, bigger, angrier and much harder to kill (main.ts GIANT_OF).
-  gcrab: { name: "giant crab", walk: 12, flee: 0, scare: 0, idle: [1, 3], body: [16, 8, 8, 22], frameRate: 6, aggression: 8, charge: 54, damage: 15, notice: 72, giveUp: 200, temper: "defender" },
-  gscorpion: { name: "giant scorpion", walk: 14, flee: 0, scare: 0, idle: [1.5, 4], body: [16, 8, 8, 22], frameRate: 6, aggression: 9, charge: 72, damage: 16, notice: 96, giveUp: 280, temper: "hunter" },
-  gsnake: { name: "giant viper", walk: 10, flee: 0, scare: 0, idle: [2, 6], body: [18, 6, 6, 24], frameRate: 5, aggression: 10, charge: 98, damage: 18, notice: 84, giveUp: 260, temper: "hunter" },
+  gcrab: { name: "giant crab", walk: 12, flee: 0, scare: 0, idle: [1, 3], body: [16, 8, 8, 19], frameRate: 4, aggression: 8, charge: 54, damage: 15, notice: 72, giveUp: 200, temper: "defender" },
+  gscorpion: { name: "giant scorpion", walk: 14, flee: 0, scare: 0, idle: [1.5, 4], body: [16, 6, 11, 20], frameRate: 4, aggression: 9, charge: 72, damage: 16, notice: 96, giveUp: 280, temper: "hunter" },
+  gsnake: { name: "giant viper", walk: 10, flee: 0, scare: 0, idle: [2, 6], body: [20, 6, 2, 23], frameRate: 3, aggression: 10, charge: 98, damage: 18, notice: 84, giveUp: 260, temper: "hunter" },
   // The great serpents that guard the Golden Fleece and the golden apples: coiled at the foot of their trees, they strike at whoever comes near, and let go of whoever backs away.
   drakon: { name: "sleepless serpent", walk: 4, flee: 0, scare: 0, idle: [3, 8], body: [22, 6, 8, 19], frameRate: 4, aggression: 12, charge: 96, damage: 20, notice: 64, temper: "defender" },
   ladon: { name: "Ladon", walk: 4, flee: 0, scare: 0, idle: [3, 8], body: [22, 6, 8, 19], frameRate: 4, aggression: 12, charge: 100, damage: 22, notice: 64, temper: "defender" },
