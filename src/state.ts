@@ -257,6 +257,14 @@ export interface SaveData {
   /** The Stymphalian marsh: how many of the bronze birds are left, and whether Athena's rattles are yours. */
   stym?: { left: number; krotala?: boolean; met?: boolean };
   chimaera?: { state: "alive" | "slain"; met?: boolean };
+  /** Things consecrated on an altar for the rites (magic.ts): how many of each, and the day the newest are ready. */
+  consecrated?: Record<string, { n: number; ready: number }>;
+  /** The great arts working on you now: flight, invisibility, a beast's shape (until the absolute hour). */
+  spell?: { id: "flight" | "invisibility" | "shapeshift"; until: number; form?: "wolf" | "deer" | "bear" } | null;
+  /** The day you last had a lesson from Hecate's wise woman. */
+  wiseDay?: number;
+  /** The day Pegasus last gave you a feather. */
+  pegFeatherDay?: number;
   /** Lairs someone has told you of (Chiron, the Graiai, their eye): shown on the map before you've found them. */
   told?: Record<string, boolean>;
   /** The Graiai's eye: the day it last showed you a lair. */

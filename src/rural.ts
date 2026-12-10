@@ -14,7 +14,7 @@ const GRAIN = ["Millet", "Oats", "Barley", "Wheat"];
 const WILD_PLANTS = ["Thistle", "Thyme", "Wormwood", "Hellebore", "Asphodel", "Fennel", "Saltbush", "Squill", "PineBoughs"];
 
 ARTS.hearth = {
-  id: "hearth", name: "Hearth Blessing", patron: "Demeter", teacher: "eudora", teachAt: 6, where: "hearth",
+  id: "hearth", name: "Hearth Blessing", patron: "Demeter", teacher: "eudora", teachAt: 6, where: "hearth", kinds: ["protection", "blessing"],
   requirement: "At your own household hearth, kept tended. Hestia's grace makes a home a sanctuary.",
   cost: { Pathos: 1 },
   checks: [
@@ -41,7 +41,7 @@ ARTS.hearth = {
 };
 
 ARTS.crop = {
-  id: "crop", name: "Crop Blessing", patron: "Demeter", teacher: "theron", teachAt: 5, where: "field",
+  id: "crop", name: "Crop Blessing", patron: "Demeter", teacher: "theron", teachAt: 5, where: "field", kinds: ["growth", "earth"],
   requirement: "In your own fields, on the homestead, with planting under your care.",
   cost: {},
   checks: [
@@ -68,7 +68,7 @@ ARTS.crop = {
 };
 
 ARTS.flock = {
-  id: "flock", name: "Flock Thriving", patron: "Hermes", teacher: "shepherd", teachAt: 0, where: "wild",
+  id: "flock", name: "Flock Thriving", patron: "Hermes", teacher: "shepherd", teachAt: 0, where: "wild", kinds: ["growth", "beasts"],
   requirement: "In a wild place where Pan is felt, for the flock in your care.",
   cost: {},
   checks: [
@@ -96,7 +96,7 @@ ARTS.flock = {
 };
 
 ARTS.dawn = {
-  id: "dawn", name: "Dawn Renewal", patron: "Apollo", teacher: "hermit", teachAt: 0, where: "dawn",
+  id: "dawn", name: "Dawn Renewal", patron: "Apollo", teacher: "hermit", teachAt: 0, where: "dawn", kinds: ["beginnings", "healing"],
   requirement: "Outdoors, watching the sun come up (the first hour and a half of the day), facing east.",
   cost: {},
   checks: [
@@ -122,7 +122,7 @@ ARTS.dawn = {
 };
 
 ARTS.panic = {
-  id: "panic", name: "Wild Panic", patron: "Hermes", teacher: "satyrs", teachAt: 2, where: "wild", instant: true,
+  id: "panic", name: "Wild Panic", patron: "Hermes", teacher: "satyrs", teachAt: 2, where: "wild", instant: true, kinds: ["power", "beasts"],
   requirement: "In the wild, when something threatens. Pan's terror is not a precise weapon.",
   cost: { Hubris: 1 },
   checks: [
@@ -148,7 +148,7 @@ ARTS.panic = {
 };
 
 ARTS.solar = {
-  id: "solar", name: "Solar Witness", patron: "Apollo", teacher: "myrrhine", teachAt: 8, where: "sky", instant: true,
+  id: "solar", name: "Solar Witness", patron: "Apollo", teacher: "myrrhine", teachAt: 8, where: "sky", instant: true, kinds: ["divination", "vision"],
   requirement: "Outdoors by day under an open sky, the sun in sight. Helios sees everything under the sun.",
   cost: { Kleos: 1 },
   checks: [
@@ -184,6 +184,8 @@ export interface ArtCtx {
   noumenia?: boolean;
   /** For the Chthonic Arts: a shade before you (and whether it knows you, is willing, is hurt), a fresh body, ground of the dead, the household altar. */
   shade?: boolean; shadeKnows?: boolean; shadeWilling?: boolean; shadeHurt?: boolean; corpse?: boolean; deadGround?: boolean; crossroads?: boolean; altar?: boolean; ghostFest?: boolean;
+  /** Places of power and the like (main.ts artCtx): a site here, a sacred spring, a monster's lair, on a boat, a calm creature close by. */
+  site?: string; spring?: boolean; lair?: boolean; boat?: boolean; beastNear?: boolean; beastCalm?: boolean; nearWater?: boolean;
 }
 const nearDay = (c: ArtCtx, month: number, day: number) => c.month === month && Math.abs(c.day - day) <= 2;
 /** Which of an Art's conditions hold. */
@@ -223,6 +225,27 @@ export function artCondition(id: string, c: ArtCtx): boolean {
     case "deep": return c.scene === "Wild" && c.nearHome >= 4;
     case "twilight": return dusk;
     case "edges": return dawn || dusk;
+    // Places of power, and the great arts' own moments.
+    case "peak": return c.terrain === 9;
+    case "heights": return c.terrain === 9 || c.terrain === 12;
+    case "wildwood": return c.terrain === 2 && c.scene === "Wild";
+    case "shadowed": return (c.terrain === 2 && c.scene === "Wild") || c.cave || c.scene === "Cave" || c.clock >= c.daylight + 1;
+    case "familiar": return c.scene === "House" || c.scene === "Farm" || c.scene === "Village" || c.nearHome <= 1;
+    case "windy": return c.weather === "wind";
+    case "fullmoon": return c.moon === "Full moon";
+    case "midnight": return Math.abs(c.clock - (c.daylight + (24 - c.daylight) / 2)) <= 1.2;
+    case "festDionysus": return c.festGod === "Dionysus";
+    case "festApollo": return c.festGod === "Apollo";
+    case "festArtemis": return c.festGod === "Artemis";
+    case "delphi": return c.site === "delphi";
+    case "temple": return c.scene === "Village" || c.site === "delphi" || c.site === "shrine" || c.site === "temple";
+    case "sacredSpring": return !!c.spring;
+    case "sea": return c.terrain === 7 || c.terrain === 6 || !!c.boat;
+    case "lair": return !!c.lair;
+    case "home": return c.scene === "House" || c.scene === "Farm";
+    case "beastCalm": return !!c.beastCalm;
+    case "beastSeason": return c.season !== "Summer";
+    case "waterNear": return !!c.nearWater;
     case "zeusHour": return false; // (the Hospitality Blessing's own, worked out where it always was)
   }
   return false;
@@ -238,6 +261,7 @@ export function artWhere(where: string | undefined, c: ArtCtx): string | null {
     case "wild": return c.scene === "Wild" ? null : "This is done out in the wild, where Pan is.";
     case "outdoors": return c.outdoors ? null : "This is done outdoors.";
     case "dawn": return !c.outdoors ? "You must be outdoors to watch the sun rise." : c.clock >= 1.5 ? "The sun is already up. Come out at first light tomorrow." : null;
+    case "beast": return c.beastNear ? null : "This wants a creature close by to speak with: a beast or a bird, not a monster or one charging at you.";
     case "sky": return !c.outdoors || c.clock >= c.daylight ? "Helios witnesses only what is under the sun: go out by day." : c.weather === "rain" || c.weather === "cloudy" ? "Clouds hide the sun today. Helios must be in sight." : null;
   }
   return null;

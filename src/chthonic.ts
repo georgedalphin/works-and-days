@@ -11,7 +11,7 @@
 import { ARTS } from "./gods";
 
 ARTS.speak = {
-  id: "speak", name: "Speak with the Dead", patron: "Hades", teacher: "graves", teachAt: 0, where: "shade", instant: true,
+  id: "speak", name: "Speak with the Dead", patron: "Hades", teacher: "graves", teachAt: 0, where: "shade", kinds: ["spirits", "communication"], instant: true,
   requirement: "By night, with a shade before you. The dead are to be asked, not commanded; treated well, they answer truly.",
   cost: { Hubris: 1 },
   checks: [
@@ -38,7 +38,7 @@ ARTS.speak = {
 };
 
 ARTS.guide = {
-  id: "guide", name: "Spirit Guidance", patron: "Hades", teacher: "graves", teachAt: 2, where: "shade", instant: true,
+  id: "guide", name: "Spirit Guidance", patron: "Hades", teacher: "graves", teachAt: 2, where: "shade", kinds: ["spirits", "death"], instant: true,
   requirement: "With a lost shade before you: guide it down to Hades' realm, where it can rest. The true work of a psychopomp.",
   cost: { Pathos: 2 },
   checks: [
@@ -65,7 +65,7 @@ ARTS.guide = {
 };
 
 ARTS.ancestors = {
-  id: "ancestors", name: "Ancestral Communion", patron: "Hades", teacher: "myrrhine", teachAt: 7, where: "altar",
+  id: "ancestors", name: "Ancestral Communion", patron: "Hades", teacher: "myrrhine", teachAt: 7, where: "altar", kinds: ["spirits", "protection"],
   requirement: "At your household altar, with offerings your forebears would know. You ask; they are glad to be asked.",
   cost: { Pathos: 1 },
   checks: [
@@ -90,7 +90,7 @@ ARTS.ancestors = {
 };
 
 ARTS.binding = {
-  id: "binding", name: "Soul Binding", patron: "Hecate", teacher: "melinoe", teachAt: 0, where: "shade", instant: true,
+  id: "binding", name: "Soul Binding", patron: "Hecate", teacher: "melinoe", teachAt: 0, where: "shade", kinds: ["binding", "spirits"], instant: true,
   requirement: "With a shade before you that is willing (one that knows you as a friend) or beaten down (wounded by fire or silver). You bind it to yourself, or to your homestead. Binding the unwilling is a grave wrong to every god below.",
   cost: { Hubris: 3 },
   checks: [
@@ -116,7 +116,7 @@ ARTS.binding = {
 };
 
 ARTS.raise = {
-  id: "raise", name: "Raise Corpse", patron: "Hecate", teacher: "melinoe", teachAt: 3, where: "corpse", instant: true,
+  id: "raise", name: "Raise Corpse", patron: "Hecate", teacher: "melinoe", teachAt: 3, where: "corpse", kinds: ["death", "transformation"], instant: true,
   requirement: "Forbidden. A fresh death before you (a kill not a day old), your own blood, the dark. It serves a day and is dust. Hades counts it as theft from his realm.",
   cost: { Hubris: 6 },
   checks: [

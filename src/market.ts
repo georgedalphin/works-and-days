@@ -39,7 +39,7 @@ const CLOTHES = ["Chiton", "Exomis", "Peplos", "Himation", "Petasos", "Sandals"]
 /** Dyed cloth, and the dyer's stuff the clothier deals in; the flowers the fruit-seller will take for her garlands. */
 const DYED = ["RedCloth", "YellowCloth", "BlueCloth", "GreenCloth", "SaffronCloth", "PurpleCloth"], DYESTUFF = ["Madder", "Weld", "Woad", "Alum"];
 const BLOOMS = ["Anemone", "Hyacinth", "Narcissus", "Violets", "Iris", "Lily", "Flowers", "WildRose", "Garland"];
-const MERCHANT = ["Copper", "GoldDust", "Obsidian", "Amber", "Ochre", "Mirror", "Scale", "Tackle", "Waterskin", "HealerKit", "Knife", "Pack", "Pelte", "Kopis", "Pearl"];
+const MERCHANT = ["Copper", "GoldDust", "Obsidian", "Amber", "Ochre", "Mirror", "Scale", "Tackle", "Waterskin", "HealerKit", "Knife", "Pack", "Pelte", "Kopis", "Pearl", "Frankincense", "Myrrh", "Frankincense"];
 
 export const STALLS: Record<StallId, StallDef> = {
   pots: {

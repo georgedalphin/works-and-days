@@ -48,6 +48,8 @@ import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chro
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
+import { GREAT_IDS, GREAT_TEACHERS } from "./greatarts";
+import { SKY, skyFor, PLACE_POWER, placeFor, resonance, resonanceFor, GRADE, SKY_COVERS, PLACE_COVERS, PLACE_IDS, eclipseOn, KIND_NAME, type Kind } from "./magic";
 import { MATERIALS, material, weaveBonuses, weaveDays, type Material, type WeaveCtx } from "./circlets";
 import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
 import { STONES_OF, KEPT_STONES, WONDER_STONE } from "./stones";
@@ -55,7 +57,7 @@ import { LOST, RESCUE_WHY, RESCUE_REL, STRAY_HOW, GIFTS, LAIR, CAVE_FOES, DUE, M
 import { makeRelief, layCliffs, cliffDir, heightAt, tileH, computeFaces, STEP, type Relief } from "./relief";
 import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
-import { essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
+import { moonPhase, essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
 import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_OFFERINGS, RIDDLES, type MonsterKind } from "./monsters";
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES, SPRING_SITES } from "./mythborn";
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
@@ -124,6 +126,42 @@ const PEGASUS_LANDS = [9, 12], PEGASUS_DEPTH = 7;
 /** The Hydra's pool: one far marsh, at least this many stadia out; where its body lies on that screen; its five heads, and how long a stump takes to grow a head again. */
 /** The Gorgon's ruined fortress: a far screen of the badlands, heights or desert; the walls' square on that screen. */
 const GORGON_LANDS = [11, 12, 8], GORGON_DEPTH = 10, RUIN = { x0: 9, y0: 5, x1: 30, y1: 22 };
+/** What kind of working each wonder is, besides a creation (for the sky's hours). */
+const WONDER_KINDS: Record<string, Kind[]> = { keen: ["enhancement", "power"], returning: ["travel", "enhancement"], flame: ["fire", "enhancement"], bane: ["binding", "curse"], ghost: ["spirits", "death"],
+  warding: ["protection"], divine: ["protection", "blessing"], living: ["transformation"], masterwork: ["enhancement"], home: ["protection"] };
+/** Which of the sky's hours hold now (magic.ts SKY ids): the moon, the season, the hour, an eclipse. */
+function skyNow(): string[] {
+  const c = G.data.clock, dl = G.daylight, out = [G.moon, G.month.season];
+  const mid = dl + (24 - dl) / 2;
+  if (c < 1.5) out.push("dawn");
+  if (Math.abs(c - dl / 2) <= 1) out.push("midday");
+  if (c >= dl - 1.5 && c < dl + 0.5) out.push("dusk");
+  if (Math.abs(c - mid) <= 1.2) out.push("midnight");
+  const ec = eclipseToday();
+  if (ec === "sun" && Math.abs(c - dl / 2) <= 1.5) out.push("sunEclipse");
+  if (ec === "moon" && Math.abs(c - mid) <= 1.5) out.push("moonEclipse");
+  return out;
+}
+/** An eclipse today: the sun's at noon of a new-moon day, the moon's at midnight of a full one. */
+function eclipseToday(offset = 0): "sun" | "moon" | null {
+  const [m, d] = dateAhead(offset); void m;
+  return eclipseOn(G.data.seed, G.dayNumber + offset, d);
+}
+/** The month and day `n` days from today. */
+function dateAhead(n: number): [number, number] {
+  let m = G.data.month, d = G.data.day;
+  for (let i = 0; i < n; i++) { d++; if (d > MONTHS[m].days) { d = 1; m = (m + 1) % MONTHS.length; } }
+  return [m, d];
+}
+/** Can you know an eclipse is coming? Those who read the sky (Ourania 5) or know the lore (Gnosis 6) can. */
+const eclipseKnown = () => (G.data.aretai.Ourania ?? 3) >= 5 || (G.data.aretai.Gnosis ?? 3) >= 6;
+/** How many of a thing you carry are consecrated, and ready (laid on an altar a night before). */
+function consecratedReady(id: string): number {
+  const c = G.data.consecrated?.[id]; if (!c) return 0;
+  return c.ready <= G.dayNumber ? Math.min(c.n, UIScene.near(id)) : 0;
+}
+/** One consecrated thing used up in a working. */
+function useConsecrated(id: string) { const c = G.data.consecrated?.[id]; if (c && consecratedReady(id) > 0) { c.n--; if (c.n <= 0) delete G.data.consecrated![id]; } }
 /** The map's little painted marks (UIScene.openMap): 7 pixels wide, a letter a color. */
 const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a, g: 0x8a8780, G: 0x5a5650, y: 0xe8c050, k: 0x6a4a2a, b: 0x5a9ad0, B: 0xd8f0ff, e: 0x4a7a2a, s: 0x9ab07a, q: 0x8a8378, p: 0xffffff, o: 0x7a4a20, f: 0xf08020 };
 const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
@@ -1244,6 +1282,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.pet?.riding || this.riding) speed *= this.flying() ? 2.3 : this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75 * (1 + 0.04 * G.ex("horse"));
     if ((this.pet?.riding || this.riding) && moving && (this.rideT = (this.rideT ?? 0) + dt) >= 15) { this.rideT = 0; G.practice("horse", 1); } // on horseback (a hungry horse flags); on Pegasus, flying
     if (this.yoked) speed *= 0.55; // walking the plough at the ox's pace
+    if (this.spellOn("flight") && !this.pet?.riding) speed *= 1.9; // riding the air
+    const bf = this.beastForm; if (bf) speed *= bf === "deer" ? 1.75 : bf === "wolf" ? 1.35 : 0.95;
     this.godSigns(dt, moving); // the gods' small signs on you (Aphrodite's flowers in your wake, and the rest)
     this.player.setVelocity((vx / len) * speed, (vy / len) * speed);
     this.swim(dt, w);
@@ -1402,6 +1442,14 @@ abstract class PlayScene extends Phaser.Scene {
 
   /** Steps while walking (quicker when running), a swing when working, a look about when studying. */
   animatePlayer(dt: number, moving: boolean, speed: number) {
+    const bf = this.beastForm;
+    if (bf) { // a beast's shape: its own two frames, facing the way you go
+      if (this.player.texture.key !== bf) this.player.setTexture(bf, 0);
+      this.walkT = moving ? this.walkT + dt * (speed / 60) : 0;
+      this.player.setFrame(moving ? Math.floor(this.walkT / 0.14) % 2 : 0);
+      if (this.facing === 1) this.player.setFlipX(true); else if (this.facing === 2) this.player.setFlipX(false);
+      return;
+    }
     if (swingReq > this.swungAt) { this.swungAt = swingReq; const id = G.selectedItem?.id; if (id) { this.swingFx(id); this.gesture("act"); } }
     let pose: number = POSE.stand;
     if (this.poseT > 0) {
@@ -1985,6 +2033,8 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Space or a left click: work with what you hold. */
   useNow() {
+    if (this.spellOn("flight") && !this.pet?.riding) { this.endSpell(); return; } // come down out of the air
+    if (this.beastForm) { if (this.beastForm !== "deer" && this.creatureAhead()) this.tryStrike(null); else G.say(this.beastForm === "deer" ? "A deer's hooves can carry nothing and hold nothing. You will be yourself again in time." : "Paws can't hold anything. Space bites or strikes whatever is in front of you."); return; }
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
     if (self && WEAR[self]) { this.wearHeld(); return; }
     if (self && ["HealerKit", "Mirror", "Map", "Krotala", "GraiaiEye", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
@@ -2257,7 +2307,15 @@ abstract class PlayScene extends Phaser.Scene {
       moon: G.moon, weather: G.data.weather, terrain: w?.terrain, nearHome: w ? near : 0, cave: !!(this as unknown as { hasCave?: boolean }).hasCave, threatened,
       hostedDays: G.dayNumber - G.data.hostedDay, family: (G.data.friends ?? []).some((f) => f.role !== "follow"), tended: G.data.tendedHearthDay === G.dateKey,
       festGod: festToday()?.god, sprouted: Object.values(G.data.crops).some((c) => !c.withered && c.growth === 1), years: G.data.year - 1,
-      spotKey: `${this.scene.key}:${wx},${wy}`, lastDawnSpot: G.data.dawnSpot, ...this.deadCtx() };
+      spotKey: `${this.scene.key}:${wx},${wy}`, lastDawnSpot: G.data.dawnSpot, ...this.deadCtx(), ...this.powerCtx() };
+  }
+  /** Places of power here (a site, a sacred spring, a monster's lair, the sea under your keel), and a creature close by to speak with. */
+  powerCtx() {
+    const sc = this as unknown as { site?: { kind: string }; key?: string; boat?: unknown };
+    const key = `${G.data.wx},${G.data.wy}`, inWild = this.scene.key === "Wild";
+    const near = this.animals.filter((a) => a.state !== "dead" && a.state !== "gone" && !isMonster(a.kind) && !a.kind.startsWith("hydra") && a.kind !== "eidolon" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 90);
+    return { site: inWild ? sc.site?.kind : undefined, spring: inWild && G.data.anchors.spring === key, lair: inWild && MYTH_LAIRS.some((L) => G.data.anchors[L.kind] === key) || (inWild && [G.data.anchors.gorgon, G.data.anchors.hydra, G.data.anchors.cyclops].includes(key)),
+      boat: !!sc.boat, beastNear: near.some((a) => a.state !== "charge"), beastCalm: near.some((a) => a.state === "idle" || a.state === "walk"), nearWater: this.nearWaterTile() };
   }
   /** What the Chthonic Arts look for here: a shade, a fresh body, the ground of the dead, your altar. */
   deadCtx() {
@@ -2272,6 +2330,24 @@ abstract class PlayScene extends Phaser.Scene {
   /** A rite has worked: what happens now (and the words for it). */
   artDone(id: string): string {
     switch (id) {
+      case "flight": { this.castSpell("flight", 1); return "The air takes your weight. You rise over the ground, and it carries you wherever you lean: over brush, rock and water. (An hour of flight. Space to come down on open ground.)"; }
+      case "invisibility": { this.castSpell("invisibility", 1); return "You fade from the light like breath from bronze. For an hour no eye will find you. Strike at anything, and you are seen."; }
+      case "shapeshift": return ""; // (the shape is chosen next: UIScene.ritualEnd)
+      case "prophecy": {
+        const k = nextUntold(), where = k ? foretellLair(k) : "";
+        const fact = Object.keys(LORE).filter((id) => G.lore(id) < 3 && G.lore(id) >= 1).sort(() => Math.random() - 0.5)[0];
+        if (fact) G.learnFact(fact, 3);
+        const sky = ["clear", "cloudy", "rain", "mist", "wind"][Math.floor(Math.random() * 5)];
+        return `The verses come out of you in a voice not quite your own:${k && where ? `\n\n"${LAIR_NAME[k][0].toUpperCase() + LAIR_NAME[k].slice(1)} waits ${where}." (Marked on your map.)` : ""}${fact ? `\n\nAnd a truth about the ${LORE[fact].name.toLowerCase()} you hadn't known. (Lore: ${LORE[fact].name}.)` : ""}\n\nAnd the days ahead: ${sky === "clear" ? "bright skies" : sky === "rain" ? "rain coming" : sky === "wind" ? "a wind getting up" : sky === "mist" ? "mist in the mornings" : "grey skies"}.`;
+      }
+      case "beastspeech": {
+        const a = this.animals.filter((b) => b.state !== "dead" && b.state !== "gone" && b.state !== "charge" && !isMonster(b.kind) && b.kind !== "eidolon" && !b.kind.startsWith("hydra")).sort((x, y) => Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) - Math.hypot(y.sprite.x - this.player.x, y.sprite.y - this.player.y))[0];
+        if (!a) return "There is no creature near enough to speak with now.";
+        a.appeased = true; a.rolled = true; a.state = "idle"; a.sprite.setVelocity(0, 0);
+        if (LORE[a.kind] && G.lore(a.kind) < 2) G.learnTo(a.kind, 2);
+        const tale = Math.random() < 0.45 ? nextUntold() : undefined, where = tale ? foretellLair(tale) : "";
+        return `The ${beast(a.kind)} looks at you, and you understand each other. It tells you how its kind lives: what it eats and fears, where it sleeps, how it guards its young. (Lore: ${beast(a.kind)}, Deep.) It will not turn on you.${tale && where ? `\n\nAnd it has seen something out in the wild that frightened it: ${LAIR_NAME[tale]}, ${where}. (Marked on your map.)` : ""}`;
+      }
       case "dawn": {
         G.addFatigue(-25); const ctx = this.artCtx(); G.data.dawnSpot = ctx.spotKey;
         const st = (G.data.dawnStreak ??= { n: 0, last: -9 }); st.n = st.last === G.dayNumber - 1 ? st.n + 1 : 1; st.last = G.dayNumber;
@@ -2367,6 +2443,11 @@ abstract class PlayScene extends Phaser.Scene {
   /** A rite has gone badly wrong. */
   artFailed(id: string) {
     switch (id) {
+      case "flight": G.heal(-4); break;
+      case "invisibility": for (const a of this.animals) if (a.state !== "dead" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 220 && !a.appeased) this.aggressionRoll(a, 4); break;
+      case "shapeshift": G.addFatigue(40); G.data.currencies.Hubris += 1; G.data.clock = Math.min(G.data.clock + 3, 23.5); break;
+      case "prophecy": G.addFatigue(30); break;
+      case "beastspeech": { const a = this.animals.find((b) => b.state !== "dead" && Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) < 90); if (a) { if (!this.aggressionRoll(a, 3)) a.bolt(this.player); } break; }
       case "hospitality": G.addFavor("Zeus", -1); break;
       case "hearth": G.addFavor("Demeter", -1); break;
       case "crop": { const cs = Object.values(G.data.crops).filter((c) => !c.withered); if (cs.length) { cs[Math.floor(Math.random() * cs.length)].withered = true; this.redrawFarm(); } break; }
@@ -2565,11 +2646,12 @@ abstract class PlayScene extends Phaser.Scene {
 
   /** Per-frame upkeep shared by every play scene. Returns false if paused. */
   common(dt: number): boolean {
+    this.spellTick(dt);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
     this.ambience?.update(dt, this.paused);
     if (this.fish) this.fishTick();
     if ((this.mealT -= dt) <= 0) {
-      this.mealT = 1; for (const m of G.mealTick()) G.say(m); this.thaumTick();
+      this.mealT = 1; for (const m of G.mealTick()) G.say(m); this.thaumTick(); this.eclipseWords();
       if (G.crownChanged) { G.crownChanged = false; dressPlayer(this); }
       if (!this.paused) this.maybeHearSong();
       for (const o of this.placedObjs) if (o.p.id === "Campfire") this.showFire(o);
@@ -2638,6 +2720,7 @@ abstract class PlayScene extends Phaser.Scene {
    * Night makes beasts bolder (+2), Artemis' hour calms them (-2), and a wounded beast fights (+3).
    */
   aggressionRoll(a: Animal, bonus = 0): boolean {
+    if (this.spellOn("invisibility") || (this.beastForm && this.beastForm === a.kind)) return false; // unseen; or one of its own
     if (DEAD_KINDS.includes(a.kind) && th("spirits")) return false; // Spirit Speech: the dead let you be
     const d = SPECIES[a.kind];
     if (d.aggression <= 0 || a.appeased) return false;
@@ -2995,6 +3078,9 @@ abstract class PlayScene extends Phaser.Scene {
    * weapon's power move (the attack held, then let go): its own reach, sweep and weight, for more Fire.
    */
   tryStrike(tool: string | null, power = false): boolean {
+    if (this.spellOn("invisibility")) this.endSpell();
+    if (this.beastForm === "deer") { G.say("There is no fight in a deer: only flight."); return false; }
+    if (this.beastForm) tool = null; // a wolf's jaws, a bear's paws: no weapon in them
     const torch = heldLight() === "Torch" && G.selectedItem?.id === "Torch";
     if (!tool && G.selectedItem && G.selectedItem.id in MELEE) tool = G.selectedItem.id; // the golden labrys, a javelin in hand
     let cestus = false;
@@ -3310,7 +3396,7 @@ abstract class PlayScene extends Phaser.Scene {
     const q = QUARRY[a.kind];
     if (a.hp < 0) a.hp = q.hp;
     // Bare bone shrugs off cuts and shatters under crushing blows (Terata).
-    let dmg = !tool ? (cestus ? 1 : 0.5) : tool === "torch" ? 1 : a.kind === "skeleton" ? ({ mattock: 2, axe: 1, sickle: 0, spear: 1, sword: 1, Club: 2, Labrys: 2, Kopis: 1, SilverDagger: 1, Javelin: 0 } as Record<string, number>)[tool] ?? 1 : MELEE[tool];
+    let dmg = !tool && this.beastForm ? (this.beastForm === "bear" ? 2.5 : 1.5) : !tool ? (cestus ? 1 : 0.5) : tool === "torch" ? 1 : a.kind === "skeleton" ? ({ mattock: 2, axe: 1, sickle: 0, spear: 1, sword: 1, Club: 2, Labrys: 2, Kopis: 1, SilverDagger: 1, Javelin: 0 } as Record<string, number>)[tool] ?? 1 : MELEE[tool];
     if (tool === "SilverDagger" && (isMonster(a.kind) || a.kind === "eidolon")) dmg += 1; // silver bites the uncanny
     if (tool && G.grace("Zeus") >= 4 && isMonster(a.kind)) dmg += 1; // Zeus against the monsters
     if (tool && tool !== "torch") dmg = weaponWonder(tool, a.kind, dmg); // wonder-made: keen, fire, ghost blade, bane
@@ -4011,7 +4097,48 @@ abstract class PlayScene extends Phaser.Scene {
   /** What water is under your feet: 0 none, 1 shallows, 2 deep. */
   underfoot(): number { return this.flying() ? 0 : this.depthAt(this.player.x, this.player.y + 5); }
   /** On Pegasus' back: over water and cliff alike (and, out in the wild, over the brush and the rocks). */
-  flying() { return !!this.pet?.riding && G.data.companion?.kind === "pegasus"; }
+  flying() { return (!!this.pet?.riding && G.data.companion?.kind === "pegasus") || this.spellOn("flight"); }
+  // ---------------------------------------------------------------- the great arts working on you (G.data.spell)
+  spellOn(id: "flight" | "invisibility" | "shapeshift"): boolean { const sp = G.data.spell; return !!sp && sp.id === id && sp.until > G.absHour; }
+  get beastForm(): "wolf" | "deer" | "bear" | undefined { return this.spellOn("shapeshift") ? G.data.spell?.form : undefined; }
+  castSpell(id: "flight" | "invisibility" | "shapeshift", hours: number, form?: "wolf" | "deer" | "bear") {
+    if (G.data.spell) this.endSpell(true);
+    G.data.spell = { id, until: G.absHour + hours, form };
+    if (id === "shapeshift") this.player.setTexture(form!, 0);
+  }
+  spellPuffT = 0; spellSaid = false;
+  /** The day's eclipse, foretold in the morning (if you can read the sky) and seen when it comes. */
+  eclipseWords() {
+    const ec = eclipseToday(); if (!ec) return;
+    const told = (G.data.met as Record<string, number>), key = `eclipse:${G.dayNumber}`, keyNow = `eclipseNow:${G.dayNumber}`;
+    if (!told[key] && eclipseKnown()) { told[key] = 1; G.say(ec === "sun" ? "You know from the sky's turning: today at noon the moon will eat the sun. Great workings of change and travel and spirits go best in that dark." : "You know from the sky's turning: tonight at midnight the moon will turn to blood. A time for transformation and divination, and for the dead."); }
+    const now = skyNow();
+    if (!told[keyNow] && (now.includes("sunEclipse") || now.includes("moonEclipse"))) { told[keyNow] = 1; G.say(ec === "sun" ? "The light goes strange and bronze, and a bite comes out of the sun, and grows, until it is gone, and the stars come out at noon. Birds fall silent." : "The full moon darkens, and reddens, until it hangs in the sky like a coal. Dogs howl in the distance."); }
+  }
+  /** Each frame: flight carries you over everything (in the wild), invisibility fades you, and each ends in its hour. */
+  spellTick(dt: number) {
+    const sp = G.data.spell; if (!sp) return;
+    if (sp.until <= G.absHour) { this.endSpell(); return; }
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    if (sp.id === "flight") {
+      body.checkCollision.none = this.scene.key === "Wild";
+      if ((this.spellPuffT -= dt) <= 0) { this.spellPuffT = 0.35; const p = this.add.image(this.player.x + (Math.random() - 0.5) * 8, this.player.y + 6, "puff").setDepth(this.player.y - 1).setAlpha(0.35).setScale(0.45).setTint(0xe8f0ff); this.tweens.add({ targets: p, alpha: 0, y: p.y + 6, duration: 600, onComplete: () => p.destroy() }); }
+      if (sp.until - G.absHour < 0.1 && !this.spellSaid) { this.spellSaid = true; G.say("The air is thinning under you: find open ground to come down on."); }
+    } else if (sp.id === "invisibility") this.player.setAlpha(0.28);
+  }
+  /** A great art ends (in its hour, or because you came down, struck, or changed back). */
+  endSpell(quiet = false) {
+    const sp = G.data.spell; if (!sp) return;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    if (sp.id === "flight") {
+      const t = this.objLayer()?.getTileAtWorldXY(this.player.x, this.player.y + 5);
+      if (!quiet && t?.collides) { sp.until = G.absHour + 0.05; if (!this.spellSaid) { this.spellSaid = true; G.say("The wind holds you a little longer, until you're over open ground."); } return; }
+      body.checkCollision.none = false;
+      if (!quiet) G.say(this.depthAt(this.player.x, this.player.y + 5) >= 2 ? "The air lets you go, and you drop into the water with a splash." : "The air sets you down, gently, on your own feet.");
+    } else if (sp.id === "invisibility") { this.player.setAlpha(1); if (!quiet) G.say("You are seen again."); }
+    else if (sp.id === "shapeshift") { this.player.setFlipX(false).setTexture(SNEAK.on ? "player_c" : "player", this.facing * POSES); if (!quiet) G.say("The beast goes out of you, and you are yourself again, on two feet, breathing hard."); }
+    G.data.spell = null; this.spellSaid = false;
+  }
   /** Water at a point: 0 dry, 1 shallows (wading), 2 deep (swimming). */
   depthAt(x: number, y: number): number {
     const o = this.objLayer(); if (!o) return 0;
@@ -4805,6 +4932,7 @@ abstract class PlayScene extends Phaser.Scene {
     const u = ui(this), role = TAMABLE[c.kind]?.role, opts: { label: string; fn: () => void }[] = [];
     if (p.riding) { this.dismount(); return; }
     if (role === "mount") opts.push({ label: `Ride ${c.name}`, fn: () => { u.closeTalk(); this.mount(); } });
+    if (c.kind === "pegasus" && G.dayNumber - (G.data.pegFeatherDay ?? -99) >= 7) opts.push({ label: `Ask ${c.name} for a feather`, fn: () => { G.data.pegFeatherDay = G.dayNumber; u.showTalk(c.name, "the winged horse", `${c.name} looks at you a long moment, then turns his head and draws a single white feather from his wing, and lets it fall into your hands. Given freely, it is worth more than any taken. (${G.addOrDrop("PegasusFeather", 1) ? "A Pegasus feather" : "A Pegasus feather, at your feet"}.)`, []); } });
     if (c.stay) opts.push({ label: "Come with me", fn: () => { c.stay = undefined; u.closeTalk(); G.say(`${c.name} comes to your side.`); } });
     else opts.push({ label: "Stay here and wait for me", fn: () => { c.stay = { scene: this.petPlaceKey(), wx: G.data.wx, wy: G.data.wy, x: p.sprite.x, y: p.sprite.y }; u.closeTalk(); G.say(`${c.name} settles down to wait for you here.`); } });
     opts.push({ label: `Let ${c.name} go back to the wild`, fn: () => { u.closeTalk(); u.choose(`Let ${c.name} go? You will have to tame another from the start.`, () => this.releasePet()); } });
@@ -5942,6 +6070,8 @@ abstract class PlayScene extends Phaser.Scene {
    * or with a bush, tree or rock between you (×0.75). Its notice and scare ranges are multiplied by this.
    */
   hiddenFrom(a: Animal): number {
+    if (this.spellOn("invisibility")) return 0.06; // no eye sees you
+    if (this.beastForm && this.beastForm === a.kind) return 0.3; // your own kind
     const c = this.coverFor(this.player.x, this.player.y + 4, a.sprite.x, a.sprite.y);
     if (!c) return 1;
     const moving = (this.player.body as Phaser.Physics.Arcade.Body).velocity.length() > 10;
@@ -6381,7 +6511,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS }); // for the tests
+  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -11287,7 +11417,7 @@ class WildScene extends PlayScene {
     h.body.setTint(0x8a8a7a); this.tweens.add({ targets: h.body, alpha: 0.85, duration: 1500 });
     for (const hh of h.heads) { hh.stump.setVisible(true); if (hh.a) { const k = this.animals.indexOf(hh.a); if (k >= 0) this.animals.splice(k, 1); hh.a.sprite.destroy(); } }
     this.hydra = undefined;
-    loreTo("hydra", 3);
+    loreTo("hydra", 3); this.dropItem("HydraBlood", 2, h.body.x, h.body.y + 10); // its blood, for the great arts
     G.data.venom = { n: (G.data.venom?.n ?? 0) + 20, tier: 3 };
     const v = G.addFavor("Hera", -2);
     G.say("The last head falls, and the great body shudders through all its coils and is still. The Hydra is dead.");
@@ -11624,6 +11754,8 @@ class WildScene extends PlayScene {
         say(`${CHIRON_LESSON[id] ?? "He teaches you through the long afternoon, patiently, as he taught the heroes."}\n\n(${EX[id].name}: a lesson from Chiron. You are now at ${G.ex(id)}.)`);
       } })), { label: "Never mind", fn: back }]);
     } });
+    for (const [id, at, line] of [["beastspeech", 5, `"Every creature speaks, if you will listen as you would to a friend. Come close, quietly, bring it something sweet, and ask: never command." He shows you how, with a hare that comes out of the grass to sit by his hoof.`], ["prophecy", 7, `"Apollo taught me this, and I have taught it to few. Take up the lyre, chew the laurel, and let the god use you as you use the strings. Noon is his hour; Delphi his place."`]] as [string, number, string][])
+      if (rel >= at && !G.data.arts.includes(id)) opts.push({ label: `Ask him to teach you ${ARTS[id].name}`, fn: () => { G.data.arts.push(id); G.practice("ritual", 10, true); say(`${line}\n\n(You learn ${ARTS[id].name}, a great art. Press R for the Arts.)`); } });
     if (rel >= 6) opts.push({ label: "Ask him about the monsters of the far lands", fn: () => {
       if (c.tellDay > today - 7) { say(`"I've told you what I know for now. Go and see it, then come back and tell me."`); return; }
       const k = nextUntold("nemea"), where = k ? foretellLair(k) : "";
@@ -12300,6 +12432,10 @@ class WildScene extends PlayScene {
         opts.push({ label: "Listen to them sing", fn: () => { lair.gift = today; G.addFatigue(-30); this.visitLair("They sing of storms and calms and the halls of their father. You lose the afternoon, and don't miss it. (+30 Energy)"); } });
       }
     }
+    if (rung >= 3 && lair.id === "den" && G.data.arts.includes("panic") && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask them to teach you the god's dance", fn: () => {
+      G.data.arts.push("shapeshift"); G.practice("ritual", 10, true);
+      this.visitLair("They look at each other, and then they show you: the drum, the wine, a beast's skin over your shoulders, and the dance that goes on until you are not sure which of you is dancing. \"Under the full moon,\" one says. \"In the deep woods. Dionysus takes what he likes.\" (You learn the Shapeshifting Dance, a great art. Press R for the Arts. It costs Pathos and Hubris.)");
+    } });
     if (rung >= 3 && !lair.taught) opts.push({ label: "Ask them to teach you", fn: () => {
       lair.taught = true;
       if (lair.id === "grotto") { const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 3); for (const h of hs) loreTo(h, 2); loreTo("dryad", 2); loreTo("oread", 2); loreTo("naiad", 2); this.visitLair(`They walk you through the woods and name every green thing, and tell you which of their sisters lives in which tree.${hs.length ? ` (${hs.map((h) => LORE[h].name).join(", ")}: Deep.)` : ""} (Dryad, oread, naiad: Deep.)`); }
@@ -16278,6 +16414,10 @@ class UIScene extends Phaser.Scene {
     // A grey day: overcast and rain dim the daylight a little.
     const outdoor = ["Farm", "Wild", "Village", "Gym"].includes(G.data.scene);
     if (outdoor && c < day && (G.data.weather === "rain" || G.data.weather === "cloudy")) { const g = G.data.weather === "rain" ? 0.2 : 0.08; if (a < g) { col = 0x3a4250; a = g; } }
+    // An eclipse: the sun goes out at noon (a deep bronze dusk), or the moon turns the color of blood at midnight.
+    const ecl = skyNow();
+    if (outdoor && ecl.includes("sunEclipse")) { const k = 1 - Math.abs(c - day / 2) / 1.5; col = 0x2a1a10; a = Math.max(a, 0.62 * Math.min(1, k * 1.6)); }
+    if (outdoor && ecl.includes("moonEclipse")) { col = 0x3a0a0a; a = Math.max(a, 0.72); }
     if (G.data.scene === "House") a = 0; // the house has its own light (HouseScene.light)
     // At night outdoors, firelight cuts through the dark: your torch or lamp, campfires, travelers' fires.
     const ps = this.playScene() as PlayScene | undefined, lights = outdoor && c >= day && a > 0.25 && ps ? ps.fireLights() : [];
@@ -17364,6 +17504,14 @@ class UIScene extends Phaser.Scene {
         this.priestTalk2(god, who, `"Bring ${qty} ${ITEMS[item].name.toLowerCase()} for ${god}, to this shrine or any of the god's. It would be well received."\n\n(Your journal, J, keeps it. Reward: favor +2, up to +10, and Kleos.)`);
       } });
     }
+    if (name && role === "Hecate's wise woman" && (!G.data.arts.includes("invisibility") || !G.data.arts.includes("flight"))) opts.push({ label: "Ask her about the arts of the crossroads", fn: () => {
+      const id = !G.data.arts.includes("invisibility") ? "invisibility" : "flight";
+      if (G.data.wiseDay === G.dayNumber) { this.priestTalk2(god, who, `"One thing a night. Come back when the moon has moved."`); return; }
+      const gift = ["Honey", "Lead", "Obsidian", "Wine"].find((g) => G.count(g) > 0);
+      if (!gift) { this.priestTalk2(god, who, `"Nothing comes for nothing at the crossroads. Bring something for the Lady: honey, or wine, or lead, or the black glass."`); return; }
+      G.removeItem(gift, 1); G.data.wiseDay = G.dayNumber; G.data.arts.push(id); G.practice("ritual", 10, true);
+      this.priestTalk2(god, who, id === "invisibility" ? `She takes your ${ITEMS[gift].name.toLowerCase()} and sets it at the meeting of the roads. "To go unseen: a fox's fur, a little oil, and the dark. Midnight, the dead of the moon, deep shadow. Stand still in your mind, and the light goes round you." (You learn Invisibility, a great art. Press R.)` : `She takes your ${ITEMS[gift].name.toLowerCase()}. "To ride the air: feathers, the more godly the better, oil on your feet, and a high place on a windy morning. Hermes does it; so may you, for a little while." (You learn Flight, a great art. Press R.)`);
+    } });
     if (name && role === "keeper of the graves" && (!G.data.arts.includes("speak") || !G.data.arts.includes("guide"))) opts.push({ label: "Ask about the arts of the dead", fn: () => {
       if (!G.data.arts.includes("speak")) {
         G.data.arts.push("speak"); G.practice("ritual", 10, true);
@@ -17838,6 +17986,13 @@ class UIScene extends Phaser.Scene {
       } });
     }
     const held = G.selectedItem;
+    if (held && ITEMS[held.id] && ITEMS[held.id].kind !== "tool" && Object.values(resonance(held.id)).some((n) => (n ?? 0) >= 1)) {
+      const c = G.data.consecrated?.[held.id], left = G.count(held.id) - (c?.n ?? 0);
+      if (left > 0) opts.push({ label: `Lay your ${ITEMS[held.id].name.toLowerCase()} on the altar overnight, to consecrate it for the rites`, fn: () => {
+        const rec = ((G.data.consecrated ??= {})[held.id] ??= { n: 0, ready: 0 }); rec.n++; rec.ready = G.dayNumber + 1;
+        this.openAltar(where, `You lay the ${ITEMS[held.id].name.toLowerCase()} on the altar with a prayer, and leave it for the night. By morning it will be consecrated, and count for more in any rite that wants it (+2). (${rec.n} consecrated.)`);
+      } });
+    }
     if (held && ITEMS[held.id].kind !== "tool") {
       const artemisShare = G.data.deerDebt > 0 && (held.id === "Antler" || held.id === "Meat");
       const god = artemisShare ? "Artemis" : OFFER_PATRON[held.id];
@@ -18130,7 +18285,7 @@ class UIScene extends Phaser.Scene {
   }
 
   // ---- rituals: plan, then perform
-  ritual?: { art: Art; use: Set<string>; heart?: boolean; stone?: string | null; step: number; results: { label: string; roll: number; bonus: number; need: number; ok: boolean }[]; marker?: Phaser.GameObjects.Rectangle; t: number; panel?: Phaser.GameObjects.Container };
+  ritual?: { art: Art; use: Set<string>; heart?: boolean; stone?: string | null; step: number; results: { label: string; roll: number; bonus: number; need: number; ok: boolean }[]; marker?: Phaser.GameObjects.Rectangle; t: number; panel?: Phaser.GameObjects.Container; crs?: { aretai: string; label: string; cr: number }[] };
 
   ritualConditions(art: Art) {
     const ctx = this.playScene()?.artCtx();
@@ -18158,11 +18313,60 @@ class UIScene extends Phaser.Scene {
     else if (it === "@coin") G.data.silver -= 1;
     else if (!it.startsWith("@")) UIScene.takeNear(it, 1);
   }
-  /** The CR of each check after components, timing, place, and your heart poured in. */
-  ritualCRs(art: Art, use: Set<string>, heart = false, stone = false) {
-    const timing = this.ritualConditions(art).filter((t) => t.ok).reduce((n, t) => n + t.cr, 0);
-    const reduce = -use.size + timing + art.location.cr + (G.songOn("pure") || G.crownHas("parsley") ? -2 : 0) + (heart ? -2 : 0) + (stone ? -2 : 0) + (G.maddened ? -1 : 0); // purified for the rite; Pathos spent; the god's stone laid in
-    return art.checks.map((c) => ({ ...c, cr: Math.max(2, c.cr + reduce) }));
+  /** What a thing brought to a rite is worth: how it resonates with the working, and more if consecrated, given willingly, or legendary. */
+  static compWorth(it: string | null, kinds: Kind[]): { n: number; notes: string[] } {
+    if (!it) return { n: 0, notes: [] };
+    const special: Record<string, Partial<Record<Kind, number>>> = { "@springwater": { purification: 3, healing: 2, water: 2 }, "@water": { purification: 1, water: 1 }, "@blood": { binding: 3, protection: 2, death: 1 }, "@pipes": { beasts: 1, transformation: 1 } };
+    const r = it.startsWith("@") ? special[it] ?? {} : resonance(it);
+    let n = Math.max(1, ...kinds.map((k) => r[k] ?? 0)); const notes: string[] = [];
+    if (!it.startsWith("@")) {
+      if (consecratedReady(it) > 0) { n += 2; notes.push("consecrated"); }
+      const g = GRADE[it]; if (g) { n += g.n; notes.push(g.label); }
+    }
+    return { n, notes };
+  }
+  ritualExtras: string[] = [];
+  /**
+   * Everything that bears on a rite, as bonuses (+ lowers every CR): the moment (the sky's hours, and the art's own
+   * times), the place (the art's own, and any place of power that suits its kind), what you bring (each component by
+   * how it resonates with the working), and what you pour in yourself.
+   */
+  ritualParts(art: Art, use: Set<string>, heart = false, stone = false, extras: string[] = this.ritualExtras) {
+    const ctx = this.playScene()?.artCtx(), kinds = art.kinds ?? [];
+    const parts: { group: "moment" | "place" | "brought"; label: string; n: number; ok: boolean }[] = [];
+    const conds = this.ritualConditions(art);
+    const skyCovered = new Set(conds.flatMap((t) => SKY_COVERS[t.id] ?? [])), placeCovered = new Set(conds.flatMap((t) => PLACE_COVERS[t.id] ?? []));
+    const now = skyNow();
+    for (const src of SKY) {
+      if (skyCovered.has(src.id)) continue;
+      const n = skyFor(src, kinds), ok = now.includes(src.id);
+      if (n && (ok || (n >= 2 && !src.id.endsWith("Eclipse")))) parts.push({ group: "moment", label: src.label[0].toUpperCase() + src.label.slice(1), n, ok });
+    }
+    for (const t of conds) parts.push({ group: PLACE_IDS.has(t.id) ? "place" : "moment", label: t.label, n: -t.cr, ok: t.ok });
+    if (art.location.cr) parts.push({ group: "place", label: art.location.label, n: -art.location.cr, ok: true });
+    if (ctx) for (const id of Object.keys(PLACE_POWER)) {
+      if (placeCovered.has(id)) continue;
+      const n = placeFor(id, kinds); if (n < 2) continue;
+      const ok = id === "deadGround" ? !!ctx.deadGround && !ctx.crossroads : artCondition(id, ctx);
+      parts.push({ group: "place", label: PLACE_POWER[id].label[0].toUpperCase() + PLACE_POWER[id].label.slice(1), n, ok });
+    }
+    art.components.forEach((c, i) => {
+      if (!use.has(String(i))) return;
+      const w = UIScene.compWorth(UIScene.compHave(c), kinds);
+      if (w.n) parts.push({ group: "brought", label: `${c.label}${w.notes.length ? ` (${w.notes.join(", ")})` : ""}`, n: w.n, ok: true });
+    });
+    for (const id of extras) { if (UIScene.near(id) <= 0) continue; const w = UIScene.compWorth(id, kinds); parts.push({ group: "brought", label: `${ITEMS[id]?.name ?? id}${w.notes.length ? ` (${w.notes.join(", ")})` : ""}`, n: w.n, ok: true }); }
+    if (G.songOn("pure") || G.crownHas("parsley")) parts.push({ group: "brought", label: "Purified for the rite", n: 2, ok: true });
+    if (heart) parts.push({ group: "brought", label: "Your heart poured in (Pathos)", n: 2, ok: true });
+    if (stone) parts.push({ group: "brought", label: `${poss(art.patron)} stone laid in`, n: 2, ok: true });
+    if (G.maddened) parts.push({ group: "brought", label: "The god's madness in you", n: 1, ok: true });
+    const total = parts.filter((p) => p.ok).reduce((n, p) => n + p.n, 0);
+    return { parts, total };
+  }
+  /** The CR of each check after the moment, the place, what you bring, and your heart poured in. */
+  ritualCRs(art: Art, use: Set<string>, heart = false, stone = false, extras: string[] = this.ritualExtras) {
+    const { total } = this.ritualParts(art, use, heart, stone, extras);
+    return art.checks.map((c) => ({ ...c, cr: Math.max(2, c.cr - total) }));
   }
 
   /** A d12 plus your Aretai (plus performance) must meet the CR. */
@@ -18173,38 +18377,59 @@ class UIScene extends Phaser.Scene {
   ritualStone: string | null = null;
   planRitual(art: Art, use?: Set<string>) {
     const sel = use ?? new Set(art.components.map((c, i) => (UIScene.compHave(c) ? String(i) : "")).filter(Boolean));
-    if (!use) { this.ritualHeart = false; this.ritualStone = null; }
+    if (!use) { this.ritualHeart = false; this.ritualStone = null; this.ritualExtras = []; }
     const crs = this.ritualCRs(art, sel, this.ritualHeart, !!this.ritualStone);
+    const { parts, total } = this.ritualParts(art, sel, this.ritualHeart, !!this.ritualStone);
     const ctx = this.playScene()?.artCtx();
     let notHere = ctx ? artWhere(art.where, ctx) : "You can't do that here.";
     if (!notHere && ctx && art.id === "binding" && !ctx.shadeWilling && !ctx.shadeHurt) notHere = "This shade is neither willing nor beaten down. Befriend it first (offerings, speaking with it), or wound it with fire or silver.";
-    const exact = (G.data.aretai.Gnosis ?? 3) >= 4; // Gnosis reveals the true odds
+    const gn = G.data.aretai.Gnosis ?? 3, exact = gn >= 4; // Gnosis reveals the true odds, and what else would help
     const rough = (p: number) => (p >= 0.85 ? "near certain" : p >= 0.6 ? "likely" : p >= 0.35 ? "a fair chance" : p >= 0.15 ? "unlikely" : "nearly impossible");
     const costs = Object.entries(art.cost).filter(([, v]) => v);
     const lines: string[] = [];
     lines.push(`${art.requirement}${costs.length ? `  Cost: ${costs.map(([k, v]) => (k === "Hubris" ? `+${v} Hubris` : `${v} ${k} (you have ${G.data.currencies[k as keyof typeof G.data.currencies]})`)).join(", ")}.` : ""}`);
+    if (art.kinds?.length) lines.push(`A working of ${art.kinds.map((k) => KIND_NAME[k]).join(" and ")}.`);
     if (notHere) lines.push(`Not here: ${notHere}`);
-    lines.push("Conditions: " + this.ritualConditions(art).map((t) => `${t.ok ? "✓" : "·"} ${t.label} (${t.cr})`).join("   "));
+    const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+    const show = (g: "moment" | "place" | "brought", title: string) => {
+      const on = parts.filter((p) => p.group === g && p.ok);
+      lines.push(`${title}: ${on.length ? on.map((p) => `✓ ${p.label} ${sign(p.n)}`).join("   ") : "nothing in your favor"}`);
+    };
+    show("moment", "The moment"); show("place", "The place"); show("brought", "What you bring");
+    const could = parts.filter((p) => !p.ok && p.n > 0).sort((a, b) => b.n - a.n), seen = Math.max(1, gn - 1);
+    if (could.length) lines.push(`Would help: ${could.slice(0, seen).map((p) => `${p.label} ${sign(p.n)}`).join("   ")}${could.length > seen ? `   …and more, perhaps (Gnosis ${gn} shows ${seen}).` : ""}`);
+    lines.push(`Altogether: ${sign(total)} to every check.`);
     lines.push("Checks (each: d12 + Aretai + performance must meet the CR):");
     for (const c of crs) { const a = G.data.aretai[c.aretai] ?? 3, p = this.odds(a, c.cr); lines.push(`   ${c.label} · ${c.aretai} ${a} · ${exact ? `CR ${c.cr} (${Math.round(p * 100)}% before performance)` : rough(p)}`); }
     lines.push(`Effect: ${art.effect}`);
     lines.push(`On failure: Likelihood ${art.failure.likelihood} of 12: ${art.failure.text}${exact ? "" : "   (Gnosis 4+ shows exact odds.)"}`);
+    const kinds = art.kinds ?? [];
     const opts: { label: string; fn: () => void }[] = art.components.map((c, i) => {
-      const have = UIScene.compHave(c), on = sel.has(String(i));
-      return { label: `${on ? "[x]" : "[ ]"} ${c.label}${have ? "" : " (you have none)"}  -1 CR`, fn: () => { if (!have) return; const n = new Set(sel); on ? n.delete(String(i)) : n.add(String(i)); this.planRitual(art, n); } };
+      const have = UIScene.compHave(c), on = sel.has(String(i)), w = UIScene.compWorth(have ?? (Array.isArray(c.item) ? c.item[0] : c.item), kinds);
+      return { label: `${on ? "[x]" : "[ ]"} ${c.label}${have ? "" : " (you have none)"}  +${Math.max(1, w.n)}`, fn: () => { if (!have) return; const n = new Set(sel); on ? n.delete(String(i)) : n.add(String(i)); this.planRitual(art, n); } };
     });
+    // Anything else you carry that resonates with this kind of working: up to three more, laid in beside the rest.
+    const listed = new Set(art.components.flatMap((c, i) => (sel.has(String(i)) ? [UIScene.compHave(c) ?? ""] : [])));
+    const resonant = [...new Set(G.data.slots.filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.id))]
+      .filter((id) => ITEMS[id] && !listed.has(id) && ITEMS[id].kind !== "tool" && ITEMS[id].kind !== "wear" && resonanceFor(id, kinds) >= 2)
+      .sort((a, b) => UIScene.compWorth(b, kinds).n - UIScene.compWorth(a, kinds).n).slice(0, 6);
+    this.ritualExtras = this.ritualExtras.filter((id) => resonant.includes(id));
+    for (const id of resonant) {
+      const on = this.ritualExtras.includes(id), w = UIScene.compWorth(id, kinds);
+      opts.push({ label: `${on ? "[x]" : "[ ]"} Lay in ${ITEMS[id].name.toLowerCase()}${w.notes.length ? ` (${w.notes.join(", ")})` : ""}  +${w.n}`, fn: () => { if (on) this.ritualExtras = this.ritualExtras.filter((x) => x !== id); else if (this.ritualExtras.length < 3) this.ritualExtras = [...this.ritualExtras, id]; this.planRitual(art, sel); } });
+    }
     const pathos = G.data.currencies.Pathos ?? 0, need = (art.cost.Pathos ?? 0) + 1;
-    opts.push({ label: `${this.ritualHeart ? "[x]" : "[ ]"} Pour your heart in (1 Pathos)  -2 CR`, fn: () => { if (!this.ritualHeart && pathos < need) return; this.ritualHeart = !this.ritualHeart; this.planRitual(art, sel); } });
+    opts.push({ label: `${this.ritualHeart ? "[x]" : "[ ]"} Pour your heart in (1 Pathos)  +2`, fn: () => { if (!this.ritualHeart && pathos < need) return; this.ritualHeart = !this.ritualHeart; this.planRitual(art, sel); } });
     // A stone sacred to the rite's god, laid on the altar or in the fire: one at a time, any of the god's you carry.
     const stones = (STONES_OF[art.patron] ?? []).filter((id) => UIScene.near(id) > 0);
     if (this.ritualStone && !stones.includes(this.ritualStone)) this.ritualStone = null;
     for (const st of stones) {
       const on = this.ritualStone === st, kept = KEPT_STONES.has(st);
-      opts.push({ label: `${on ? "[x]" : "[ ]"} Lay in ${ITEMS[st].name.toLowerCase()}, ${poss(art.patron)} stone${kept ? " (you keep it)" : ""}  -2 CR`, fn: () => { this.ritualStone = on ? null : st; this.planRitual(art, sel); } });
+      opts.push({ label: `${on ? "[x]" : "[ ]"} Lay in ${ITEMS[st].name.toLowerCase()}, ${poss(art.patron)} stone${kept ? " (you keep it)" : ""}  +2`, fn: () => { this.ritualStone = on ? null : st; this.planRitual(art, sel); } });
     }
     const canPay = Object.entries(art.cost).every(([k, v]) => k === "Hubris" || G.data.currencies[k as keyof typeof G.data.currencies] >= (v ?? 0) + (k === "Pathos" && this.ritualHeart ? 1 : 0));
     opts.push({ label: notHere ? "Perform the rite (not here)" : canPay ? "Perform the rite now" : "Perform the rite (you can't pay its cost)", fn: () => { if (canPay && !notHere) this.performRitual(art, sel); } });
-    this.showTalk(art.name, `An Art of ${art.patron} · plan the rite: components, timing and place lower every CR`, lines.join("\n"), opts);
+    this.showTalk(art.name, `An Art of ${art.patron} · the moment, the place and what you bring all lower every CR`, lines.join("\n"), opts);
   }
 
   performRitual(art: Art, use: Set<string>) {
@@ -18213,17 +18438,21 @@ class UIScene extends Phaser.Scene {
     const heart = this.ritualHeart; if (heart) G.data.currencies.Pathos -= 1;
     const stone = this.ritualStone && UIScene.near(this.ritualStone) > 0 ? this.ritualStone : null;
     if (stone && !KEPT_STONES.has(stone)) UIScene.takeNear(stone, 1);
-    for (const i of use) { const c = art.components[Number(i)]; if (!c || c.keep) continue; const it = UIScene.compHave(c); if (it) UIScene.compTake(it); }
+    const extras = this.ritualExtras.filter((id) => UIScene.near(id) > 0);
+    // (the CRs are fixed now, before anything is spent: consecrated things lose their blessing as they're used)
+    const crs = this.ritualCRs(art, use, heart, !!stone, extras);
+    for (const i of use) { const c = art.components[Number(i)]; if (!c || c.keep) continue; const it = UIScene.compHave(c); if (it) { useConsecrated(it); UIScene.compTake(it); } }
+    for (const id of extras) { useConsecrated(id); if (id !== "GraiaiEye") UIScene.takeNear(id, 1); }
     this.closeTalk();
     this.modal = true;
-    this.ritual = { art, use, step: 0, results: [], t: 0, heart, stone };
+    this.ritual = { art, use, step: 0, results: [], t: 0, heart, stone, crs };
     this.ritualStep();
   }
 
   /** One step of the rite: a short timing test, then the roll. Hitting the gold adds performance bonus. */
   ritualStep() {
     const r = this.ritual!; r.panel?.destroy();
-    const crs = this.ritualCRs(r.art, r.use, r.heart, !!r.stone);
+    const crs = r.crs ?? this.ritualCRs(r.art, r.use, r.heart, !!r.stone);
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 620, h = 200, x0 = (W - w) / 2, y0 = (H - h) / 2 - 40;
     const root = this.add.container(0, 0).setDepth(26);
@@ -18284,7 +18513,8 @@ class UIScene extends Phaser.Scene {
     this.ritual = undefined;
     this.modal = false;
     const sc2 = this.playScene();
-    const after = ok && art.id === "binding" && sc2?.bindTarget ? [
+    const after = ok && art.id === "shapeshift" && sc2 ? (["wolf", "deer", "bear"] as const).map((f) => ({ label: f === "wolf" ? "Become a wolf: swift, a hard bite, and the wolves your kin" : f === "deer" ? "Become a deer: swiftest of all, with no fight in it" : "Become a bear: slow, with terrible blows", fn: () => { sc2.castSpell("shapeshift", 1, f); this.closeTalk(); G.say(`The dance takes you down onto all fours, and you are a ${f}. (An hour. Space to ${f === "deer" ? "do nothing much" : f === "wolf" ? "bite" : "strike"}.)`); } }))
+      : ok && art.id === "binding" && sc2?.bindTarget ? [
       { label: "Bind it to yourself (it walks with you by night)", fn: () => this.showTalk(art.name, "Bound", sc2.bindTo("self"), []) },
       { label: "Bind it to your homestead (it guards the farm by night)", fn: () => this.showTalk(art.name, "Bound", sc2.bindTo("farm"), []) },
     ] : [];
@@ -18600,6 +18830,7 @@ class UIScene extends Phaser.Scene {
       return { label: `${art.name}${why ? "  (not here)" : ""}`, fn: () => this.planRitual(art) };
     });
     opts.push({ label: "Weave a crown or a wreath", fn: () => { this.closeTalk(); this.openWeave(this.playScene()!.weaveCtx()); } });
+    opts.push({ label: "The almanac: the sky's hours, and the days ahead", fn: () => this.openAlmanac() });
     const lines: string[] = [];
     const run = Object.entries(G.data.blessings ?? {}).filter(([id]) => G.blessed(id)).map(([id, until]) => `${ARTS[id]?.name ?? id} (${until - G.dayNumber + 1} day${until - G.dayNumber ? "s" : ""})`);
     if (G.blessed("hospitality")) run.unshift("Hospitality Blessing");
@@ -18614,7 +18845,38 @@ class UIScene extends Phaser.Scene {
     if (deadUnknown.length < CHTHONIC_IDS.length) { if (deadUnknown.length) lines.push(`\nThe Chthonic Arts you don't know yet: ${deadUnknown.map((id) => `${ARTS[id].name}: ${CHTHONIC_TEACHERS[id]}`).join("; ")}.`); }
     else lines.push("The arts of the dead are known to the keepers of graveyards, out in the wild.");
     lines.push("Pharmakeia, the herb-Art, is done with the mortar: hold it and press Space.");
+    const greatUnknown = GREAT_IDS.filter((id) => !G.data.arts.includes(id));
+    if (greatUnknown.length) lines.push(`\nThe great arts you don't know yet: ${greatUnknown.map((id) => `${ARTS[id].name}: ${GREAT_TEACHERS[id]}`).join("; ")}.`);
+    const cons = Object.entries(G.data.consecrated ?? {}).filter(([id, c]) => c.n > 0 && ITEMS[id]).map(([id, c]) => `${c.n} ${ITEMS[id].name.toLowerCase()}${c.ready > G.dayNumber ? " (ready tomorrow)" : ""}`);
+    lines.push(cons.length ? `Consecrated for the rites: ${cons.join(", ")}.` : "Anything laid on an altar overnight is consecrated: it counts +2 more in a rite.");
     this.showTalk("The Arts", "Rites to perform, and circlets to weave (R)", lines.join("\n"), opts);
+  }
+
+  /** The almanac: what the sky's hours favor now, and the moons, festivals, solstices and eclipses of the days ahead. */
+  openAlmanac() {
+    const now = skyNow(), lines: string[] = [];
+    const favors = (ids: string[]) => {
+      const tot: Partial<Record<Kind, number>> = {};
+      for (const src of SKY) if (ids.includes(src.id)) for (const [k, n] of Object.entries(src.mods)) tot[k as Kind] = (tot[k as Kind] ?? 0) + (n ?? 0);
+      const good = Object.entries(tot).filter(([, n]) => (n ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([k, n]) => `${KIND_NAME[k as Kind]} +${n}`);
+      const bad = Object.entries(tot).filter(([, n]) => (n ?? 0) < 0).map(([k, n]) => `${KIND_NAME[k as Kind]} ${n}`);
+      return `${good.length ? `favors ${good.join(", ")}` : "favors nothing in particular"}${bad.length ? `; hinders ${bad.join(", ")}` : ""}`;
+    };
+    const hourWord = now.includes("dawn") ? "dawn" : now.includes("midday") ? "midday" : now.includes("dusk") ? "dusk" : now.includes("midnight") ? "midnight" : "";
+    lines.push(`Now: ${G.moon.toLowerCase()}, ${G.month.season.toLowerCase()}${hourWord ? `, ${hourWord}` : ""}${now.some((x) => x.endsWith("Eclipse")) ? ", and an eclipse!" : ""}. The sky ${favors(now)}.`);
+    lines.push("The hours: dawn favors creation and travel; midday divination and speech, never spirits; dusk transformation and death; midnight spirits and binding. The new moon curses and hides; the waxing moon heals; the full moon foresees and transforms; the waning moon protects.");
+    lines.push("\nThe days ahead:");
+    let lastMoon = G.moon;
+    for (let n = 1; n <= 30; n++) {
+      const [m, d] = dateAhead(n), notes: string[] = [];
+      const moon = moonPhase(d); if (moon !== lastMoon) { notes.push(moon.toLowerCase()); lastMoon = moon; }
+      const f = villageFests().find((q) => q.month === m && q.day === d); if (f) notes.push(`${f.name} (${f.god})`);
+      if ((m === 0 && d === 1) || (m === 5 && d === 15)) notes.push("a solstice"); if ((m === 2 || m === 8) && d === 15) notes.push("an equinox");
+      const ec = eclipseToday(n); if (ec) notes.push(eclipseKnown() ? (ec === "sun" ? "an eclipse of the sun at noon" : "an eclipse of the moon at midnight") : "something strange in the sky (Ourania 5 would tell you what)");
+      if (d === MONTHS[m].days) notes.push("Noumenia's night");
+      if (notes.length) lines.push(`   ${n === 1 ? "Tomorrow" : `In ${n} days`} (${MONTHS[m].name} ${d}): ${notes.join(", ")}.`);
+    }
+    this.showTalk("The almanac", "When the sky is with you", lines.join("\n"), [{ label: "Back to the Arts", fn: () => this.openArts() }]);
   }
 
   weaveSel: string[] = []; weaveKind: "crown" | "wreath" = "crown"; weaveAt?: WeaveCtx;
@@ -18741,7 +19003,13 @@ class UIScene extends Phaser.Scene {
     if (st && stoneIn && !laid && !KEPT_STONES.has(st)) comps.push([st, 1]);
     if (w.id === "bane") { const b = UIScene.baneKinds().find((x) => x.kind === choice); if (b?.part) comps.push([b.part, 1]); }
     if (w.id === "warding") comps.push(choice === "weapon" ? ["Copper", 1] : ["Hide", 1]);
-    const conds = [...w.bonus(ctx), ...(WORKSHOP[ctx.where].n ? [{ label: WORKSHOP[ctx.where].name, n: WORKSHOP[ctx.where].n }] : []), ...(st && stoneIn ? [{ label: `${ITEMS[st].name.toLowerCase()} laid in`, n: 2 }] : [])];
+    const own = w.bonus(ctx);
+    // The sky's hours (Thaumas: crafting keeps them too), where the working doesn't already name the hour itself. Every wonder is a creation.
+    const said = own.map((c) => c.label).join(" ").toLowerCase(), kinds: Kind[] = ["creation", ...(WONDER_KINDS[w.id] ?? [])];
+    const SAYS: Record<string, RegExp> = { "New moon": /new moon/, "Full moon": /full moon/, dawn: /dawn/, midday: /noon|midday/, dusk: /dusk/, midnight: /midnight/, Spring: /spring/, Summer: /summer/, Autumn: /autumn/, Winter: /winter/ };
+    const sky = SKY.filter((src) => skyNow().includes(src.id) && !SAYS[src.id]?.test(said)).map((src) => ({ label: src.label[0].toUpperCase() + src.label.slice(1), n: skyFor(src, kinds) })).filter((c) => c.n);
+    for (const id of new Set(comps.map(([id]) => id))) if (consecratedReady(id) > 0) sky.push({ label: `${ITEMS[id]?.name ?? id}, consecrated`, n: 2 });
+    const conds = [...own, ...sky, ...(WORKSHOP[ctx.where].n ? [{ label: WORKSHOP[ctx.where].name, n: WORKSHOP[ctx.where].n }] : []), ...(st && stoneIn ? [{ label: `${ITEMS[st].name.toLowerCase()} laid in`, n: 2 }] : [])];
     const bonus = conds.reduce((n, c) => n + c.n, 0);
     const haveComps = comps.every(([id, n]) => UIScene.near(id) >= n);
     const canPay = G.data.silver >= w.silver && Object.entries(w.cost).every(([k, v]) => k === "Hubris" || (G.data.currencies[k as Currency] ?? 0) >= (v ?? 0));
@@ -18833,7 +19101,7 @@ class UIScene extends Phaser.Scene {
     if (!plan.haveComps || !plan.canPay) { this.buildWonders(); return; }
     const hours = wd.hours ?? 4;
     const b0 = labor(EFFORT.station, Math.ceil(hours * 1.5), "Techne"); if (b0 === null) return;
-    for (const [id, n] of plan.comps) this.takeNear(id, n);
+    for (const [id, n] of plan.comps) { useConsecrated(id); this.takeNear(id, n); }
     G.data.silver -= wd.silver;
     for (const [k, v] of Object.entries(wd.cost)) G.data.currencies[k as Currency] += k === "Hubris" ? v! : -v!;
     G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + hours);
@@ -18904,6 +19172,9 @@ class UIScene extends Phaser.Scene {
     if (slow) conds.push({ label: "Steeped slowly, properly prepared", n: 1 });
     if (heart) conds.push({ label: "Your heart poured in (Pathos)", n: 2 });
     if (mortar.length >= 4) conds.push({ label: "A complex working (four herbs)", n: 1 });
+    const cons = new Set(mortar.map((m) => m.id).filter((id) => consecratedReady(id) > 0)).size;
+    if (cons) conds.push({ label: `Consecrated on the altar (${cons})`, n: Math.min(4, 2 * cons) });
+    if (skyNow().some((x) => x.endsWith("Eclipse"))) conds.push({ label: "An eclipse", n: b.aspect === "venom" || b.aspect === "sight" ? 3 : 1 });
     const bonus = conds.reduce((n, c) => n + c.n, 0);
     const untaught = G.pharm.taught ? 0 : 2;
     const checks = ASPECTS[b.aspect].checks.map((c) => ({ ...c, cr: c.cr + untaught }));
@@ -18991,6 +19262,7 @@ class UIScene extends Phaser.Scene {
     const rid = REMEDIES[b.aspect].id, room = G.data.slots.some((sl) => !sl || (sl.id === rid && sl.qty < STACK_MAX));
     if (!room) { G.say("Your pack is full: make room for the remedy before you brew."); return; }
     const b0 = labor(EFFORT.hand, this.brewSlow ? 4 : 2, "Techne"); if (b0 === null) return;
+    for (const id of new Set(mortar.map((m) => m.id))) useConsecrated(id);
     for (const m of mortar) this.takeNearQ(m.id, 1, m.q);
     if (this.brewHeart) G.data.currencies.Pathos -= 1;
     if (this.brewSlow) G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 2);

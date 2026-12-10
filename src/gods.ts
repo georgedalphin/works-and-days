@@ -81,14 +81,16 @@ export interface Art {
   effect: string; days: number;
   failure: { text: string; likelihood: number };
   /** Where it can be done: at your hearth, in your fields, in the wild, outdoors anywhere, outdoors at dawn, under open sky by day. */
-  where?: "hearth" | "field" | "wild" | "outdoors" | "dawn" | "sky" | "shade" | "altar" | "corpse";
+  where?: "hearth" | "field" | "wild" | "outdoors" | "dawn" | "sky" | "shade" | "altar" | "corpse" | "beast";
+  /** What kinds of working it is (magic.ts): the sky's hours, places of power and components favor it by these. */
+  kinds?: import("./magic").Kind[];
   /** Its effect happens at once, not as a blessing that lasts. */
   instant?: boolean;
 }
 
 export const ARTS: Record<string, Art> = {
   hospitality: {
-    id: "hospitality", name: "Hospitality Blessing", patron: "Zeus", teacher: "myrrhine", teachAt: 6,
+    id: "hospitality", name: "Hospitality Blessing", patron: "Zeus", teacher: "myrrhine", teachAt: 6, kinds: ["blessing", "protection", "communication"],
     requirement: "Performed at your own household hearth.",
     cost: { Kleos: 1 },
     checks: [
