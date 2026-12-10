@@ -284,6 +284,30 @@ function persesPlan(p: PersesRec) {
     ?? (["nemea", "stymphalos", "sphinx", "graiai", "chimaera"] as HintKind[]).find((k) => !lairDone(k));
   if (kind && foretellLair(kind)) p.lair = kind;
 }
+/**
+ * Mend a promise the world broke: if a citadel Perses named was found under another name (an older signpost took it),
+ * his name moves to another unfound citadel of the right kind, so the map, his letters and the place agree.
+ */
+function persesMend(p: PersesRec) {
+  for (const role of ["a", "b"] as const) {
+    const q = p[role]; if (!q) continue;
+    const found = G.data.sites[q.id]; if (!found || found.name === q.name) continue;
+    const want = role === "a" ? "thriving" : "brigands", seed = G.data.seed, names = (G.data.siteNames ??= {}), seen = new Set<string>();
+    const minD = role === "a" ? 8 : (p.a ? Math.abs(p.a.x) + Math.abs(p.a.y) + 3 : 8);
+    let pick: { id: string; x: number; y: number } | null = null;
+    for (let r = 5; r <= 45 && !pick; r++) for (let y = -r; y <= r && !pick; y++) for (let x = -r; x <= r && !pick; x++) {
+      if (Math.max(Math.abs(x), Math.abs(y)) !== r) continue;
+      const f = fortressAt(seed, x, y); if (!f || seen.has(f.id)) continue; seen.add(f.id);
+      if (G.data.sites[f.id] || (names[f.id] && names[f.id] !== q.name) || f.fate !== want || Math.abs(f.x0 + 1) + Math.abs(f.y0 + 1) < minD) continue;
+      pick = { id: f.id, x: f.x0 + 1, y: f.y0 + 1 };
+    }
+    if (!pick) { q.name = found.name; continue; } // nowhere else to put it: let the letter's place be the one you found
+    if (names[q.id] === q.name) delete names[q.id];
+    names[pick.id] = q.name; p[role] = { ...pick, name: q.name };
+    if (p.letters.length) p.letters[0] = persesLetter1(p); // his letters' directions follow the place
+    if (role === "b" && p.letters.length > 1) p.letters[1] = persesLetter2(p);
+  }
+}
 const persesKing = (p: PersesRec) => { const s = p.a ? Object.values(G.data.sites).find((q) => q.name === p.a!.name) : undefined; return s?.king ?? (p.a ? CITADELS.find((c) => c.name === p.a!.name)?.king : undefined) ?? "the king"; };
 const persesWhere = (c?: { x: number; y: number }) => (c ? directions(c.x, c.y) : "somewhere far off");
 /** His first letter. */
@@ -2733,7 +2757,7 @@ abstract class PlayScene extends Phaser.Scene {
 
   /** Per-frame upkeep shared by every play scene. Returns false if paused. */
   // ---------------------------------------------------------------- Perses (persesPlan and the letters, above)
-  persesWalker?: Walker;
+  persesWalker?: Walker; mendT = 0;
   /** Once a second: the stranger at dusk with the first letter, the god revealed by morning, the second letter. */
   persesTick() {
     const key = this.scene.key, home = key === "Farm" || key === "House", today = G.dayNumber;
@@ -2753,6 +2777,7 @@ abstract class PlayScene extends Phaser.Scene {
       ui(this).showTalk("A letter from Perses", "left on the doorstep", `The stranger is gone. On the doorstep, weighted with a stone, is a wax tablet.\n\n${L}\n\n(Your quests, O, and your map, M, mark the places he names.)`, []);
       return;
     }
+    if (p.step >= 1 && !p.end && this.mendT-- <= 0) { this.mendT = 30; persesMend(p); }
     if (p.welcomed && !p.revealed && today > p.strangerDay && home && !ui(this).talkPanel) {
       p.revealed = true; const v = G.addFavor("Hermes", 1, 6);
       G.say(`The stranger is gone with the dawn, no one saw which way. The cup he drank from is full again, of wine you didn't pour, and by the door lies a single feather from a hat's brim. Hermes, the god of roads and messages, keeps guest-right too. (Hermes ${v >= 0 ? "+" : ""}${v})`);
@@ -12084,7 +12109,7 @@ class WildScene extends PlayScene {
       if (best) {
         const f = best[0], names = G.data.siteNames ??= {};
         const used = new Set([...Object.values(G.data.sites).map((q) => q.name), ...Object.values(names)]);
-        const c = CITADELS.find((q) => !used.has(q.name)); if (c) names[f.id] = c.name;
+        if (!names[f.id]) { const c = CITADELS.find((q) => !used.has(q.name)); if (c) names[f.id] = c.name; } // (a name already promised, by Perses' letter, stands)
         id = f.id; H[id] = { key: this.key, target: `${f.x0 + 1},${f.y0 + 1}`, tx: -1, ty: -1 };
       }
     }
