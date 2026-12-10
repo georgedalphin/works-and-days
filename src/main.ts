@@ -6328,46 +6328,94 @@ class VistaScene extends Phaser.Scene {
     const t = this.textures.createCanvas("vista", w, h)!, c = t.getContext();
     const fill = (col: string, x: number, y: number, ww: number, hh: number) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
     let sd = 11; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    // The morning sky, in bands; a warmer glow low in the west (the far right).
-    for (const [y0, y1, col] of [[0, 18, "#2e4270"], [18, 36, "#3c5682"], [36, 54, "#4e6c96"], [54, 72, "#6886aa"], [72, 88, "#86a2ba"], [88, 100, "#a8bcc6"], [100, hz + 12, "#c8d0c4"]] as [number, number, string][]) fill(col, 0, y0, w, y1 - y0);
-    for (const [y0, y1, col, x0] of [[76, 86, "#a8b4b8", 560], [86, 94, "#c8bca0", 540], [94, 102, "#e0c890", 520], [102, hz, "#f0d898", 500]] as [number, number, string, number][]) for (let y = y0; y < y1; y++) { const sx = x0 + ((y * 7) % 5) * 3; fill(col, sx, y, w - sx, 1); } // the warm west, in steps
-    for (const [x, y, r] of [[60, 30, 10], [74, 27, 8], [200, 46, 12], [214, 43, 9], [380, 24, 11], [394, 22, 8], [470, 52, 9]] as [number, number, number][]) disc(c, x, y, r, r * 0.45, "#dde4e8"); // clouds
-    // Far mountains, blue with distance, all the way across.
-    const ridge = (base: number, amp: number, f: number, ph: number, col: string) => { for (let x = 0; x < w; x++) { const y = Math.round(base - amp * (0.5 + 0.5 * Math.sin(x * f + ph)) - amp * 0.4 * Math.sin(x * f * 2.7 + ph * 2)); fill(col, x, y, 1, h - y); } };
-    ridge(hz - 2, 14, 0.035, 1.2, "#8496b2");
-    // The god's mountain: a tall peak in the middle distance, and on its shoulder the white house of a god.
-    ppoly(c, [[250, hz], [300, 62], [318, 56], [340, 68], [400, hz]], "#6a7c9a"); ppoly(c, [[300, 62], [318, 56], [330, 62], [316, 66]], "#e8ecf0"); // snow
-    const dx = 322, dy = 80; fill("#f4f0e4", dx, dy, 9, 1); for (let k = 0; k < 4; k++) fill("#f4f0e4", dx + k * 2 + 1, dy + 1, 1, 3); fill("#f4f0e4", dx, dy + 4, 9, 1); ppoly(c, [[dx - 1, dy], [dx + 4, dy - 3], [dx + 9, dy]], "#f4f0e4");
-    ridge(hz + 6, 8, 0.05, 0.4, "#6a8098");
-    // The sea on the left, out to the horizon, with an island.
-    for (const [y0, y1, col] of [[hz - 4, hz, "#7aa0c0"], [hz, hz + 8, "#5a88b0"], [hz + 8, hz + 20, "#4a78a2"], [hz + 20, hz + 34, "#3e6a94"]] as [number, number, string][]) fill(col, 0, y0, 150, y1 - y0);
-    for (let x = 150; x < 170; x++) fill("#4a78a2", x, hz, 1, Math.max(0, 34 - (x - 150) * 2));
-    ppoly(c, [[40, hz - 4], [52, hz - 10], [62, hz - 8], [72, hz - 4]], "#5e7488"); // an island
-    for (let i = 0; i < 26; i++) fill("#c8dce8", Math.floor(rnd() * 150), hz + 2 + Math.floor(rnd() * 30), 2, 1); // glints
-    // The middle land: green plains and hills running off toward the mountains (sloping down into the sea on the left), the broken red country to the west.
-    for (let x = 100; x < w; x++) { const y = Math.round(hz + 6 + 3 * Math.sin(x * 0.04) + Math.max(0, 168 - x) * 0.9); fill("#7e9a5a", x, y, 1, h - y); if (y > hz + 7) fill("#d8cc98", x, y, 1, 1); }
-    for (let x = 412; x < 548; x++) { const edge = Math.min(x - 412, 548 - x), deep = Math.min(18, edge * 0.9) + 4 * Math.sin(x * 0.2); const y0 = Math.round(hz + 6 + 3 * Math.sin(x * 0.04)); for (let y = y0; y < y0 + deep; y++) if (edge > 8 || rnd() < edge / 8) fill(rnd() < 0.15 ? "#b08060" : "#9a7a58", x, y, 1, 1); }
-    // A sail on the sea.
-    fill("#5a4030", 88, hz + 9, 9, 2); ppoly(c, [[91, hz + 9], [91, hz - 1], [97, hz + 8]], "#f4f0e4"); fill("#3a2a1a", 91, hz - 1, 1, 10);
-    for (let i = 0; i < 18; i++) { const x = 160 + Math.floor(rnd() * 260), y = hz + 10 + Math.floor(rnd() * 14); fill("#5e7a44", x, y, 3, 2); } // copses
-    // The citadel on its crag, its hearths smoking: a living city.
-    ppoly(c, [[186, hz + 16], [196, hz + 2], [212, hz - 2], [228, hz + 2], [240, hz + 16]], "#6a7a58");
-    for (let x = 198; x < 228; x += 3) fill("#a09a88", x, hz - 6, 3, 5); fill("#8a8476", 198, hz - 2, 30, 2); fill("#4a4438", 211, hz - 4, 3, 3); // walls of great stones, the gate
-    fill("#b8b0a0", 208, hz - 10, 9, 4); fill("#8a5a3a", 207, hz - 11, 11, 1); // the king's hall
-    const smoke = (x0: number, y0: number, n: number, col: string, wd: number) => { for (let i = 0; i < n; i++) { const x = Math.round(x0 + i * 0.35 + Math.sin(i * 0.3) * 2), y = y0 - i; fill(col, x, y, wd + Math.floor(i / 12), 1); } };
-    smoke(204, hz - 7, 26, "#d8d8d4", 1); smoke(214, hz - 12, 32, "#e0e0dc", 1); smoke(222, hz - 7, 22, "#d0d0cc", 1);
-    // The dark plume over the broken country.
-    for (let i = 0; i < 70; i++) { const x = Math.round(470 + i * 0.5 + Math.sin(i * 0.15) * 3), y = hz + 4 - i, wd = 2 + Math.floor(i / 6); fill(i < 6 ? "#e08040" : i % 9 === 0 ? "#4a3a36" : "#3a302e", x - (wd >> 1), y, wd, 1); }
-    // The far west's edge: a glint of gold, low on the horizon, a tree too bright to be a tree.
-    fill("#f8e0a0", 600, hz - 3, 14, 3); disc(c, 607, hz - 7, 5, 4, "#e8b830"); fill("#fff0b0", 605, hz - 9, 2, 1); fill("#a8781a", 606, hz - 3, 2, 3);
-    // The near land: your hill, the ploughed fields below it, the farm's roof and an olive, your village's smoke.
-    for (let x = 0; x < w; x++) { const y = Math.round(150 + 10 * Math.sin(x * 0.012 + 0.8) + 4 * Math.sin(x * 0.05)); fill("#5a7a3a", x, y, 1, h - y); fill("#6e8e48", x, y, 1, 1); }
-    for (let x = 0; x < w; x++) { const y = Math.round(176 + 6 * Math.sin(x * 0.02)); fill("#3e5a2a", x, y, 1, h - y); }
-    for (let k = 0; k < 9; k++) pline(c, 10 + k * 10, 200, 30 + k * 6, 176, "rgba(40,30,15,0.35)"); // furrows on the near field
-    const fx = 70, fy = 166; fill("#d8c8a0", fx, fy, 16, 8); ppoly(c, [[fx - 2, fy], [fx + 8, fy - 6], [fx + 18, fy]], "#a8482a"); fill("#5a3a20", fx + 7, fy + 3, 3, 5); smoke(fx + 12, fy - 5, 14, "#e0e0dc", 1); // the farm
-    for (const [hx, hy] of [[120, 158], [130, 156], [140, 159]] as [number, number][]) { fill("#d8ccb0", hx, hy, 6, 4); ppoly(c, [[hx - 1, hy], [hx + 3, hy - 3], [hx + 7, hy]], "#9a5a3a"); } // the village below
-    leafy(c, [[36, 160, 8], [44, 156, 7], [30, 156, 6]], "#28361e", "#3a4a2a", "#56683a", 5); fill("#3a2a1a", 36, 162, 2, 10); // an olive on the hill
-    fill("#2a2018", 52, 162, 2, 7); fill("#2a2018", 51, 160, 4, 3); fill("#2a2018", 52, 158, 2, 2); // you, standing on the hill
+    // An ordered dither: blending two flat colors pixel by pixel keeps the paint flat and the edges soft.
+    const B4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    const dith = (x: number, y: number, f: number) => f * 16 > B4[((y % 4) + 4) % 4][((x % 4) + 4) % 4] + 0.5;
+    /** A vertical run of colour stops, dithered between them. */
+    const vgrad = (x0: number, x1: number, y0: number, y1: number, stops: string[], bottom = (_x: number) => y1) => {
+      for (let x = x0; x < x1; x++) for (let y = y0; y < bottom(x); y++) {
+        const f = ((y - y0) / Math.max(1, y1 - y0)) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(f));
+        fill(dith(x, y, f - i) ? stops[i + 1] : stops[i], x, y, 1, 1);
+      }
+    };
+    /** Brush dabs: little strokes of a palette scattered over a shape, the way a painter breaks up a flat field. */
+    const dabs = (n: number, inside: (x: number, y: number) => boolean, x0: number, x1: number, y0: number, y1: number, pal: string[], len = 3) => {
+      for (let i = 0; i < n; i++) { const x = Math.floor(x0 + rnd() * (x1 - x0)), y = Math.floor(y0 + rnd() * (y1 - y0)); if (inside(x, y)) fill(pal[Math.floor(rnd() * pal.length)], x, y, 1 + Math.floor(rnd() * len), 1); }
+    };
+    const ridgeY = (x: number, base: number, amp: number, f: number, ph: number) => Math.round(base - amp * (0.5 + 0.5 * Math.sin(x * f + ph)) - amp * 0.35 * Math.sin(x * f * 2.7 + ph * 2) - amp * 0.15 * Math.sin(x * f * 6.1 + ph));
+
+    // The sky: a summer morning, deep at the top, washing to milk and peach at the horizon, warmest far to the west (right).
+    vgrad(0, w, 0, hz + 14, ["#34487a", "#46609a", "#6a86b6", "#93aacb", "#bcc8d6", "#e4d8cc", "#f2dcb8"]);
+    for (let y = 70; y < hz + 14; y++) for (let x = 440; x < w; x++) { const f = ((x - 440) / 200) * ((y - 70) / (hz - 56)); if (dith(x, y, Math.min(1, f * 0.9))) fill(y > hz - 10 ? "#f8e0a0" : "#f4d8b0", x, y, 1, 1); } // the gold haze of the far west
+    { const st = ["#34487a", "#46609a", "#6a86b6", "#93aacb", "#bcc8d6", "#e4d8cc", "#f2dcb8"]; for (let i = 0; i < 260; i++) { const y = 4 + Math.floor(rnd() * (hz - 10)), x = Math.floor(rnd() * w), f = (y / (hz + 14)) * 6, k = Math.min(6, Math.floor(f) + (rnd() < 0.5 ? 1 : 0)); fill(st[k], x, y, 4 + Math.floor(rnd() * 9), 1); } } // the sky's long brush strokes, each in the tone just above or below
+    // Clouds: soft heaps of dabs, sunlit cream above, lavender shadow beneath.
+    for (const [cx, cy, rx, ry] of [[58, 30, 22, 6], [196, 44, 28, 7], [300, 20, 18, 5], [392, 34, 26, 6], [510, 26, 20, 5], [600, 50, 18, 4]] as [number, number, number, number][]) {
+      for (let i = 0; i < rx * ry * 2.2; i++) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()), x = Math.round(cx + Math.cos(a) * r * rx), y = Math.round(cy + Math.sin(a) * r * ry * (Math.sin(a) < 0 ? 1.2 : 0.7)); fill(y < cy - 1 ? (rnd() < 0.6 ? "#fbf4e8" : "#f4e4d4") : y < cy + 2 ? "#e8dce0" : "#b8b0c8", x, y, 2, 1); }
+    }
+    // The far mountains, blue-lilac with distance, sunlit on their eastern (left) flanks.
+    const far = (x: number) => ridgeY(x, hz - 2, 16, 0.031, 1.2);
+    vgrad(0, w, 60, hz + 20, ["#9aa6c4", "#8e9abc", "#8890b2"], (x) => hz + 20);
+    for (let x = 0; x < w; x++) for (let y = 60; y < far(x); y++) { /* the sky stays where the ridge is lower */ }
+    // (redraw the sky above the far ridge so the ridge has a clean edge)
+    for (let x = 0; x < w; x++) { const top = far(x); for (let y = 60; y < top; y++) { const f = (y / (hz + 14)) * 6, i = Math.min(5, Math.floor(f)), st = ["#34487a", "#46609a", "#6a86b6", "#93aacb", "#bcc8d6", "#e4d8cc", "#f2dcb8"]; let col = dith(x, y, f - i) ? st[i + 1] : st[i]; if (x > 440 && dith(x, y, Math.min(1, ((x - 440) / 200) * ((y - 70) / (hz - 56)) * 0.9))) col = "#f4d8b0"; fill(col, x, y, 1, 1); } }
+    dabs(700, (x, y) => y > far(x) + 1 && y < hz + 8, 0, w, 60, hz + 8, ["#a8b0cc", "#b4b8d4", "#7c86a8", "#c0bcd0"], 3);
+    // The god's mountain: a tall peak, snow on its crown, a white house of the god on its shoulder.
+    const peak = (x: number) => { const d = Math.abs(x - 318); return Math.round(52 + d * 0.62 + (x > 318 ? d * 0.1 : 0) - Math.max(0, 30 - d) * 0.25 + 2 * Math.sin(x * 0.4)); };
+    for (let x = 220; x < 430; x++) { const top = peak(x); if (top > hz + 6) continue; for (let y = top; y < hz + 10; y++) { const lit = x < 318 + (y - top) * 0.3; const f = (y - top) / 50; fill(dith(x, y, Math.min(1, f)) ? (lit ? "#8a90b0" : "#6e7498") : (lit ? "#a2a4c0" : "#7e82a4"), x, y, 1, 1); } }
+    for (let x = 300; x < 340; x++) { const top = peak(x); for (let y = top; y < top + 7 - Math.abs(x - 318) * 0.18; y++) fill(dith(x, y, (y - top) / 7) ? "#d8dcea" : "#f6f6fa", x, y, 1, 1); } // snow
+    { const dx = 322, dy = 80; for (let x = dx - 4; x < dx + 14; x++) fill("#8890ac", x, dy + 5, 1, 3); fill("#f4f0e4", dx, dy, 10, 1); ppoly(c, [[dx - 1, dy], [dx + 5, dy - 3], [dx + 11, dy]], "#f8f4ea"); for (let k = 0; k < 5; k++) fill("#f4f0e4", dx + k * 2, dy + 1, 1, 3); fill("#e8e0d0", dx, dy + 4, 10, 1); } // the temple on its shelf
+    // The sea, on the left: dithered blues, a band of light, sparkles, an island and a sail.
+    const shore = (_y: number) => 200;
+    for (let y = hz - 2; y < hz + 80; y++) for (let x = 0; x < shore(y); x++) { const f = Math.min(1, (y - hz + 2) / 42); fill(dith(x, y, f) ? "#4a7aa6" : "#6c98be", x, y, 1, 1); }
+    dabs(500, (x, y) => x < shore(y) - 1 && y >= hz, 0, 170, hz, hz + 40, ["#a8c8e0", "#d8e8f0", "#5a88b4"], 4);
+    ppoly(c, [[36, hz - 1], [46, hz - 8], [54, hz - 9], [66, hz - 4], [74, hz - 1]], "#7a86a0"); fill("#9aa4b8", 46, hz - 8, 6, 1); // the island
+    fill("#5a4030", 86, hz + 10, 12, 2); fill("#3a2a1a", 92, hz - 2, 1, 12); ppoly(c, [[93, hz - 2], [93, hz + 9], [101, hz + 8]], "#f8f4ea"); ppoly(c, [[91, hz], [91, hz + 9], [86, hz + 8]], "#e0dcd0"); fill("#a8c8e0", 76, hz + 12, 10, 1); fill("#c8dce8", 80, hz + 13, 6, 1); // a sail, its wake
+    // The middle country: a patchwork of fields, green and gold, copses and cypresses, the plain running off to the hills.
+    const mid = (x: number) => Math.round(hz + 6 + 3 * Math.sin(x * 0.04) + Math.max(0, 170 - x) * 0.9 + (x < 176 ? 3 * Math.sin(x * 0.16) + 2 * Math.sin(x * 0.41) : 0));
+    for (let x = 40; x < w; x++) for (let y = mid(x); y < h; y++) { const f = (y - hz) / 50; fill(dith(x, y, Math.min(1, f)) ? "#7e9858" : "#93a868", x, y, 1, 1); }
+    for (let x = 40; x < 180; x++) { const y = mid(x); fill("#e8d8a8", x, y, 1, 2); } // the sand where the plain meets the sea
+    for (let i = 0; i < 60; i++) { const fx = 150 + Math.floor(rnd() * 470), fy = hz + 10 + Math.floor(rnd() * 30), fw = 6 + Math.floor(rnd() * 14), fh = 2 + Math.floor(rnd() * 3), col = ["#b8b060", "#a8a858", "#6e8a4a", "#c8b870", "#8aa058"][Math.floor(rnd() * 5)]; for (let k = 0; k < fh; k++) fill(col, fx + k, fy + k, fw, 1); } // fields
+    dabs(700, (x, y) => y > mid(x) + 1, 100, w, hz + 6, hz + 50, ["#5e7a40", "#a8b468", "#4e6a38", "#c0b870"], 2);
+    for (let i = 0; i < 22; i++) { const x = 160 + Math.floor(rnd() * 400), y = hz + 12 + Math.floor(rnd() * 26); fill("#3a5030", x, y - 5, 1, 6); fill("#3a5030", x - 1, y - 3, 3, 3); } // cypresses
+    // The broken red country under the Chimaera's smoke: ochre and rust mesas in strata.
+    // Rounded red hills, eroded into gullies: lit on their eastern faces, rust in the shade, faint strata, blending into the green.
+    const bumps: [number, number, number][] = [[434, 12, 9], [458, 15, 15], [486, 11, 9], [514, 17, 13], [540, 11, 7]];
+    for (let x = 404; x < 570; x++) for (let y = mid(x) + 1; y < hz + 26; y++) { const d = Math.max(Math.abs(x - 487) / 82, (y - hz) / 26); if (dith(x, y, Math.max(0, 1 - d) * 0.8)) fill((x + y) % 5 ? "#b08a5a" : "#a07048", x, y, 1, 1); } // the red ground spreading round them
+    const mesa = (x: number) => { let top = hz + 10; for (const [bx, r, ht] of bumps) { const d = Math.abs(x - bx) / r; if (d < 1) top = Math.min(top, Math.round(hz + 10 - ht * (1 - d * d))); } return top; };
+    for (let x = 420; x < 554; x++) { const top = mesa(x); if (top >= hz + 10) continue; const b0 = bumps.find(([bx, r]) => Math.abs(x - bx) < r)!; const lit = x < b0[0]; for (let y = top; y < hz + 14; y++) { const st = Math.floor((y - hz) / 3) % 2; const base = lit ? (st ? "#c8885c" : "#d4986a") : (st ? "#9a5e42" : "#a86a4a"); fill(dith(x, y, Math.max(0, (y - hz - 8) / 6)) ? "#8a9a58" : base, x, y, 1, 1); } if (x % 5 === 0 && top < hz + 6) fill(lit ? "#a86a48" : "#7a4a36", x, top + 2, 1, 4); }
+    dabs(80, (x, y) => y > mesa(x) + 1 && y < hz + 8, 420, 554, hz - 10, hz + 8, ["#e4b080", "#8a5a40"], 2);
+    // The Chimaera's smoke: a slow column of brown-grey from a glowing crack, leaning on the wind, thinning to nothing.
+    for (let i = 0; i < 48; i++) { const cx0 = 458.5 + i * 0.5 + Math.sin(i * 0.17) * 1.4, y = hz - 9 - i, wd = 1.2 + i / 10; for (let x = Math.floor(cx0 - wd); x <= cx0 + wd; x++) { const edge = Math.abs(x - cx0) / wd; if (dith(x, y, (1 - i / 52) * (1.1 - edge * 0.7))) fill(edge < 0.45 ? "#66585a" : "#8a7e7c", x, y, 1, 1); } }
+    fill("#f0a050", 457, hz - 9, 3, 1); fill("#e07030", 458, hz - 8, 2, 1);
+    // The citadel on its crag: a hill with a flat crown, the great walls sitting on it, the king's hall, hearth smoke.
+    const cx = 212, crown = hz - 6, hill = (x: number) => { const d = Math.abs(x - cx); return d <= 15 ? crown : Math.round(crown + (d - 15) * (d - 15) * 0.045 + (d - 15) * 0.25); };
+    for (let x = cx - 44; x <= cx + 44; x++) for (let y = hill(x); y < hz + 16; y++) { if (y >= mid(x) + 2) continue; const lit = x < cx + 4; const f = (y - crown) / 22; fill(dith(x, y, Math.min(1, f)) ? (lit ? "#768a54" : "#5e7046") : (lit ? "#8ea062" : "#6c7e50"), x, y, 1, 1); }
+    dabs(90, (x, y) => y > hill(x) + 1 && y < hz + 14, cx - 40, cx + 40, crown, hz + 14, ["#9aa86c", "#58683e", "#a89a6a"], 2);
+    for (let x = cx - 15; x <= cx + 15; x++) { fill(x % 3 ? "#b4ac98" : "#9a9280", x, crown - 5, 1, 5); if ((x - cx) % 4 === 0) fill("#c8c0ac", x, crown - 6, 2, 1); } // the walls, of great stones
+    fill("#7a7264", cx - 15, crown - 1, 31, 1); fill("#3a3028", cx - 1, crown - 4, 3, 4); // their footing; the gate
+    fill("#d0c4b0", cx - 7, crown - 10, 14, 5); fill("#a85a34", cx - 8, crown - 11, 16, 1); fill("#b86a3e", cx - 6, crown - 12, 12, 1); fill("#8a7a68", cx - 7, crown - 6, 14, 1); for (const k of [-5, -1, 3]) fill("#6a5a48", cx + k, crown - 9, 1, 3); // the king's hall
+    const smoke = (x0: number, y0: number, n: number) => { for (let i = 0; i < n; i++) { const x = Math.round(x0 + i * 0.3 + Math.sin(i * 0.28) * 1.6), y = y0 - i; if (rnd() > i / (n + 6)) fill(i % 2 ? "#e8e4e0" : "#d4d0cc", x, y, 1, 1); } };
+    smoke(cx - 4, crown - 12, 22); smoke(cx + 9, crown - 7, 16); smoke(cx - 12, crown - 7, 14);
+    // The far west's edge: the gold, a tree too bright to be a tree, low on the horizon in the haze.
+    for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 6; fill(rnd() < 0.5 ? "#e8b830" : "#f8d860", Math.round(607 + Math.cos(a) * r), Math.round(hz - 8 + Math.sin(a) * r * 0.7), 1, 1); }
+    fill("#a8781a", 606, hz - 4, 2, 4); fill("#fff4c0", 605, hz - 10, 2, 1); fill("#fff4c0", 609, hz - 7, 1, 1);
+    // The near hill: your own ground, deep green, sunlit grass in strokes, flowers, the ploughed field, the farm, the village.
+    const near = (x: number) => Math.round(150 + 10 * Math.sin(x * 0.012 + 0.8) + 4 * Math.sin(x * 0.05));
+    for (let x = 0; x < w; x++) for (let y = near(x); y < h; y++) { const f = (y - near(x)) / 40; fill(dith(x, y, Math.min(1, f)) ? "#4a6a32" : "#5e7e3c", x, y, 1, 1); }
+    for (let x = 0; x < w; x++) fill("#7a9a4a", x, near(x), 1, 1);
+    dabs(1600, (x, y) => y > near(x) + 1, 0, w, 140, h, ["#6e8e44", "#3e5a2a", "#8aa456", "#55733a"], 3);
+    dabs(220, (x, y) => y > near(x) + 3, 0, w, 150, h, ["#e8d860", "#f4f0e0", "#d84a3a", "#c88ac0"], 1); // wildflowers
+    const nearer = (x: number) => Math.round(178 + 6 * Math.sin(x * 0.02));
+    for (let x = 0; x < w; x++) for (let y = nearer(x); y < h; y++) fill(dith(x, y, Math.min(1, (y - nearer(x)) / 30)) ? "#34502a" : "#405e2e", x, y, 1, 1);
+    dabs(700, (x, y) => y > nearer(x) + 1, 0, w, 175, h, ["#4e6e34", "#2a4222", "#5e7e3a"], 4);
+    for (let k = 0; k < 9; k++) pline(c, 10 + k * 10, 200, 30 + k * 6, 176, "rgba(40,30,15,0.3)"); // furrows on the near field
+    { let px0 = 80, py0 = 174; for (let i = 0; i < 70; i++) { const nx = px0 + 2.4, ny = py0 + 0.55 + Math.sin(i * 0.12) * 0.5; fill(i % 3 ? "#b89a68" : "#a88a5a", Math.round(px0), Math.round(py0), 3, 1); px0 = nx; py0 = ny; } } // the track down from the farm
+    for (let i = 0; i < 600; i++) { const x = Math.floor(rnd() * w), y = 186 + Math.floor(rnd() * 28); if (y > nearer(x) + 2) { fill(rnd() < 0.5 ? "#5e8040" : "#24381c", x, y - 2, 1, 2); } } // grass blades close by
+    for (let i = 0; i < 40; i++) { const x = Math.floor(rnd() * w), y = 192 + Math.floor(rnd() * 20); fill(rnd() < 0.6 ? "#e04a36" : "#f0e070", x, y, 2, 1); fill("#24381c", x, y + 1, 1, 2); } // poppies and yellow daisies in the near grass
+    const fx = 70, fy = 166; fill("#e0d0a8", fx, fy, 16, 8); fill("#c8b890", fx, fy + 7, 16, 1); ppoly(c, [[fx - 2, fy], [fx + 8, fy - 6], [fx + 18, fy]], "#b04e2c"); fill("#8a3a20", fx - 2, fy, 20, 1); fill("#5a3a20", fx + 7, fy + 3, 3, 5); smoke(fx + 12, fy - 5, 14); // the farm
+    for (const [hx, hy] of [[120, 158], [130, 156], [140, 159]] as [number, number][]) { fill("#e0d4b8", hx, hy, 6, 4); ppoly(c, [[hx - 1, hy], [hx + 3, hy - 3], [hx + 7, hy]], "#a05a38"); } // the village below
+    leafy(c, [[36, 160, 8], [44, 156, 7], [30, 156, 6]], "#28361e", "#3e5030", "#6a7e48", 5); fill("#3a2a1a", 36, 162, 2, 10); // an olive on the hill
+    fill("#2a2018", 52, 162, 2, 7); fill("#2a2018", 51, 160, 4, 3); fill("#c8a070", 52, 158, 2, 2); fill("#2a2018", 52, 157, 2, 1); // you, standing on the hill
     t.refresh();
     for (const k of ["vistaGlint"]) { const g = this.textures.createCanvas(k, 7, 7)!, gc = g.getContext(); gc.fillStyle = "#fff6d0"; gc.fillRect(3, 0, 1, 7); gc.fillRect(0, 3, 7, 1); gc.fillRect(2, 2, 3, 3); g.refresh(); }
   }
