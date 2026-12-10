@@ -12,11 +12,28 @@ export type Danger =
   | { kind: "monster"; monster: MonsterKind; when?: "night" | "day"; chance: number; text: string; on?: "enter" | "search" }
   | { kind: "hazard"; on: "enter" | "search" | "gather"; chance: number; dmg: number; text: string; cause: string; rain?: boolean };
 
+/**
+ * A structure laid out at a place, its offset (dx, dy) from the centre in tiles and its size. hall and barn are drawn
+ * buildings with a yard before them; garden a fenced plot; houses a ring of cottages; pier boards run out over the
+ * nearest water; wall a line of great stones (with a gate, and a tower at its end); fort and palisade an enclosure
+ * with a gate; temple a paved platform ringed with columns; ruins the broken outlines of houses; track a racecourse;
+ * pans salt pans; floor a paved floor (round, or square); ring a broken ring of giant's masonry.
+ */
+export interface Build {
+  k: "hall" | "barn" | "garden" | "houses" | "pier" | "wall" | "fort" | "palisade" | "temple" | "ruins" | "track" | "pans" | "floor" | "ring";
+  dx?: number; dy?: number; w?: number; h?: number;
+  gate?: "N" | "S" | "E" | "W" | "none"; tower?: boolean;
+  /** Share of the masonry fallen (0 whole, 1 gone). */ ruin?: number;
+  n?: number; round?: boolean; water?: boolean;
+}
+
 export interface LandmarkDef {
   /** Radius in tiles: 5 is about a tenth of the map, 8 about a quarter. */
   r: number;
   layout: Layout;
   density: number;
+  /** What's built at the place, laid in tiles (main.ts WildScene.stampBuild): a hall, walls, a pier... before the props. */
+  build?: Build[];
   /** Things drawn at the place: sprite key, offset from the centre in tiles, and whether it blocks. */
   props: [string, number, number, boolean?][];
   /** What lies about to be picked up (restocks each season): item, and how many in each spot. */

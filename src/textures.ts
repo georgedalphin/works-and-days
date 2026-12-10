@@ -36,9 +36,11 @@ export const T = {
   CAVESHADE: 57, BONES: 58, CAVEFLOOR2: 59,
   // More trees: the holm oak and the fig on their squares; the cypress, plane, willow and date palm stand taller (main.ts dressTall draws them over their squares).
   HOLM: 60, FIG: 61, CYPRESS: 62, PLANE: 63, WILLOW: 64, PALM: 65,
+  // Boards laid over water: a pier, a jetty, a wharf.
+  PLANK: 66,
 };
 export const TILE = 16;
-const COUNT = 66;
+const COUNT = 67;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -184,6 +186,9 @@ function drawTile(c: Ctx, i: number) {
       break;
     }
     case T.FLAGS: speckle(c, o, "#cdbf9c", ["#d8cca9", "#bfb18f"], 10, 113); for (const y of [0, 8]) px(c, o, y, 16, 1, "#a89a7a"); px(c, o + 5, 0, 1, 8, "#a89a7a"); px(c, o + 12, 8, 1, 8, "#a89a7a"); break;
+    case T.PLANK: // weathered boards running across, a dark gap between each, nail heads, the water glinting through
+      px(c, o, 0, 16, 16, "#2a4a5a"); for (let y = 0; y < 16; y += 4) { px(c, o, y, 16, 3, y % 8 ? "#9a8058" : "#8a7050"); px(c, o, y, 16, 1, "#b09468"); px(c, o + ((y * 5) % 12) + 2, y + 1, 1, 1, "#4a3a28"); }
+      px(c, o + 3, 3, 1, 1, "#6a9ab0"); px(c, o + 11, 11, 1, 1, "#6a9ab0"); break;
     case T.COLUMN: // a palace column, red, on a stone base, its dark cushion capital
       px(c, o + 3, 13, 10, 3, "#8e846e"); px(c, o + 5, 3, 6, 10, "#9c3a2a"); px(c, o + 5, 3, 2, 10, "#b8523e"); px(c, o + 10, 3, 1, 10, "#6e2a1e");
       px(c, o + 3, 0, 10, 3, "#2e2a24"); px(c, o + 4, 0, 8, 1, "#4a443a"); break;
@@ -539,6 +544,33 @@ export function makeTextures(scene: Phaser.Scene) {
     for (let y = 16; y < 62; y += 6) px(c, 6, y, 28, 1, "#8a8780");
     px(c, 6, 8, 6, 6, "#a49e91"); px(c, 16, 10, 6, 4, "#a49e91"); px(c, 28, 6, 6, 8, "#a49e91"); // broken crown
     px(c, 16, 48, 8, 14, "#2a1d14"); px(c, 16, 26, 4, 6, "#2a1d14"); px(c, 36, 56, 4, 4, "#a49e91"); px(c, 0, 58, 5, 4, "#a49e91");
+  });
+  // A feast hall: a long tiled roof on wooden posts, open along its front; inside, the long table set with bread and
+  // cups, benches, an amphora, and garlands swagged from the beam.
+  canvasTex(scene, "lm_hall", 160, 76, (c) => {
+    px(c, 4, 70, 152, 5, "rgba(0,0,0,0.22)");
+    px(c, 8, 26, 144, 46, "#3a2a1e"); px(c, 8, 26, 144, 6, "#2a1e16"); // the shadowed inside, its back wall
+    for (let x = 10; x < 150; x += 12) px(c, x, 34, 1, 34, "#4a3628"); // the back wall's planks
+    px(c, 18, 52, 124, 6, "#8a6a44"); px(c, 18, 52, 124, 1, "#a8845a"); px(c, 22, 58, 2, 10, "#5a4430"); px(c, 136, 58, 2, 10, "#5a4430"); px(c, 79, 58, 2, 10, "#5a4430"); // the long table
+    for (let x = 26; x < 136; x += 14) { px(c, x, 49, 5, 3, "#d8a860"); px(c, x + 1, 48, 3, 1, "#e8c078"); px(c, x + 8, 48, 2, 4, "#b8a888"); } // loaves and cups
+    px(c, 66, 44, 6, 8, "#b86a3a"); px(c, 67, 42, 4, 2, "#b86a3a"); px(c, 66, 46, 6, 1, "#1a1210"); // the wine krater
+    px(c, 16, 62, 128, 3, "#6a5038"); px(c, 16, 62, 128, 1, "#8a6a48"); // a bench
+    px(c, 142, 52, 8, 14, "#a85a30"); px(c, 143, 49, 6, 3, "#a85a30"); px(c, 144, 54, 4, 1, "#d88a50"); // an amphora in the corner
+    for (const x of [8, 40, 72, 104, 136]) { px(c, x, 24, 8, 48, "#7a5a3a"); px(c, x, 24, 2, 48, "#9a7a52"); px(c, x + 7, 24, 1, 48, "#5a4028"); px(c, x - 1, 68, 10, 4, "#8a8476"); } // the posts on their stone footings
+    px(c, 2, 22, 156, 4, "#5a4028"); px(c, 2, 22, 156, 1, "#7a5a3a"); // the beam
+    for (let i = 0; i < 4; i++) { const x0 = 16 + i * 32; for (let k = 0; k < 24; k++) { const y = 27 + Math.round(Math.sin((k / 23) * Math.PI) * 6); px(c, x0 + k, y, 1, 2, "#4a7a34"); if (k % 6 === 3) px(c, x0 + k, y + 1, 2, 2, k % 12 === 3 ? "#e8d050" : "#d86a8a"); } } // garlands
+    for (let r = 0; r < 6; r++) { const y = 2 + r * 4, inset = 10 - r * 2; px(c, inset, y, 160 - inset * 2, 4, r % 2 ? "#b05a34" : "#c06a3e"); for (let x = inset + (r % 2) * 4; x < 160 - inset; x += 8) px(c, x, y, 1, 4, "#8a3e24"); px(c, inset, y + 3, 160 - inset * 2, 1, "#8a3e24"); } // the tiled roof
+    px(c, 70, 0, 20, 3, "#8a3e24"); px(c, 74, 0, 4, 2, "#d8d0c0"); // the ridge, and smoke-hole
+  });
+  // A barn: stone walls, a high thatched roof, wide doors half open on the dark and the hay.
+  canvasTex(scene, "lm_barn", 80, 64, (c) => {
+    px(c, 3, 59, 74, 4, "rgba(0,0,0,0.22)");
+    px(c, 6, 28, 68, 32, "#a8a090"); for (let y = 30; y < 60; y += 5) for (let x = 6 + ((y / 5) % 2) * 5; x < 74; x += 10) { px(c, x, y, 9, 4, "#b8b0a0"); px(c, x, y + 4, 9, 1, "#8a8478"); }
+    px(c, 26, 34, 28, 26, "#2a1e16"); px(c, 28, 44, 20, 16, "#d8b860"); px(c, 30, 42, 14, 3, "#e8c870"); px(c, 34, 40, 8, 2, "#c8a850"); // the dark inside, the hay
+    px(c, 22, 34, 6, 26, "#7a5a3a"); px(c, 22, 34, 1, 26, "#9a7a52"); px(c, 52, 34, 6, 26, "#7a5a3a"); for (const y of [40, 52]) { px(c, 22, y, 6, 1, "#5a4028"); px(c, 52, y, 6, 1, "#5a4028"); } // the doors
+    for (let r = 0; r < 7; r++) { const y = 2 + r * 4, inset = 18 - r * 3; px(c, inset, y, 80 - inset * 2, 4, r % 2 ? "#c8a858" : "#b89848"); for (let x = inset + 2; x < 80 - inset; x += 5) px(c, x, y + 3, 1, 1, "#8a7034"); } // thatch
+    px(c, 2, 28, 76, 2, "#8a7034");
+    px(c, 62, 50, 10, 9, "#d8b860"); px(c, 62, 50, 10, 1, "#e8c870"); px(c, 64, 53, 6, 1, "#b89848"); // a bale by the wall
   });
   canvasTex(scene, "columns", 26, 46, (c) => {
     sh(c, 1, 43, 24); for (const [x, h] of [[2, 40], [15, 30]] as [number, number][]) { px(c, x, 44 - h, 8, h, "#e6dfcd"); px(c, x, 44 - h, 2, h, "#f4efe2"); px(c, x + 3, 44 - h, 1, h, "#c4bcaa"); px(c, x - 1, 44 - h - 2, 10, 3, "#d8d0bc"); }

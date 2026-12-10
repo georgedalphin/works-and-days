@@ -14,7 +14,7 @@ import { SOUND } from "./audio";
 import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, TRADES, type Household, type Folk } from "./folk";
 import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station } from "./data";
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
-import { LANDMARKS, seasonKey, type LandmarkDef } from "./landmarks";
+import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
@@ -9025,7 +9025,7 @@ class WildScene extends PlayScene {
     this.hamlet = plain && this.rec.terrain !== 6 && this.rec.terrain !== 7 ? hamletAt(G.data.seed, wx, wy) : null;
     this.uniqueHere = plain && (!!this.hamlet || this.key === G.data.anchors.gorgon || this.key === G.data.anchors.hydra || !!H0.GORGON_HERE || !!H0.HYDRA_HERE || MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind]));
     const lmDef = plain && !this.uniqueHere ? LANDMARKS[this.rec.feature] : undefined;
-    this.lm = null;
+    this.lm = null; this.lmKeep = new Set();
     if (!plain || this.uniqueHere) { /* a site has its own features (and so do those two) */ }
     else if (lmDef) {
       const r = lmDef.r, west = gen() < 0.5;
@@ -9050,7 +9050,7 @@ class WildScene extends PlayScene {
         for (let t = 0; t < 24 && n > 0; t++) {
           const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(cg() * 4)], nx = x + dx, ny = y + dy;
           if (nx < 3 || ny < 3 || nx > WW - 4 || ny > WH - 4) continue;
-          if (objs[ny][nx] === -1 && ground[ny][nx] !== T.PATH) { objs[ny][nx] = T.BOULDER; x = nx; y = ny; n--; }
+          if (objs[ny][nx] === -1 && ground[ny][nx] !== T.PATH && !this.lmKeep.has(ny * WW + nx)) { objs[ny][nx] = T.BOULDER; x = nx; y = ny; n--; }
           else if (objs[ny][nx] === T.BOULDER) { x = nx; y = ny; }
         }
       }
@@ -9067,7 +9067,7 @@ class WildScene extends PlayScene {
     this.gates = { N: [], S: [], E: [], W: [] };
     // A way cleared through water leaves a ford rather than dry ground.
     const ways = new Set<number>(); // tiles of the cleared ways in: no cliff will cut them
-    const carve = (x: number, y: number, road = false) => { for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) ways.add(yy * WW + xx); for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1) objs[yy][xx] = waterKind(objs[yy][xx]) ? (road ? T.SHALLOW : objs[yy][xx]) : -1; };
+    const carve = (x: number, y: number, road = false) => { for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) ways.add(yy * WW + xx); for (let yy = y; yy <= y + 1; yy++) for (let xx = x; xx <= x + 1; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1 && !this.lmKeep.has(yy * WW + xx)) objs[yy][xx] = waterKind(objs[yy][xx]) ? (road ? T.SHALLOW : objs[yy][xx]) : -1; };
     const ggen = rng(screenSeed(wx, wy) ^ 0x6a7e);
     const roadSides: Side[] = [];
     const within = this.siteSides(wx, wy);
@@ -9975,6 +9975,112 @@ class WildScene extends PlayScene {
   }
 
   /** Lay out a landmark: clear its ground, then its own pattern of trees, stones, water or ruins. */
+  /** Props added by what's built at the landmark (stampBuild): key, offset in tiles from the centre, solid, solid width in px. */
+  lmBuilt: [string, number, number, boolean, number?][] = [];
+  /** Squares laid by stampBuild, which the ways in and the growing crags leave alone. */
+  lmKeep = new Set<number>();
+  /**
+   * Lay out what's built at a place, in tiles, after its layout: the cells it covers are cleared first, so a hall or a
+   * fort stands on open ground. Adds its drawn buildings to lmBuilt.
+   */
+  stampBuild(b: Build, cx: number, cy: number, objs: number[][], ground: number[][], gen: () => number) {
+    const x0 = cx + (b.dx ?? 0), y0 = cy + (b.dy ?? 0), out = this.lmBuilt;
+    const ok = (x: number, y: number) => x >= 2 && y >= 2 && x < WW - 2 && y < WH - 2 && objs[y][x] !== T.EDGE;
+    const put = (x: number, y: number, o?: number, g?: number) => { if (!ok(x, y)) return; if (o !== undefined) objs[y][x] = o; if (g !== undefined) ground[y][x] = g; this.lmKeep.add(y * WW + x); };
+    const clear = (xa: number, ya: number, xb: number, yb: number, g?: number) => { for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) if (ok(x, y) && !waterKind(objs[y][x])) put(x, y, -1, g); };
+    const fallen = (t: number) => (gen() < (b.ruin ?? 0) ? (gen() < 0.5 ? T.STONE : -1) : t);
+    const rect = (w: number, h: number, wall: number, gate: Build["gate"], floor?: number) => {
+      const xa = x0 - (w >> 1), ya = y0 - (h >> 1), xb = xa + w - 1, yb = ya + h - 1;
+      clear(xa - 1, ya - 1, xb + 1, yb + 1); if (floor !== undefined) clear(xa + 1, ya + 1, xb - 1, yb - 1, floor);
+      for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+        if (x !== xa && x !== xb && y !== ya && y !== yb) continue;
+        const gx = gate === "S" || gate === "N" ? Math.abs(x - x0) <= 1 && y === (gate === "S" ? yb : ya) : gate === "E" || gate === "W" ? Math.abs(y - y0) <= 1 && x === (gate === "E" ? xb : xa) : false;
+        put(x, y, gx ? -1 : fallen(wall), gx ? T.PATH : undefined);
+      }
+      return { xa, ya, xb, yb };
+    };
+    switch (b.k) {
+      case "hall": { // the hall itself, and a paved yard before it with benches, the wine and the roasting fire
+        clear(x0 - 5, y0 - 4, x0 + 5, y0 + 3); clear(x0 - 5, y0, x0 + 5, y0 + 3, T.FLAGS);
+        out.push(["lm_hall", 0 + (b.dx ?? 0), -1 + (b.dy ?? 0), true, 150], ["v_bench", -3 + (b.dx ?? 0), 2 + (b.dy ?? 0), false], ["v_bench", 3 + (b.dx ?? 0), 2 + (b.dy ?? 0), false], ["pl_Campfire", (b.dx ?? 0), 3 + (b.dy ?? 0), true], ["v_amphorae", 5 + (b.dx ?? 0), 2 + (b.dy ?? 0), true]);
+        break;
+      }
+      case "barn": clear(x0 - 3, y0 - 3, x0 + 3, y0 + 2); clear(x0 - 3, y0 + 1, x0 + 3, y0 + 2, T.DIRT); out.push(["lm_barn", (b.dx ?? 0), (b.dy ?? 0), true, 72], ["v_sacks", 3 + (b.dx ?? 0), 2 + (b.dy ?? 0), true], ["v_woodpile", -3 + (b.dx ?? 0), 2 + (b.dy ?? 0), true]); break;
+      case "garden": { // a fenced plot of beds in rows, a gate in the fence
+        const w = b.w ?? 9, h = b.h ?? 7, r = rect(w, h, T.FENCE, b.gate ?? "S");
+        for (let y = r.ya + 1; y < r.yb; y++) for (let x = r.xa + 1; x < r.xb; x++) put(x, y, -1, (y - r.ya) % 2 ? T.TILLED : T.DIRT);
+        out.push(["v_garden", (b.dx ?? 0), (b.dy ?? 0), false]);
+        break;
+      }
+      case "houses": { // cottages about a little square
+        const spots: [number, number][] = [[-5, -2], [5, -2], [0, -5], [-4, 4], [4, 4]];
+        clear(x0 - 2, y0 - 1, x0 + 2, y0 + 1, T.PATH);
+        spots.slice(0, b.n ?? 3).forEach(([dx, dy], i) => { clear(x0 + dx - 2, y0 + dy - 2, x0 + dx + 2, y0 + dy + 1); out.push([`cottage${i % 3}`, (b.dx ?? 0) + dx, (b.dy ?? 0) + dy, true, 40]); });
+        break;
+      }
+      case "pier": { // boards from the nearest shore out over the water
+        let best: [number, number, number, number, number] | null = null; // shore x, y, out dx, dy, distance
+        for (let y = 2; y < WH - 2; y++) for (let x = 2; x < WW - 2; x++) {
+          if (!ok(x, y) || waterKind(objs[y][x])) continue;
+          for (const [ddx, ddy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const wx2 = x + ddx * 3, wy2 = y + ddy * 3; if (ok(x + ddx, y + ddy) && waterKind(objs[y + ddy][x + ddx]) && ok(wx2, wy2) && waterKind(objs[wy2][wx2])) { const d = Math.hypot(x - x0, y - y0); if (!best || d < best[4]) best = [x, y, ddx, ddy, d]; } }
+        }
+        if (!best) break;
+        const [sx, sy, ddx, ddy] = best, len = b.w ?? 7;
+        for (let i = 0; i <= len; i++) for (const k of [0, 1]) { const x = sx + ddx * i + (ddy ? k : 0), y = sy + ddy * i + (ddx ? k : 0); if (ok(x, y)) put(x, y, -1, T.PLANK); }
+        break;
+      }
+      case "wall": { // a line of great stones, a gate through it, a tower at its end
+        const w = b.w ?? 13, xa = x0 - (w >> 1);
+        clear(xa - 1, y0 - 1, xa + w, y0 + 1);
+        for (let x = xa; x < xa + w; x++) { const gx = b.gate && b.gate !== "none" && Math.abs(x - x0) <= 1; put(x, y0, gx ? -1 : fallen(T.CYCLO), gx ? T.PATH : undefined); if (gx) { put(x, y0 - 1, -1, T.PATH); put(x, y0 + 1, -1, T.PATH); } }
+        if (b.tower) out.push(["tower", xa + w - 1 - cx, y0 - 1 - cy, true, 30]);
+        break;
+      }
+      case "fort": case "palisade": {
+        const r = rect(b.w ?? 11, b.h ?? 9, b.k === "fort" ? T.CYCLO : T.FENCE, b.gate ?? "S", b.k === "fort" ? T.DIRT : undefined);
+        if (b.tower) out.push(["tower", r.xa + 2 - cx, r.ya + 2 - cy, true, 30]);
+        break;
+      }
+      case "temple": { // the platform, columns round its edge every other square (some fallen), steps on the south
+        const w = b.w ?? 11, h = b.h ?? 7, xa = x0 - (w >> 1), ya = y0 - (h >> 1);
+        clear(xa - 1, ya - 1, xa + w, ya + h + 1);
+        for (let y = ya; y < ya + h; y++) for (let x = xa; x < xa + w; x++) { const edge = x === xa || x === xa + w - 1 || y === ya || y === ya + h - 1; put(x, y, edge && (x - xa) % 2 === 0 && (y - ya) % 2 === 0 && !(y === ya + h - 1 && Math.abs(x - x0) <= 1) ? fallen(T.COLUMN) : -1, T.FLAGS); }
+        for (let x = x0 - 1; x <= x0 + 1; x++) put(x, ya + h, -1, T.FLAGS);
+        break;
+      }
+      case "ruins": { // the broken outlines of houses, half lost in sand or water
+        const n = b.n ?? 4, R = b.w ?? 6;
+        for (let i = 0; i < n; i++) {
+          const ang = (i / n) * Math.PI * 2 + gen(), hx = x0 + Math.round(Math.cos(ang) * R * (0.4 + gen() * 0.6)), hy = y0 + Math.round(Math.sin(ang) * R * 0.7 * (0.4 + gen() * 0.6)), w = 4 + Math.floor(gen() * 3), h = 3 + Math.floor(gen() * 2);
+          for (let y = hy; y < hy + h; y++) for (let x = hx; x < hx + w; x++) {
+            const edge = x === hx || x === hx + w - 1 || y === hy || y === hy + h - 1;
+            if (edge) put(x, y, gen() < (b.ruin ?? 0.35) ? (gen() < 0.5 ? T.STONE : -1) : T.WALL); else put(x, y, b.water && gen() < 0.7 ? T.SHALLOW : -1, b.water ? undefined : T.FLAGS);
+          }
+        }
+        break;
+      }
+      case "track": { // a long oval course, trodden bare
+        const a = (b.w ?? 22) / 2, c = (b.h ?? 8) / 2;
+        for (let y = Math.floor(y0 - c - 1); y <= y0 + c + 1; y++) for (let x = Math.floor(x0 - a - 1); x <= x0 + a + 1; x++) { const d = Math.hypot((x - x0) / a, (y - y0) / c); if (d > 0.72 && d <= 1.08) put(x, y, -1, T.PATH); else if (d <= 0.72 && ok(x, y) && objs[y][x] !== -1 && !waterKind(objs[y][x])) put(x, y, -1); }
+        break;
+      }
+      case "pans": { // shallow pans of seawater drying to salt, dry banks between
+        clear(x0 - 6, y0 - 4, x0 + 6, y0 + 4, T.SAND);
+        for (let py = 0; py < 2; py++) for (let px = 0; px < 3; px++) for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) put(x0 - 6 + px * 4 + x + 1, y0 - 4 + py * 4 + y + 1, T.SHALLOW);
+        break;
+      }
+      case "floor": { // a paved floor
+        const w = b.w ?? 3;
+        for (let y = y0 - w; y <= y0 + w; y++) for (let x = x0 - w; x <= x0 + w; x++) if (!b.round || Math.hypot(x - x0, y - y0) <= w + 0.3) if (ok(x, y) && !waterKind(objs[y][x])) put(x, y, -1, T.FLAGS);
+        break;
+      }
+      case "ring": { // giant's masonry in a broken ring
+        const w = b.w ?? 6;
+        for (let y = y0 - w - 1; y <= y0 + w + 1; y++) for (let x = x0 - w - 1; x <= x0 + w + 1; x++) { const d = Math.hypot(x - x0, (y - y0) * 1.2); if (Math.abs(d - w) < 0.6) put(x, y, gen() < (b.ruin ?? 0.3) ? -1 : T.CYCLO); else if (d < w) put(x, y, -1); }
+        break;
+      }
+    }
+  }
   stampLandmark(objs: number[][], ground: number[][], cx: number, cy: number, d: LandmarkDef, gen: () => number) {
     const r = d.r, propAt = new Set(d.props.map(([, dx, dy]) => `${cx + dx},${cy + dy}`));
     const nearProp = (x: number, y: number) => d.props.some(([, dx, dy]) => Math.abs(x - cx - dx) <= 2 && Math.abs(y - cy - dy) <= 2);
@@ -10003,6 +10109,8 @@ class WildScene extends PlayScene {
       if (nearProp(x, y) || propAt.has(`${x},${y}`)) t = -1;
       objs[y][x] = t;
     }
+    this.lmBuilt = []; this.lmKeep = new Set();
+    for (const b of d.build ?? []) this.stampBuild(b, cx, cy, objs, ground, gen);
   }
 
   /** Draw the landmark's props, lay out what can be found there this season, and its cache and special action. */
@@ -10021,10 +10129,10 @@ class WildScene extends PlayScene {
     const lm = this.lm; if (!lm) return;
     const d = lm.def, sk = seasonKey(G.data.year, G.month.season), sc = this, rec = this.rec;
     rec.lmTook ??= {};
-    for (const [key, dx, dy, solid] of d.props) {
+    for (const [key, dx, dy, solid, sw] of [...this.lmBuilt, ...d.props] as [string, number, number, boolean?, number?][]) {
       const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 14;
-      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(footDepth(y));
-      if (solid) this.solidAt(x, y - 4, Math.min(img.width - 6, 40), 8);
+      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(sw ? standDepth(y) : footDepth(y));
+      if (solid) this.solidAt(x, y - 4, sw ?? Math.min(img.width - 6, 40), 8);
     }
     // Things lying about: the same spots each visit, gone once taken until the season turns.
     const r = rng((screenSeed(G.data.wx, G.data.wy) ^ 0x1a2d) >>> 0);
