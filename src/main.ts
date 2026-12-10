@@ -913,7 +913,18 @@ let shieldTold = false;
 const BLOW: Record<string, number> = { bear: 9, lion: 10, bull: 9, gorgon: 9, sphinx: 9, centaur: 7, cyclops: 12, minotaur: 10, brigand: 3, skeleton: 4, empousa: 5, myrmex: 5, siren: 4, hydrahead: 6, melankyos: 4 };
 const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Species]?.damage ?? 3);
 /** How many blows during its wind-up break a creature off (a strong or heavy blow counts two). */
-const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3 };
+/** The giants of the lesser kinds: which little creature each is a giant of, how rarely one of those is a giant, and how far out. */
+const GIANT_OF: Partial<Record<Species, Species>> = { crab: "gcrab", scorpion: "gscorpion", snake: "gsnake" };
+const GIANT_CHANCE = 0.01, GIANT_DEPTH = 4;
+const isGiant = (k: string) => k === "gcrab" || k === "gscorpion" || k === "gsnake";
+const GIANT_SIGN: Record<string, string> = {
+  gcrab: "Tracks in the wet sand, each as wide as your hand, and a gull's carcass cut clean in two. Something big lives on this shore.",
+  gscorpion: "A trail in the dust as wide as a cart's, dragged and stabbed with points, and a dead jackal shrunk and swollen with poison. Something big hunts here.",
+  gsnake: "A shed skin lies across the way, longer than a man and as wide as your thigh. Something big lives here.",
+};
+/** What a venomous bite or sting takes from your Energy, besides the blow. */
+const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15 };
+const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -2838,7 +2849,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + UNIT); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
-    if (a.kind === "snake" && dmg > 0 && !th("iron") && !th("diagnosis")) { G.addFatigue(10); this.time.delayedCall(600, () => G.say("The bite burns, and the venom saps you. (−10 Energy)")); }
+    const ven = VENOM[a.kind] ?? 0;
+    if (ven && dmg > 0 && !th("iron") && !th("diagnosis")) { G.addFatigue(ven); this.time.delayedCall(600, () => G.say(`The ${a.kind === "gscorpion" ? "sting" : "bite"} burns, and the venom saps you. (−${ven} Energy)`)); }
     if (G.data.vitality <= 0) this.struckDown(a);
   }
 
@@ -9996,9 +10008,18 @@ class WildScene extends PlayScene {
 
   /** This land's creatures (kind, how many), kept so newcomers can wander in. */
   fauna: [Species, number][] = [];
+  /** Now and then, far out, one of the lesser creatures is a giant of its kind (at most one to a screen). Tests: window.GIANT_PCT. */
+  maybeGiant(kind: Species): Species {
+    const g = GIANT_OF[kind], pct = (globalThis as { GIANT_PCT?: number }).GIANT_PCT;
+    if (!g || this.uniqueHere || this.animals.some((a) => isGiant(a.kind))) return kind;
+    if (pct === undefined && (this.depth < GIANT_DEPTH || Math.random() >= GIANT_CHANCE)) return kind;
+    if (pct !== undefined && Math.random() * 100 >= pct) return kind;
+    this.time.delayedCall(1300, () => { if (this.animals.some((a) => a.kind === g && a.state !== "dead")) G.say(GIANT_SIGN[g] ?? "Something big lives here."); });
+    return g;
+  }
   spawnCreatures(p: Profile, gen: () => number) {
     this.animals = [];
-    const asleep = (k: Species) => k === "snake" && G.month.season === "Winter"; // the vipers sleep below the ground in winter
+    const asleep = (k: Species) => (k === "snake" || k === "gsnake") && G.month.season === "Winter"; // the vipers sleep below the ground in winter
     this.fauna = (p.creatures as [Species, number][]).filter(([k]) => !asleep(k));
     const free = (x: number, y: number) => this.free(x, y);
     const spot = (): [number, number] => {
@@ -10019,7 +10040,7 @@ class WildScene extends PlayScene {
           for (let j = 0; j < 3; j++) { const a = new Animal(this, kind, x + j * 6, y + (j % 2) * 5, new Phaser.Geom.Rectangle(x - 120, y - 90, 240, 180), free); flock.push(a); this.animals.push(a); }
           flock.forEach((a) => (a.flock = flock));
         } else {
-          this.makeCreature(kind, x, y);
+          this.makeCreature(this.maybeGiant(kind), x, y);
           if (kind === "jackal") for (let k = 0; k < 1 + (gen() < 0.5 ? 1 : 0); k++) if (free(x + 20 + k * 18, y + 10)) this.makeCreature("jackal", x + 20 + k * 18, y + 10); // jackals go in twos and threes
           if (kind === "ram" && G.month.season === "Autumn" && gen() < 0.75 && free(x + 48, y + 8)) this.makeCreature("ram", x + 48, y + 8); // in the rut they go in pairs, and fight
         }
@@ -10129,7 +10150,7 @@ class WildScene extends PlayScene {
     for (let i = 0; i < 80; i++) {
       const x = (3 + Math.floor(Math.random() * (WW - 6))) * TILE + 8, y = (3 + Math.floor(Math.random() * (WH - 6))) * TILE + 8;
       if (!this.free(x, y) || this.depthAt(x, y + 5) || Phaser.Geom.Rectangle.Contains(view, x, y) || Math.hypot(x - this.player.x, y - this.player.y) < 170) continue;
-      const a = this.makeCreature(kind, x, y); a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 1, duration: 800 });
+      const a = this.makeCreature(this.maybeGiant(kind), x, y); a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 1, duration: 800 });
       return a;
     }
     return undefined;
@@ -14229,6 +14250,7 @@ class WildScene extends PlayScene {
     if (a.kind === "nemean") { super.kill(a); this.nemeaSlain(); return; }
     if (a.kind === "chimaera") { super.kill(a); this.chimaeraSlain(); return; }
     if (a.kind === "drakon") { super.kill(a); this.drakonSlain(); return; }
+    if (isGiant(a.kind)) { super.kill(a); G.earn("Kleos", 2, `you killed a ${SPECIES[a.kind].name}`); if (G.lore(a.kind) < 2) G.learnTo(a.kind, 2); G.say(`The ${SPECIES[a.kind].name} is dead. No one at home will believe how big it was.`); return; }
     if (a.kind === "ladon") { super.kill(a); this.ladonSlain(); return; }
     if (a === this.rockSphinx) { super.kill(a); this.sphinxGone("slain"); return; }
     if (a.kind === "stymphalian" && this.lairOwned.has(a)) { super.kill(a); this.stymKilled(); return; }

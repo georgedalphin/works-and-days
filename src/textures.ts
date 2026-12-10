@@ -1470,6 +1470,18 @@ export function makeTextures(scene: Phaser.Scene) {
     }
   });
   nem.add(0, 0, 0, 0, 24, 20); nem.add(1, 0, 24, 0, 24, 20);
+  // The giants of the lesser kinds: their little cousins drawn twice as big, and darker or redder.
+  for (const [key, base, mul] of [["gcrab", "crab", [0.82, 0.62, 0.6]], ["gscorpion", "scorpion", [0.78, 0.58, 0.5]], ["gsnake", "snake", [0.72, 0.8, 0.55]]] as [string, string, number[]][]) {
+    if (!scene.textures.exists(base)) continue;
+    const src = scene.textures.get(base).getSourceImage() as HTMLCanvasElement;
+    const t = canvasTex(scene, key, 64, 32, (c) => {
+      c.imageSmoothingEnabled = false; c.drawImage(src, 0, 0, 32, 16, 0, 0, 64, 32);
+      const d = c.getImageData(0, 0, 64, 32), a = d.data;
+      for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 200) { a[i] = Math.min(255, a[i] * mul[0]); a[i + 1] = Math.min(255, a[i + 1] * mul[1]); a[i + 2] = Math.min(255, a[i + 2] * mul[2]); }
+      c.putImageData(d, 0, 0);
+    });
+    t.add(0, 0, 0, 0, 32, 32); t.add(1, 0, 32, 0, 32, 32);
+  }
   // The great serpents: the sleepless drakon of the Golden Fleece (green-black), and Ladon of the Hesperides (gold-green).
   for (const [key, B, L, D] of [["drakon", "#2a5a3a", "#4a8a4a", "#122a1a"], ["ladon", "#5a7a2a", "#b8a83a", "#2a3a12"]] as [string, string, string, string][]) {
     const t = canvasTex(scene, key, 80, 26, (c) => {
@@ -1710,7 +1722,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
   return false;
 }
 
-export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
+export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
   "Beehive", "BeeSwarm", "Workbench", "Kiln", "Loom", "Chest", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
@@ -2044,6 +2056,8 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "HydraBlood": px(c, o + 5, 2, 6, 2, "#8a6a4a"); px(c, o + 4, 4, 8, 9, "#5a6a5a"); px(c, o + 5, 6, 6, 6, "#3a1a2a"); px(c, o + 6, 7, 2, 2, "#6a2a4a"); px(c, o + 4, 13, 8, 1, "#3a4a3a"); px(c, o + 6, 1, 4, 1, "#c8a878"); break;
     case "Frankincense": for (const [x, y] of [[3, 8], [7, 6], [10, 9], [6, 10]]) { px(c, o + x, y, 3, 3, "#e8d8a0"); px(c, o + x, y, 1, 1, "#fff4c8"); px(c, o + x + 2, y + 2, 1, 1, "#c8b070"); } px(c, o + 6, 2, 1, 3, "rgba(220,220,220,0.6)"); break;
     case "Myrrh": for (const [x, y] of [[3, 8], [7, 6], [10, 9], [6, 10]]) { px(c, o + x, y, 3, 3, "#a85a28"); px(c, o + x, y, 1, 1, "#d88a48"); px(c, o + x + 2, y + 2, 1, 1, "#6a3010"); } break;
+    case "GiantClaw": px(c, o + 3, 6, 6, 7, "#c84a2a"); px(c, o + 4, 7, 4, 1, "#e8704a"); px(c, o + 9, 3, 4, 5, "#c84a2a"); px(c, o + 9, 9, 3, 3, "#c84a2a"); px(c, o + 10, 4, 2, 1, "#e8704a"); px(c, o + 12, 8, 1, 1, "#3a1a10"); px(c, o + 2, 12, 3, 2, "#8a2a18"); break;
+    case "GiantSting": px(c, o + 3, 10, 5, 4, "#4a3a30"); px(c, o + 4, 10, 3, 1, "#7a6a58"); px(c, o + 7, 6, 3, 5, "#4a3a30"); px(c, o + 9, 3, 3, 4, "#3a2a22"); px(c, o + 11, 2, 2, 2, "#c8b890"); px(c, o + 12, 1, 1, 1, "#e8e0c8"); px(c, o + 4, 11, 2, 2, "#8aa040"); break;
     case "GoldenFleece": px(c, o + 2, 3, 12, 9, "#d8a830"); px(c, o + 3, 3, 10, 1, "#f8e070"); px(c, o + 1, 5, 2, 5, "#d8a830"); px(c, o + 13, 5, 2, 5, "#d8a830"); for (const x of [4, 7, 10]) { px(c, o + x, 5, 1, 1, "#f8e070"); px(c, o + x + 1, 8, 1, 1, "#f8e070"); } px(c, o + 3, 12, 3, 3, "#c89020"); px(c, o + 10, 12, 3, 3, "#c89020"); break;
     case "GoldenApple": px(c, o + 4, 5, 8, 8, "#e8b830"); px(c, o + 3, 6, 10, 6, "#e8b830"); px(c, o + 5, 5, 2, 2, "#fff0a0"); px(c, o + 10, 10, 2, 2, "#b88820"); px(c, o + 7, 2, 1, 3, "#6a4a2a"); px(c, o + 8, 2, 3, 2, "#4a8a34"); break;
     case "NemeanPelt": px(c, o + 2, 4, 12, 9, "#e0b04a"); px(c, o + 1, 5, 2, 3, "#e0b04a"); px(c, o + 13, 5, 2, 3, "#e0b04a"); px(c, o + 1, 11, 3, 3, "#e0b04a"); px(c, o + 12, 11, 3, 3, "#e0b04a"); px(c, o + 4, 0, 8, 6, "#6a3a14"); px(c, o + 5, 2, 6, 4, "#e0b04a"); px(c, o + 6, 3, 1, 1, "#1a1008"); px(c, o + 9, 3, 1, 1, "#1a1008"); px(c, o + 3, 6, 10, 1, "#f0d070"); break;

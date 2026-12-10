@@ -4,7 +4,7 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon";
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -13,7 +13,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
 export const STEALTH: Partial<Record<Species, number>> = {
   hare: 4, fox: 5, wolf: 4, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
-  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4,
+  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
 
@@ -81,6 +81,10 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // The Gorgon (main.ts setupGorgon/gorgonTick): her serpent hair bites, but her face is the danger: the scene does the stone.
   nemean: { name: "Nemean lion", walk: 20, flee: 0, scare: 0, idle: [1.5, 4], body: [16, 6, 4, 13], frameRate: 6, aggression: 10, charge: 124, damage: 22, notice: 130, giveUp: 360, temper: "hunter" },
   chimaera: { name: "Chimaera", walk: 16, flee: 0, scare: 0, idle: [1.5, 4], body: [18, 6, 5, 15], frameRate: 5, aggression: 10, charge: 104, damage: 18, notice: 150, giveUp: 360, temper: "hunter" },
+  // The giants of the lesser kinds: very rare, far from home, bigger, angrier and much harder to kill (main.ts GIANT_OF).
+  gcrab: { name: "giant crab", walk: 12, flee: 0, scare: 0, idle: [1, 3], body: [16, 8, 8, 22], frameRate: 6, aggression: 8, charge: 54, damage: 15, notice: 72, giveUp: 200, temper: "defender" },
+  gscorpion: { name: "giant scorpion", walk: 14, flee: 0, scare: 0, idle: [1.5, 4], body: [16, 8, 8, 22], frameRate: 6, aggression: 9, charge: 72, damage: 16, notice: 96, giveUp: 280, temper: "hunter" },
+  gsnake: { name: "giant viper", walk: 10, flee: 0, scare: 0, idle: [2, 6], body: [18, 6, 6, 24], frameRate: 5, aggression: 10, charge: 98, damage: 18, notice: 84, giveUp: 260, temper: "hunter" },
   // The great serpents that guard the Golden Fleece and the golden apples: coiled at the foot of their trees, they strike at whoever comes near, and let go of whoever backs away.
   drakon: { name: "sleepless serpent", walk: 4, flee: 0, scare: 0, idle: [3, 8], body: [22, 6, 8, 19], frameRate: 4, aggression: 12, charge: 96, damage: 20, notice: 64, temper: "defender" },
   ladon: { name: "Ladon", walk: 4, flee: 0, scare: 0, idle: [3, 8], body: [22, 6, 8, 19], frameRate: 4, aggression: 12, charge: 100, damage: 22, notice: 64, temper: "defender" },
@@ -132,7 +136,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "hydrahead"]);
+export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 
@@ -154,7 +158,7 @@ export const FIGHT: Record<string, FightStyle> = {
   deer: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ibex: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ram: STYLE([1, 2], ["display", "dart"], 0.5, 1.45, 44), // head down, stamping
   skeleton: STYLE([1, 2], ["circle", "display"], 0.5, 1.2, 34), eidolon: STYLE([2, 3], ["circle", "dart"], 0.4, 1.3, 36), // lurching; drifting in and out
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
-  nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), drakon: STYLE([1, 2], ["display", "circle"], 0.55, 1.6, 40), ladon: STYLE([1, 2], ["display", "circle"], 0.5, 1.6, 40), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
+  nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), gcrab: STYLE([1, 2], ["circle", "display"], 0.6, 1.3, 40), gscorpion: STYLE([1, 2], ["circle", "display"], 0.55, 1.4, 42), gsnake: STYLE([0, 1], ["display", "circle"], 0.45, 1.6, 40), drakon: STYLE([1, 2], ["display", "circle"], 0.55, 1.6, 40), ladon: STYLE([1, 2], ["display", "circle"], 0.5, 1.6, 40), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
   gorgon: STYLE([1, 2], ["circle", "display"], 0.6, 1.35, 40), // she circles slowly, hair writhing, then strikes
   bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), snake: STYLE([0, 1], ["display"], 0.35, 1.6, 22), // the bull paws and snorts; the viper coils, then strikes fast
   crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),

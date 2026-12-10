@@ -447,8 +447,8 @@ export class SoundScape {
       case "eagle": this.call(t, 2600, 1800, 0.45, g(0.03), "sawtooth", 0.05, 30, 3500); break;
       case "bustard": this.call(t, 120, 110, 0.3, g(0.03), "sine"); break; // a low boom
       case "bat": this.call(t, 6000, 5000, 0.03, g(0.015), "sine", 0, 0, 8000); break;
-      case "crab": case "scorpion": case "myrmex": for (let i = 0; i < 3; i++) this.noiseHit(t + i * 0.06, 4000, 0.015, g(0.03), fx, "highpass"); break; // clicks
-      case "snake": case "hydrahead": case "gorgon": this.noiseHit(t, 5000, kind === "snake" ? 0.6 : 0.9, g(0.025), fx, "highpass", 0.5); break; // a hiss
+      case "crab": case "scorpion": case "myrmex": case "gcrab": case "gscorpion": for (let i = 0; i < 3; i++) this.noiseHit(t + i * 0.06, 4000, 0.015, g(0.03), fx, "highpass"); break; // clicks
+      case "snake": case "gsnake": case "hydrahead": case "gorgon": this.noiseHit(t, 5000, kind === "snake" ? 0.6 : 0.9, g(0.025), fx, "highpass", 0.5); break; // a hiss
       case "brigand": this.noiseHit(t, 400, 0.18, g(0.35), fx, "bandpass", 3); break; // a cough
       case "centaur": for (let i = 0; i < 2; i++) this.noiseHit(t + i * 0.25, 250, 0.08, g(0.32), fx, "lowpass"); break; // a stamp of hooves
       case "eidolon": case "skiophos": this.noiseHit(t, 1500, 1.2, g(0.12), fx, "bandpass", 6); break; // a whisper
