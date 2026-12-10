@@ -23,6 +23,8 @@ export interface TirStep {
   thanks: string;
   /** Give the reward; say what it was. */
   reward: (G: GameState) => string;
+  /** Something he tells you as he asks (what you'll need to know to do it): its words, after the asking. */
+  teach?: (G: GameState) => string;
   /** A place he sends you to, fixed when he asks. */
   anchor?: "tirShrine" | "tirGrave" | "cave";
 }
@@ -48,6 +50,11 @@ export const TIRESIAS: TirStep[] = [
     title: "The smell of the season",
     ask: `"I know the year by its smells now. Bring me something growing, so I know where we are in it. Flowers, if any are out."`,
     how: "Wildflowers grow around the farm: pick them by hand (E or Space with nothing useful in hand), or cut them with the sickle.",
+    teach: (G) => {
+      if (G.lore("wildflowers") >= 1) return "";
+      G.learnTo("wildflowers", 1);
+      return `He smiles at your silence. "You don't know what to look for? Low, in the grass, where the ground is open to the sun: chamomile, mallow, clover, little heads of white and pink and yellow, thickest in spring and still about in summer. Pick by the stem, close to the ground. You'll find them about the farm." (Lore: Wildflowers, Basics. Press K for what you know.)`;
+    },
     check: ({ G }) => have(G, "Flowers"),
     take: (G) => { G.removeItem("Flowers", 1); },
     give: "Put the flowers in his hands",

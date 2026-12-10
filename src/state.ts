@@ -411,7 +411,7 @@ export class GameState {
 
   static startingSlots(): (Slot | null)[] {
     const s: (Slot | null)[] = Array(INVENTORY_SIZE).fill(null);
-    ["hoe", "jar", "sickle", "axe", "mattock"].forEach((id, i) => (s[i] = { id, qty: 1 }));
+    ["sickle", "hoe", "jar", "axe", "mattock"].forEach((id, i) => (s[i] = { id, qty: 1 }));
     // No bow to start (George): a spear, and the bow and arrows are bought or made.
     return s;
   }

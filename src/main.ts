@@ -17970,8 +17970,8 @@ class UIScene extends Phaser.Scene {
     const t = G.data.tir, step = TIRESIAS[t.step];
     if (!step) { this.talkTiresias(pre); return; }
     t.said = t.step; t.base = { ...t.ev };
-    const ask = step.ask.replace("{where}", step.anchor ? this.tirWhere(step.anchor) : "");
-    this.talkTiresias(`${pre ? pre + "\n\n" : ""}${step.title.toUpperCase()}\n${ask}\n\n(${step.how})`);
+    const ask = step.ask.replace("{where}", step.anchor ? this.tirWhere(step.anchor) : ""), taught = step.teach?.(G) ?? "";
+    this.talkTiresias(`${pre ? pre + "\n\n" : ""}${step.title.toUpperCase()}\n${ask}${taught ? `\n\n${taught}` : ""}\n\n(${step.how})`);
   }
 
   // ---------------------------------------------------------------- requests and rumors
