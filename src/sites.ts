@@ -457,9 +457,10 @@ export function knossosLayout(T: Tiles): UniqueLayout {
 }
 
 /** The villages of the country round about (WildScene.setupHamlet): Attic deme names. */
-export const HAMLET_NAMES = ["Phyle", "Aphidna", "Kephisia", "Thorikos", "Brauron", "Prasiai", "Halai", "Anagyrous", "Lamptrai", "Oinoe", "Ikaria", "Rhamnous",
-  "Dekeleia", "Acharnai", "Pallene", "Gargettos", "Myrrhinous", "Steiria", "Probalinthos", "Trikorynthos", "Plotheia", "Paiania", "Erchia", "Kolonos", "Sphettos",
-  "Hagnous", "Kropidai", "Phlya", "Lousia", "Teithras", "Kikynna", "Potamos", "Azenia", "Aixone", "Anaphlystos", "Besa"];
+/** The villages' names: the old towns of Greece (none that is already a citadel's, a sanctuary's or a lair's). */
+export const HAMLET_NAMES = ["Sparta", "Argos", "Corinth", "Athens", "Megara", "Sikyon", "Elis", "Eleusis", "Marathon", "Plataia", "Thespiai", "Tanagra",
+  "Chalkis", "Eretria", "Aulis", "Epidauros", "Troizen", "Nauplia", "Tegea", "Mantinea", "Phlious", "Pherai", "Pharsalos", "Chaironeia",
+  "Lebadeia", "Amphissa", "Patrai", "Aigion", "Messene", "Haliartos", "Oropos", "Hermione", "Kleonai", "Pheneos", "Koroneia", "Opous"];
 /**
  * A village here? One to each 7×7 stretch of country, three times in five, on one screen of it; never within four
  * stadia of home, nor on a citadel. (Its land is rolled as usual on the first visit: a village on the sea is none.)
@@ -469,5 +470,12 @@ export function hamletAt(seed: number, wx: number, wy: number): { id: string; x:
   if (r() > 0.6) return null;
   const x = rx * B + Math.floor(r() * B), y = ry * B + Math.floor(r() * B);
   if (x !== wx || y !== wy || Math.abs(x) + Math.abs(y) < 4 || fortressAt(seed, x, y)) return null;
-  return { id: `V${x},${y}`, x, y, name: HAMLET_NAMES[(s >>> 5) % HAMLET_NAMES.length], seed: s };
+  const m6 = (n: number) => ((n % 6) + 6) % 6; // the 36 names tile the world 6 × 6 blocks at a time: no name comes again within 42 stadia
+  return { id: `V${x},${y}`, x, y, name: hamletNames(seed)[m6(rx) * 6 + m6(ry)], seed: s };
+}
+/** The world's own order of the village names (shuffled by its seed, once). */
+let hamletOrder: { seed: number; names: string[] } | null = null;
+function hamletNames(seed: number): string[] {
+  if (hamletOrder?.seed !== seed) { const r = rng(hash(seed, 0, 0, 0x7a3)), n = [...HAMLET_NAMES]; for (let i = n.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [n[i], n[j]] = [n[j], n[i]]; } hamletOrder = { seed, names: n }; }
+  return hamletOrder.names;
 }
