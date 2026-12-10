@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
-import { fortressAt, hamletAt, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -9207,6 +9207,7 @@ class WildScene extends PlayScene {
       rec = { kind: "fortress", name: c?.name ?? "a nameless citadel", god: c?.god ?? "Zeus", line: c?.line ?? "A citadel whose name no one remembers.",
         x0: si.x0, y0: si.y0, w: 3, h: 3, seed: si.seed, found: G.dayNumber, terrain: [5, 6, 7].includes(rolled) ? 4 : rolled,
         gate: si.gate, fate: c?.fate ?? si.fate, beast: c?.beast ?? si.beast, looted: [], marks: {} };
+      if (rec.fate === "thriving") rec.king = c?.king ?? KING_NAMES[(si.seed >>> 3) % KING_NAMES.length];
     } else {
       const d = ISLES[si.isle!], name = d.names.find((n) => !used.has(n)) ?? (si.isle === "nymph" ? "a nymph's isle" : si.isle === "sirens" ? "a sirens' rock" : d.names[0]);
       rec = { kind: "isle", name, god: d.god, line: d.line, isle: si.isle, x0: si.x0, y0: si.y0, w: si.w, h: si.h, seed: si.seed, found: G.dayNumber, terrain: 6, looted: [], marks: {}, ...(si.isle === "crete" ? { minotaur: "alive" as const } : {}) };
@@ -9297,7 +9298,7 @@ class WildScene extends PlayScene {
 
   /** Props, searches, keepers and dangers of the site, on this screen. */
   setupSite(found: SiteRec | null) {
-    this.siteBeast = undefined;
+    this.siteBeast = undefined; this.cityFolk = [];
     const s = this.site, si = this.siteInfo; if (!s || !si) return;
     void found;
     const sc = this, wx = G.data.wx, wy = G.data.wy, ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH;
@@ -9314,6 +9315,7 @@ class WildScene extends PlayScene {
     const heart = partOf(s, wx, wy) === "the heart of it";
     if (s.kind === "fortress" && this.fort) {
       const L = this.fort;
+      if (s.fate === "thriving") { this.setupCity(s, L, ox, oy, here, at, prop); return; }
       if (here(L.hearth)) {
         prop("hearth", L.hearth, false, 10);
         this.targets.push({ x: at(L.hearth)[0], y: at(L.hearth)[1], get label() { return s.fate === "haunted" && !s.cleared ? "Pour a libation for the restless dead" : ""; }, act: () => sc.layToRest() });
@@ -9593,9 +9595,9 @@ class WildScene extends PlayScene {
     if (s.kind === "fortress") {
       if (found) {
         const ix = wx - s.x0, iy = wy - s.y0, run = [iy < 2 ? "south" : "", iy > 0 ? "north" : "", ix < 2 ? "east" : "", ix > 0 ? "west" : ""].filter(Boolean);
-        const hint = s.fate === "brigands" ? "Smoke rises from inside the walls: someone has made the ruin their own." : s.fate === "beast" ? "There are gnawed bones in the gateway. Something large has its lair inside." : "No birds sing on these walls, and the wind sounds like voices.";
+        const hint = s.fate === "thriving" ? `Smoke from many hearths rises inside the walls, and there are voices, a dog barking, a smith's hammer: the citadel is alive. King ${s.king} rules here, and spearmen watch the gate.` : s.fate === "brigands" ? "Smoke rises from inside the walls: someone has made the ruin their own." : s.fate === "beast" ? "There are gnawed bones in the gateway. Something large has its lair inside." : "No birds sing on these walls, and the wind sounds like voices.";
         G.say(`Walls of huge unworked boulders, too great for men to have lifted: Cyclopean work. ${cap(s.line)} You are at ${part === "the heart of it" ? "its heart" : part}; the walls run on ${run.join(" and ")}. ${hint} (Your journal, J, marks the place.)`);
-      } else G.say(`${cap(s.name)}, ${part === "the heart of it" ? "within the walls" : part}.${s.cleared ? "" : s.fate === "brigands" && part === "the heart of it" ? " Smoke from the brigands' fire." : ""}`);
+      } else G.say(`${cap(s.name)}, ${part === "the heart of it" ? "within the walls" : part}.${s.fate === "thriving" ? (G.isDay ? " The city goes about its day." : " The city sleeps behind its walls.") : s.cleared ? "" : s.fate === "brigands" && part === "the heart of it" ? " Smoke from the brigands' fire." : ""}`);
       if (part === "the heart of it" && !s.cleared && s.fate === "haunted" && G.isDay) this.time.delayedCall(1200, () => G.say("By daylight the hall is empty. But the cold by the hearth is not the cold of stone. (Bring wine, honey or milk to pour for the dead.)"));
     } else {
       if (found) G.say(`Land, out of the open sea. ${s.line} This is ${s.name}.${s.w * s.h > 1 ? " It runs on past what you can see from here." : ""}`);
@@ -11752,6 +11754,90 @@ class WildScene extends PlayScene {
   // ---------------------------------------------------------------- the villages round about (sites.ts hamletAt)
   hamlet?: ReturnType<typeof hamletAt>;
   hamletFolk: { w: Walker; door: [number, number]; spot: [number, number] }[] = [];
+  cityFolk: { w: Walker; door: [number, number]; spot: [number, number] }[] = [];
+  /**
+   * A living citadel, on this screen of it: its households (each door a family of some trade), the palace with its king
+   * on the throne and a steward over the stores, spearmen at the gate and the treasury, the court full of people by day.
+   */
+  setupCity(s: SiteRec, L: FortLayout, ox: number, oy: number, here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number],
+    prop: (key: string, p: [number, number], solid?: boolean, dy?: number) => Phaser.GameObjects.Image) {
+    const sc = this, r = rng((s.seed ^ (ox * 31 + oy * 17)) >>> 0), used = new Set<string>(), trades = [...TRADES].sort(() => r() - 0.5), place = { id: `city:${s.name}`, name: s.name };
+    // The households of this screen.
+    L.houses.forEach(([x0, y0, w, h, dx], i) => {
+      if (!here([dx, y0 + h - 1])) return;
+      const [doorX, doorY] = at([dx, y0 + h - 1]), door: [number, number] = [doorX, doorY + 8], trade = trades[i % trades.length], people: string[] = [];
+      for (let k = 0; k < 1 + Math.floor(r() * 2); k++) {
+        const f = makeFolk(rng((s.seed ^ (i * 131 + k * 7)) >>> 0), `${place.id}h${i}m${k}`, r() < 0.15 ? "elder" : r() < 0.2 ? "child" : "adult", r() < 0.5, used);
+        const spot: [number, number] = [door[0] + (r() - 0.5) * 80, door[1] + 14 + r() * 30];
+        this.cityFolk.push({ w: new Walker(this, f, door[0], door[1] + 4, spot), door, spot }); people.push(f.name);
+      }
+      void w;
+      this.targets.push({ x: door[0], y: door[1] - 6, label: `Knock at ${poss(people[0])} door`, act: () => (G.isDay ? this.hamletHouse(people[0], trade, place) : G.say(`${poss(people[0])} door stays barred. It's night in ${s.name}.`)) });
+    });
+    // The palace and its court.
+    if (here(L.hearth)) prop("hearth", L.hearth, false, 10);
+    if (here(L.throne)) {
+      const [kx, ky] = at(L.throne);
+      prop("throne", L.throne);
+      const kf = makeFolk(rng((s.seed ^ 0x6b1) >>> 0), `king:${s.name}`, "elder", false, used); kf.name = s.king ?? kf.name; kf.extras = { ...kf.extras, crown: ["#e8c040"], beard: true, gear: { body: "Robes" } };
+      const king = new Walker(this, kf, kx, ky + 8, [kx, ky + 8]); king.wait = 1e9;
+      this.targets.push({ x: kx, y: ky + 4, label: `Seek an audience with King ${s.king}`, act: () => sc.kingTalk(s) });
+    }
+    if (here(L.altar)) { prop("altar", L.altar); this.targets.push({ x: at(L.altar)[0], y: at(L.altar)[1] + 4, label: `Make an offering to ${s.god} at the palace altar`, act: () => ui(sc).priestTalk(s.god, "", `the altar of ${s.name}`, true, 6) }); }
+    // The court: townsfolk about it by day, and a trader under an awning.
+    if (here(L.altar)) {
+      const [cx, cy] = at(L.altar);
+      for (let k = 0; k < 4; k++) { const f = makeFolk(rng((s.seed ^ (900 + k)) >>> 0), `${place.id}c${k}`, k === 3 ? "child" : "adult", r() < 0.5, used), spot: [number, number] = [cx + (r() - 0.5) * 140, cy - 30 + r() * 50]; this.cityFolk.push({ w: new Walker(this, f, spot[0], spot[1], spot), door: [cx + (k < 2 ? -110 : 110), cy - 40], spot }); }
+      const mx = cx + 70, my = cy - 20; this.add.image(mx, my, "v_stallMerch").setOrigin(0.5, 1).setDepth(footDepth(my)); this.solidAt(mx, my - 6, 36, 10);
+      const mf = makeFolk(rng((s.seed ^ 0x3c1) >>> 0), `${place.id}m`, "adult", r() < 0.5, used), merchant = new Walker(this, mf, mx, my + 10, [mx, my + 10]); merchant.wait = 1e9;
+      this.targets.push({ x: mx, y: my + 4, get label() { return G.isDay ? `Trade with ${mf.name}, a merchant in the court` : ""; }, act: () => ui(sc).openTrader("merchant", mf.name, "a merchant", `"Goods from over the sea, and silver for what you've brought. ${s.name} pays well."`) });
+      const listeners = () => this.cityFolk.filter((p) => p.w.sprite.visible && Math.hypot(p.w.sprite.x - cx, p.w.sprite.y - cy) < 140).length;
+      this.targets.push({ x: cx, y: cy - 24, get label() { return G.isDay && G.data.untold.length && listeners() >= 2 ? "Tell of your deeds in the court" : ""; }, act: () => this.tellDeeds(listeners() + 1, `in the court of ${s.name}`) });
+    }
+    L.pithoi.forEach((p) => { if (here(p)) prop("pithos", p); }); // the households' own stores: not yours to open
+    if (here(L.treasury)) this.targets.push({ x: at(L.treasury)[0], y: at(L.treasury)[1], label: "The king's treasury", act: () => G.say("Two spearmen stand at the door of the strong room, and look at you until you look away. The king's gold is not for you.") });
+    if (here(L.tholos)) { prop("stele", L.tholos, true, 4); this.targets.push({ x: at(L.tholos)[0], y: at(L.tholos)[1] + 6, label: "The tomb of the old kings", act: () => G.say(`The beehive tomb of the kings of ${s.name}, its doorway hung with fresh garlands. Someone tends it every day. You leave it be.`) }); }
+    if (here(L.gateAt)) for (const d of [-1, 1]) {
+      const [gx, gy] = at(L.gateAt), f = makeFolk(rng((s.seed ^ (77 + d)) >>> 0), `${place.id}g${d}`, "adult", false, used); f.extras = { ...f.extras, pole: "spear", gear: { body: "Chiton", head: "TuskHelm" } };
+      const g = new Walker(this, f, gx + d * 30, gy, [gx + d * 30, gy]); g.wait = 1e9;
+    }
+    const first = !G.data.met[place.id]; G.data.met[place.id] = (G.data.met[place.id] ?? 0) + 1;
+    if (first && partOf(s, G.data.wx, G.data.wy) !== "the heart of it") this.time.delayedCall(1600, () => G.say(`People look up as you pass: a stranger in ${s.name}. The king's hall is at the heart of the citadel.`));
+  }
+  /** An audience with a living citadel's king: guest-right (a bath, a meal, a guest-gift), his table, your deeds told in his hall, a bed. */
+  kingTalk(s: SiteRec) {
+    const u = ui(this), id = `king:${s.name}`, rec = G.npcRec(id), today = G.dayNumber, sub = `wanax of ${s.name}`, name = `King ${s.king}`;
+    const m = (s.marks ??= {}), back = () => this.kingTalk(s), say = (t: string) => u.showTalk(name, sub, t, [{ label: "Back", fn: back }]);
+    if (!m.xenia) {
+      m.xenia = today; G.heal(G.vitalityMax); G.addFatigue(-40); G.note("hospitality"); G.addFavor("Zeus", 1, 4);
+      const gift = pick([["Cloak", 1], ["Kopis", 1], ["Amphora", 2], ["OliveOil", 3], ["PurpleCloth", 1]] as [string, number][]).filter(Boolean) as unknown as [string, number];
+      const [gid, gn] = ITEMS[gift[0]] ? gift : ["OliveOil", 3]; G.addOrDrop(gid, gn); G.data.silver += 30;
+      say(`The king does not ask your name or your business until you have been bathed by the women of the house, rubbed with oil, given a clean chiton, and fed at his own table: that is the law of Zeus Xenios, and ${s.name} keeps it. Only then does he lean forward. "Now, stranger. Who are you, and where do you come from?"\n\nWhen you have told him, he gives you a guest-gift, as a king should: ${gn > 1 ? `${gn} × ` : ""}${ITEMS[gid].name.toLowerCase()} and a silver cup's worth of silver. (Vitality restored, Energy +40, +30 silver; Zeus +1)`);
+      return;
+    }
+    const text = rec.rel >= 6 ? `"My guest-friend!" ${name} rises from the throne to embrace you.` : rec.rel >= 3 ? `${name} nods you to a stool by the hearth. "Welcome back to ${s.name}."` : `${name} looks up from the hearth. "The stranger again. Be welcome."`;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (rec.talked !== today) opts.push({ label: "Dine at the king's table", fn: () => {
+      rec.talked = today; G.addFatigue(-25); G.heal(4); const cw = chatWarmth(1); if (cw.gain) G.addRel(id, cw.gain);
+      const learned = talkLearn({ who: "the king's companions", topics: "soldiers", god: s.god, mod: 0 });
+      say(`Roast meat and barley bread, wine mixed in a great krater, a singer with a lyre afterward. The talk is of kings and cattle-raids and the roads.${cw.note ? ` ${cw.note}` : ""}${learned} (Energy +25, Vitality +4)`);
+    } });
+    if (G.data.untold.length) opts.push({ label: "Tell of your deeds in the king's hall", fn: () => { u.closeTalk(); this.tellDeeds(8, `in the hall of ${name}`); G.addRel(id, 1); } });
+    const gifts = G.data.slots.filter((q): q is NonNullable<typeof q> => !!q && (ITEMS[q.id]?.value ?? 0) >= 20 && ITEMS[q.id].kind !== "tool").map((q) => q.id).filter((v, i, a) => a.indexOf(v) === i);
+    if (rec.gifted !== today && gifts.length) opts.push({ label: "Offer him a gift", fn: () => u.showTalk(name, sub, "What will you give the king?", [
+      ...gifts.slice(0, 8).map((gid) => ({ label: ITEMS[gid].name, fn: () => { G.removeItem(gid, 1); rec.gifted = today; const v = ITEMS[gid].value ?? 0; G.addRel(id, v >= 100 ? 2 : 1); say(`He turns it in his hands. "A gift worth giving. ${s.name} will remember it."`); } })),
+      { label: "Never mind", fn: back }]) });
+    if (rec.rel >= 4 && Number(m.kingGift ?? -99) <= today - 28) opts.push({ label: "Ask for the king's favor", fn: () => {
+      m.kingGift = today; const n = 20 + Math.floor(Math.random() * 30); G.data.silver += n;
+      say(`"For my guest-friend." He has the steward bring silver from the strong room, and gives it into your hands himself. (+${n} silver)`);
+    } });
+    if (G.isDay) opts.push({ label: "Sell to the king's steward", fn: () => u.openTrader("palace", "the steward", `the king's steward in ${s.name}`, `"If you've something worth the king's table or his stores, I'll buy it."`) });
+    opts.push({ label: "Ask for a bed in the palace", fn: () => {
+      if (G.isDay && G.data.clock < G.daylight - 2) { say(`"So early? Stay as long as you like, but the day's not done. Come back at dusk."`); return; }
+      u.choose(`Sleep in ${poss(name)} palace until dawn? You'll wake here.`, () => ui(this).sleep(this, false));
+    } });
+    u.showTalk(name, sub, text, opts);
+  }
   /** A village on this screen: houses round a little square with a well and a shrine, a wine-shop, its people. */
   setupHamlet() {
     const hm = this.hamlet!; this.hamletFolk = [];
@@ -11791,8 +11877,9 @@ class WildScene extends PlayScene {
     this.time.delayedCall(900, () => G.say(first ? `A village: ${hm.name}. A handful of houses round a little square with a well and a shrine, smoke from the chimneys, a wine-shop with a vine over its door. People look up as you come in.` : `${hm.name}, the village${G.isDay ? ", going about its day" : ", its doors shut for the night"}.`));
   }
   /** The village's people: about the square by day, at their doors at dusk, indoors at night. */
-  hamletTick(dt: number) {
-    for (const p of this.hamletFolk) {
+  hamletTick(dt: number) { this.folkTick(this.hamletFolk, dt); }
+  folkTick(list: { w: Walker; door: [number, number]; spot: [number, number] }[], dt: number) {
+    for (const p of list) {
       const w = p.w; if (!w.sprite.active) continue;
       w.sprite.setVisible(G.isDay);
       if (!G.isDay) continue;
@@ -11803,15 +11890,15 @@ class WildScene extends PlayScene {
       }
     }
   }
-  hamletHouse(name: string, trade: (typeof TRADES)[number]) {
-    const u = ui(this), hm = this.hamlet!, sub = `of ${trade.name}, in ${hm.name}`;
+  hamletHouse(name: string, trade: (typeof TRADES)[number], place?: { id: string; name: string }) {
+    const u = ui(this), hm = place ?? this.hamlet!, sub = `of ${trade.name}, in ${hm.name}`;
     if (!G.isDay) { G.say(`${poss(name)} door stays shut. It's night, and they don't know you.`); return; }
     const opts: { label: string; fn: () => void }[] = [];
     const key = `${hm.id}:${name}`, rec = G.npcRec(key);
     if (rec.talked !== G.dayNumber) opts.push({ label: "Pass the time with them", fn: () => {
       rec.talked = G.dayNumber; const learned = talkLearn({ who: trade.id, topics: trade.id, god: trade.patron, mod: -1 });
       const cw = chatWarmth(1); if (cw.gain) G.addRel(key, cw.gain);
-      u.showTalk(name, sub, `${pick(trade.lines)}${cw.note ? ` ${cw.note}` : ""}${learned}`, [{ label: "Back", fn: () => this.hamletHouse(name, trade) }]);
+      u.showTalk(name, sub, `${pick(trade.lines)}${cw.note ? ` ${cw.note}` : ""}${learned}`, [{ label: "Back", fn: () => this.hamletHouse(name, trade, place) }]);
     } });
     if (BUYERS[`house:${trade.id}`]) opts.push({ label: "Trade with them", fn: () => u.openTrader(`house:${trade.id}`, name, trade.name, `"What have you brought from ${hm.name === "" ? "away" : "your side of the hills"}?"`) });
     u.showTalk(name, sub, `${name} comes to the door. "${rec.rel >= 3 ? "Ah, it's you. Come in, come in." : "Yes? You're not from here."}"`, opts);
@@ -11849,7 +11936,7 @@ class WildScene extends PlayScene {
     else if (k === "nemea") this.setupNemea(); else if (k === "stymphalos") this.setupStym(); else if (k === "chimaera") this.setupChimaera();
     else if (k === "fleece") this.setupFleece(); else if (k === "hesperides") this.setupHesperides();
   }
-  mythTick(dt: number) { this.serpentTick(); this.graiaiTick(dt); this.chimTick(dt); if (this.hamletFolk.length) this.hamletTick(dt); }
+  mythTick(dt: number) { if (this.cityFolk.length) this.folkTick(this.cityFolk, dt); this.serpentTick(); this.graiaiTick(dt); this.chimTick(dt); if (this.hamletFolk.length) this.hamletTick(dt); }
   /** Clear a stretch of the screen of trees, bushes and rocks (not water), and of cliffs. */
   clearArea(x0: number, y0: number, x1: number, y1: number) {
     this.unCliff(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
@@ -18069,7 +18156,7 @@ class UIScene extends Phaser.Scene {
     const places = Object.values(G.data.sites).map((p) => {
       const mx = p.x0 + Math.floor(p.w / 2), my = p.y0 + Math.floor(p.h / 2);
       const state = p.isle === "crete" ? `Minos' island; ${G.data.anchors.knossosAt && G.data.screens[G.data.anchors.knossosAt]?.site && p.marks?.palace ? `Knossos stands on it, ${directions(...(G.data.anchors.knossosAt.split(",").map(Number) as [number, number]))}; ` : "Knossos is somewhere on it; "}${p.minotaur === "slain" ? "the Minotaur is dead" : "the Minotaur waits in the Labyrinth"}` : p.kind === "delphi" ? "the oracle of Apollo" : p.kind === "knossos" ? (p.minotaur === "slain" ? "Minos' palace; the Minotaur is dead" : "Minos' palace; the Minotaur waits in the Labyrinth") : p.kind === "isle" ? ISLES[p.isle!].line.split(".")[0].replace(/^A |^An /, "a ").toLowerCase()
-        : p.fate === "brigands" ? (p.cleared ? "brigands driven out" : "held by brigands") : p.fate === "beast" ? (p.cleared ? `its ${beast(p.beast!)} is dead` : `a ${beast(p.beast!)} lairs there`) : p.cleared ? "its dead at rest" : "haunted";
+        : p.fate === "thriving" ? `a living city under King ${p.king}${G.rel(`king:${p.name}`) >= 4 ? ", your guest-friend" : ""}` : p.fate === "brigands" ? (p.cleared ? "brigands driven out" : "held by brigands") : p.fate === "beast" ? (p.cleared ? `its ${beast(p.beast!)} is dead` : `a ${beast(p.beast!)} lairs there`) : p.cleared ? "its dead at rest" : "haunted";
       return `• ${p.name[0].toUpperCase() + p.name.slice(1)} (${{ fortress: "citadel", isle: "isle", delphi: "sanctuary", knossos: "palace" }[p.kind]}), ${directions(mx, my)}: ${state}${p.treasury ? (p.kind === "fortress" ? "; treasury taken" : "") : ""}.`;
     });
     for (const f of G.data.foretold ?? []) places.push(`• Foretold by the Pythia: ${f.text}`);

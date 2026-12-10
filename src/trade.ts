@@ -112,6 +112,8 @@ export const BUYERS: Record<string, Buyer> = {
   "farm:orchard": { wants: { pottery: 0.8 }, items: { Wood: 0.5 } },
   "farm:bees": { wants: { flower: 0.9, pottery: 0.5 } },
   // On the road.
+  // A living citadel: the palace steward buys for the king's table and stores.
+  palace: { wants: { food: 0.9, drink: 0.9, grain: 0.8, meat: 0.8, dairy: 0.7, honey: 0.8, cloth: 0.8, clothes: 0.7, gem: 0.9, weapon: 0.7, armor: 0.7, pottery: 0.6, sacred: 0.6 }, items: { OliveOil: 0.9, Wine: 1 } },
   peddler: { wants: { gem: 0.6, tool: 0.5, clothes: 0.5 }, rest: 0.3 },
 };
 

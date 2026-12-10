@@ -12,7 +12,8 @@ import { rng } from "./state";
 export const SW = 40, SH = 30; // a screen, in tiles
 
 export type SiteKind = "fortress" | "isle" | "delphi" | "knossos";
-export type Fate = "brigands" | "beast" | "haunted";
+/** What holds a citadel now: a living city under its king, brigands, a beast, or the restless dead. */
+export type Fate = "thriving" | "brigands" | "beast" | "haunted";
 export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "crete";
 export type Side = "N" | "S" | "E" | "W";
 
@@ -29,6 +30,8 @@ export interface SiteInfo {
 export interface SiteRec {
   kind: SiteKind; name: string; x0: number; y0: number; w: number; h: number; seed: number; found: number; terrain: number;
   gate?: Side; fate?: Fate; beast?: string; isle?: IsleType; god: string; line: string;
+  /** A living citadel's king. */
+  king?: string;
   /** The citadel's trouble ended (brigands driven out, the beast dead, the shades at rest). */
   cleared?: boolean;
   /** The treasury (or the wreck, the god's gift) taken. */
@@ -81,25 +84,28 @@ export function fortressAt(seed: number, wx: number, wy: number): SiteInfo | nul
     if (n && rectGap(f, n) < SPECIAL_GAP && (fortKept(n.id) || n.s < s)) return null;
   }
   const gate = (["N", "S", "E", "W"] as Side[])[Math.floor(r() * 4)];
-  const fr = r(), fate: Fate = fr < 0.4 ? "brigands" : fr < 0.72 ? "beast" : "haunted";
+  const fr = r(), fate: Fate = fr < 0.35 ? "thriving" : fr < 0.6 ? "brigands" : fr < 0.82 ? "beast" : "haunted";
   return { id: `F${x0},${y0}`, kind: "fortress", x0, y0, w: 3, h: 3, seed: s, gate, fate, beast: BEASTS[Math.floor(r() * BEASTS.length)] };
 }
 
 /** The legendary citadels, named in the order you find them. */
-export const CITADELS: { name: string; god: string; line: string; fate?: Fate; beast?: string }[] = [
-  { name: "Tiryns", god: "Hera", line: "Tiryns of the great walls, raised by the Cyclopes for King Proitos; Herakles set out on his labors from here." },
-  { name: "Mycenae", god: "Hera", line: "Mycenae, rich in gold, Agamemnon's citadel; the curse of the house of Atreus lies on it still.", fate: "haunted" },
-  { name: "the Cadmeia", god: "Ares", line: "The Cadmeia, citadel of Thebes, founded by Cadmus where he sowed the dragon's teeth.", fate: "haunted" },
-  { name: "Pylos", god: "Poseidon", line: "Sandy Pylos, the palace of old Nestor, where they sacrificed black bulls to Poseidon on the shore." },
-  { name: "Midea", god: "Hera", line: "Midea on its crag, Perseus' city, guarding the road over the hills." },
+export const CITADELS: { name: string; god: string; line: string; fate?: Fate; beast?: string; king?: string }[] = [
+  { name: "Tiryns", god: "Hera", line: "Tiryns of the great walls, raised by the Cyclopes for King Proitos; Herakles set out on his labors from here.", fate: "thriving", king: "Eurystheus" },
+  { name: "Mycenae", god: "Hera", line: "Mycenae, rich in gold, Agamemnon's citadel; the curse of the house of Atreus lies on it still.", fate: "haunted", king: "Atreus" },
+  { name: "the Cadmeia", god: "Ares", line: "The Cadmeia, citadel of Thebes, founded by Cadmus where he sowed the dragon's teeth.", fate: "haunted", king: "Kreon" },
+  { name: "Pylos", god: "Poseidon", line: "Sandy Pylos, the palace of old Nestor, where they sacrificed black bulls to Poseidon on the shore.", fate: "thriving", king: "Nestor" },
+  { name: "Midea", god: "Hera", line: "Midea on its crag, Perseus' city, guarding the road over the hills.", king: "Electryon" },
   { name: "Gla", god: "Athena", line: "Gla: a vast fortress on a rock, whose builders no one remembers." },
-  { name: "Iolkos", god: "Hera", line: "Iolkos, Pelias' citadel, where Jason came down from the mountain with one sandal." },
-  { name: "Orchomenos", god: "Dionysus", line: "Orchomenos of the Minyans, whose treasury was the wonder of the world." },
-  { name: "Larisa", god: "Athena", line: "Larisa, the high citadel of Argos." },
-  { name: "Kalydon", god: "Artemis", line: "Kalydon, Meleager's city, which Artemis punished with the great boar." },
+  { name: "Iolkos", god: "Hera", line: "Iolkos, Pelias' citadel, where Jason came down from the mountain with one sandal.", king: "Pelias" },
+  { name: "Orchomenos", god: "Dionysus", line: "Orchomenos of the Minyans, whose treasury was the wonder of the world.", king: "Minyas" },
+  { name: "Larisa", god: "Athena", line: "Larisa, the high citadel of Argos.", king: "Adrastos" },
+  { name: "Kalydon", god: "Artemis", line: "Kalydon, Meleager's city, which Artemis punished with the great boar.", king: "Oineus" },
   { name: "Asine", god: "Apollo", line: "Asine on its headland, which Homer names among the cities that sailed for Troy." },
-  { name: "Amyklai", god: "Apollo", line: "Amyklai, where Apollo's friend Hyakinthos fell, and the flower sprang from his blood." },
+  { name: "Amyklai", god: "Apollo", line: "Amyklai, where Apollo's friend Hyakinthos fell, and the flower sprang from his blood.", king: "Tyndareos" },
 ];
+
+/** Kings for a living citadel whose own name has no king in the stories. */
+export const KING_NAMES = ["Akastos", "Admetos", "Phyleus", "Echemos", "Thestor", "Amphimachos", "Peleus", "Iphitos", "Aigialeus", "Neleus"];
 
 /** One tile of a citadel's layout, in the coordinates of the whole site (120 × 90 tiles). */
 export interface FortCell { o?: number; g?: number }
@@ -110,6 +116,8 @@ export interface FortLayout {
   pithoi: [number, number][];
   hearth: [number, number]; treasury: [number, number]; throne: [number, number]; altar: [number, number];
   tholos: [number, number]; cistern: [number, number]; gateAt: [number, number];
+  /** The houses: [x0, y0, w, h, the door's x] (the door is in the bottom wall). */
+  houses: [number, number, number, number, number][];
 }
 
 /** Tile numbers, passed in so this module needn't know the tile sheet. */
@@ -129,7 +137,7 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
   const norm = (x: number, y: number) => { const u = (x - cx) / A, v = (y - cy) / B; return Math.pow(Math.pow(Math.abs(u), 4) + Math.pow(Math.abs(v), 4), 0.25); };
   const rad = (x: number, y: number) => { const t = Math.atan2((y - cy) / B, (x - cx) / A); return 1 + 0.05 * Math.sin(3 * t + p1) + 0.03 * Math.sin(5 * t + p2); };
   const TH = 0.085;
-  const ruined = si.fate !== "haunted" ? 0.04 : 0.02;
+  const ruined = si.fate === "thriving" ? 0 : si.fate !== "haunted" ? 0.04 : 0.02, kept = si.fate === "thriving";
   const gate = si.gate ?? "S";
   const onAxis = (x: number, y: number, w: number, side: Side) => (side === "N" || side === "S" ? Math.abs(x + 0.5 - cx) <= w : Math.abs(y + 0.5 - cy) <= w) && (side === "N" ? y < cy : side === "S" ? y > cy : side === "W" ? x < cx : x > cx);
   const opp: Record<Side, Side> = { N: "S", S: "N", E: "W", W: "E" };
@@ -143,7 +151,7 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
     } else if (n <= R - TH) {
       // Inside the walls: trodden ground, a little rubble and overgrowth.
       const k = r();
-      set(x, y, { o: k < 0.03 ? T.STONE : k < 0.06 ? T.BRUSH : k < 0.07 ? T.OLIVE : -1, g: r() < 0.6 ? T.LIMESTONE : T.DIRT });
+      set(x, y, { o: kept ? (k < 0.012 ? T.OLIVE : k < 0.02 ? T.FLOWERS : -1) : k < 0.03 ? T.STONE : k < 0.06 ? T.BRUSH : k < 0.07 ? T.OLIVE : -1, g: r() < 0.6 ? T.LIMESTONE : T.DIRT }); // a living city is swept and tended
     } else if (n <= R + 0.04) set(x, y, { o: r() < 0.15 ? T.STONE : -1 }); // a clear strip below the walls
   }
   // Gateposts: great stones either side of the gate.
@@ -184,7 +192,7 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
   for (let y = my0 + mh; y < my0 + mh + 8; y++) for (let x = cx - 8; x < cx + 8; x++) set(x, y, { o: -1, g: T.FLAGS });
   const altar: [number, number] = [cx, my0 + mh + 5];
   // Storerooms and houses about the inner ground, each with its storage jars.
-  const pithoi: [number, number][] = [];
+  const pithoi: [number, number][] = [], houses: FortLayout["houses"] = [];
   const inside = (x: number, y: number) => norm(x + 0.5, y + 0.5) <= rad(x + 0.5, y + 0.5) - TH - 0.03;
   const busy = (x: number, y: number) => (x >= tx0 - 2 && x <= mx0 + mw + 1 && y >= my0 - 2 && y <= my0 + mh + 9) || cells[y]?.[x]?.g === T.PATH;
   for (let k = 0, made = 0; k < 400 && made < 14; k++) {
@@ -195,7 +203,7 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
     if (Math.floor(x0 / SW) !== Math.floor((x0 + w) / SW) || Math.floor(y0 / SH) !== Math.floor((y0 + h) / SH)) ok = false;
     if (!ok) continue;
     made++;
-    const doorX = x0 + 1 + Math.floor(r() * (w - 2));
+    const doorX = x0 + 1 + Math.floor(r() * (w - 2)); houses.push([x0, y0, w, h, doorX]);
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
       const wall = x === x0 || x === x0 + w - 1 || y === y0 || y === y0 + h - 1;
       set(x, y, { o: wall && !(y === y0 + h - 1 && x === doorX) ? (r() < ruined * 3 ? T.STONE : T.WALL) : -1, g: T.DIRT });
@@ -222,7 +230,7 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
   }
   const dx = tholos[0] < cx ? 1 : -1; // the passage runs toward the citadel
   for (let i = 3; i <= 7; i++) for (const off of [-1, 0, 1]) set(tholos[0] + dx * i, tholos[1] + off, { o: off === 0 ? -1 : T.STONE, g: T.DIRT });
-  return { cells, props, pithoi, hearth, treasury, throne, altar, tholos, cistern, gateAt };
+  return { cells, props, pithoi, hearth, treasury, throne, altar, tholos, cistern, gateAt, houses };
 }
 
 // ------------------------------------------------------------------ isles
