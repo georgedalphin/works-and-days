@@ -423,7 +423,7 @@ function errandWhere(e: Errand) {
 /** Somewhere a thing could be lost or a beast stray: land you know (or the six screens round home), a stadion or five out. */
 function errandPlace(): string | null {
   const cands: [string, number][] = [];
-  const ok = (k: string) => { const [x, y] = k.split(",").map(Number), d = Math.abs(x) + Math.abs(y), r = G.data.screens[k]; return d >= 1 && d <= 5 && !(x === 0 && (y === 0 || y === 1)) && (!r ? HOME_RING.has(k) : r.terrain !== 6 && !r.site); };
+  const ok = (k: string) => { const [x, y] = k.split(",").map(Number), d = Math.abs(x) + Math.abs(y), r = G.data.screens[k]; return d >= 1 && d <= 5 && !(x === 0 && (y === 0 || y === 1)) && k !== "1,1" && (!r ? HOME_RING.has(k) : r.terrain !== 6 && !r.site); };
   const keys = new Set([...Object.keys(G.data.screens), ...HOME_RING]);
   for (const k of keys) if (ok(k)) { const [x, y] = k.split(",").map(Number); cands.push([k, 1 / (Math.abs(x) + Math.abs(y))]); }
   if (!cands.length) return null;
@@ -2781,6 +2781,27 @@ abstract class PlayScene extends Phaser.Scene {
       { label: young ? "Run to fetch your mother, and bring him in" : "Welcome him in, as Zeus Xenios bids", fn: () => give(true) },
       { label: young ? "Tell him to go away before anyone sees" : "Turn him away: you've nothing to spare", fn: () => give(false) },
     ]);
+  }
+  /**
+   * The strayed beasts you brought home, about their people's places: grazing near the door, wandering a few steps at a
+   * time, glad to see you. `anchor` says where each one's place is on this screen (or null if not here).
+   */
+  spawnKept(here: string, anchor: (k: NonNullable<typeof G.data.kept>[number]) => [number, number] | null) {
+    for (const k of G.data.kept ?? []) {
+      if (k.where !== here) continue;
+      const a = anchor(k); if (!a) continue;
+      const [ax, ay] = a, grown = k.young && G.dayNumber - k.day >= GROW_DAYS;
+      const s = this.add.sprite(ax, ay, k.beast, 0).setScale(k.young && !grown ? 0.65 : 1).setDepth(ay);
+      const wander = () => {
+        if (!s.active) return;
+        const tx = ax + (Math.random() - 0.5) * 56, ty = ay + (Math.random() - 0.5) * 28, d = Math.hypot(tx - s.x, ty - s.y);
+        s.setFlipX(tx < s.x); s.setFrame(1);
+        this.tweens.add({ targets: s, x: tx, y: ty, duration: d * 45 + 200, onUpdate: () => s.setDepth(s.y), onComplete: () => { if (!s.active) return; s.setFrame(0); this.time.delayedCall(2500 + Math.random() * 5000, wander); } });
+      };
+      this.time.delayedCall(Math.random() * 3000, wander);
+      const name = k.beast === "sheep" ? (k.young && !grown ? "lamb" : "ewe") : (k.young && !grown ? "kid" : "goat");
+      this.targets.push({ get x() { return s.x; }, get y() { return s.y; }, label: `Pat ${poss(k.owner)} ${name}`, act: () => G.say(pick([`${poss(k.owner)} ${name} knows you: it pushes its head into your hand.`, `The ${name} you brought home looks up from its grazing, and comes over to be scratched.`, `It's fatter than when you found it out there. ${k.owner} looks after it well.`])) });
+    }
   }
   persesLeave() { const w = this.persesWalker; if (w?.sprite.active) { w.goTo(DOOR_X, (MH + 2) * TILE); this.time.delayedCall(6000, () => w.sprite.destroy()); } this.persesWalker = undefined; }
   common(dt: number): boolean {
@@ -9252,7 +9273,8 @@ class WildScene extends PlayScene {
     this.setupBarrow();
     this.monster = undefined;
     this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
-    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupHint(); } else { this.folkMeet = undefined; this.lairFolk = []; this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; } // (a lair keeps no huts or homes: forget the last screen's folk)
+    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupHint();
+      this.spawnKept(this.key, (k) => { const f = this.rec.farm, h = this.rec.hut; return k.at === "farm" && f ? [(f.tx + 1) * TILE + 58, (f.ty + 1) * TILE + 58] : k.at === "hut" && h ? [h.tx * TILE + 52, h.ty * TILE + 44] : null; }); } else { this.folkMeet = undefined; this.lairFolk = []; this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; } // (a lair keeps no huts or homes: forget the last screen's folk)
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
@@ -16139,6 +16161,12 @@ class VillageScene extends PlayScene {
       solid(img.x + 24, img.y + 30, 42, 22);
       chimneys.push([img.x + 34, img.y + 4]);
     }
+    // Strayed beasts you brought home, by their people's doors.
+    this.spawnKept("village", (k) => {
+      if (k.at === "inn") { const p = this.people.find((q) => q.id === "eudora"); return p ? [p.img.x + 26, p.img.y + 14] : null; }
+      if (k.at.startsWith("villager:")) { const p = this.people.find((q) => q.id === k.at.slice(9)); return p ? [p.img.x + 26, p.img.y + 14] : null; }
+      const h = this.households.find((q) => q.members.some((m) => m.id === k.at.slice(6))); return h ? [h.house.tx * TILE + 24 + 30, h.house.ty * TILE + 58] : null;
+    });
     // The village well, and the altar before the shrine.
     this.add.image(16 * TILE + 8, 14 * TILE + 6, "well").setDepth(standDepth(14 * TILE + 15)); solid(16 * TILE + 8, 14 * TILE + 10, 18, 10);
     this.add.image(31 * TILE + 8, 25 * TILE + 8, "altar").setDepth(standDepth(25 * TILE + 13)); solid(31 * TILE + 8, 25 * TILE + 10, 12, 6);
@@ -18424,7 +18452,13 @@ class UIScene extends Phaser.Scene {
     const play = this.playScene();
     if (e.kind === "lost" && e.item) G.removeItem(e.item, 1);
     if (e.kind === "fetch" && e.item) G.removeItem(e.item, e.need!);
-    if (e.kind === "stray") play?.dropEscort();
+    if (e.kind === "stray") {
+      play?.dropEscort();
+      // It stays at its people's place from now on: by the villager's door, the household's, the inn, the farm or the hut.
+      const at = e.from.type === "villager" ? `villager:${e.from.id}` : e.from.type === "house" ? `house:${e.from.id}` : e.from.type === "road" ? "inn" : e.from.type;
+      const where = e.from.type === "farm" ? e.from.farmKey ?? "" : e.from.type === "hut" ? e.from.hutKey ?? "" : "village";
+      if (where && e.beast) (G.data.kept ??= []).push({ where, at, beast: e.beast, young: e.young, owner: e.from.type === "road" ? "Eudora" : e.from.name, day: G.dayNumber });
+    }
     e.state = "done"; G.note("errand"); G.note(`errand:${e.kind}`);
     G.data.silver += e.reward.silver;
     const got: string[] = [money(e.reward.silver)];

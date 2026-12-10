@@ -273,6 +273,8 @@ export interface SaveData {
    * name (a living citadel he wronged, a lair he fled, the brigands' citadel that holds him), and how it ends.
    */
   perses?: PersesRec;
+  /** Strayed beasts you brought home to their people: they stay about that person's place now (main.ts spawnKept). */
+  kept?: { where: string; at: string; beast: "goat" | "sheep"; young?: boolean; owner: string; day: number }[];
   /** The Golden Fleece in Ares' grove: still hanging, or yours; the sleepless serpent under it, alive or slain. */
   fleece?: { state: "hanging" | "taken"; drakon: "alive" | "slain"; met?: boolean };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */

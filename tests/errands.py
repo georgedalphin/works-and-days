@@ -86,6 +86,12 @@ async def main():
             await pg.screenshot(path="/home/claude/test/errand_stray_village.png")
             o = await theron(pg); print(" handed back:", (await pick(pg, "Bring back"))[:260], "| escort after:", await pg.evaluate(f"!!{P}.escort"))
             await pg.evaluate(f"{U}.closeTalk()")
+            print(" kept:", await pg.evaluate("JSON.stringify(G.data.kept)"))
+            await go_wild(pg, "3,0"); await go_village(pg)
+            print(" back in the village, pat targets:", await pg.evaluate(f"{P}.targets.filter(t=>t.label&&t.label.startsWith('Pat ')).map(t=>t.label+' @'+Math.round(t.x)+','+Math.round(t.y))"))
+            await pg.evaluate(f"(()=>{{const s={P}, t=s.targets.find(t=>t.label&&t.label.startsWith('Pat ')); s.player.setPosition(t.x-20,t.y); s.cameras.main.stopFollow(); s.cameras.main.centerOn(t.x,t.y); t.act(); }})()"); await pg.wait_for_timeout(600)
+            print(" pat:", (await pg.evaluate(LOG))[:120]); await pg.screenshot(path="/home/claude/test/errand_stray_kept.png")
+            await pg.evaluate(f"{P}.cameras.main.startFollow({P}.player)")
         if "rescue" in ARGS:
             print("== rescue")
             await pg.evaluate("G.data.anchors.cave='1,0'; G.data.caves['1,0']={type:'chthonic',boss:'appeased',hoard:false,mined:{}}")
