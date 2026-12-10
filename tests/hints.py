@@ -16,7 +16,7 @@ async def shot(pg, path, x, y):
     await pg.evaluate(f"(()=>{{const s={Wd}; s.cameras.main.stopFollow(); s.cameras.main.setZoom(4); s.cameras.main.centerOn({x}, {y}); }})()")
     await pg.wait_for_timeout(300); await pg.screenshot(path=path)
     await pg.evaluate(f"(()=>{{const s={Wd}; s.cameras.main.setZoom(3); s.cameras.main.startFollow(s.player);}})()")
-CASES = {"gorgon": (11, 3, 8), "cyclops": (12, -2, 4), "hydra": (-10, 2, 5), "pegasus": (2, -8, 9)}
+CASES = {"gorgon": (17, 3, 8), "cyclops": (18, -2, 4), "hydra": (-16, 2, 5), "pegasus": (2, -14, 9)}
 async def main():
     which = sys.argv[1:] or ["gorgon", "cyclops", "hydra", "pegasus", "fort"]
     async with async_playwright() as p:
@@ -24,6 +24,7 @@ async def main():
         pg, errs = await setup(b, 2, 3); print("setup ok", flush=True)
         for kind in [k for k in CASES if k in which]:
             x, y, t = CASES[kind]
+            await pg.evaluate(f"for (const k of ['gorgon','cyclops','hydra','pegasus','chiron','nemea','sphinx','graiai','stymphalos','chimaera','fleece','hesperides']) if (k!=='{kind}' && !G.data.anchors[k]) G.data.anchors[k]='-90,'+(-90-k.length); if ((G.data.anchors['{kind}']||'').startsWith('-90')) G.data.anchors['{kind}']=undefined")
             await fresh(pg, x, y, t)
             st = await pg.evaluate(f"(()=>{{const s={Wd}, h=G.data.hints?.['{kind}']; return {{terrain: G.data.screens['{x},{y}'].terrain, site: G.data.screens['{x},{y}'].site, anchor: G.data.anchors['{kind}'], hint: h, forced: h && G.data.forceTerrain[h.target], walked: h && !!G.data.screens[h.target], hasHere: !!s.gorgon || !!s.hydra || !!s.pegasus || !!s.hasCyclops, label: s.targets.filter(q=>h && Math.abs(q.x-(h.tx*16+8))<40 && Math.abs(q.y-(h.ty*16+15))<40).map(q=>q.label) }}; }})()")
             print(kind, json.dumps(st))

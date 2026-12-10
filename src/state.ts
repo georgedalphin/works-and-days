@@ -257,6 +257,10 @@ export interface SaveData {
   /** The Stymphalian marsh: how many of the bronze birds are left, and whether Athena's rattles are yours. */
   stym?: { left: number; krotala?: boolean; met?: boolean };
   chimaera?: { state: "alive" | "slain"; met?: boolean };
+  /** The Golden Fleece in Ares' grove: still hanging, or yours; the sleepless serpent under it, alive or slain. */
+  fleece?: { state: "hanging" | "taken"; drakon: "alive" | "slain"; met?: boolean };
+  /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
+  hesperides?: { ladon: "alive" | "slain"; atlas: "waiting" | "tricked" | "lost"; picked: number; giftMonth: number; atlasDay?: number; met?: boolean };
   /** Things consecrated on an altar for the rites (magic.ts): how many of each, and the day the newest are ready. */
   consecrated?: Record<string, { n: number; ready: number }>;
   /** The great arts working on you now: flight, invisibility, a beast's shape (until the absolute hour). */
@@ -287,7 +291,7 @@ export interface SaveData {
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
-  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; tirShrine?: string; tirGrave?: string };
+  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]> }>;
   cave: { key: string; level: number }; // where you are underground
   torchLit: boolean; // some light is burning (your torch or lamp, a fire-bound weapon, Hecate's torch): set each frame

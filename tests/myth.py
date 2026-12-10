@@ -94,7 +94,7 @@ async def main():
             print(" spear in the jaws:", (await pg.evaluate(LOG))[:160], "| state", await pg.evaluate("G.data.chimaera"))
         if "hint" in which:
             await pg.evaluate("G.data.anchors.nemea=undefined; delete G.data.hints?.nemea")
-            await fresh(pg, 8, 0, 10)
+            await fresh(pg, 14, 0, 10)
             print("hint:", await pg.evaluate("[G.data.hints?.nemea, G.data.anchors.nemea]"), "|", await act(pg, "A broken sword"), (await pg.evaluate(LOG))[:120])
         print("errors:", [e for e in errs if "has no frame" not in e][:5])
         await b.close()

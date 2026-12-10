@@ -65,8 +65,8 @@ function fortRaw(seed: number, rx: number, ry: number) {
   const s = hash(seed, rx, ry, 0xf0e7), r = rng(s);
   if (r() > 0.55) return null;
   const x0 = rx * FR + 1 + Math.floor(r() * (FR - 4)), y0 = ry * FR + 1 + Math.floor(r() * (FR - 4));
-  // Far enough from home, and clear of the village road (the column x = 0 running south).
-  for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (Math.max(Math.abs(x), Math.abs(y)) < 3 || x === 0) return null;
+  // Far enough from home (six stadia), and clear of the village road (the column x = 0 running south).
+  for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (Math.abs(x) + Math.abs(y) < 6 || x === 0) return null; // six stadia out at the nearest
   return { x0, y0, w: 3, h: 3, s, r, id: `F${x0},${y0}` };
 }
 export function fortressAt(seed: number, wx: number, wy: number): SiteInfo | null {
@@ -454,4 +454,20 @@ export function knossosLayout(T: Tiles): UniqueLayout {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!cells[y][x] && r() < 0.06) set(x, y, { o: T.OLIVE });
   for (let y = Y1; y < H; y++) for (const x of [20, 21]) set(x, y, { o: -1, g: T.PATH });
   return { cells, pithoi, treasuries: [], at: { throne: [12, 13], ariadne: [17, 12], stair: [8, 6], court: [20, 14], horns: [23, 9] } };
+}
+
+/** The villages of the country round about (WildScene.setupHamlet): Attic deme names. */
+export const HAMLET_NAMES = ["Phyle", "Aphidna", "Kephisia", "Thorikos", "Brauron", "Prasiai", "Halai", "Anagyrous", "Lamptrai", "Oinoe", "Ikaria", "Rhamnous",
+  "Dekeleia", "Acharnai", "Pallene", "Gargettos", "Myrrhinous", "Steiria", "Probalinthos", "Trikorynthos", "Plotheia", "Paiania", "Erchia", "Kolonos", "Sphettos",
+  "Hagnous", "Kropidai", "Phlya", "Lousia", "Teithras", "Kikynna", "Potamos", "Azenia", "Aixone", "Anaphlystos", "Besa"];
+/**
+ * A village here? One to each 7×7 stretch of country, three times in five, on one screen of it; never within four
+ * stadia of home, nor on a citadel. (Its land is rolled as usual on the first visit: a village on the sea is none.)
+ */
+export function hamletAt(seed: number, wx: number, wy: number): { id: string; x: number; y: number; name: string; seed: number } | null {
+  const B = 7, rx = Math.floor(wx / B), ry = Math.floor(wy / B), s = hash(seed, rx, ry, 0x4a31), r = rng(s);
+  if (r() > 0.6) return null;
+  const x = rx * B + Math.floor(r() * B), y = ry * B + Math.floor(r() * B);
+  if (x !== wx || y !== wy || Math.abs(x) + Math.abs(y) < 4 || fortressAt(seed, x, y)) return null;
+  return { id: `V${x},${y}`, x, y, name: HAMLET_NAMES[(s >>> 5) % HAMLET_NAMES.length], seed: s };
 }

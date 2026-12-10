@@ -60,6 +60,7 @@ export const WEAR: Record<string, WearDef> = {
   Cloak: { slot: "back", cover: [["shoulders", 1]], weather: 2, wildStealth: 1, blanket: true, look: { kind: "cloak", col: "#8f4a36" }, does: "Keeps off rain and cold; shoulders 1; +1 Stealth in the wild; a blanket when you sleep out." },
   Himation: { slot: "back", weather: 2, blanket: true, look: { kind: "himation", col: "#c8bc9e" }, does: "A great mantle: keeps off rain and cold, and doubles as a blanket." },
   NemeanPelt: { slot: "back", cover: [["all", 3]], weather: 3, intim: 4, look: { kind: "lion", col: "#e0b04a", col2: "#6a3a14" }, does: "No blade or arrow pierces it: armor 3 everywhere, +4 Intimidation, and warm in any weather." },
+  GoldenFleece: { slot: "back", cover: [["all", 2]], weather: 3, intim: 3, look: { kind: "lion", col: "#e8b830", col2: "#a87818" }, does: "The golden ram's fleece: armor 2 everywhere, +3 Intimidation, warm in any weather, and a kingdom's worth of glory on your shoulders." },
   LionPelt: { slot: "back", cover: [["all", 1]], weather: 2, intim: 2, look: { kind: "lion", col: "#c8964a", col2: "#7a4a22" }, does: "Worn as Heracles wore it: armor 1 everywhere, +2 Intimidation, and warm." },
   // Shield
   Pelte: { slot: "shield", cover: [["shieldSide", 1], ["torso", 1]], look: { kind: "pelte", col: "#8a6440", col2: "#c8a050" }, does: "A light crescent shield: +1 on your shield side and chest. No burden." },

@@ -33,7 +33,7 @@ export const newCyclops = (): CyclopsRec => ({ state: "whole", drunk: 0, drunkDa
 
 /** Where his cave can be: the first screen of these lands ten or more stadia from home, counted as the journal counts them (or forced in tests). */
 export const CYCLOPS_LANDS = [9, 4, 11];
-export const CYCLOPS_DEPTH = 10;
+export const CYCLOPS_DEPTH = 16;
 export const CYCLOPS_NAME = "Polyphemus";
 
 ITEMS.OliveStake = { id: "OliveStake", value: 1, name: "Olive stake", greek: "mochlos", kind: "material", desc: "A fathom of green olive wood cut from a giant's club, sharpened to a point. Green wood won't pierce much: harden the point in a fire." };
