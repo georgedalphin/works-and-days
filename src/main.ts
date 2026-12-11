@@ -749,14 +749,20 @@ function chatWarmth(base: number): { gain: number; note: string } {
   const c = charmCheck(4 + G.ex("flattery"));
   // A bad miss (three or more over what you needed): you say the wrong thing, and they think a little less of you.
   // Charming folk never miss so badly; the awkward do, now and then, and a run of them wears a friendship down.
-  if (!c.ok && c.roll >= c.need + 3) return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` };
+  if (!c.ok && c.roll >= c.need + 3) { G.moved(0.1, "a talk gone sour"); return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` }; }
   if (!c.ok) return { gain: 0, note: `The talk never quite catches. (Phoenix d12 ${c.roll}, needed 1–${c.need}: no warmer.)` };
+  if (c.warm) G.moved(0.1, "a warm talk");
   return { gain: base + (c.warm ? 1 : 0), note: c.warm ? ` (Phoenix d12 ${c.roll}: a warm talk, +1.)` : "" };
 }
 /** The secret crafts are asked about only by those who are nearly close enough to be taught: within two of the friendship needed. */
 const teachNear = (rel: number, need: number) => rel >= need - 2 || th("scholar");
 /** A gift lands better with charm: a liked thing is taken as a loved one; a disliked one, you smooth over. */
 function giftCharm(d: number): { d: number; note: string } {
+  const out = giftCharm0(d);
+  if (out.d >= 3) G.moved(0.1, "a gift that was loved"); else if (out.d <= -2) G.moved(0.1, "a gift that fell flat");
+  return out;
+}
+function giftCharm0(d: number): { d: number; note: string } {
   if (d !== 2 && d !== -2) return { d, note: "" };
   const c = charmCheck(1 + G.ex("flattery")); if (!c.ok) return { d, note: "" };
   return d === 2 ? { d: 3, note: ` (Phoenix d12 ${c.roll}: the way you give it makes it special, +1.)` } : { d: -1, note: ` (Phoenix d12 ${c.roll}: you laugh it off together, and it hardly matters.)` };
@@ -3789,7 +3795,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (held && (PEACE_FOOD[a.kind] ?? []).includes(held)) opts.push({ label: `Give ${wisp ? "the light" : `the shade of ${name}`} your ${ITEMS[held].name.toLowerCase()}`, fn: () => {
       if ((rec.gifted ??= {})[name] === today) { this.shadeTalk(a, `${wisp ? "The light" : "The shade"} has had its offering tonight. It flickers, content.`); return; }
       G.removeItem(held, 1); rec.gifted[name] = today;
-      const n = this.addShadeFriend(a, held === "dish_melikraton" ? 2 : 1); G.moved(0.25, "the dead you feed");
+      const n = this.addShadeFriend(a, held === "dish_melikraton" ? 2 : 1); G.moved(0.15, "the dead you feed", false, "shadeFed");
       this.shadeTalk(a, `${wisp ? "The light drinks it in and burns steadier." : `${name} bends over the ${ITEMS[held].name.toLowerCase()} and drinks the scent of it, and for a moment looks almost alive.`} (${wisp ? "the light" : name} knows you ${["not at all", "a little", "better", "well", "as a friend", "as its dearest friend"][n]})`);
     } });
     for (const id of ["speak", "guide", "binding"]) if (G.data.arts.includes(id) && ARTS[id]) opts.push({ label: `${ARTS[id].name} (a rite)`, fn: () => u.planRitual(ARTS[id]) });
@@ -9537,7 +9543,7 @@ class WildScene extends PlayScene {
       G.data.screens[`${x},${y}`] = { terrain: rec.terrain, special: false, feature: si.kind === "fortress" ? "Citadel" : si.kind === "isle" ? "Isle" : rec.name, cleared: [], site: si.id, hut: null, shrine: null, graveyard: null };
       for (const ru of G.data.rumors) if (ru.key === `${x},${y}`) { ru.found = true; ru.told = true; }
     }
-    G.note("explore"); G.note("site"); this.time.delayedCall(3000, () => awe(`site:${si.kind}`, `the sight of ${rec.name}`));
+    G.note("explore"); G.note("site"); this.time.delayedCall(3000, () => { awe(`site:${si.kind}`, `the sight of ${rec.name}`); if (rec.kind === "fortress" && rec.fate !== "thriving") G.moved(0.5, `the broken walls of ${rec.name}`); });
     G.data.foretold = (G.data.foretold ?? []).filter((f) => !G.data.screens[f.key]?.site);
     return rec;
   }
@@ -14152,6 +14158,17 @@ class WildScene extends PlayScene {
     }
   }
 
+  sightT = 2;
+  /**
+   * Sights that move you (a little Pathos, once a day each): the sun coming up seen from the mountains or the heights,
+   * and the sun going down over the sea from the shore. Clear skies only.
+   */
+  sights() {
+    if (this.paused || G.data.weather === "rain") return;
+    const c = G.data.clock, t = this.rec.terrain;
+    if ((t === 9 || t === 12) && c < 1) G.moved(0.25, "the sun rising over the world below you", false, "dawnHeights");
+    if (this.rec.shore && c > G.daylight - 1 && c < G.daylight) G.moved(0.25, "the sun going down into the sea", false, "seaDusk");
+  }
   angerT = 0;
   turnedAt = new Map<Animal, number>();
   /**
@@ -15397,6 +15414,7 @@ class WildScene extends PlayScene {
     this.directSiteFolk(dt);
     this.wayTick(dt);
     this.predation(dt);
+    if ((this.sightT -= dt) <= 0) { this.sightT = 3; this.sights(); }
     this.trackTick(dt);
     this.carrionTick(dt);
     this.tailLions(dt);
@@ -18409,6 +18427,7 @@ class UIScene extends Phaser.Scene {
     const out = this.play()?.songEffect(m.id, strong) ?? null;
     if (out === null) { G.say(`You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
     G.data.songUsed[m.id] = today; G.note("song"); G.note(`song:${m.id}`);
+    const sc = this.play(); if (strong && sc && (sc.scene.key === "Village" || sc.scene.key === "Gym" || festToday())) this.time.delayedCall(400, () => G.moved(0.5, "your song brought tears to their eyes", false, "songTears"));
     G.say(`You ${verb} ${songName(m)}${strong ? ", and it rings true" : ""} (d12 ${roll}, needed 1–${skill}). ${out}${b}`);
   }
   static songSkill(m: Melody, inst = curInstrument()) {

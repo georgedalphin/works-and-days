@@ -62,15 +62,15 @@ const MERIT_KILL: Record<string, [number, string, string?]> = {
 };
 const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divine folk", "Dionysus"];
 /**
- * Kharis fills toward a gift of Ambrosia at KHARIS_GIFT points (and holds no more than KHARIS_BANK); a gift comes at most
- * KHARIS_WEEK times in a week (7 days) and never within KHARIS_GAP days of the last: a good, dutiful player sees one or
- * two a week.
+ * Kharis fills toward a gift of Ambrosia at KHARIS_GIFT points, and each gift already given this week (7 days) raises
+ * the next by KHARIS_MORE: no limit, but more takes more. It holds no more than KHARIS_BANK past what the next gift needs,
+ * so one great day brings one gift, not three. Tuned so a good, dutiful player sees one to three a week (about 8 merit a
+ * day brings one or two; 25 a day, three or so).
  */
-const KHARIS_GIFT = 40, KHARIS_BANK = 60, KHARIS_WEEK = 2, KHARIS_GAP = 2;
+const KHARIS_GIFT = 40, KHARIS_MORE = 20, KHARIS_BANK = 20;
 /** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
 export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1 };
-/** Pathos from things that move you: at most PATHOS_WEEK whole points a week from the everyday ones (the great moments of a life aren't counted). */
-const PATHOS_WEEK = 3;
+
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
   /** A bee tree's swarm taken (or lost) this year. */
@@ -246,7 +246,7 @@ export interface SaveData {
   untold: { why: string; n: number; hunt?: Record<string, number> }[]; offended: Record<string, number>; humble: number; awe: Record<string, number>; toldDay: number; confessed?: number;
   kharis: { pts: number; month: number; gifts: number; days: Record<string, number>; why: string; god?: string; bestN: number; best: Record<string, number>; week?: number; wgifts?: number; last?: number };
   /** Pathos part-way: fractions of a point from small things, and whole points given this week (G.moved). */
-  pathosPart?: number; pathosWeek?: [number, number];
+  pathosPart?: number; pathosDays?: Record<string, number>; kleosPart?: number;
   currencies: Record<Currency, number>;
   devotion: Record<string, number>; // days of household prayer per god
   prayedDay: number;
@@ -513,10 +513,11 @@ export class GameState {
     if (daily) { if (k.days[daily] === today) return; k.days[daily] = today; }
     if (k.month !== month) { k.month = month; k.gifts = 0; }
     const week = Math.floor(today / 7); if (k.week !== week) { k.week = week; k.wgifts = 0; }
-    k.pts = Math.min(KHARIS_BANK, k.pts + n);
+    const need = KHARIS_GIFT + KHARIS_MORE * (k.wgifts ?? 0);
+    k.pts = Math.min(need + KHARIS_BANK, k.pts + n);
     if (n >= k.bestN || !k.why) { k.bestN = n; k.why = why; k.god = god; }
-    if (k.pts < KHARIS_GIFT || (k.wgifts ?? 0) >= KHARIS_WEEK || today - (k.last ?? -99) < KHARIS_GAP) return;
-    k.pts -= KHARIS_GIFT; k.gifts++; k.wgifts = (k.wgifts ?? 0) + 1; k.last = today;
+    if (k.pts < need) return;
+    k.pts -= need; k.gifts++; k.wgifts = (k.wgifts ?? 0) + 1; k.last = today;
     const who = k.god ?? this.dearestGod();
     this.giftAmbrosia(who, k.why || "the way you live");
     k.why = ""; k.god = undefined; k.bestN = 0;
@@ -860,17 +861,17 @@ export class GameState {
     this.data.currencies[c] += n; this.say(`+${n} ${c}${why ? `: ${why}` : ""}.`);
   }
   /**
-   * Something moves you: n of a Pathos (fractions add up quietly till they make a whole one). The everyday kind give at
-   * most PATHOS_WEEK a week; `great` (a wedding, your parents grown old, your brother's fate) always count.
+   * Something moves you: n of a Pathos. Fractions add up till they make a whole one (quietly, for the smallest);
+   * `great` moments of a life count whole at once; `daily` keys count once a day. Tuned so a player who seeks Pathos
+   * finds one to three a week: sights at dawn and dusk, the dead fed and laid to rest, songs, talk gone very well or badly.
    */
-  moved(n: number, why: string, great = false) {
+  moved(n: number, why: string, great = false, daily?: string) {
     if (great) { this.earn("Pathos", n, why); return; }
-    const week = Math.floor(this.dayNumber / 7), w = this.data.pathosWeek?.[0] === week ? this.data.pathosWeek : (this.data.pathosWeek = [week, 0]);
-    if (w[1] >= PATHOS_WEEK) return;
-    const t = (this.data.pathosPart ?? 0) + n, whole = Math.min(Math.floor(t + 1e-9), PATHOS_WEEK - w[1]);
-    this.data.pathosPart = whole ? Math.max(0, t - whole) : t;
-    if (whole) { w[1] += whole; this.earn("Pathos", whole, why); }
-    else this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
+    if (daily) { const d = (this.data.pathosDays ??= {}); if (d[daily] === this.dayNumber) return; d[daily] = this.dayNumber; }
+    const t = (this.data.pathosPart ?? 0) + n, whole = Math.floor(t + 1e-9);
+    this.data.pathosPart = t - whole;
+    if (whole) this.earn("Pathos", whole, why);
+    else if (n >= 0.2) this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
   }
   /**
    * A kill for the tale of your hunting (HUNT_KLEOS): it isn't Kleos till it's told, and then only whole points of it,
@@ -878,6 +879,12 @@ export class GameState {
    */
   huntTale(kind: string, name: string) {
     const v = HUNT_KLEOS[kind]; if (!v) return;
+    if (this.witnessed() || th("presence")) { // seen, it needs no telling: the word goes round by itself
+      const t = (this.data.kleosPart ?? 0) + v, whole = Math.floor(t + 1e-9); this.data.kleosPart = t - whole;
+      if (whole) this.earn("Kleos", whole, `people saw you bring down the ${name}`);
+      else this.say(`People saw you bring down the ${name}. (Toward a Kleos: ${Math.round(t * 100)}%)`);
+      return;
+    }
     let e = this.data.untold.find((u) => u.hunt);
     if (!e) this.data.untold.push(e = { why: "", n: 0, hunt: {} });
     e.hunt![name] = (e.hunt![name] ?? 0) + 1; e.n += v;
