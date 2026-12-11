@@ -1829,6 +1829,8 @@ abstract class PlayScene extends Phaser.Scene {
     f.glow.setVisible(lit); for (const t of f.tweens) { if (lit) t.resume(); else t.pause(); }
     o.img.setScale(1).setTint(lit ? 0xffffff : 0x6a6058);
   }
+  /** Cooking at a fire that isn't yours (a camp on the road, an old fire at a landmark, Chiron's): a word, then the pot. */
+  cookAtFire(said: string) { G.say(said); ui(this).openCook("campfire"); }
   /** The campfire: feed it, cook on it, sleep by it. */
   campfireMenu(p: Placed) {
     const u = ui(this), lit = campLit(p), fiber = G.count("Fiber");
@@ -1840,8 +1842,9 @@ abstract class PlayScene extends Phaser.Scene {
     };
     if (fiber >= 1) opts.push({ label: lit ? "Feed it a handful of fiber (+2 hours)" : "Relight it with a handful of fiber (2 hours)", fn: feed(1) });
     if (fiber >= 5) opts.push({ label: `${lit ? "Feed it" : "Relight it with"} 5 fiber (+10 hours)`, fn: feed(5) });
+    if (!lit && fiber >= 1) opts.unshift({ label: "Light it and cook something (1 fiber)", fn: () => { feed(1)(); u.openCook("campfire"); } });
     if (lit) {
-      opts.push({ label: "Cook something", fn: () => { u.closeTalk(); u.openCook("campfire"); } });
+      opts.unshift({ label: "Cook something", fn: () => { u.closeTalk(); u.openCook("campfire"); } });
       opts.push({ label: "Sleep here until dawn", fn: () => { u.closeTalk(); this.campSleep(); } });
     }
     const left = lit ? Math.max(1, Math.round(p.fuel! - G.absHour)) : 0;
@@ -10384,6 +10387,7 @@ class WildScene extends PlayScene {
       const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 14;
       const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(sw ? standDepth(y) : footDepth(y));
       if (solid) this.solidAt(x, y - 4, sw ?? Math.min(img.width - 6, 40), 8);
+      if (key === "pl_Campfire") this.targets.push({ x, y: y + 6, label: "Cook at the fire", act: () => this.cookAtFire("The fire's embers are still warm. You blow them up, and set your pot on the stones.") });
     }
     // Things lying about: the same spots each visit, gone once taken until the season turns.
     const r = rng((screenSeed(G.data.wx, G.data.wy) ^ 0x1a2d) >>> 0);
@@ -12667,6 +12671,7 @@ class WildScene extends PlayScene {
     this.add.image(mx, my, "cavemouth").setDepth(standDepth(my + 5)); this.solidAt(mx, my - 2, 30, 14);
     const fx = 17 * TILE + 8, fy = 12 * TILE + 14;
     this.add.image(fx, fy, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(fy)); this.solidAt(fx, fy - 4, 12, 6);
+    this.targets.push({ x: fx, y: fy + 6, label: "Cook at Chiron's fire", act: () => this.cookAtFire("The old centaur nods you to the fire. \"Cook, if you like. Mind the hot stones.\"") });
     const x = 23 * TILE + 8, y = 12 * TILE + 14;
     const img = this.add.image(x, y, "chiron", 0).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 4, 16, 6); this.chironImg = img;
     this.time.addEvent({ delay: 1500, loop: true, callback: () => { if (img.active) img.setFrame(Math.random() < 0.4 ? 1 : 0); } });
@@ -13842,6 +13847,7 @@ class WildScene extends PlayScene {
         this.tweens.add({ targets: g.glow, alpha: 0.25, scale: 2, yoyo: true, repeat: -1, duration: 420 });
         this.tweens.add({ targets: g.fire, scaleY: 1.06, yoyo: true, repeat: -1, duration: 260 });
         spots = ring(ax, ay, 17);
+        if (!def.hostile) this.targets.push({ x: ax, y: ay + 10, get label() { return g.fire?.active && !g.afraid && !g.leaving && !g.gone && g.fire.alpha > 0.5 ? "Cook at their fire" : ""; }, act: () => this.cookAtFire("They make room for you at their fire, and someone shifts the pot so yours can go on the stones.") });
       } else if (def.activity === "argue") {
         g.stone = this.add.image(ax, ay + 2, "items", "Stone").setDepth(ay + 2).setScale(0.8);
         spots = [[ax - 11, ay], [ax + 11, ay]];
