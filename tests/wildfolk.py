@@ -1,12 +1,12 @@
 # The wild folk (wildfolk.ts): chance meetings with nymphs, satyrs and merfolk; centaurs in their moods; the four lairs.
-# Sections (args): meet, thief, centaur, lair. Hooks: WILDFOLK_PCT/KIND, CENTAUR_MOOD, LAIR_PCT/KIND.
+# Sections (args): meet, centaur, lair (the thief: tests/satyrs.py). Hooks: WILDFOLK_PCT/KIND, CENTAUR_MOOD, LAIR_PCT/KIND.
 # Shots: /home/claude/test/folk_<id>.png (zoom 3 on the folk).
 import asyncio, sys, os
 sys.path.insert(0, "tests")
 from wayfarers import setup, U, Wd
 from playwright.async_api import async_playwright
 os.makedirs("/home/claude/test", exist_ok=True)
-SECTIONS = sys.argv[1:] or ["meet", "thief", "centaur", "lair"]
+SECTIONS = sys.argv[1:] or ["meet", "centaur", "lair"]  # (the thief is in tests/satyrs.py now)
 N = [10]
 
 async def go(pg, terrain, clock, hooks):
@@ -56,21 +56,6 @@ async def main():
                 print("   ->", (await pick(pg, first))[:260])
                 if mid == "nereid": print("   ->", (await pick(pg, "Offer"))[:220])
                 print("   done:", await pg.evaluate(f"{Wd}.folkMeet.done"), "| favor:", await pg.evaluate("JSON.stringify({A:G.data.favor.Artemis,D:G.data.favor.Dionysus,P:G.data.favor.Poseidon})"))
-        if "thief" in SECTIONS:
-            for catch in [True, False]:
-                await pg.evaluate("G.data.slots=G.data.slots.map(()=>null); G.addItem('Honey',3); G.addItem('Amber',1); G.data.selected=5; 0")
-                await go(pg, 1, 10, "{WILDFOLK_PCT:100, WILDFOLK_KIND:'thief', LAIR_PCT:0}")
-                await pg.wait_for_timeout(1500)
-                st = await pg.evaluate(f"(()=>{{ const f={Wd}.folkMeet; return f ? {{item:f.item, run:!!f.run}} : null }})()")
-                print(f"== thief ({'caught' if catch else 'escapes'}):", st, "|", await pg.evaluate("window._log.slice(-1)[0]"))
-                if not st: continue
-                if catch:
-                    for _ in range(20):
-                        await pg.evaluate(f"(()=>{{ const s={Wd}, f=s.folkMeet; if (f && f.run) s.player.setPosition(f.imgs[0].x+4, f.imgs[0].y); }})()"); await pg.wait_for_timeout(150)
-                        if not await pg.evaluate(f"!!{Wd}.folkMeet.run"): break
-                else:
-                    await pg.evaluate(f"{Wd}.folkMeet.run.left = 0.1"); await pg.wait_for_timeout(500)
-                print("   ", await pg.evaluate("window._log.slice(-2).join(' | ')"), "| honey", await pg.evaluate("G.count('Honey')"), "amber", await pg.evaluate("G.count('Amber')"), "| heap", await pg.evaluate("JSON.stringify(G.data.satyrHeap||[])"), "stolen", await pg.evaluate("G.data.myth.satyrs?.stolen"))
         if "centaur" in SECTIONS:
             for mood in ["wounded", "hunter", "sage", "band", "curious"]:
                 await pg.evaluate("G.addItem('Wine',2); G.addItem('Yarrow',1); 0")

@@ -2134,7 +2134,12 @@ abstract class PlayScene extends Phaser.Scene {
     else if (this.cursorMode && !this.cursorInReach()) this.tooFar();
   }
   /** Space or a left click: work with what you hold. */
+  /** A click (or Space) while a thief has hold of you: you grab for him. (WildScene.) */
+  thiefClick(): boolean { return false; }
+  /** A swing that finds none of the creatures: does it find one of the wild folk (a satyr)? (WildScene.) */
+  strikeFolk(_aim: number, _reach: number, _armed: boolean, _power: boolean): boolean { return false; }
   useNow() {
+    if (this.thiefClick()) return;
     if (this.spellOn("flight") && !this.pet?.riding) { this.endSpell(); return; } // come down out of the air
     if (this.beastForm) { if (this.beastForm !== "deer" && this.creatureAhead()) this.tryStrike(null); else G.say(this.beastForm === "deer" ? "A deer's hooves can carry nothing and hold nothing. You will be yourself again in time." : "Paws can't hold anything. Space bites or strikes whatever is in front of you."); return; }
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
@@ -3283,6 +3288,10 @@ abstract class PlayScene extends Phaser.Scene {
     if (pw?.lunge) { this.player.setVelocity(Math.cos(aim) * pw.lunge, Math.sin(aim) * pw.lunge); this.knock = 0.12; } // the lunge carries you in
     const recover = () => { this.swingReady = now + st.recover * (pw ? 1.4 : 1) * (slowNow() ? 0.5 : 1) * 1000; };
     if (!a || TAME.has(a.kind) || Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) > reach + 6) {
+      if (this.strikeFolk(aim, reach + 6, weapon || !!tool, !!pw)) {
+        if (weapon || pw) { if (labor(EFFORT.strike * (pw?.cost ?? 1), 1, "Thymos") === null) return true; recover(); SOUND.sfx("grunt"); }
+        return true;
+      }
       if ((weapon || pw) && !(a && TAME.has(a.kind))) {
         if (labor(EFFORT.strike * (pw?.cost ?? 1), 0.5, "Thymos") === null) return true;
         recover(); SOUND.sfx("grunt"); SOUND.sfx("loose");
@@ -8894,7 +8903,7 @@ interface WayGroup {
   seed?: number;
 }
 /** A beast's hunt: stalking its quarry, running it down, at its kill, or mauling someone it has dragged down. */
-interface Hunt { prey?: Animal; w?: Wayfarer; g?: WayGroup; phase: "stalk" | "run" | "feed" | "maul"; t: number; dur: number; bit?: number; sure?: boolean;
+interface Hunt { angry?: boolean; prey?: Animal; w?: Wayfarer; g?: WayGroup; phase: "stalk" | "run" | "feed" | "maul"; t: number; dur: number; bit?: number; sure?: boolean;
   /** A packmate's part in the hunt: the one who leads it, which side it circles to, and (at the kill) eating beside the one who caught it. */
   lead?: Animal; side?: number; helper?: boolean }
 /** Something dead lying out in the wild, left by a hunter: carrion birds circle and come down, jackals wait their turn. */
@@ -8925,6 +8934,12 @@ const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || 
  * One satyr's footwork at time t (seconds): which frame, how high off the ground (whole pixels, in hops),
  * a sideways shuffle, and which way he faces. A bar of eight counts: step-step, kick, step-step, a turn, then a leap.
  */
+/** Beasts that, maddened, may turn on someone else nearby; how likely, each time they pass close; how far off folk see a charge and run. */
+const ANGRY_TURN = new Set<string>(["wolf", "boar", "bear", "lion", "bull", "jackal", "ram", "centaur", "gcrab", "gscorpion", "nemean"]);
+const ANGRY_TURN_CHANCE = 0.55, ANGRY_FEAR = 170;
+/** The satyr thief: how long he holds you, his dancing pace (a little under a walk), and what he calls back. */
+const THIEF_HOLD = 1.8, THIEF_PACE = 46;
+const THIEF_JEERS = ["Over his shoulder: \"Too slow, too slow!\"", "He stops to waggle his tail at you.", "\"Catch me, catch me!\" he sings.", "He kicks up his heels and laughs at you."];
 function satyrStep(t: number, who: number): { frame: number; lift: number; dx: number; flip: boolean; spin?: boolean } {
   const beat = t * 3, n = Math.floor(beat), ph = beat - n, count = ((n % 8) + 8) % 8, wild = (who * 7 + Math.floor(n / 8)) % 3;
   const hop = Math.round(Math.sin(ph * Math.PI) * 2); // a little bounce on every count
@@ -10674,6 +10689,7 @@ class WildScene extends PlayScene {
       this.danceT += dt * (G.isDay ? 1 : 1.5);
       const cx = REVEL.x * TILE + 8, cy = REVEL.y * TILE + 8;
       this.satyrs.forEach((s, i) => {
+        if (s.getData("down")) return;
         const g = revelSpot(this.danceT, i, this.satyrs.length), fr = mythRec("satyrs").folk?.[i], wildOne = !!fr && fr.rel <= WILD_REL && !this.paused;
         const st = satyrStep(this.danceT * 1.1 * (wildOne ? 1.8 : 1) + i * 0.9, i);
         let gx = Math.round(cx + g.x + st.dx), gy = Math.round(cy + g.y);
@@ -12083,7 +12099,8 @@ class WildScene extends PlayScene {
     this.cycAfterBlind(outside);
   }
   // ---------------------------------------------------------------- the wild folk (wildfolk.ts)
-  folkMeet?: { m: Meeting; imgs: Phaser.GameObjects.Image[]; name: string; done: boolean; t: number; item?: string; run?: { gx: number; gy: number; left: number }; sang?: boolean };
+  folkMeet?: { m: Meeting; imgs: Phaser.GameObjects.Image[]; name: string; done: boolean; t: number; item?: string; run?: { x: number; y: number; gx: number; gy: number; left: number; empty?: boolean; pause: number; next: number }; grab?: { t: number; ax: number; ay: number }; sang?: boolean };
+  satyrWar = false;
   lairFolk: Phaser.GameObjects.Image[] = [];
   /** A free dry tile at least `far` px from you, as a pixel point; null if none turns up. */
   folkLand(far = 140): [number, number] | null {
@@ -13012,21 +13029,42 @@ class WildScene extends PlayScene {
     if (fm) {
       fm.t += dt;
       if (fm.m.id === "piper" && !fm.done) fm.imgs[0]?.setFrame(Math.floor(fm.t * 2.5) % 2);
-      if (fm.run && fm.imgs[0]?.active) {
-        const s = fm.imgs[0], run = fm.run, d = Math.hypot(run.gx - s.x, run.gy - s.y);
-        run.left -= dt; s.setFrame(Math.floor(fm.t * 8) % 2);
-        if (Math.hypot(s.x - this.player.x, s.y - this.player.y) < 16 && !this.paused) {
-          fm.run = undefined; fm.done = true; G.addOrDrop(fm.item!, 1);
-          G.note("justice"); G.say(`You catch him by the tail! He squeals, drops your ${ITEMS[fm.item!].name.toLowerCase()}, and bounds away laughing. (It's back in your pack.)`);
-          if (Math.random() < 0.5) this.time.delayedCall(600, () => G.say(`Over his shoulder: "Fair's fair!" Something lands in the grass. (${give("Wine", 1)})`));
-          this.tweens.add({ targets: s, alpha: 0, x: s.x + (s.x < this.player.x ? -60 : 60), duration: 900, onComplete: () => s.destroy() });
-        } else if (d < 6 || run.left <= 0) {
+      if (fm.grab && fm.imgs[0]?.active && !this.paused) {
+        // He has hold of you: you're pulled this way and that where you stand.
+        const s = fm.imgs[0], g = fm.grab, side = s.x < g.ax ? -1 : 1, tug = Math.sin(fm.t * 26) > 0 ? 1 : -1;
+        this.player.setVelocity(0, 0).setPosition(g.ax - side * (tug > 0 ? 1 : 0), g.ay); this.knock = Math.max(this.knock, 0.05);
+        s.setPosition(g.ax + side * (11 + (tug > 0 ? 1 : 0)), g.ay + 1).setFrame(tug > 0 ? 2 : 0).setFlipX(side > 0).setDepth(g.ay + 9);
+        if ((g.t -= dt) <= 0) {
+          fm.grab = undefined;
+          const item = this.thiefLoot();
+          if (item) { G.removeItem(item, 1); fm.item = item; SOUND.sfx("grab"); G.say(`He tears free with your ${ITEMS[item].name.toLowerCase()} and dances off! After him!`); }
+          else G.say("He finds nothing worth the taking, blows a raspberry, and dances off.");
+          this.thiefRun(!item);
+        }
+      } else if (fm.run && fm.imgs[0]?.active) {
+        // A dance-run: hops and kicks on the way, a pause now and then to jeer, never quite as fast as you can run.
+        const s = fm.imgs[0], run = fm.run, d = Math.hypot(run.gx - run.x, run.gy - run.y);
+        if (!this.paused) run.left -= dt;
+        const st = satyrStep(fm.t * 1.6, 2);
+        if (!run.empty && run.left < 29 && Math.hypot(run.x - this.player.x, run.y - this.player.y) < 16 && !this.paused) this.catchThief(); // (not in the first second, as he breaks away)
+        else if (d < 6 || run.left <= 0) {
           fm.run = undefined; fm.done = true; s.destroy();
-          const item = fm.item!, sat = G.data.myth.satyrs;
-          if (sat && !sat.stolen) sat.stolen = item; else (G.data.satyrHeap ??= []).push(item);
-          G.say(`The satyr is gone, and your ${ITEMS[item].name.toLowerCase()} with him. ${sat && sat.stolen === item ? "Satyrs everywhere know each other: perhaps the revel will give it back." : "Wherever satyrs keep what they take, it's there now."}`);
-        } else {
-          const sp = 64 * dt / d; s.x += (run.gx - s.x) * sp; s.y += (run.gy - s.y) * sp; s.setFlipX(run.gx < s.x).setDepth(s.y + 8);
+          const item = fm.item;
+          if (item) {
+            const sat = G.data.myth.satyrs;
+            if (sat && !sat.stolen) sat.stolen = item; else (G.data.satyrHeap ??= []).push(item);
+            G.say(`The satyr is gone, and your ${ITEMS[item].name.toLowerCase()} with him. ${sat && sat.stolen === item ? "Satyrs everywhere know each other: perhaps the revel will give it back." : "Wherever satyrs keep what they take, it's there now."}`);
+          }
+        } else if (!this.paused) {
+          if (run.pause > 0) { run.pause -= dt; if (run.pause <= 0) run.next = 2.5 + Math.random() * 2.5; }
+          else {
+            const sp = Math.min(d, (THIEF_PACE + (st.frame === 3 ? 18 : 0)) * dt); run.x += (run.gx - run.x) / d * sp; run.y += (run.gy - run.y) / d * sp;
+            if ((run.next -= dt) <= 0 && !run.empty && Math.hypot(run.x - this.player.x, run.y - this.player.y) > 60) { run.pause = 0.7; s.setFlipX(this.player.x < run.x); this.time.delayedCall(80, () => { if (s.active && Math.hypot(s.x - this.player.x, s.y - this.player.y) < 320) G.say(pick(THIEF_JEERS)); }); }
+          }
+          const jeer = run.pause > 0;
+          s.setPosition(Math.round(run.x + (jeer ? 0 : st.dx * 0.5)), Math.round(run.y - (jeer ? Math.abs(Math.sin(fm.t * 12)) * 2 : st.lift)))
+            .setFrame(jeer ? 2 : st.frame).setDepth(run.y + 8);
+          if (!jeer) s.setFlipX(run.gx < run.x);
         }
       }
     }
@@ -13035,6 +13073,7 @@ class WildScene extends PlayScene {
     if (lair && this.lairFolk.length) {
       for (let i = 0; i < this.lairFolk.length; i++) {
         const f = this.lairFolk[i];
+        if (f.getData("down")) continue;
         if (lair.id === "den") {
           // A jig on the spot: hops, kicks and the odd leap, each to his own beat, wilder by night. A satyr wild with
           // you dances your way instead, and kicks.
@@ -13146,19 +13185,100 @@ class WildScene extends PlayScene {
     else if (dd > 1) frame = Math.floor(st.wt / 0.3) % 2;
     s.setFrame(frame).setDepth(footDepth(s.y)).setAlpha(shy ? 0.4 : 0.9 + 0.1 * Math.sin(this.time.now / 500 + i));
   }
-  /** A satyr snatches something from your pack and runs for it: catch him before he's gone. */
+  /**
+   * A satyr springs on you from behind and has his hand in your pack: for a moment he holds you where you stand,
+   * tugging, and you can grab him (click him, Space or E). If you don't, he tears free with something and dances off
+   * for a way out of the land, and you can run him down before he gets there.
+   */
   satyrSnatch(m: Meeting) {
     if (this.folkMeet || !this.player?.active) return;
+    if (!this.thiefLoot()) return;
+    const side = Math.random() < 0.5 ? -1 : 1, sx = this.player.x + side * 11, sy = this.player.y + 1;
+    const img = this.add.image(sx, sy, "satyr", 0).setOrigin(0.5, 0.5).setDepth(sy + 8).setFlipX(side > 0);
+    const fm = this.folkMeet = { m, imgs: [img], name: "", done: false, t: 0, grab: { t: THIEF_HOLD, ax: this.player.x, ay: this.player.y } };
+    SOUND.sfx("grab"); this.cameras.main.shake(120, 0.003);
+    G.say(`${m.seen} A satyr has hold of you, his hand in your pack! Grab him, quick! (Click him, or E)`);
+    const sc = this;
+    this.targets.push({ get x() { return img.x; }, get y() { return img.y + 4; }, get label() { return fm.grab && img.active ? "Grab the satyr!" : ""; }, act: () => sc.catchThief() });
+  }
+  /**
+   * Striking at a satyr. The one with his hand in your pack, you simply grab. Any other blow is a blow: he reels, and
+   * after three (two with a power move) he bolts howling from the land for today; and every satyr here turns on you.
+   */
+  strikeFolk(aim: number, reach: number, armed: boolean, power: boolean): boolean {
+    const fm = this.folkMeet, thief = fm?.m.id === "thief" ? fm.imgs[0] : undefined;
+    const all: Phaser.GameObjects.Image[] = [...this.satyrs, ...(this.rec.lair?.id === "den" ? this.lairFolk : []), ...(fm && fm.m.kind === "satyr" && !fm.done ? fm.imgs : []), ...(thief ? [thief] : [])];
+    const near = all.filter((i) => i.active && i.visible && !i.getData("down") && Math.hypot(i.x - this.player.x, i.y - this.player.y) <= reach + 4
+      && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(i.y - this.player.y, i.x - this.player.x) - aim)) <= 1.3)
+      .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y));
+    const img = near[0]; if (!img) return false;
+    if (img === thief && (fm!.grab || !armed)) { this.catchThief(); return true; }
+    if (!armed) return false;
+    SOUND.sfx("hit"); img.setTint(0xff7a6a); this.time.delayedCall(140, () => img.active && img.clearTint());
+    const ang = Math.atan2(img.y - this.player.y, img.x - this.player.x);
+    const hp = ((img.getData("hp") as number | undefined) ?? 3) - (power ? 2 : 1); img.setData("hp", hp);
+    if (img === thief && fm?.run) { fm.run.x += Math.cos(ang) * 8; fm.run.y += Math.sin(ang) * 8; }
+    else if (img.getData("bx") !== undefined) img.setData("bx", (img.getData("bx") as number) + Math.cos(ang) * 8).setData("by", (img.getData("by") as number) + Math.sin(ang) * 8);
+    else if (img.getData("wx") !== undefined) img.setData("wx", (img.getData("wx") as number) + Math.cos(ang) * 8).setData("wy", (img.getData("wy") as number) + Math.sin(ang) * 8);
+    if (img === thief && fm?.item) { G.addOrDrop(fm.item, 1); G.say(`Your blow knocks your ${ITEMS[fm.item].name.toLowerCase()} out of his hands! (It's back in your pack.)`); fm.item = undefined; if (fm.run) fm.run.empty = true; }
+    if (hp <= 0) this.satyrDown(img, ang);
+    else G.say(pick(["The satyr yelps and reels!", "You catch the satyr a blow. He bleats with rage!", "The satyr staggers, clutching his head."]));
+    this.satyrsTurn();
+    return true;
+  }
+  /** Beaten, a satyr bolts howling, out of the land for today. */
+  satyrDown(img: Phaser.GameObjects.Image, ang: number) {
+    img.setData("down", true);
+    const fm = this.folkMeet; if (fm && fm.imgs.includes(img)) { fm.done = true; fm.run = undefined; fm.grab = undefined; }
+    const i = this.satyrs.indexOf(img); if (i >= 0) this.danceShadows[i]?.setVisible(false);
+    (img.getData("sh") as Phaser.GameObjects.Image | undefined)?.setVisible(false);
+    G.say("The satyr goes sprawling, scrambles up howling for his brothers, and runs for his life.");
+    G.earn("Hubris", 1, "you beat one of Dionysus' satyrs", "Dionysus");
+    this.tweens.add({ targets: img, x: img.x + Math.cos(ang) * 160, y: img.y + Math.sin(ang) * 120, alpha: 0, duration: 1600, onComplete: () => img.setVisible(false) });
+  }
+  /** Strike one and they're all on you: the revel's and the den's satyrs go wild (they dance at you and kick). */
+  satyrsTurn() {
+    const first = !this.satyrWar; this.satyrWar = true;
+    let any = false;
+    if (this.satyrs.length) for (const fr of mythRec("satyrs").folk ?? []) { fr.rel = Math.min(fr.rel, WILD_REL); any = true; }
+    if (this.rec.lair?.id === "den" && this.lairFolk.length) for (const fr of this.rec.lair.folk ?? []) { fr.rel = Math.min(fr.rel, WILD_REL); any = true; }
+    const fm = this.folkMeet;
+    if (fm && fm.m.kind === "satyr" && fm.m.id !== "thief" && !fm.done) { fm.done = true; for (const i of fm.imgs) this.tweens.add({ targets: i, alpha: 0, duration: 900, onComplete: () => i.destroy() }); }
+    if (first) { G.addFavor("Dionysus", -1); if (any) this.time.delayedCall(300, () => G.say("A howl goes up, and every satyr here turns on you! (Gifts may calm them; or get clear.)")); }
+  }
+  /** What a thief can take: not what you hold, not tools or what you wear. */
+  thiefLoot() {
     const pick = G.data.slots.map((s, i) => [s, i] as const).filter(([s, i]) => s && i !== G.data.selected && ITEMS[s.id]?.kind !== "tool" && !WEAR[s.id] && s.id !== MESSAGE_ITEM);
-    if (!pick.length) return;
-    const [slot] = pick[Math.floor(Math.random() * pick.length)];
-    const item = slot!.id; G.removeItem(item, 1);
-    const ang = Math.random() * Math.PI * 2, sx = this.player.x + Math.cos(ang) * 18, sy = this.player.y + Math.sin(ang) * 18;
-    const gx = this.player.x < WW * 8 ? WW * TILE + 20 : -20, gy = Phaser.Math.Clamp(sy + (Math.random() - 0.5) * 160, 30, WH * TILE - 30);
-    const img = this.add.image(sx, sy, "satyr", 0).setDepth(sy + 8);
-    this.folkMeet = { m, imgs: [img], name: "", done: false, t: 0, item, run: { gx, gy, left: 16 } };
-    SOUND.sfx("grab");
-    G.say(`${m.seen} A satyr has your ${ITEMS[item].name.toLowerCase()} and is off with it! Catch him!`);
+    return pick.length ? pick[Math.floor(Math.random() * pick.length)][0]!.id : undefined;
+  }
+  thiefClick() {
+    const fm = this.folkMeet; if (!fm?.grab || !fm.imgs[0]?.active) return false;
+    const [lx, ly] = this.lookPoint();
+    if (this.cursorMode && Math.hypot(lx - fm.imgs[0].x, ly - fm.imgs[0].y) > 26) return false;
+    this.catchThief(); return true;
+  }
+  /** You have him: by the wrist before he could take anything, or by the tail with your things. */
+  catchThief() {
+    const fm = this.folkMeet, s = fm?.imgs[0]; if (!fm || !s?.active || fm.run?.empty) return;
+    SOUND.sfx("grab"); G.note("justice");
+    if (fm.grab) G.say(`You catch his wrist before he can pull his hand out of your pack! He yelps, wriggles free with nothing, and bounds away laughing.`);
+    else if (fm.item) {
+      G.addOrDrop(fm.item, 1);
+      G.say(`You catch him by the tail! He squeals, drops your ${ITEMS[fm.item].name.toLowerCase()}, and bounds away laughing. (It's back in your pack.)`);
+      if (Math.random() < 0.5) this.time.delayedCall(600, () => G.say(`Over his shoulder: "Fair's fair!" Something lands in the grass. (${give("Wine", 1)})`));
+    }
+    fm.item = undefined; fm.grab = undefined; fm.done = true;
+    this.thiefRun(true);
+  }
+  /** Off he goes, dancing, for the way out of the land farthest from you. */
+  thiefRun(empty: boolean) {
+    const fm = this.folkMeet, s = fm?.imgs[0]; if (!fm || !s) return;
+    const gs = this.wayGates();
+    const far = gs.length ? gs.map((q) => ({ q, d: Math.hypot(q.off[0] - this.player.x, q.off[1] - this.player.y) + Math.random() * 120 })).sort((a, b) => b.d - a.d)[0].q.off
+      : [this.player.x < WW * 8 ? WW * TILE + 20 : -20, s.y] as [number, number];
+    fm.run = { x: s.x, y: s.y, gx: far[0], gy: far[1], left: 30, empty, pause: 0, next: 2 + Math.random() * 2 };
+    // He springs clear of you first.
+    const d = Math.hypot(far[0] - s.x, far[1] - s.y) || 1; fm.run.x += (far[0] - s.x) / d * 14; fm.run.y += (far[1] - s.y) / d * 14;
   }
 
   /** Speaking with one of the wild folk: what each wants, and what comes of it. */
@@ -13985,6 +14105,7 @@ class WildScene extends PlayScene {
   predation(dt: number) {
     if (this.paused) return;
     for (const [a, h] of [...this.hunts]) this.huntStep(a, h, dt);
+    if ((this.angerT -= dt) <= 0) { this.angerT = 0.4; this.angryTurns(); }
     const owned = this.owned(), taken = new Set<unknown>();
     for (const h of this.hunts.values()) taken.add(h.prey ?? h.w);
     for (const a of this.animals) {
@@ -14018,6 +14139,35 @@ class WildScene extends PlayScene {
     }
   }
 
+  angerT = 0;
+  turnedAt = new Map<Animal, number>();
+  /**
+   * A beast that's angry (charging you, or hurt and fighting) and finds someone else in its way may go for them
+   * instead: a traveler, a herder, a pilgrim, closer to it than you are. It runs them down and mauls them like a hunting
+   * beast does (so you can drive it off them), unless they're hunters or soldiers, who stand and drive it off.
+   */
+  angryTurns() {
+    const now = this.time.now, owned = this.owned();
+    for (const a of this.animals) {
+      if (!ANGRY_TURN.has(a.kind) || !this.alive(a) || a.appeased || this.hunts.has(a) || owned.has(a) || a === this.monster) continue;
+      if (a.state !== "charge" && a.state !== "recoil") continue;
+      if (now < (this.turnedAt.get(a) ?? 0)) continue;
+      const dp = Math.hypot(this.player.x - a.sprite.x, this.player.y - a.sprite.y);
+      for (const g of this.ways) {
+        if (g.def.hostile || g.gone) continue;
+        const w = g.people.find((p) => !p.lying && p.sprite.visible && Math.hypot(p.sprite.x - a.sprite.x, p.sprite.y - a.sprite.y) < Math.min(52, dp - 12));
+        if (!w) continue;
+        this.turnedAt.set(a, now + 6000);
+        if (Math.random() * 100 > ((globalThis as { ANGRY_PCT?: number }).ANGRY_PCT ?? ANGRY_TURN_CHANCE * 100)) break;
+        this.hunts.set(a, { w, g, phase: "run", t: 0, dur: 0, sure: true, angry: true });
+        a.state = "stalk"; a.angry = 14;
+        if (Math.hypot(w.sprite.x - this.player.x, w.sprite.y - this.player.y) < 320) G.say(`The maddened ${beast(a.kind)} swerves and goes for ${g.met ? w.folk.name : `one of ${theTitle(g.def.title)}`} instead!`);
+        if (!g.afraid) this.wayFear(g, a.sprite, "beast", beast(a.kind));
+        return;
+      }
+    }
+  }
+
   /** The pack breaks cover together: one roll for the run, better the more of them there are. */
   packRun(lead: Animal) {
     const h = this.hunts.get(lead); if (!h) return;
@@ -14036,7 +14186,7 @@ class WildScene extends PlayScene {
       this.hunts.delete(a);
       if (h.phase === "feed" && h.prey && !h.helper && !this.feeders(h.prey, a).length) this.leaveKill(a, h.prey, true);
       else if (h.phase === "feed" && h.prey && !h.helper) { const [m] = this.feeders(h.prey, a); const mh = this.hunts.get(m); if (mh) mh.helper = false; } // another of the pack has it now
-      if (h.phase === "maul" && h.w && h.g) this.rescued(a, h.w, h.g);
+      if (h.phase === "maul" && h.w && h.g) this.rescued(a, h.w, h.g, h.angry);
       a.hungerT = 30 + Math.random() * 30;
       return;
     }
@@ -14059,7 +14209,7 @@ class WildScene extends PlayScene {
       a.sprite.setVelocity(0, 0); a.sprite.setFlipX(dx < 0);
       if ((h.bit = (h.bit ?? 0) - dt) <= 0) { h.bit = 1.4 + Math.random(); a.sprite.x += dx > 0 ? 2 : -2; if (near(a.sprite, 260)) SOUND.sfx("hit"); if (Math.random() < 0.4) w.say(pick(["Help!", "Help me!", "Aah!"])); }
       // You come at it: it leaves him and turns on you.
-      if (near(a.sprite, 64)) { this.hunts.delete(a); a.rolled = true; a.charge(6); this.rescued(a, w, g); return; }
+      if (near(a.sprite, 64) && (!h.angry || h.t > 2)) { this.hunts.delete(a); a.rolled = true; a.charge(6); this.rescued(a, w, g, h.angry); return; }
       if (h.t > h.dur) {
         // No one came. It leaves him lying there, hurt, and slinks off.
         g.mauled = w; w.say("...help...");
@@ -14127,7 +14277,8 @@ class WildScene extends PlayScene {
       for (const [m, mh] of [...this.hunts]) if (m !== a && mh.w === w) { this.hunts.delete(m); m.hungerT = 60; m.state = "walk"; m.tx = w.sprite.x + (m.sprite.x - w.sprite.x) * 2; m.ty = w.sprite.y + (m.sprite.y - w.sprite.y) * 2; m.timer = 2; } // the rest circle off
       w.lying = true; w.walk([]); w.hold = 0; w.say(pick(["Help!", "Gods!", "Aaah!"]));
       h.phase = "maul"; h.t = 0; h.dur = 11 + Math.random() * 5; a.sprite.setVelocity(0, 0).setPosition(w.sprite.x + (dx > 0 ? -9 : 9), w.sprite.y + 1);
-      if (near(w.sprite, 320)) G.say(`The ${beast(a.kind)} drags ${g.met ? w.folk.name : `one of ${theTitle(g.def.title)}`} down! (Drive it off!)`);
+      const who = g.met ? w.folk.name : `one of ${theTitle(g.def.title)}`;
+      if (near(w.sprite, 320)) G.say(["boar", "bull", "ram"].includes(a.kind) ? `The ${beast(a.kind)} knocks ${who} flat and goes at them where they lie! (Drive it off!)` : `The ${beast(a.kind)} drags ${who} down! (Drive it off!)`);
     }
   }
 
@@ -14285,7 +14436,15 @@ class WildScene extends PlayScene {
   }
 
   /** You drove the beast off someone it had dragged down: up they get, bloodied, and they don't forget it. */
-  rescued(a: Animal, w: Wayfarer, g: WayGroup) {
+  rescued(a: Animal, w: Wayfarer, g: WayGroup, angry = false) {
+    if (angry) { // it was after you to begin with: no thanks for that
+      this.time.delayedCall(1200, () => {
+        if (g.gone || !w.sprite.active) return;
+        w.lying = false; g.mauled = undefined; w.say(pick(["Keep that thing away from me!", "Gods, my leg!", "Get it off! Get it away!"]));
+        G.say(`${w.folk.name} scrambles up, bloodied, and limps off as fast as ${w.folk.female ? "she" : "he"} can.`); g.afraid = false; this.wayFear(g, a.sprite, "beast", beast(a.kind));
+      });
+      return;
+    }
     if (g.done.saved !== undefined) { this.time.delayedCall(1200, () => { if (!g.gone && w.sprite.active) { w.lying = false; g.mauled = undefined; } }); return; }
     g.done.saved = G.dayNumber;
     this.time.delayedCall(1200, () => {
@@ -14326,7 +14485,7 @@ class WildScene extends PlayScene {
       if (!a.sprite.active || a.appeased || a.state === "dead" || a.state === "gone" || a.kind === "brigand") continue;
       const m = a === this.monster || isMonster(a.kind);
       const dead = isDead(a.kind);
-      const r = m ? 120 : dead ? 100 : a.state === "charge" || a.state === "recoil" ? 90 : (this.hunts.get(a)?.phase === "run" || this.hunts.get(a)?.phase === "maul") ? 110 : 0;
+      const r = m ? 120 : dead ? 100 : a.state === "charge" || a.state === "recoil" ? ANGRY_FEAR : (this.hunts.get(a)?.phase === "run" || this.hunts.get(a)?.phase === "maul") ? 110 : 0;
       if (r && close(a.sprite, r)) { this.wayFear(g, a.sprite, dead ? "dead" : "beast", beast(a.kind)); return; }
     }
   }

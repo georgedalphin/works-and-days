@@ -182,6 +182,8 @@ export class Animal {
   appeased = false;
   /** Asleep (lulled by a song or a draught): it lies still, notices nothing, and wakes when struck or when the time runs out. */
   sleepT = 0;
+  /** Seconds of fury: it went for someone else in the heat of a charge, and won't shy from you till it cools. */
+  angry = 0;
   /** Unseen in cover (sightTick in main.ts): drawn invisible until you spot it; seen until seenUntil (scene time); next look at sightT. */
   hidden = false; seenUntil = 0; sightT = 0; spotSaid = false; spotX = 0; spotY = 0;
   /** Seconds to its next small sound (creatureCall). */
@@ -277,7 +279,8 @@ export class Animal {
       this.decide(this);
     }
     if (this.state === "charge" || this.state === "recoil") { this.hunt(dt, player, dist); this.animate(dt); return; }
-    if (d.scare && this.state !== "flee" && !this.appeased) {
+    if (this.angry > 0) this.angry -= dt;
+    if (d.scare && this.state !== "flee" && !this.appeased && this.angry <= 0) { // (a beast in a fury, gone for someone else, doesn't shy from you)
       if (dist < d.scare * scareMult) {
         for (const a of this.flock.length ? this.flock : [this]) if (a.state !== "flee" && a.state !== "gone") a.bolt(player);
       }
