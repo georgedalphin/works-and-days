@@ -61,7 +61,16 @@ const MERIT_KILL: Record<string, [number, string, string?]> = {
   siren: [5, "the siren you overcame", "Poseidon"], lion: [4, "the lion you slew", "Zeus"], skeleton: [2, "the restless dead you laid down", "Hades"],
 };
 const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divine folk", "Dionysus"];
-const KHARIS_GIFT = 30, KHARIS_MONTH = 4;
+/**
+ * Kharis fills toward a gift of Ambrosia at KHARIS_GIFT points (and holds no more than KHARIS_BANK); a gift comes at most
+ * KHARIS_WEEK times in a week (7 days) and never within KHARIS_GAP days of the last: a good, dutiful player sees one or
+ * two a week.
+ */
+const KHARIS_GIFT = 40, KHARIS_BANK = 60, KHARIS_WEEK = 2, KHARIS_GAP = 2;
+/** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
+export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1 };
+/** Pathos from things that move you: at most PATHOS_WEEK whole points a week from the everyday ones (the great moments of a life aren't counted). */
+const PATHOS_WEEK = 3;
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
   /** A bee tree's swarm taken (or lost) this year. */
@@ -234,8 +243,10 @@ export interface SaveData {
   favorPts: Record<string, number>;
   /** Kharis: grace building toward the next gift of Ambrosia (state.ts merit). best: each god's highest favor yet. */
   /** Kleos for deeds no one saw, waiting to be told at the inn; whose order your Hubris offended; humble acts toward Indignity; sights that moved you (Pathos, once each). */
-  untold: { why: string; n: number }[]; offended: Record<string, number>; humble: number; awe: Record<string, number>; toldDay: number; confessed?: number;
-  kharis: { pts: number; month: number; gifts: number; days: Record<string, number>; why: string; god?: string; bestN: number; best: Record<string, number> };
+  untold: { why: string; n: number; hunt?: Record<string, number> }[]; offended: Record<string, number>; humble: number; awe: Record<string, number>; toldDay: number; confessed?: number;
+  kharis: { pts: number; month: number; gifts: number; days: Record<string, number>; why: string; god?: string; bestN: number; best: Record<string, number>; week?: number; wgifts?: number; last?: number };
+  /** Pathos part-way: fractions of a point from small things, and whole points given this week (G.moved). */
+  pathosPart?: number; pathosWeek?: [number, number];
   currencies: Record<Currency, number>;
   devotion: Record<string, number>; // days of household prayer per god
   prayedDay: number;
@@ -487,7 +498,7 @@ export class GameState {
     if (ev.startsWith("kill:") && ev !== "kill:brigand") this.practice("hunting", 2);
     const m = MERIT[ev] ?? (ev.startsWith("kill:") ? MERIT_KILL[ev.slice(5)] : ev.startsWith("myth:") || ev.startsWith("lair:") ? MERIT_MEET : undefined);
     if (m) this.merit(m[0], m[1], m[2], m[3]);
-    if (ev === "learnSong") this.earn("Pathos", 1, "a song learned by heart");
+    if (ev === "learnSong") this.moved(0.5, "a song learned by heart");
     if (ev === "festFeast") this.humble("You serve at the feast");
   }
   /** Gifts of Ambrosia waiting to be shown (UIScene.ambrosiaFx takes them one at a time). */
@@ -501,10 +512,11 @@ export class GameState {
     const k = this.data.kharis, today = this.dayNumber, month = this.data.year * 12 + this.data.month;
     if (daily) { if (k.days[daily] === today) return; k.days[daily] = today; }
     if (k.month !== month) { k.month = month; k.gifts = 0; }
-    k.pts += n;
+    const week = Math.floor(today / 7); if (k.week !== week) { k.week = week; k.wgifts = 0; }
+    k.pts = Math.min(KHARIS_BANK, k.pts + n);
     if (n >= k.bestN || !k.why) { k.bestN = n; k.why = why; k.god = god; }
-    if (k.pts < KHARIS_GIFT || k.gifts >= KHARIS_MONTH) return;
-    k.pts -= KHARIS_GIFT; k.gifts++;
+    if (k.pts < KHARIS_GIFT || (k.wgifts ?? 0) >= KHARIS_WEEK || today - (k.last ?? -99) < KHARIS_GAP) return;
+    k.pts -= KHARIS_GIFT; k.gifts++; k.wgifts = (k.wgifts ?? 0) + 1; k.last = today;
     const who = k.god ?? this.dearestGod();
     this.giftAmbrosia(who, k.why || "the way you live");
     k.why = ""; k.god = undefined; k.bestN = 0;
@@ -738,7 +750,7 @@ export class GameState {
   /** Change a relationship by d moments (each level takes as many moments as its number), within −12…+12. */
   addRel(id: string, d: number) {
     const r = this.npcRec(id); [r.rel, r.relPts] = advance(r.rel, r.relPts, d, -12, 12);
-    if (r.rel >= 8 && !r.close) { r.close = true; this.earn("Pathos", 1, "a friendship grown deep"); }
+    if (r.rel >= 8 && !r.close) { r.close = true; this.moved(1, "a friendship grown deep"); }
     return r.rel;
   }
   npcRec(id: string) { return (this.data.npc[id] ??= { rel: 0, talked: -1, gifted: -1 }); }
@@ -755,7 +767,7 @@ export class GameState {
     const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
     this.data.favor[god] = after; this.data.favorPts[god] = pts;
     if (after !== before && favorLabel(after) === favorLabel(before)) this.say(`${god}${/s$/.test(god) ? "'" : "'s"} favor ${after > before ? "rises" : "falls"} to ${after >= 0 ? "+" : ""}${after}. (${toNextWords(after, pts)})`);
-    if (after >= 4 && !this.data.knownByName[god]) { this.data.knownByName[god] = true; this.say(`${god} knows you by name now.`); this.giftAmbrosia(god, "being known to them by name"); }
+    if (after >= 4 && !this.data.knownByName[god]) { this.data.knownByName[god] = true; this.say(`${god} knows you by name now.`); this.merit(8, "being known to them by name", god); }
     if (after > (this.data.kharis.best[god] ?? 0)) { this.data.kharis.best[god] = after; this.merit(2, "your faithfulness", god); }
     if (favorLabel(after) !== favorLabel(before)) this.say(`${god}: ${favorLabel(after).toLowerCase()} (favor ${after >= 0 ? "+" : ""}${after}).`);
     const gr = GRACES[god];
@@ -846,6 +858,39 @@ export class GameState {
     }
     if (c === "Hubris" && god && n > 0) this.data.offended[god] = (this.data.offended[god] ?? 0) + n;
     this.data.currencies[c] += n; this.say(`+${n} ${c}${why ? `: ${why}` : ""}.`);
+  }
+  /**
+   * Something moves you: n of a Pathos (fractions add up quietly till they make a whole one). The everyday kind give at
+   * most PATHOS_WEEK a week; `great` (a wedding, your parents grown old, your brother's fate) always count.
+   */
+  moved(n: number, why: string, great = false) {
+    if (great) { this.earn("Pathos", n, why); return; }
+    const week = Math.floor(this.dayNumber / 7), w = this.data.pathosWeek?.[0] === week ? this.data.pathosWeek : (this.data.pathosWeek = [week, 0]);
+    if (w[1] >= PATHOS_WEEK) return;
+    const t = (this.data.pathosPart ?? 0) + n, whole = Math.min(Math.floor(t + 1e-9), PATHOS_WEEK - w[1]);
+    this.data.pathosPart = whole ? Math.max(0, t - whole) : t;
+    if (whole) { w[1] += whole; this.earn("Pathos", whole, why); }
+    else this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
+  }
+  /**
+   * A kill for the tale of your hunting (HUNT_KLEOS): it isn't Kleos till it's told, and then only whole points of it,
+   * the rest waiting for more to tell.
+   */
+  huntTale(kind: string, name: string) {
+    const v = HUNT_KLEOS[kind]; if (!v) return;
+    let e = this.data.untold.find((u) => u.hunt);
+    if (!e) this.data.untold.push(e = { why: "", n: 0, hunt: {} });
+    e.hunt![name] = (e.hunt![name] ?? 0) + 1; e.n += v;
+    const many = (k: string) => (/f$/.test(k) ? k.slice(0, -1) + "ves" : /(s|x|ch)$/.test(k) ? k + "es" : k + "s");
+    e.why = `your hunting (${Object.entries(e.hunt!).map(([k, c]) => (c > 1 ? `${c} ${many(k)}` : `${/^[aeiou]/.test(k) ? "an" : "a"} ${k}`)).join(", ")})`;
+    this.say(v >= 1 ? `A tale worth telling. (+${v} Kleos, once told)` : `Another tale for your hunting, if you tell it with others. (${Math.floor(e.n)}${e.n % 1 ? ` and ${Math.round((e.n % 1) * 4)}/4` : ""} Kleos, once told)`);
+  }
+  /** How much Kleos telling would bring now: whole points only. */
+  get untoldWhole() { return Math.floor(this.data.untold.reduce((a, u) => a + u.n, 0) + 1e-9); }
+  /** After a telling: the untold whole points are spent; a part-point of hunting waits for more. */
+  toldUntold() {
+    const t = this.data.untold.reduce((a, u) => a + u.n, 0), rest = t - Math.floor(t + 1e-9);
+    this.data.untold = rest > 1e-6 ? [{ why: "your hunting", n: rest, hunt: {} }] : [];
   }
   /** Is anyone about to see what you do? (Set by the scene: people near, a companion at your side, the village.) */
   witnessed: () => boolean = () => true;

@@ -249,8 +249,8 @@ export function growUp(G: GameState): string[] {
     if (fam && !fam.elder && to >= 4) {
       fam.elder = true; fam.chore = null;
       const [p, q] = fam.parents;
-      G.data.currencies.Pathos += 2;
-      notes.push(`${p?.name ?? "Your mother"} and ${q?.name ?? "your father"} are old now. (+2 Pathos) The work of the farm is yours, and they keep the house: they'll stay at home from now on.`);
+      G.moved(2, "your parents grown old", true);
+      notes.push(`${p?.name ?? "Your mother"} and ${q?.name ?? "your father"} are old now. The work of the farm is yours, and they keep the house: they'll stay at home from now on.`);
     }
   }
   return notes;

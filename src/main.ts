@@ -617,7 +617,7 @@ function currencyLine(sep: string) {
   return [`Ambrosia ${c.Ambrosia}`, `Kleos ${lim(c.Kleos, G.erudition, "Notoriety")}`, `Pathos ${lim(c.Pathos, G.will, "Madness")}`, `Hubris ${lim(c.Hubris, G.drive, "Nemesis")}`].join(sep);
 }
 /** Sights that move you (Pathos, once each in a life). */
-function awe(key: string, why: string) { if (G.data.awe[key] !== undefined) return; G.data.awe[key] = G.dayNumber; G.earn("Pathos", 1, why); }
+function awe(key: string, why: string) { if (G.data.awe[key] !== undefined) return; G.data.awe[key] = G.dayNumber; G.moved(1, why); }
 const AWE_WORDS: Record<string, string> = { gorgon: "the stone men in the Gorgon's court", hydra: "the Hydra rising from its pool", pegasus: "the winged horse, far off and shining", cyclops: "the first sight of the giant" };
 /** Who carries you home when you're struck down: your father, if you still live under his roof. */
 const homeRescue = (who: string) => underRoof(G) ? `${G.data.family!.parents.find((p) => !p.female)?.name ?? "Your father"} finds you and carries you home.` : `${who} finds you and carries you home.`;
@@ -3470,7 +3470,7 @@ abstract class PlayScene extends Phaser.Scene {
     const f: Friend = { id: `nymph_${rec.seed}`, name: rec.name, female: true, age: "adult", look: { tunic: def.pal.gown, hair: def.pal.hair, skin: def.pal.skin }, extras: {}, from: "road", trade: "nymph", title: `a ${def.title.toLowerCase()}`, role: "spouse", chore: "hearth", since: G.dayNumber, nymph: rec.kind };
     (G.data.friends ??= []).push(f);
     G.data.nymphWife = { ...rec, married: true };
-    const h = G.addFavor("Hera", 1, 10), g = G.addFavor(def.god, 1, 12), a = G.addFavor("Aphrodite", 1, 10); G.earn("Pathos", 1, "you were married"); G.earn("Kleos", 2, `you wed a ${def.title.toLowerCase()}`);
+    const h = G.addFavor("Hera", 1, 10), g = G.addFavor(def.god, 1, 12), a = G.addFavor("Aphrodite", 1, 10); G.moved(1, "you were married", true); G.earn("Kleos", 2, `you wed a ${def.title.toLowerCase()}`);
     const how = { dryad: `She breaks a living shoot from her oak and gives it to you. "Plant it by your door. When it takes, I'll come."`, naiad: `"Your well," she says. "Wells are only springs that someone loved enough to dig. I'll be in it by morning."`, nereid: `"I'll come in mortal shape, and live with you like a woman. But two days in seven I go home to the sea. My father would never forgive me otherwise."`, oread: `She lays her hand on a stone of her crag and it comes away in her hand like bread. "Set it by your door. I'll be in it."` }[rec.kind];
     u.closeTalk(); nh.img.destroy(); this.nymphHere = undefined;
     u.showTalk(rec.name, `your wife · ${def.title.toLowerCase()} of ${def.home.replace(/^her /, "")}`, `${rec.name} takes the garland and puts it on her own head, and laughs.\n\n${how}\n\nThere is no village wedding, no torches on the road: only the wind in the leaves, and somewhere, faintly, the sound of others of her kind singing. (${favorNow("Hera", h)}; ${favorNow(def.god, g)}; ${favorNow("Aphrodite", a)}; +1 Pathos; +2 Kleos)`, [{ label: "Go home to her", fn: () => u.closeTalk() }]);
@@ -3789,8 +3789,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (held && (PEACE_FOOD[a.kind] ?? []).includes(held)) opts.push({ label: `Give ${wisp ? "the light" : `the shade of ${name}`} your ${ITEMS[held].name.toLowerCase()}`, fn: () => {
       if ((rec.gifted ??= {})[name] === today) { this.shadeTalk(a, `${wisp ? "The light" : "The shade"} has had its offering tonight. It flickers, content.`); return; }
       G.removeItem(held, 1); rec.gifted[name] = today;
-      const n = this.addShadeFriend(a, held === "dish_melikraton" ? 2 : 1); G.data.currencies.Pathos += 1;
-      this.shadeTalk(a, `${wisp ? "The light drinks it in and burns steadier." : `${name} bends over the ${ITEMS[held].name.toLowerCase()} and drinks the scent of it, and for a moment looks almost alive.`} (+1 Pathos; ${wisp ? "the light" : name} knows you ${["not at all", "a little", "better", "well", "as a friend", "as its dearest friend"][n]})`);
+      const n = this.addShadeFriend(a, held === "dish_melikraton" ? 2 : 1); G.moved(0.25, "the dead you feed");
+      this.shadeTalk(a, `${wisp ? "The light drinks it in and burns steadier." : `${name} bends over the ${ITEMS[held].name.toLowerCase()} and drinks the scent of it, and for a moment looks almost alive.`} (${wisp ? "the light" : name} knows you ${["not at all", "a little", "better", "well", "as a friend", "as its dearest friend"][n]})`);
     } });
     for (const id of ["speak", "guide", "binding"]) if (G.data.arts.includes(id) && ARTS[id]) opts.push({ label: `${ARTS[id].name} (a rite)`, fn: () => u.planRitual(ARTS[id]) });
     const lines = wisp
@@ -5737,7 +5737,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (f.role !== "spouse" && !G.spouse && G.rel(f.id) >= MARRY_REL && G.data.lifeStage >= 3) opts.push({ label: `Ask ${f.name} to marry you${held?.id === "Garland" ? " (offer the garland)" : " (you'll want a garland)"}`, fn: () => {
       if (held?.id !== "Garland") { again(`You open your mouth, and close it again. You can't ask with empty hands: a wedding wants a garland. (Hold a garland, and ask.)`); return; }
       G.removeItem("Garland", 1); f.role = "spouse"; f.with = false; f.chore = f.chore ?? "hearth"; f.until = undefined;
-      const h = G.addFavor("Hera", 2, 10), a = G.addFavor("Aphrodite", 1, 10); G.earn("Pathos", 1, "you were married");
+      const h = G.addFavor("Hera", 2, 10), a = G.addFavor("Aphrodite", 1, 10); G.moved(1, "you were married", true);
       u.closeTalk(); respawn();
       u.showTalk(`${f.name}`, f.female ? "your wife" : "your husband", `${f.name} takes the garland, and laughs, and cries a little, and says yes.\n\nThe village comes out for the wedding: the torches at dusk, the songs on the road, the cart to your door. Hera, who keeps marriages, is glad of it. ${f.name} lives with you now, and keeps the house with you.\n\n(Hera ${h >= 0 ? "+" : ""}${h}, Aphrodite ${a >= 0 ? "+" : ""}${a}, +1 Pathos. Your house counts two more comforts, and ${he} brings you breakfast every morning.)`, []);
     } });
@@ -5991,13 +5991,13 @@ abstract class PlayScene extends Phaser.Scene {
   tellDeeds(n: number, where: string, bob?: Phaser.GameObjects.Components.Transform[]) {
     const today = G.dayNumber;
     if (n < 2) { G.say("No one is here to listen. A tale wants listeners."); return; }
-    if (!G.data.untold.length) { G.say("People look at you expectantly, but you have no new deed to tell."); return; }
+    if (!G.untoldWhole) { G.say(G.data.untold.length ? "You've a kill or two to tell of, but not yet a tale anyone will repeat. Hunt more, or do something greater." : "People look at you expectantly, but you have no new deed to tell."); return; }
     if (G.data.toldDay === today) { G.say("You've told your tale once today already. Let it travel."); return; }
     G.data.toldDay = today;
-    const k = G.data.untold.reduce((a, u) => a + u.n, 0), what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
+    const k = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
     const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory");
     const base = roll <= need ? k : Math.ceil(k / 2), crowd = n >= 6 ? Math.ceil(base / 2) : n >= 4 ? Math.ceil(base / 4) : 0, got = (base + crowd) * (mem ? 2 : 1);
-    G.practice("oratory", 4); G.data.untold = []; G.data.currencies.Kleos += got;
+    G.practice("oratory", 4); G.toldUntold(); G.data.currencies.Kleos += got;
     if (roll <= need && bob) for (const o of bob) this.tweens.add({ targets: o, y: o.y - 2, duration: 120, yoyo: true, repeat: 2, delay: Math.random() * 300 });
     ui(this).showTalk("Your tale", `${n} listening`, `You tell it ${where}: ${what}. ${roll <= need ? "They lean in to listen, and at the end they shout and stamp." : "Your words come out badly, and some drift away; still, some of it will travel."}${crowd ? " So many heard it that it will go farther than one telling usually does." : ""} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)}${crowd ? `; ${n} listening: +${crowd}` : ""})`, [{ label: "Done", fn: () => ui(this).closeTalk() }]);
   }
@@ -6092,8 +6092,7 @@ abstract class PlayScene extends Phaser.Scene {
       const p = G.addFavor("Poseidon", -4), at = G.addFavor("Athena", -3); G.earn("Hubris", 3, "you killed Pegasus", "Poseidon");
       this.time.delayedCall(800, () => G.say(`The white wings fold, and do not open again. Somewhere a spring stops welling. (Poseidon ${p}, Athena ${at})`));
     }
-    if (["boar", "wolf", "centaur", "bear", "siren", "stymphalian"].includes(a.kind)) G.earn("Kleos", 1, `you brought down a ${name}`);
-    if (a.kind === "lion" || a.kind === "sphinx") G.earn("Kleos", 2, `you overcame a ${name}`);
+    G.huntTale(a.kind, (LORE[a.kind]?.name ?? SPECIES[a.kind]?.name ?? a.kind).toLowerCase());
     if (a.kind === "empousa") { G.say("She collapses into foul ash, and the meadow smells of flowers again."); G.earn("Kleos", 1, "you destroyed an empousa"); }
     if (!known && LORE[a.kind]) { G.learnTo(a.kind, 1); G.say(`Up close, you know it now: a ${LORE[a.kind].name.toLowerCase()}.`); }
     if (a.flock.length) for (const b of a.flock) if (b !== a && b.state !== "dead" && b.state !== "gone") b.bolt(a.sprite);
@@ -11552,8 +11551,8 @@ class WildScene extends PlayScene {
     if (sk) { sk.sprite.destroy(); this.animals.splice(this.animals.indexOf(sk), 1); this.monster = undefined; }
     this.bones?.setAlpha(0.55);
     if (this.bones) this.add.image(this.bones.x + 9, this.bones.y - 6, "items", "Stone").setDepth(this.bones.y - 2).setScale(0.6);
-    G.addFavor("Hades", 1, 3); G.data.currencies.Pathos += 1; G.data.silver += 15;
-    G.say(`You pour the ${ITEMS[held].name.toLowerCase()} over the bones, heap stones above them and speak the old words. They are still (${odds}). Among them, 15 silver in old grave goods. (+1 Pathos; the dead remember you.)`);
+    G.addFavor("Hades", 1, 3); G.moved(1, "the dead you laid to rest"); G.data.silver += 15;
+    G.say(`You pour the ${ITEMS[held].name.toLowerCase()} over the bones, heap stones above them and speak the old words. They are still (${odds}). Among them, 15 silver in old grave goods. (The dead remember you.)`);
   }
 
   monsterTick(dt: number) {
@@ -12294,7 +12293,7 @@ class WildScene extends PlayScene {
       const mf = makeFolk(rng((s.seed ^ 0x3c1) >>> 0), `${place.id}m`, "adult", r() < 0.5, used), merchant = new Walker(this, mf, mx, my + 10, [mx, my + 10]); merchant.wait = 1e9;
       this.targets.push({ x: mx, y: my + 4, get label() { return G.isDay ? `Trade with ${mf.name}, a merchant in the court` : ""; }, act: () => ui(sc).openTrader("merchant", mf.name, "a merchant", `"Goods from over the sea, and silver for what you've brought. ${s.name} pays well."`) });
       const listeners = () => this.cityFolk.filter((p) => p.w.sprite.visible && Math.hypot(p.w.sprite.x - cx, p.w.sprite.y - cy) < 140).length;
-      this.targets.push({ x: cx, y: cy - 24, get label() { return G.isDay && G.data.untold.length && listeners() >= 2 ? "Tell of your deeds in the court" : ""; }, act: () => this.tellDeeds(listeners() + 1, `in the court of ${s.name}`) });
+      this.targets.push({ x: cx, y: cy - 24, get label() { return G.isDay && G.untoldWhole && listeners() >= 2 ? "Tell of your deeds in the court" : ""; }, act: () => this.tellDeeds(listeners() + 1, `in the court of ${s.name}`) });
     }
     this.houseEdges(L, ox, oy);
     // The houses lived in: things by their doors and walls, work spread on the roofs, a ladder up, smoke from the hearths.
@@ -12374,15 +12373,15 @@ class WildScene extends PlayScene {
     u.showTalk("Perses", sub, `He rubs his wrists. "I suppose you want to know about the cup." He takes it out of his ragged bag: a gold cup with little doves on its handles. King ${poss(K)}. "I was going to sell it. Every day I was going to sell it. I didn't. I don't know why."\n\n"So. What happens to me now, ${young ? "little one" : persesYou()}?"`, [
       { label: "Come home. There's work enough for two.", fn: () => {
         if (!(G.data.friends ?? []).some((f) => f.id === "perses")) (G.data.friends ??= []).push({ id: "perses", name: "Perses", female: false, age: "adult", look: { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }, extras: { beard: true }, from: "village", trade: "goatherd", title: "your brother", role: "home", chore: "fields", since: G.dayNumber } as Friend);
-        G.addOrDrop("GoldCup", 1); G.addFavor("Demeter", 1, 6); G.earn("Pathos", 1, "you brought your brother home");
+        G.addOrDrop("GoldCup", 1); G.addFavor("Demeter", 1, 6); G.moved(1, "you brought your brother home", true);
         settle("home", `He looks at you a long time. "Home." Then he laughs, and it sounds almost like crying. "Father will make me plough. Good. Hesiod down the road says honest work is the good kind of strife, and the other kind is what I've been doing." He puts the cup in your hands. "You decide about this. You're better at deciding than me." (Perses will live with you and water the fields. The king's cup is yours to return or keep. Demeter +1)`);
       } },
       { label: `You'll answer to King ${K} for the cup.`, fn: () => {
-        G.earn("Kleos", 3, `you brought Perses to King ${poss(K)} judgment`); G.addFavor("Zeus", 1, 8); G.addRel(`king:${A}`, 3); G.earn("Pathos", 1, "you gave your brother up to justice");
+        G.earn("Kleos", 3, `you brought Perses to King ${poss(K)} judgment`); G.addFavor("Zeus", 1, 8); G.addRel(`king:${A}`, 3); G.moved(1, "you gave your brother up to justice", true);
         settle("judged", `His face goes still. "That's fair," he says at last. "That's horribly fair." He walks out of ${s.name} beside you and all the long road to ${A}, and he hands the king his cup himself. The king sets him to work off the debt in his stables until the year turns. (Zeus +1: Dike, justice, is his daughter. Kleos +3)`);
       } },
       { label: "Go where you like. I'm done with you.", fn: () => {
-        G.addOrDrop("GoldCup", 1); G.earn("Pathos", 2, "you let your brother go");
+        G.addOrDrop("GoldCup", 1); G.moved(2, "you let your brother go", true);
         settle("gone", `"Fair," he says, and it doesn't sound like he means it. He presses the cup into your hands. "Here. You'll know what to do with it. I never did." He goes out through the broken gate and doesn't look back. You stand a while among the dead brigands' things.${young ? " You'll have to tell Mother." : ""} (The king's cup is yours: return it to ${A}, or keep it. Pathos +2)`);
       } },
     ]);
@@ -12405,7 +12404,7 @@ class WildScene extends PlayScene {
       const learned = talkLearn({ who: "the king's companions", topics: "soldiers", god: s.god, mod: 0 });
       say(`Roast meat and barley bread, wine mixed in a great krater, a singer with a lyre afterward. The talk is of kings and cattle-raids and the roads.${cw.note ? ` ${cw.note}` : ""}${learned} (Energy +25, Vitality +4)`);
     } });
-    if (G.data.untold.length) opts.push({ label: "Tell of your deeds in the king's hall", fn: () => { u.closeTalk(); this.tellDeeds(8, `in the hall of ${name}`); G.addRel(id, 1); } });
+    if (G.untoldWhole) opts.push({ label: "Tell of your deeds in the king's hall", fn: () => { u.closeTalk(); this.tellDeeds(8, `in the hall of ${name}`); G.addRel(id, 1); } });
     const gifts = G.data.slots.filter((q): q is NonNullable<typeof q> => !!q && (ITEMS[q.id]?.value ?? 0) >= 20 && ITEMS[q.id].kind !== "tool").map((q) => q.id).filter((v, i, a) => a.indexOf(v) === i);
     if (rec.gifted !== today && gifts.length) opts.push({ label: "Offer him a gift", fn: () => u.showTalk(name, sub, "What will you give the king?", [
       ...gifts.slice(0, 8).map((gid) => ({ label: ITEMS[gid].name, fn: () => { G.removeItem(gid, 1); rec.gifted = today; const v = ITEMS[gid].value ?? 0; G.addRel(id, v >= 100 ? 2 : 1); say(`He turns it in his hands. "A gift worth giving. ${s.name} will remember it."`); } })),
@@ -12467,7 +12466,7 @@ class WildScene extends PlayScene {
     this.targets.push({ x: ax, y: ay - 4, label: `The shrine of ${hm.name}`, act: () => ui(this).openAltar("shrine") });
     this.targets.push({ x: wx0 - 30, y: wy0 - 4, label: "Draw water at the well", act: () => { G.addFatigue(-4); if (G.count("Waterskin") > 0) G.data.skin = 4; G.say(`You draw a bucket from the well of ${hm.name} and drink. Cold and good. (Energy +4${G.count("Waterskin") > 0 ? "; your waterskin filled" : ""})`); } });
     const listeners = () => this.hamletFolk.filter((p) => p.w.sprite.visible && Math.hypot(p.w.sprite.x - wx0, p.w.sprite.y - wy0) < 120).length;
-    this.targets.push({ x: wx0, y: wy0, get label() { return G.isDay && G.data.untold.length && listeners() >= 2 ? "Tell of your deeds in the square" : ""; }, act: () => this.tellDeeds(listeners(), `in the square of ${hm.name}`) });
+    this.targets.push({ x: wx0, y: wy0, get label() { return G.isDay && G.untoldWhole && listeners() >= 2 ? "Tell of your deeds in the square" : ""; }, act: () => this.tellDeeds(listeners(), `in the square of ${hm.name}`) });
     const first = !G.data.met[hm.id]; G.data.met[hm.id] = (G.data.met[hm.id] ?? 0) + 1;
     this.time.delayedCall(900, () => G.say(first ? `A village: ${hm.name}. A handful of houses round a little square with a well and a shrine, smoke from the chimneys, a wine-shop with a vine over its door. People look up as you come in.` : `${hm.name}, the village${G.isDay ? ", going about its day" : ", its doors shut for the night"}.`));
   }
@@ -12512,7 +12511,7 @@ class WildScene extends PlayScene {
       if (G.data.silver < bed) { u.showTalk(name, sub, `"${money(bed)} for the bed. Come back when you have it."`, [{ label: "Back", fn: back }]); return; }
       u.choose(`Sleep at the wine-shop of ${hm.name} until dawn, for ${money(bed)}? You'll wake here.`, () => { G.data.silver -= bed; ui(this).sleep(this, false, undefined, "tent"); });
     } });
-    if (G.data.untold.length) opts.push({ label: "Tell of your deeds to the drinkers", fn: () => this.tellDeeds(G.isDay ? 3 : 4, `in the wine-shop of ${hm.name}`) });
+    if (G.untoldWhole) opts.push({ label: "Tell of your deeds to the drinkers", fn: () => this.tellDeeds(G.isDay ? 3 : 4, `in the wine-shop of ${hm.name}`) });
     u.showTalk(name, sub, `${name} wipes the board. "${G.isDay ? "Sit, traveler. What'll it be?" : "Late for the road. There's a bed, if you want it."}"`, opts);
   }
   // ---------------------------------------------------------------- the far lairs of the myths (MYTH_LAIRS)
@@ -15076,7 +15075,7 @@ class WildScene extends PlayScene {
     if (a.kind === "nemean") { super.kill(a); this.nemeaSlain(); return; }
     if (a.kind === "chimaera") { super.kill(a); this.chimaeraSlain(); return; }
     if (a.kind === "drakon") { super.kill(a); this.drakonSlain(); return; }
-    if (isGiant(a.kind)) { super.kill(a); G.earn("Kleos", 2, `you killed a ${SPECIES[a.kind].name}`); if (G.lore(a.kind) < 2) G.learnTo(a.kind, 2); G.say(`The ${SPECIES[a.kind].name} is dead. No one at home will believe how big it was.`); return; }
+    if (isGiant(a.kind)) { super.kill(a); if (G.lore(a.kind) < 2) G.learnTo(a.kind, 2); G.say(`The ${SPECIES[a.kind].name} is dead. No one at home will believe how big it was.`); return; }
     if (a.kind === "ladon") { super.kill(a); this.ladonSlain(); return; }
     if (a === this.rockSphinx) { super.kill(a); this.sphinxGone("slain"); return; }
     if (a.kind === "stymphalian" && this.lairOwned.has(a)) { super.kill(a); this.stymKilled(); return; }
@@ -16156,7 +16155,7 @@ class CaveScene extends PlayScene {
     this.rec.boss = what;
     const k = a.kind;
     if (what === "appeased") {
-      if (k === "eidolon") { G.data.currencies.Pathos += 2; G.addFavor("Hades", 1, 3); G.say("The shade drinks the offering, sighs, and is still. It is at rest at last. (+2 Pathos; something below is grateful.)"); }
+      if (k === "eidolon") { G.addFavor("Hades", 1, 3); G.say("The shade drinks the offering, sighs, and is still. It is at rest at last. (Something below is grateful.)"); G.moved(1, "a shade at rest at last"); }
       if (k === "lampad") { G.giftAmbrosia("Hecate", "the honor you showed her nymph"); G.addFavor("Hecate", 1, 3); G.say("The lampad raises her torch, and for a moment you see every hidden thing in the cave. (+1 Ambrosia; Hecate's hidden favor stirs.)"); }
       if (k === "myrmex") G.say("The great ant tastes the honey, clicks its jaws, and lets you pass.");
     } else {
@@ -17087,7 +17086,7 @@ class GymScene extends PlayScene {
       } },
       { x: TRACK.start * TILE + 12, y: (TRACK.y1 + 1) * TILE + 4, get label() { return G.isDay ? "Race the young men (wager 5 silver)" : "The start line"; }, act: () => sc.offerRace() },
       { x: px0 + pw / 2, y: py0 + 40, get label() { return G.isDay ? "Wrestle in the palaestra (wager 5 silver)" : "The palaestra"; }, act: () => sc.offerWrestle() },
-      { x: tcx, y: ocy, get label() { return sc.audience.length >= 2 ? (G.data.untold.length ? "Tell of your deeds from the orchestra" : "Stand in the orchestra") : "The theater's orchestra"; }, act: () => sc.tellTales() },
+      { x: tcx, y: ocy, get label() { return sc.audience.length >= 2 ? (G.untoldWhole ? "Tell of your deeds from the orchestra" : "Stand in the orchestra") : "The theater's orchestra"; }, act: () => sc.tellTales() },
     ];
     this.physics.world.setBounds(0, 0, GW * TILE, GH * TILE);
     this.cameras.main.setBounds(0, 0, GW * TILE, GH * TILE);
@@ -18086,12 +18085,12 @@ class UIScene extends Phaser.Scene {
       opts.push(ok ? { label: `Tell ${v.name} the work is done`, fn: () => this.talkTo(v, `"${pick(["Good. You're learning.", "That'll do. That'll do very well.", "Not bad. Not bad at all."])}" ${finishChore(G)}`) }
         : { label: `Ask ${v.name} about your work`, fn: () => this.talkTo(v, `"${choreAsk(ch)}"\n\n(${choreHow(ch)} ${cap1(prog)}.)`) });
     }
-    if (v.id === "eudora" && G.data.untold.length && G.data.toldDay !== today) opts.push({ label: "Tell of your deeds at the inn", fn: () => {
+    if (v.id === "eudora" && G.untoldWhole && G.data.toldDay !== today) opts.push({ label: "Tell of your deeds at the inn", fn: () => {
       G.data.toldDay = today;
-      const n = G.data.untold.reduce((a, u) => a + u.n, 0), what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
+      const n = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
       const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory"), got = (roll <= need ? n : Math.ceil(n / 2)) * (mem ? 2 : 1); G.practice("oratory", 3);
       if (mem) { for (const vid of ["theron", "eudora", "lykos", "myrrhine"]) G.addRel(vid, 1); G.say("The rhapsode is listening, and by tomorrow it's a song. The whole village knows your name. (Memorable Words: twice the Kleos; +1 with Theron, Eudora, Lykos and Myrrhine)"); }
-      G.data.untold = []; G.data.currencies.Kleos += got;
+      G.toldUntold(); G.data.currencies.Kleos += got;
       this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${roll <= need ? "The room goes quiet to listen, and by morning it'll be all over the valley." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)})`);
     } });
     if (G.data.currencies.Kleos >= 1 && rec.named !== today && G.data.lifeStage >= 3) opts.push({ label: `Use your good name with ${v.name} (1 Kleos)`, fn: () => {
@@ -19530,7 +19529,7 @@ class UIScene extends Phaser.Scene {
     coin(y0 + 100, "Kleos", cur.Kleos, "#f2d08a", [G.erudition, "Erudition", G.notorious]);
     coin(y0 + 132, "Pathos", cur.Pathos, "#b8c8e8", [G.will, "Will", G.maddened]);
     coin(y0 + 164, "Hubris", cur.Hubris, "#e8a090", [G.drive, "Drive", G.jealousGods]);
-    { const untold = (G.data.untold ?? []).reduce((n, u) => n + u.n, 0); if (untold) root.add(this.add.text(lx + 2, y0 + 194, `${untold} Kleos untold (tell Eudora)`, { ...font, fontSize: "10px", color: "#c9b48f" })); }
+    { const untold = G.untoldWhole; if (untold) root.add(this.add.text(lx + 2, y0 + 194, `${untold} Kleos untold (tell Eudora)`, { ...font, fontSize: "10px", color: "#c9b48f" })); }
     // The gods who know you, strongest first.
     root.add(this.add.text(lx, y0 + 210, "DIVINE FAVOR  (F for more)", { ...font, fontSize: "12px", color: "#c9b48f" }));
     const known = favors.filter(([, f]) => f !== 0).sort((p, q) => q[1] - p[1]);
