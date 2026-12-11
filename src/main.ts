@@ -78,7 +78,7 @@ let inDark = false;
 const darkPen = () => (!inDark || G.warded("Hecate") || G.data.divine.day.hecateLight === G.dayNumber ? 0 : Math.max(0, Math.min(6, 3 - G.boon("Hecate"))));
 
 /** Things that fill a tile: arrows and dropped things are lost in them. */
-const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF];
+const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2];
 /** Water: 1 for shallows (wade), 2 for deep (swim), 0 for none. */
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
@@ -9548,6 +9548,17 @@ class WildScene extends PlayScene {
       if (b && !within.includes(b) && objs[y][x] === T.EDGE && c.g !== T.PATH) continue; // the site's own outer edge stays, but for the road
       objs[y][x] = c.o;
     }
+    // A living citadel: its houses whitewashed, roofed and with doors; its lanes of packed earth swept and even.
+    if ((this.site?.fate ?? si.fate) === "thriving") {
+      for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) { const c = L.cells[oy + y][ox + x]; if (c && (c.g === T.DIRT || c.g === T.LIMESTONE) && objs[y][x] !== T.CYCLO) ground[y][x] = T.PATH; }
+      L.houses.forEach(([hx, hy, hw, hh, dx], i) => {
+        for (let y = hy; y < hy + hh; y++) for (let x = hx; x < hx + hw; x++) {
+          const lx = x - ox, ly = y - oy; if (lx < 0 || ly < 0 || lx >= WW || ly >= WH) continue;
+          const wall = x === hx || x === hx + hw - 1 || y === hy || y === hy + hh - 1;
+          objs[ly][lx] = !wall ? (i % 3 === 1 ? T.ROOF2 : T.ROOF) : y === hy + hh - 1 && x === dx ? T.HDOOR : T.HWALL;
+        }
+      });
+    }
   }
 
   /** Where an isle's heart is (site tiles): its grotto, altar, forge or wreck. Off the seams between screens. */
@@ -12196,7 +12207,32 @@ class WildScene extends PlayScene {
       const listeners = () => this.cityFolk.filter((p) => p.w.sprite.visible && Math.hypot(p.w.sprite.x - cx, p.w.sprite.y - cy) < 140).length;
       this.targets.push({ x: cx, y: cy - 24, get label() { return G.isDay && G.data.untold.length && listeners() >= 2 ? "Tell of your deeds in the court" : ""; }, act: () => this.tellDeeds(listeners() + 1, `in the court of ${s.name}`) });
     }
-    L.pithoi.forEach((p) => { if (here(p)) prop("pithos", p); }); // the households' own stores: not yours to open
+    // The houses lived in: things by their doors and walls, work spread on the roofs, a ladder up, smoke from the hearths.
+    const free = ([x, y]: [number, number]) => here([x, y]) && (this.objects.getTileAt(x - ox, y - oy)?.index ?? -1) === -1;
+    const YARD = ["v_amphorae", "v_woodpile", "v_pot", "v_bench", "v_trough", "v_sacks", "v_hen", "v_hen", "v_dog", "v_laundry", "v_pithos"];
+    L.houses.forEach(([hx, hy, hw, hh, dx], i) => {
+      if (!here([dx, hy + hh - 1])) return;
+      const hr = rng((s.seed ^ (i * 977 + 31)) >>> 0);
+      // by the front wall, either side of the door
+      const front = [...Array(hw).keys()].map((k) => hx + k).filter((x) => Math.abs(x - dx) > 1).sort(() => hr() - 0.5).slice(0, 1 + Math.floor(hr() * 3));
+      for (const x of front) { const p: [number, number] = [x, hy + hh]; if (!free(p)) continue; const key = YARD[Math.floor(hr() * YARD.length)], img = prop(key, p, key !== "v_hen" && key !== "v_dog" && key !== "v_pot", 4); if (key === "v_hen") this.time.addEvent({ delay: 900 + hr() * 900, loop: true, callback: () => img.active && img.setFrame(Math.random() < 0.4 ? 1 : 0) }); }
+      // by a side wall, now and then
+      if (hr() < 0.6) { const sx = hr() < 0.5 ? hx - 1 : hx + hw, p: [number, number] = [sx, hy + hh - 1 - Math.floor(hr() * 2)]; if (free(p)) prop(hr() < 0.5 ? "v_woodpile" : "v_amphorae", p, true, 4); }
+      // on the roof: figs drying on a mat, pots, a ladder against the front
+      const roofP: [number, number] = [hx + 1 + Math.floor(hr() * Math.max(1, hw - 2)), hy + 1 + Math.floor(hr() * Math.max(1, hh - 3))];
+      if (hh > 3 && hw > 3) { const k = hr(); const [rx, ry] = at(roofP); this.add.image(rx, ry + 4, k < 0.45 ? "figmat" : k < 0.75 ? "v_pot" : "v_sacks").setOrigin(0.5, 1).setDepth(ry + 1); }
+      if (hr() < 0.55) { const lx = dx > hx + 2 ? hx + 1 : hx + hw - 2, [px, py] = at([lx, hy + hh - 1]); this.add.image(px, py + 8, "roofladder").setOrigin(0.5, 1).setDepth(py + 9); }
+      // hearth smoke from the roof
+      if (i % 2 === 0) {
+        const [sx, sy] = at([hx + hw - 2, hy + 1]);
+        this.add.rectangle(sx, sy, 6, 4, 0x6a5a48).setDepth(sy);
+        this.time.addEvent({ delay: 700, loop: true, callback: () => {
+          if (!G.isDay && G.data.clock > G.daylight + 3) return;
+          const puff = this.add.rectangle(sx + (Math.random() - 0.5) * 2, sy - 2, 3, 3, 0xdedad4, 0.7).setDepth(sy + 400);
+          this.tweens.add({ targets: puff, y: sy - 34 - Math.random() * 10, x: puff.x + 6 + Math.random() * 6, alpha: 0, duration: 3200, onComplete: () => puff.destroy() });
+        } });
+      }
+    });
     if (here(L.treasury)) this.targets.push({ x: at(L.treasury)[0], y: at(L.treasury)[1], label: "The king's treasury", act: () => G.say("Two spearmen stand at the door of the strong room, and look at you until you look away. The king's gold is not for you.") });
     if (here(L.tholos)) { prop("stele", L.tholos, true, 4); this.targets.push({ x: at(L.tholos)[0], y: at(L.tholos)[1] + 6, label: "The tomb of the old kings", act: () => G.say(`The beehive tomb of the kings of ${s.name}, its doorway hung with fresh garlands. Someone tends it every day. You leave it be.`) }); }
     if (here(L.gateAt)) for (const d of [-1, 1]) {

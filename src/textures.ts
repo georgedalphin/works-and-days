@@ -38,9 +38,11 @@ export const T = {
   HOLM: 60, FIG: 61, CYPRESS: 62, PLANE: 63, WILLOW: 64, PALM: 65,
   // Boards laid over water: a pier, a jetty, a wharf.
   PLANK: 66,
+  // A living citadel's houses: whitewashed walls on stone footings, a wooden door, flat roofs of beaten clay or reed matting.
+  HWALL: 67, HDOOR: 68, ROOF: 69, ROOF2: 70,
 };
 export const TILE = 16;
-const COUNT = 67;
+const COUNT = 71;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -186,6 +188,17 @@ function drawTile(c: Ctx, i: number) {
       break;
     }
     case T.FLAGS: speckle(c, o, "#cdbf9c", ["#d8cca9", "#bfb18f"], 10, 113); for (const y of [0, 8]) px(c, o, y, 16, 1, "#a89a7a"); px(c, o + 5, 0, 1, 8, "#a89a7a"); px(c, o + 12, 8, 1, 8, "#a89a7a"); break;
+    case T.HWALL: // whitewash over mudbrick, a rough stone footing, the plaster patched and a little stained
+      px(c, o, 0, 16, 16, "#ece4d2"); px(c, o, 0, 16, 1, "#f8f4ea"); px(c, o, 11, 16, 5, "#a89e86");
+      for (const [x, y, w] of [[0, 11, 5], [5, 12, 6], [11, 11, 5], [2, 14, 7], [9, 14, 7]] as [number, number, number][]) { px(c, o + x, y, w - 1, 2, "#bcb298"); px(c, o + x, y + 1, w - 1, 1, "#8e846e"); }
+      px(c, o + 4, 4, 3, 2, "#e0d6c0"); px(c, o + 11, 7, 2, 1, "#d8ccb4"); px(c, o, 10, 16, 1, "#c8bea6"); break;
+    case T.HDOOR: // a plank door under a wooden lintel, set in the white wall
+      px(c, o, 0, 16, 16, "#ece4d2"); px(c, o, 0, 16, 1, "#f8f4ea"); px(c, o + 3, 1, 10, 2, "#6a4a2a");
+      px(c, o + 4, 3, 8, 13, "#7a5434"); for (const x of [6, 9]) px(c, o + x, 3, 1, 13, "#5a3c22"); px(c, o + 4, 7, 8, 1, "#5a3c22"); px(c, o + 10, 9, 1, 2, "#c8a050"); px(c, o + 4, 3, 8, 1, "#9a7048"); break;
+    case T.ROOF: // a flat roof of beaten clay, its edges lipped, a few pebbles and cracks
+      px(c, o, 0, 16, 16, "#c8ac7c"); px(c, o + 2, 3, 1, 1, "#b0946a"); px(c, o + 9, 6, 2, 1, "#b0946a"); px(c, o + 5, 11, 1, 1, "#d8c090"); px(c, o + 12, 13, 1, 1, "#b0946a"); px(c, o + 7, 2, 4, 1, "#d4ba8a"); break;
+    case T.ROOF2: // reed matting laid over the roof beams
+      px(c, o, 0, 16, 16, "#bca06a"); for (let x = 0; x < 16; x += 2) px(c, o + x, 0, 1, 16, "#a8895a"); for (const y of [5, 11]) px(c, o, y, 16, 1, "#8a7048"); break;
     case T.PLANK: // weathered boards running across, a dark gap between each, nail heads, the water glinting through
       px(c, o, 0, 16, 16, "#2a4a5a"); for (let y = 0; y < 16; y += 4) { px(c, o, y, 16, 3, y % 8 ? "#9a8058" : "#8a7050"); px(c, o, y, 16, 1, "#b09468"); px(c, o + ((y * 5) % 12) + 2, y + 1, 1, 1, "#4a3a28"); }
       px(c, o + 3, 3, 1, 1, "#6a9ab0"); px(c, o + 11, 11, 1, 1, "#6a9ab0"); break;
@@ -544,6 +557,16 @@ export function makeTextures(scene: Phaser.Scene) {
     for (let y = 16; y < 62; y += 6) px(c, 6, y, 28, 1, "#8a8780");
     px(c, 6, 8, 6, 6, "#a49e91"); px(c, 16, 10, 6, 4, "#a49e91"); px(c, 28, 6, 6, 8, "#a49e91"); // broken crown
     px(c, 16, 48, 8, 14, "#2a1d14"); px(c, 16, 26, 4, 6, "#2a1d14"); px(c, 36, 56, 4, 4, "#a49e91"); px(c, 0, 58, 5, 4, "#a49e91");
+  });
+  // On a citadel's roofs: a reed mat of figs set out to dry, and a ladder leaned against the front wall.
+  canvasTex(scene, "figmat", 16, 10, (c) => {
+    px(c, 1, 2, 14, 7, "#c8a868"); for (let x = 1; x < 15; x += 2) px(c, x, 2, 1, 7, "#b0904e"); px(c, 1, 8, 14, 1, "#8a7040");
+    for (const [x, y] of [[3, 3], [6, 4], [9, 3], [12, 5], [4, 6], [8, 6], [11, 7], [13, 3]] as [number, number][]) { px(c, x, y, 2, 2, "#6a3a5a"); px(c, x, y, 1, 1, "#8a5a7a"); }
+  });
+  canvasTex(scene, "roofladder", 10, 30, (c) => {
+    px(c, 1, 0, 2, 30, "#8a6a42"); px(c, 7, 0, 2, 30, "#8a6a42"); px(c, 1, 0, 1, 30, "#a8865a"); px(c, 7, 0, 1, 30, "#a8865a");
+    for (let y = 3; y < 30; y += 5) px(c, 3, y, 4, 1, "#7a5a36");
+    px(c, 0, 28, 10, 2, "rgba(0,0,0,0.2)");
   });
   // A feast hall: a long tiled roof on wooden posts, open along its front; inside, the long table set with bread and
   // cups, benches, an amphora, and garlands swagged from the beam.
