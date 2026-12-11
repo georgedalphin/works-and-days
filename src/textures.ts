@@ -1405,6 +1405,30 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 8, 8, 16, 16, "#1a1612"); px(c, 10, 6, 12, 3, "#1a1612"); px(c, 6, 20, 20, 4, "#2a241e");
     px(c, 3, 9, 3, 2, "#6c675e"); px(c, 26, 12, 3, 2, "#6c675e"); px(c, 1, 16, 5, 6, "#6f8a3a");
   });
+  // The way out, from inside: a ragged mouth in the rock with the day beyond it (a pale sky, the far hills, the sunlit
+  // slope of earth coming down into the cave), and deeper down, the dark passage back up over rubble.
+  const mouthHalf = (y: number) => (y < 4 ? 0 : y < 6 ? 6 + (y - 4) * 2 : y < 9 ? 11 + (y - 6) : y < 20 ? 14 : 15);
+  canvasTex(scene, "caveexit", 48, 32, (c) => {
+    px(c, 0, 0, 48, 32, "#5c564c"); px(c, 0, 0, 48, 2, "#4a453c");
+    for (const [x, y, w] of [[2, 3, 6], [38, 5, 7], [4, 14, 4], [41, 18, 5], [1, 24, 6], [40, 26, 6]] as [number, number, number][]) { px(c, x, y, w, 2, "#6c665c"); px(c, x, y + 2, w, 1, "#443f36"); }
+    for (let y = 4; y < 32; y++) {
+      const hw = mouthHalf(y), x0 = 24 - hw, w = hw * 2;
+      const col = y < 10 ? (y < 7 ? "#e4ecee" : "#d4e2e6") : y < 13 ? "#9cae8a" : y < 15 ? "#b8b078" : y < 22 ? "#c8ac7a" : y < 27 ? "#b89a6a" : "#a08458";
+      px(c, x0, y, w, 1, col);
+      px(c, x0 - 1, y, 1, 1, "#2e2a24"); px(c, x0 + w, y, 1, 1, "#2e2a24"); // the rock's dark edge
+      if (y > 9) { px(c, x0, y, 1, 1, "#7a7468"); px(c, x0 + w - 1, y, 1, 1, "#4a453c"); } // lit on the left lip, shaded right
+    }
+    px(c, 18, 4, 12, 1, "#2e2a24");
+    for (const [x, y] of [[14, 12], [17, 11], [29, 12], [32, 11]] as [number, number][]) px(c, x, y, 1, 2, "#6f8a3a"); // grass at the lip
+    px(c, 20, 10, 8, 1, "#8a9c78"); px(c, 12, 12, 24, 1, "#a8b884");
+    for (const [x, y] of [[16, 19], [27, 23], [21, 26], [31, 29], [13, 28]] as [number, number][]) { px(c, x, y, 2, 1, "#dcc496"); px(c, x, y + 1, 2, 1, "#8a7050"); }
+    px(c, 10, 30, 28, 2, "#8e7452");
+  });
+  canvasTex(scene, "caveup", 48, 32, (c) => {
+    px(c, 0, 0, 48, 32, "#5c564c"); px(c, 0, 0, 48, 2, "#4a453c");
+    for (let y = 4; y < 32; y++) { const hw = mouthHalf(y) - 2; if (hw <= 0) continue; px(c, 24 - hw, y, hw * 2, 1, y < 14 ? "#0e0c0a" : "#1c1814"); px(c, 24 - hw - 1, y, 1, 1, "#2e2a24"); px(c, 24 + hw, y, 1, 1, "#2e2a24"); }
+    for (const [x, y, w] of [[16, 26, 16], [18, 21, 12], [20, 16, 8]] as [number, number, number][]) { px(c, x, y, w, 2, "#6c665c"); px(c, x, y, w, 1, "#847e72"); px(c, x, y + 2, w, 1, "#2a2620"); } // rubble steps going up
+  });
   canvasTex(scene, "ladder", 16, 16, (c) => { px(c, 4, 0, 2, 16, "#8a5f35"); px(c, 10, 0, 2, 16, "#8a5f35"); for (let y = 2; y < 16; y += 4) px(c, 4, y, 8, 2, "#a87443"); px(c, 3, 0, 10, 1, "#f2e6c9"); });
   canvasTex(scene, "hole", 16, 16, (c) => { px(c, 2, 4, 12, 10, "#0e0c0a"); px(c, 4, 2, 8, 3, "#0e0c0a"); px(c, 1, 12, 14, 3, "#2a241e"); px(c, 3, 3, 1, 1, "#6c675e"); });
   canvasTex(scene, "hoard", 20, 16, (c) => {

@@ -310,7 +310,7 @@ export interface SaveData {
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
   anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
-  caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]> }>;
+  caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec }>;
   cave: { key: string; level: number }; // where you are underground
   torchLit: boolean; // some light is burning (your torch or lamp, a fire-bound weapon, Hecate's torch): set each frame
   /** Your torch or lamp: lit or not; seconds left on the torch you're burning, and oil in the lamp. */
@@ -392,6 +392,9 @@ export function cartValue(goods: { id: string; qty: number; q?: number }[], herm
   for (const s of goods) for (let k = 0; k < s.qty; k++) { total += Math.round(offer("miller", s.id, s.q ?? 1, n[s.id] ?? 0, { hermes, scale }) * CART_CUT); n[s.id] = (n[s.id] ?? 0) + 1; }
   return total;
 }
+
+/** A little cave off a landmark (a beast's den, a hollow, an old working): who lies up in it, and where you came in. */
+export interface HollowRec { kind: "den" | "hollow" | "mine"; beasts?: [string, number]; out: [number, number]; empty?: number; name: string }
 
 export class GameState {
   data: SaveData;
@@ -696,7 +699,7 @@ export class GameState {
     if (this.data.scene === "Gym") return "The gymnasion · east of the village";
     if (this.data.scene === "Cyclops") return "The Cyclops' cave";
     if (this.data.scene === "Labyrinth") return `The Labyrinth beneath Knossos${this.data.torchLit ? " · torchlit" : " · in darkness"}`;
-    if (this.data.scene === "Cave") { const c = this.data.caves[this.data.cave.key]; return `A ${c?.type ?? ""} cave · level ${this.data.cave.level}${this.data.torchLit ? " · torchlit" : " · in darkness"}`; }
+    if (this.data.scene === "Cave") { const c = this.data.caves[this.data.cave.key]; if (c?.small) return `${c.small.name}${this.data.torchLit ? " · torchlit" : ""}`; return `A ${c?.type ?? ""} cave · level ${this.data.cave.level}${this.data.torchLit ? " · torchlit" : " · in darkness"}`; }
     const rec = this.data.screens[`${this.data.wx},${this.data.wy}`];
     const dist = Math.abs(this.data.wx) + Math.abs(this.data.wy);
     const site = rec?.site ? this.data.sites[rec.site] : undefined;

@@ -34,7 +34,7 @@ import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLE
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
-import type { CropRec, HintRec, PersesRec } from "./state";
+import type { CropRec, HintRec, PersesRec, HollowRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
@@ -9554,8 +9554,10 @@ class WildScene extends PlayScene {
       L.houses.forEach(([hx, hy, hw, hh, dx], i) => {
         for (let y = hy; y < hy + hh; y++) for (let x = hx; x < hx + hw; x++) {
           const lx = x - ox, ly = y - oy; if (lx < 0 || ly < 0 || lx >= WW || ly >= WH) continue;
-          const wall = x === hx || x === hx + hw - 1 || y === hy || y === hy + hh - 1;
-          objs[ly][lx] = !wall ? (i % 3 === 1 ? T.ROOF2 : T.ROOF) : y === hy + hh - 1 && x === dx ? T.HDOOR : T.HWALL;
+          // Seen from above: the flat roof over all but the front row, which is the house's whitewashed face. (The parapet
+          // round the roof and the corners of the face are drawn over it by WildScene.houseEdges.)
+          const front = y === hy + hh - 1;
+          objs[ly][lx] = !front ? (i % 3 === 1 ? T.ROOF2 : T.ROOF) : x === dx ? T.HDOOR : T.HWALL;
         }
       });
     }
@@ -10258,14 +10260,22 @@ class WildScene extends PlayScene {
       }
     }
     const [ax, ay] = d.props.length ? [(lm.x + d.props[0][1]) * TILE + 8, (lm.y + d.props[0][2]) * TILE + 18] : [lm.x * TILE + 8, lm.y * TILE + 8];
-    if (d.cache) this.targets.push({ x: ax, y: ay, get label() { return rec.lmCache === sk ? "" : d.cache!.label; }, act: () => sc.searchLandmark() });
+    const inside = !!d.props[0] && (d.props[0][0] === "den" || d.props[0][0] === "cavemouth"); // the way in has the mouth itself: search beside it
+    if (d.cache) this.targets.push({ x: ax + (inside ? 18 : 0), y: ay, get label() { return rec.lmCache === sk ? "" : d.cache!.label; }, act: () => sc.searchLandmark() });
     if (d.action === "lookout") this.targets.push({ x: ax + 6, y: ay - 4, label: `Look out from the ${lm.name.toLowerCase()}`, act: () => sc.lookout() });
     if (d.action === "dig") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 8, label: "Dig in the riverbed for water", act: () => sc.digWater() });
     if (d.action === "rest") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 8, get label() { return rec.lmRest === G.dayNumber ? "" : `Rest a while at the ${lm.name.toLowerCase()}`; }, act: () => sc.lmRest() });
     if (d.action === "drink") this.targets.push({ x: lm.x * TILE + 8, y: lm.y * TILE + 4, label: "Drink, and fill your water", act: () => sc.lmDrink() });
     if (d.props.some((pr) => pr[0] === "beetree")) this.targets.push({ x: ax, y: ay - 6, get label() { return G.month.season === "Spring" && rec.swarmTaken !== `${G.data.year}` ? "A swarm hangs from the bee tree" : ""; }, act: () => { if (sc.catchSwarm("high in the old tree's hollow")) rec.swarmTaken = `${G.data.year}`; else if (G.month.season === "Spring" && G.count("Basket")) rec.swarmTaken = `${G.data.year}`; } });
     if (d.action === "scry") this.targets.push({ x: ax, y: ay - 2, get label() { return rec.lmScry === G.dayNumber ? "" : `Look into the ${lm.name.toLowerCase()}`; }, act: () => sc.lmScry() });
-    for (const [key, dx, dy] of d.props) if (key === "cavemouth" || key === "hole") this.targets.push({ x: (lm.x + dx) * TILE + 8, y: (lm.y + dy) * TILE + 18, label: key === "hole" ? "Look down the shaft" : "Look into the opening", act: () => G.say(key === "hole" ? "The shaft drops away into darkness further than a stone's fall. Not a way down you can take." : "It goes only a little way into the rock before the roof comes down: a hollow, not a cave.") });
+    for (const [key, dx, dy] of d.props) {
+      const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 18;
+      if (key === "hole") this.targets.push({ x, y, label: "Look down the shaft", act: () => G.say("The shaft drops away into darkness further than a stone's fall. Not a way down you can take.") });
+      if (key === "cavemouth" || key === "den") {
+        const kind: HollowRec["kind"] = key === "den" ? "den" : /mine|working|vault/i.test(lm.name) ? "mine" : "hollow";
+        this.targets.push({ x, y, label: kind === "den" ? "Crawl into the den" : `Go into the ${kind === "mine" ? "workings" : "opening"}`, act: () => sc.enterHollow(kind, lm.name, x, y + 8) });
+      }
+    }
     if (d.action === "offer" && d.god) this.targets.push({ x: ax, y: ay - 2, label: `Make an offering to ${d.god} here`, act: () => ui(sc).priestTalk(d.god!, "", `the ${lm.name.toLowerCase()}`, true, 6) });
     if (rec.feature === "Burial mound") { rec.barrow ??= [lm.x, lm.y + 2]; this.setupBarrow(); }
   }
@@ -10579,6 +10589,29 @@ class WildScene extends PlayScene {
     this.physics.add.collider(this.player, blocks);
     this.targets.push({ x: mx, y: my + 12, label: "Enter the cave", act: () => this.enterCave() });
     if (!G.data.caves[this.key]) G.say("A cave mouth opens in the rock here, breathing cold air.");
+  }
+
+  /**
+   * Into a little cave off a landmark: a beast's den, a hollow in the rock, an old working. Made the first time (its kind
+   * of rock from the place's god, the beasts that lie up in a den from the dangers the place holds), then kept.
+   */
+  enterHollow(kind: HollowRec["kind"], name: string, outX: number, outY: number) {
+    if (this.leaving) return;
+    const key = `${this.key}:h`, d = this.lm?.def;
+    if (!G.data.caves[key]) {
+      const danger = d?.dangers.find((z) => z.kind === "beast" || z.kind === "monster");
+      const fauna = this.fauna.filter(([k]) => ["wolf", "bear", "fox", "boar", "jackal", "lion"].includes(k));
+      const beasts: [string, number] | undefined = danger?.kind === "beast" ? [danger.species, Math.min(3, danger.n ?? 1)] : danger?.kind === "monster" && danger.monster === "lion" ? ["lion", 1]
+        : fauna.length ? [fauna[hashStr(key) % fauna.length][0], 1] : ["fox", 1];
+      const type: CaveType = d?.god === "Apollo" || d?.god === "Hecate" ? (d.god === "Hecate" ? "chthonic" : "sacred") : "common";
+      G.data.caves[key] = { type, boss: "slain", hoard: true, mined: {}, small: { kind, beasts: kind === "den" ? beasts : undefined, out: [outX, outY], name: kind === "den" ? `In the ${name.toLowerCase()}` : `In the rock at the ${name.toLowerCase()}` } };
+    }
+    const h = G.data.caves[key].small!; h.out = [outX, outY];
+    G.data.torchLit = lightBurning();
+    if (!heldLight() && !flameCarried() && kind !== "den") G.say("Daylight goes a little way in. Past it you'll want a torch (T lights one you hold).");
+    G.note("cave");
+    G.data.cave = { key, level: 1 }; G.data.entry = "N"; G.data.scene = "Cave";
+    this.goTo("Cave");
   }
 
   enterCave() {
@@ -12169,6 +12202,31 @@ class WildScene extends PlayScene {
   hamletFolk: { w: Walker; door: [number, number]; spot: [number, number] }[] = [];
   cityFolk: { w: Walker; door: [number, number]; spot: [number, number] }[] = [];
   /**
+   * The edges of a citadel's houses, drawn once over the tiles: a whitewashed parapet round each flat roof (lit on its
+   * top and left, shaded on the right, outlined dark), the roof's lip overhanging the front wall, the face's corners
+   * shaded where it turns back, and a soft shadow on the ground along the foot and the right side.
+   */
+  houseEdges(L: FortLayout, ox: number, oy: number) {
+    const g = this.add.graphics().setDepth(1.2), sh = this.add.graphics().setDepth(0.7);
+    const r = (gr: Phaser.GameObjects.Graphics, col: number, x: number, y: number, w: number, h: number, a = 1) => { gr.fillStyle(col, a); gr.fillRect(x, y, w, h); };
+    for (const [hx, hy, hw, hh] of L.houses) {
+      const X = (hx - ox) * TILE, Y = (hy - oy) * TILE, W = hw * TILE, RH = (hh - 1) * TILE, FY = Y + RH; // FY: the face's top
+      if (X + W < 0 || Y + hh * TILE < 0 || X > WW * TILE || Y > WH * TILE) continue;
+      // Ground shadow: under the footing and down the right side.
+      r(sh, 0x000000, X + 2, FY + TILE, W, 3, 0.18); r(sh, 0x000000, X + W, Y + 4, 3, RH + TILE - 1, 0.18);
+      // The parapet: a band of whitewash three pixels wide round the roof.
+      r(g, 0xece4d2, X, Y, W, 3); r(g, 0xece4d2, X, Y, 3, RH); r(g, 0xdcd2bc, X + W - 3, Y, 3, RH);
+      r(g, 0xf8f4ea, X + 1, Y + 1, W - 2, 1); r(g, 0xf8f4ea, X + 1, Y + 1, 1, RH - 1); // lit top and left
+      r(g, 0xb8ae96, X + 3, Y + 3, W - 6, 1, 0.8); r(g, 0xb8ae96, X + 3, Y + 3, 1, RH - 3, 0.8); r(g, 0xb8ae96, X + W - 4, Y + 3, 1, RH - 3, 0.5); // its inner shadow on the roof
+      // The roof's front lip, over the face: whitewash, then the shadow it casts.
+      r(g, 0xf4eee0, X, FY - 2, W, 2); r(g, 0x9e9480, X, FY, W, 1); r(g, 0xd4cab2, X, FY + 1, W, 1);
+      // The face turning back at its corners.
+      r(g, 0xd6ccb4, X + W - 3, FY + 2, 3, 9); r(g, 0xf2ecde, X, FY + 2, 1, 9);
+      // A dark outline all round.
+      r(g, 0x6e6654, X - 1, Y - 1, W + 2, 1); r(g, 0x6e6654, X - 1, Y, 1, RH + TILE); r(g, 0x6e6654, X + W, Y, 1, RH + TILE); r(g, 0x6e6654, X - 1, FY + TILE, W + 2, 1);
+    }
+  }
+  /**
    * A living citadel, on this screen of it: its households (each door a family of some trade), the palace with its king
    * on the throne and a steward over the stores, spearmen at the gate and the treasury, the court full of people by day.
    */
@@ -12207,6 +12265,7 @@ class WildScene extends PlayScene {
       const listeners = () => this.cityFolk.filter((p) => p.w.sprite.visible && Math.hypot(p.w.sprite.x - cx, p.w.sprite.y - cy) < 140).length;
       this.targets.push({ x: cx, y: cy - 24, get label() { return G.isDay && G.data.untold.length && listeners() >= 2 ? "Tell of your deeds in the court" : ""; }, act: () => this.tellDeeds(listeners() + 1, `in the court of ${s.name}`) });
     }
+    this.houseEdges(L, ox, oy);
     // The houses lived in: things by their doors and walls, work spread on the roofs, a ladder up, smoke from the hearths.
     const free = ([x, y]: [number, number]) => here([x, y]) && (this.objects.getTileAt(x - ox, y - oy)?.index ?? -1) === -1;
     const YARD = ["v_amphorae", "v_woodpile", "v_pot", "v_bench", "v_trough", "v_sacks", "v_hen", "v_hen", "v_dog", "v_laundry", "v_pithos"];
@@ -15612,6 +15671,13 @@ const VEINS: Record<number, { item: string; lore: string; what: string; got: str
   [T.VEIN_ELECTRUM]: { item: "Electrum", lore: "electrum", what: "A pale gold seam in the rock: electrum.", got: "You chip out a nugget of electrum", qty: () => 1 },
   [T.VEIN_OBSIDIAN]: { item: "Obsidian", lore: "obsidian", what: "Black glass in the rock: obsidian.", got: "You break the obsidian out in sharp flakes", qty: () => 1 + (Math.random() < 0.5 ? 1 : 0) },
 };
+/** Little caves off landmarks: how veined their walls are, and the word on first going in. */
+const VEIN_RATE: Record<HollowRec["kind"], number> = { den: 0.015, hollow: 0.05, mine: 0.16 };
+const HOLLOW_FIRST: Record<HollowRec["kind"], string> = {
+  den: "You stoop under the rock into the den. It stinks of musk and old meat, and the floor is littered with bones.",
+  hollow: "The daylight goes only a little way in. Beyond it the rock opens into a chamber or two, cold and still.",
+  mine: "Old timbering props the roof just inside. Pick-marks score the walls, and green ore still shows in them.",
+};
 /** A color as it looks under a tile tint (both 0xRRGGBB). */
 function mulTint(c: number, t: number) { const ch = (s: number) => Math.round((((c >> s) & 255) * ((t >> s) & 255)) / 255); return (ch(16) << 16) | (ch(8) << 8) | ch(0); }
 
@@ -15619,7 +15685,7 @@ class CaveScene extends PlayScene {
   objects!: Phaser.Tilemaps.TilemapLayer;
   dark!: Phaser.GameObjects.Image;
   boss?: Animal;
-  rec!: { type: CaveType; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]> };
+  rec!: { type: CaveType; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec };
   level = 1;
   exitUp = { x: 20, y: 1 };
   exitDown = { x: 20, y: 27 };
@@ -15632,39 +15698,52 @@ class CaveScene extends PlayScene {
     const { key, level } = G.data.cave;
     this.level = level;
     this.rec = G.data.caves[key];
-    const [cwx, cwy] = key.split(",").map(Number);
-    // Each level is the same every visit: it comes from the cave's own seed.
-    const gen = rng(screenSeed(cwx, cwy) ^ (0x9a7e + level * 7919));
+    const [cwx, cwy] = key.split(/[,:]/).map(Number);
+    const small = this.rec.small;
+    // Each level is the same every visit: it comes from the cave's own seed. (A hollow off a landmark has its own.)
+    const gen = rng((screenSeed(cwx, cwy) ^ (0x9a7e + level * 7919) ^ (small ? 0x5ea11 : 0)) >>> 0);
+    // A den or a hollow is one small chamber or two in the rock: its open ground kept inside a box near the mouth.
+    const box = !small ? { x0: 0, y0: 0, x1: CW - 1, y1: CH - 1 } : small.kind === "den" ? { x0: 15, y0: 0, x1: 25, y1: 10 } : { x0: 12, y0: 0, x1: 28, y1: 14 };
+    const inBox = (x: number, y: number) => x > box.x0 && y > box.y0 && x < box.x1 && y < box.y1;
     let grid: number[][] = [];
-    for (let y = 0; y < CH; y++) { grid.push([]); for (let x = 0; x < CW; x++) grid[y].push(x === 0 || y === 0 || x === CW - 1 || y === CH - 1 || gen() < 0.44 ? 1 : 0); }
+    for (let y = 0; y < CH; y++) { grid.push([]); for (let x = 0; x < CW; x++) grid[y].push(!inBox(x, y) || gen() < (small ? 0.4 : 0.44) ? 1 : 0); }
     const start = { x: 20, y: 2 };
-    const end = level < CAVE_LEVELS ? { x: 6 + Math.floor(gen() * 28), y: 26 } : { x: 20, y: 24 };
+    const end = small ? { x: box.x0 + 2 + Math.floor(gen() * (box.x1 - box.x0 - 3)), y: box.y1 - 3 } : level < CAVE_LEVELS ? { x: 6 + Math.floor(gen() * 28), y: 26 } : { x: 20, y: 24 };
     const path: [number, number][] = [];
     let px = start.x, py = start.y;
     for (let i = 0; i < 400 && (px !== end.x || py !== end.y); i++) {
       path.push([px, py]);
       if (gen() < 0.6) { if (gen() < 0.5 && px !== end.x) px += Math.sign(end.x - px); else if (py !== end.y) py += Math.sign(end.y - py); else px += Math.sign(end.x - px); }
-      else { px += gen() < 0.5 ? -1 : 1; px = Math.max(2, Math.min(CW - 3, px)); }
+      else { px += gen() < 0.5 ? -1 : 1; px = Math.max(box.x0 + 2, Math.min(box.x1 - 2, px)); }
     }
     path.push([end.x, end.y]);
-    for (let it = 0; it < 4; it++) {
+    for (let it = 0; it < (small ? 3 : 4); it++) {
       const next = grid.map((row) => [...row]);
       for (let y = 1; y < CH - 1; y++) for (let x = 1; x < CW - 1; x++) {
+        if (!inBox(x, y)) continue;
         let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) n += grid[y + dy][x + dx];
         next[y][x] = n >= 5 ? 1 : n <= 2 ? 0 : grid[y][x];
       }
       grid = next;
     }
-    const open = (x: number, y: number, r: number) => { for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) if (xx > 0 && yy > 0 && xx < CW - 1 && yy < CH - 1) grid[yy][xx] = 0; };
+    const open = (x: number, y: number, r: number) => { for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) if (xx > 0 && yy > 0 && xx < CW - 1 && yy < CH - 1 && (!small || inBox(xx, yy))) grid[yy][xx] = 0; };
     for (const [x, y] of path) open(x, y, 1);
     open(start.x, start.y, 1);
-    if (level === CAVE_LEVELS) {
-      for (let y = 19; y <= 28; y++) for (let x = 14; x <= 26; x++) if (Math.hypot((x - 20) / 1.3, y - 24) <= 4.6 && y < CH - 1) grid[y][x] = 0;
-    } else open(end.x, end.y, 1);
-    this.exitDown = { x: end.x, y: end.y + (level < CAVE_LEVELS ? 1 : 0) };
-    this.hoardAt = { x: 20, y: 27 };
-    if (level === CAVE_LEVELS) grid[27][20] = 0;
-    else grid[end.y + 1][end.x] = 0;
+    if (small) {
+      // The back of the den: a rounded chamber where the beasts lie up.
+      for (let y = end.y - 2; y <= end.y + 1; y++) for (let x = end.x - 3; x <= end.x + 3; x++) if (inBox(x, y) && Math.hypot((x - end.x) / 1.5, y - end.y) <= 2.2) grid[y][x] = 0;
+      this.exitDown = { x: -99, y: -99 }; this.hoardAt = { x: -99, y: -99 };
+    } else {
+      if (level === CAVE_LEVELS) {
+        for (let y = 19; y <= 28; y++) for (let x = 14; x <= 26; x++) if (Math.hypot((x - 20) / 1.3, y - 24) <= 4.6 && y < CH - 1) grid[y][x] = 0;
+      } else open(end.x, end.y, 1);
+      this.exitDown = { x: end.x, y: end.y + (level < CAVE_LEVELS ? 1 : 0) };
+      this.hoardAt = { x: 20, y: 27 };
+      if (level === CAVE_LEVELS) grid[27][20] = 0;
+      else grid[end.y + 1][end.x] = 0;
+    }
+    for (let x = start.x - 1; x <= start.x + 1; x++) grid[1][x] = 1; // the mouth itself, drawn over this row
+    this.mouth = { x: start.x * TILE + 8, y: 2 * TILE };
     // Ore in the walls' edges, mined once and gone for good.
     const mined = (this.rec.mined[level] ??= []);
     const veinGen = rng(screenSeed(cwx, cwy) ^ (0x7e1 + level * 131)), deco = rng(screenSeed(cwx, cwy) ^ (0xdec0 + level * 977));
@@ -15676,7 +15755,7 @@ class CaveScene extends PlayScene {
         let o = grid[y][x] ? T.CAVEWALL : -1;
         if (o === -1 && Math.abs(x - start.x) + Math.abs(y - start.y) > 4) {
           let walls = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) walls += grid[y + dy]?.[x + dx] ?? 1;
-          if (walls >= 2 && gen() < 0.07 && !path.some(([a, b]) => a === x && b === y) && veinGen() < 0.72) o = pickVein(this.rec.type, level, veinGen);
+          if (walls >= 2 && gen() < (small ? VEIN_RATE[small.kind] : 0.07) && !path.some(([a, b]) => a === x && b === y) && veinGen() < 0.72) o = pickVein(this.rec.type, level, veinGen);
         }
         if (mined.includes(`${x},${y}`)) o = -1;
         objs[y].push(o);
@@ -15753,10 +15832,11 @@ class CaveScene extends PlayScene {
     this.setupInput();
     inDark = !G.data.torchLit;
     this.targets = [];
-    // The way up, and the way down (or the keeper's chamber and its hoard).
-    this.add.image(start.x * TILE + 8, 1 * TILE + 8, "ladder").setDepth(TILE * 2);
-    this.targets.push({ x: start.x * TILE + 8, y: 2 * TILE, label: level === 1 ? "Climb out of the cave" : "Climb back up", act: () => this.climb(-1) });
-    if (level < CAVE_LEVELS) {
+    // The way out, a mouth of daylight in the rock (or, deeper down, the dark passage back up); and the way down,
+    // or the keeper's chamber and its hoard.
+    this.add.image(start.x * TILE + 8, 2 * TILE + 2, level === 1 ? "caveexit" : "caveup").setOrigin(0.5, 1).setDepth(2 * TILE - 6);
+    this.targets.push({ x: start.x * TILE + 8, y: 2 * TILE, get label() { return level > 1 ? "Climb back up" : `${small?.kind === "den" ? "Crawl back out" : "Go out"}${G.isDay ? " into the daylight" : " into the night"}`; }, act: () => this.climb(-1) });
+    if (small) { /* a single chamber: nothing deeper */ } else if (level < CAVE_LEVELS) {
       this.add.image(this.exitDown.x * TILE + 8, this.exitDown.y * TILE + 8, "hole").setDepth(this.exitDown.y * TILE);
       this.targets.push({ x: this.exitDown.x * TILE + 8, y: this.exitDown.y * TILE + 4, label: "Go deeper", act: () => this.climb(1) });
     } else {
@@ -15774,7 +15854,8 @@ class CaveScene extends PlayScene {
 
     // Dwellers: bats in the upper level; the keeper in the deepest chamber.
     this.animals = [];
-    if (level === 1) for (let i = 0; i < 4; i++) {
+    if (small) this.denBeasts(small, end, box);
+    else if (level === 1) for (let i = 0; i < 4; i++) {
       const [bx, by] = path[Math.floor(path.length * (0.3 + gen() * 0.6))];
       this.animals.push(new Animal(this, "bat", bx * TILE + 8, by * TILE + 8, new Phaser.Geom.Rectangle(bx * TILE - 40, by * TILE - 40, 80, 80)));
     }
@@ -15812,9 +15893,13 @@ class CaveScene extends PlayScene {
     // Clay and ochre in the cave floor.
     this.placeForage(rng(screenSeed(cwx, cwy) ^ (0x51 + level)), 99, 3, (x, y) => x > 1 && y > 3 && x < CW - 2 && y < CH - 2 && objs[y][x] === -1 && !path.some(([a, b]) => a === x && b === y));
 
-    this.dark = this.add.image(sx, sy, caveDark()).setDepth(99990);
+    this.dark = this.add.image(sx, sy, caveDark()).setDepth(99990).setVisible(false);
+    this.darkRT = this.add.renderTexture(sx, sy, 640, 640).setDepth(99990);
+    this.dayGlow = level === 1 ? this.add.image(this.mouth.x, this.mouth.y + 18, "softLight").setScale(1.1, 0.8).setTint(0xffe8b8).setBlendMode(Phaser.BlendModes.ADD).setDepth(99991) : undefined;
+    this.shade();
     this.cameras.main.fadeIn(300);
-    if (level === 1 && !this.rec.mined.seen) { this.rec.mined.seen = ["1"]; G.say(CAVE_KINDS[this.rec.type].signs); }
+    if (small) { if (!this.rec.mined.seen) { this.rec.mined.seen = ["1"]; G.say(HOLLOW_FIRST[small.kind]); } }
+    else if (level === 1 && !this.rec.mined.seen) { this.rec.mined.seen = ["1"]; G.say(CAVE_KINDS[this.rec.type].signs); }
     if (level === CAVE_LEVELS && this.rec.boss === "alive") G.say("The passage opens into a chamber. Something here is awake.");
   }
 
@@ -15838,7 +15923,9 @@ class CaveScene extends PlayScene {
     if (dir < 0 && this.level === 1) {
       const e = errandOn();
       if (e && e.kind === "rescue" && e.state === "found") { e.state = "rescued"; G.note("rescue"); this.time.delayedCall(900, () => G.say(`${e.person!.name} comes up into the daylight behind you, blinking and laughing. "Air! Sky! I'll go straight home, ${e.from.name} will be out of ${e.from.female ? "her" : "his"} mind. Come and see us." (Tell ${e.from.type === "road" ? "the traveler at the inn" : e.from.name}.)`)); }
-      G.data.entry = "C"; G.data.scene = "Wild"; G.data.torchLit = false; this.goTo("Wild"); return;
+      if (this.rec.small) { G.data.entry = ""; [G.data.px, G.data.py] = this.rec.small.out; }
+      else G.data.entry = "C";
+      G.data.scene = "Wild"; G.data.torchLit = false; this.goTo("Wild"); return;
     }
     G.data.cave.level += dir; G.data.entry = dir > 0 ? "" : "U"; G.data.px = -1;
     this.goTo("Cave");
@@ -15854,8 +15941,44 @@ class CaveScene extends PlayScene {
     G.earn("Kleos", 1, "you went to the bottom of the cave and came back");
   }
 
+  /**
+   * Who is home in a den: on most days its beasts lie up in the back chamber (half the time asleep, waking if you come
+   * close without creeping); once they're all killed it stands empty for a month. Hollows and workings may have bats.
+   */
+  denBeasts(h: HollowRec, end: { x: number; y: number }, box: { x0: number; y0: number; x1: number; y1: number }) {
+    this.denFolk = [];
+    const roll = hashStr(`${G.data.cave.key}:${G.dayNumber}`) % 100, ex = end.x * TILE + 8, ey = end.y * TILE + 8;
+    const rect = new Phaser.Geom.Rectangle((end.x - 3) * TILE, (end.y - 2) * TILE, 7 * TILE, 4 * TILE);
+    if (h.kind !== "den") {
+      if (roll < 55) for (let i = 0; i < 2 + (roll % 3); i++) this.animals.push(new Animal(this, "bat", ex + (i - 1) * 14, ey - 10, rect));
+      return;
+    }
+    if (!h.beasts || (h.empty ?? -1) > G.dayNumber || roll >= 65) return;
+    const [kind, n] = h.beasts, sleeping = roll % 2 === 0;
+    for (let i = 0; i < n; i++) {
+      let x = ex + (i - (n - 1) / 2) * 18, y = ey + (i % 2) * 8;
+      if (!this.openGround(x, y)) { x = ex; y = ey; }
+      const a = new Animal(this, kind as Species, x, y, rect);
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
+      if (sleeping) { a.sleepT = 9999; a.sprite.setTint(0x8a9aa8); }
+      this.animals.push(a); this.denFolk.push(a);
+    }
+    void box;
+  }
+  denFolk: Animal[] = [];
+  /** A sleeping den wakes when you come near: closer if you creep. */
+  denWake() {
+    for (const a of this.denFolk) {
+      if (a.sleepT <= 0 || !a.sprite.active) continue;
+      const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+      if (d < (SNEAK.on ? 22 : 56)) { for (const b of this.denFolk) if (b.sleepT > 0) { b.sleepT = 0; b.sprite.clearTint(); b.rolled = false; } G.say(`The ${beast(a.kind)} in the back of the den lifts its head. It has smelled you.`); return; }
+    }
+  }
+
   /** The keeper of the deep chamber, slain or won over. */
   creatureEvent(a: Animal, what: "slain" | "appeased") {
+    const h = this.rec.small;
+    if (h && what === "slain" && this.denFolk.includes(a) && this.denFolk.every((b) => b === a || b.state === "dead" || !b.sprite.active)) { h.empty = G.dayNumber + 30; G.say("The den is yours now. Nothing else lies up in here."); }
     if (a !== this.boss) return;
     this.rec.boss = what;
     const k = a.kind;
@@ -15873,8 +15996,31 @@ class CaveScene extends PlayScene {
   update(_t: number, dms: number) {
     const dt = dms / 1000;
     this.updateAnimals(dt);
-    if (!this.common(dt)) { this.dark.setPosition(this.player.x, this.player.y); return; }
-    this.dark.setPosition(this.player.x, this.player.y);
+    this.dark.setPosition(this.player.x, this.player.y); this.shade();
+    if (this.rec.small) this.denWake();
+    if (!this.common(dt)) return;
+  }
+
+  mouth = { x: 0, y: 0 };
+  darkRT!: Phaser.GameObjects.RenderTexture;
+  dayGlow?: Phaser.GameObjects.Image;
+  /**
+   * The dark, redrawn each frame round you: your light's hole in it, and on the first level the daylight that comes in
+   * at the mouth, a fan of it on the floor just inside (by day; a little grey moonlight by night).
+   */
+  shade() {
+    const rt = this.darkRT; if (!rt?.active) return;
+    const px = this.player?.x ?? this.mouth.x, py = this.player?.y ?? this.mouth.y;
+    rt.setPosition(px, py).clear();
+    rt.stamp(this.dark.texture.key, undefined, 320, 320);
+    if (this.level === 1) {
+      const day = G.isDay ? (G.data.weather === "rain" ? 0.75 : 1) : 0.35, mx = this.mouth.x - px + 320, my = this.mouth.y - py + 320;
+      if (Math.abs(mx - 320) < 420 && Math.abs(my - 320) < 420) {
+        rt.stamp("softLight", undefined, mx, my + 20, { scaleX: 1.15, scaleY: 0.95, alpha: day * 0.9, erase: true });
+        rt.stamp("softLight", undefined, mx, my + 4, { scaleX: 0.8, scaleY: 0.7, alpha: day, erase: true });
+      }
+      this.dayGlow?.setAlpha(G.isDay ? 0.22 : 0.06);
+    }
   }
 
   /** Q in a cave: a vein's stone, the rock of a crag or the copper ore in it, or the cave itself (walls, floor, stalagmites). */
