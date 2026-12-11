@@ -1054,7 +1054,7 @@ const wstyle = (tool: string | null) => WSTYLE[tool ?? "fist"] ?? WSTYLE.fist;
 /** Extra yield for things you understand fully. */
 const mastery = (id: string, n = 1) => (G.lore(id) >= 3 ? n : 0);
 const OBJ_SUBJECT: Record<number, string> = {
-  [T.TREE]: "oak", [T.SAPLING]: "oak", [T.HOLM]: "holm", [T.FIG]: "fig", [T.CYPRESS]: "cypress", [T.PLANE]: "plane", [T.WILLOW]: "willow", [T.PALM]: "palm", [T.BRUSH]: "bramble", [T.STONE]: "stone", [T.BOULDER]: "stone", [T.FLOWERS]: "wildflowers", [T.OLIVE]: "olive",
+  [T.TREE]: "oak", [T.SAPLING]: "oak", [T.HOLM]: "holm", [T.FIG]: "fig", [T.CYPRESS]: "cypress", [T.PLANE]: "plane", [T.WILLOW]: "willow", [T.PALM]: "palm", [T.BRUSH]: "bramble", [T.STONE]: "stone", [T.BOULDER]: "stone", [T.ORE]: "copper", [T.FLOWERS]: "wildflowers", [T.OLIVE]: "olive",
   [T.PINE]: "pine", [T.REEDS]: "reed", [T.THORN]: "thornscrub",
 };
 const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vague);
@@ -1247,7 +1247,7 @@ function workObject(sc: Phaser.Scene & { clearObject(x: number, y: number): void
           const b = labor(EFFORT.mine, 5, "Kratos"); if (b === null) return true;
           const k = hitKey; G.data.treeHits[k] = (G.data.treeHits[k] ?? 0) + 1;
           const hits = oneBlow() ? 1 : Math.max(1, (G.toolLevel("mattock") >= 3 ? 2 : ROCK_HITS) - (G.ex("mining") >= 2 ? 1 : 0));
-          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`You break the green streak out of the crag: ${give("Copper", 1 + (Math.random() < 0.4 ? 1 : 0))}${b}`); }
+          if (G.data.treeHits[k] >= hits) { delete G.data.treeHits[k]; sc.clearObject(x, y); G.say(`You break the green streak out of the crag: ${give("Copper", 1 + (Math.random() < 0.4 ? 1 : 0) + mastery("copper"))}${b}`); }
           else { G.say(`You strike at the ore (${G.data.treeHits[k]} of ${hits}).${b}`); sc.cameras.main.shake(80, 0.002); (sc as unknown as PlayScene).chips(x, y, T.BOULDER, 4); }
         }
         else G.say("Nothing here for the mattock.");
@@ -16337,7 +16337,8 @@ class CaveScene extends PlayScene {
     const [x, y] = this.cursorMode ? [Math.floor(fx / TILE), Math.floor(fy / TILE)] : this.facingTile();
     const obj = this.objects.getTileAt(x, y)?.index ?? -1;
     if (VEINS[obj]) return LORE[VEINS[obj].lore] ? VEINS[obj].lore : "stone";
-    if (obj === T.ORE || obj === T.BOULDER || obj === T.STONE) return "stone";
+    if (obj === T.ORE) return "copper";
+    if (obj === T.BOULDER || obj === T.STONE) return "stone";
     return "cave";
   }
 
@@ -16371,7 +16372,7 @@ class CaveScene extends PlayScene {
       if (!this.oreBlow(x, y, obj, "the ore", b)) return;
       this.clearObject(x, y);
       const lode = Math.random() < 0.06 && !G.count("Loadstone");
-      G.say(`You break out the ore: ${give("Copper", Math.max(1, 1 + (Math.random() < 0.4 ? 1 : 0) + Math.trunc(G.boon("Hades") / 2) + (G.grace("Hades") >= 7 ? 1 : 0)))}${lode ? `, and a dark stone that tugs at your knife: ${give("Loadstone", 1)}` : ""}${inDark ? " (by feel, in the dark)" : ""}${b}`);
+      G.say(`You break out the ore: ${give("Copper", Math.max(1, 1 + (Math.random() < 0.4 ? 1 : 0) + mastery("copper") + Math.trunc(G.boon("Hades") / 2) + (G.grace("Hades") >= 7 ? 1 : 0)))}${lode ? `, and a dark stone that tugs at your knife: ${give("Loadstone", 1)}` : ""}${inDark ? " (by feel, in the dark)" : ""}${b}`);
       return;
     }
     const v = VEINS[obj];
