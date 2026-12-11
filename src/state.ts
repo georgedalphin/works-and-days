@@ -246,6 +246,8 @@ export interface SaveData {
   untold: { why: string; n: number; hunt?: Record<string, number> }[]; offended: Record<string, number>; humble: number; awe: Record<string, number>; toldDay: number; confessed?: number;
   kharis: { pts: number; month: number; gifts: number; days: Record<string, number>; why: string; god?: string; bestN: number; best: Record<string, number>; week?: number; wgifts?: number; last?: number };
   /** Pathos part-way: fractions of a point from small things, and whole points given this week (G.moved). */
+  /** Notoriety's challenges: the day each person last had the chance to challenge you. */
+  challenged?: Record<string, number>;
   pathosPart?: number; pathosDays?: Record<string, number>; kleosPart?: number;
   currencies: Record<Currency, number>;
   devotion: Record<string, number>; // days of household prayer per god
@@ -756,6 +758,7 @@ export class GameState {
   rel(id: string) { return this.data.npc[id]?.rel ?? 0; }
   /** Change a relationship by d moments (each level takes as many moments as its number), within −12…+12. */
   addRel(id: string, d: number) {
+    if (d < 0 && this.notorious) d = Math.round(d * Math.min(4, 2 + 0.25 * (this.data.currencies.Kleos - this.erudition))); // Notoriety: goodwill drains away fast
     const r = this.npcRec(id); [r.rel, r.relPts] = advance(r.rel, r.relPts, d, -12, 12);
     if (r.rel >= 8 && !r.close) { r.close = true; this.moved(1, "a friendship grown deep"); }
     return r.rel;

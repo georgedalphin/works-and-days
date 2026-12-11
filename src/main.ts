@@ -19,6 +19,7 @@ import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
+import { notoX, madX, FAN_EVERY, FAN_MAX, fanChance, FAN_GREET, FAN_LINES, FAN_GIFTS, challengeChance, CHALLENGES, madChance, MAD_SAY, MAD_REACT, madWobble, madFitChance, FIT_START } from "./afflictions";
 import { bindFlaws, flawTick, flawLabor, flawHurtBy, weakNow, astheneiaExtra, FLAW_TALK, RULES as FLAW_RULES } from "./flaws";
 import { THAUMATA, TH, th, thUse, startThaum, isReady, hoursLeft, bindThaum, elementOf, THAUM_COST, newThaum } from "./thaumata";
 import * as FAMILY from "./family";
@@ -127,6 +128,13 @@ const ROCK_HITS = 3;
     return emit0.call(this, ev, ...args);
   };
 }
+/** Who you're talking with just now (for Madness: whose goodwill a strange word costs). Set when a talk opens. */
+const TALKING: { name: string; rel?: string } = { name: "" };
+/** Test hook: window.AFFLICT_SURE makes every affliction roll come up. */
+const sure = () => !!(globalThis as { AFFLICT_SURE?: boolean }).AFFLICT_SURE;
+/** Madness: which talk options are you speaking (and which are just leaving or trading). */
+const MAD_SPEECH = /^(chat|talk|ask|pass the time|tell|greet|compliment|say|speak|explain|accept their|sit at|let them|flatter|thank|offer|give|propose|court|share)/i;
+const MAD_NOT = /^(goodbye|leave|done|back|buy|sell|trade|close)/i;
 const HELD = new Set<string>();
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e) => HELD.add(e.code));
@@ -1351,6 +1359,7 @@ abstract class PlayScene extends Phaser.Scene {
   movePlayer(dt: number) {
     if (this.invuln > 0) { this.invuln -= dt; this.player.setAlpha(this.invuln > 0 && Math.floor(this.invuln * 12) % 2 ? 0.4 : this.inCover ? 0.72 : 1); }
     if (this.knock > 0) { this.knock -= dt; if (this.seat) this.standUp(); return; }
+    if (this.madFit) { this.madFitMove(dt); return; }
     const k = this.keys, c = this.cursors;
     let vx = 0, vy = 0;
     if (!this.paused && !this.hold) {
@@ -1358,6 +1367,10 @@ abstract class PlayScene extends Phaser.Scene {
       if (k.D.isDown || c.right.isDown || heldDir("right")) vx += 1;
       if (k.W.isDown || c.up.isDown || heldDir("up")) vy -= 1;
       if (k.S.isDown || c.down.isDown || heldDir("down")) vy += 1;
+    }
+    if ((vx || vy) && G.maddened && !this.boat) { // Madness: your steps wander from where you meant them to go
+      this.madT += dt; const a = madWobble(madX(G)) * (0.6 * Math.sin(this.madT * 1.9) + 0.4 * Math.sin(this.madT * 5.3 + 1));
+      const c0 = Math.cos(a), s0 = Math.sin(a); [vx, vy] = [vx * c0 - vy * s0, vx * s0 + vy * c0];
     }
     const walk = 70 * aiolosPace(); // a traveler's legs (Aiolos)
     let speed = walk;
@@ -1584,7 +1597,7 @@ abstract class PlayScene extends Phaser.Scene {
       this.walkT += dt * (speed / 70);
       pose = [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(this.walkT / 0.11) % 4];
     } else if (!moving) this.walkT = 0;
-    const key = SNEAK.on ? "player_c" : "player";
+    const key = SNEAK.on || this.madFit?.kind === "crawl" ? "player_c" : "player";
     if (this.player.texture.key !== key && this.textures.exists(key)) this.player.setTexture(key, this.facing * POSES + pose);
     else this.player.setFrame(this.facing * POSES + pose);
   }
@@ -2856,14 +2869,108 @@ abstract class PlayScene extends Phaser.Scene {
     }
   }
   persesLeave() { const w = this.persesWalker; if (w?.sprite.active) { w.goTo(DOOR_X, (MH + 2) * TILE); this.time.delayedCall(6000, () => w.sprite.destroy()); } this.persesWalker = undefined; }
+  madT = 0;
+  madFit?: { kind: "dance" | "crawl"; t: number; ang: number; tt: number };
+  fans: { w: Walker; t: number; sayT: number; leaving: boolean }[] = [];
+  fanRoll = FAN_EVERY;
+  /** Once a second: Madness may seize you (a fit), and Notoriety may bring an admirer looking for you. */
+  afflictionTick() {
+    if (this.paused || !this.player?.active) return;
+    const outdoors = ["Farm", "Village", "Wild", "Gym"].includes(this.scene.key);
+    if (G.maddened && !this.madFit && outdoors && !this.boat && !this.seat && (sure() || Math.random() < madFitChance(madX(G)))) {
+      const kind = Math.random() < 0.5 ? "dance" : "crawl";
+      this.madFit = { kind, t: kind === "dance" ? 3.5 : 4.5, ang: Math.random() * Math.PI * 2, tt: 0 };
+      G.say(`${FIT_START[kind]} (Madness: Pathos ${G.data.currencies.Pathos} past your Will ${G.will})`);
+    }
+    if (G.notorious && (this.scene.key === "Village" || this.scene.key === "Wild" || this.scene.key === "Gym") && (this.fanRoll -= 1) <= 0) {
+      this.fanRoll = FAN_EVERY;
+      if (this.fans.filter((f) => !f.leaving).length < FAN_MAX && (sure() || Math.random() < fanChance(notoX(G)))) this.spawnFan();
+    }
+  }
+  /** A fit of Madness moves you: a satyr's dance on the spot, or a desperate crawl you can't stop. */
+  madFitMove(dt: number) {
+    const f = this.madFit!; f.t -= dt; f.tt += dt;
+    if (this.paused) { this.player.setVelocity(0, 0); return; }
+    if (f.kind === "dance") {
+      const st = satyrStep(f.tt * 1.8, 3);
+      this.player.setVelocity(Math.cos(f.tt * 5) * 26 + st.dx * 4, Math.sin(f.tt * 5) * 14);
+      this.facing = Math.floor(f.tt * 4) % 2 ? 1 : 2; this.player.setFlipX(false);
+      this.player.setTexture("player", this.facing * POSES + (st.frame === 2 || st.frame === 3 ? POSE.raise : st.frame === 1 ? POSE.walk1 : POSE.walk2));
+    } else {
+      f.ang += (Math.random() - 0.5) * dt * 2;
+      const vx = Math.cos(f.ang) * 18, vy = Math.sin(f.ang) * 18; this.player.setVelocity(vx, vy);
+      this.facing = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : vy < 0 ? 3 : 0;
+      this.animatePlayer(dt, true, 30);
+    }
+    this.player.setDepth(this.player.y);
+    if (f.t <= 0) { this.madFit = undefined; this.player.setVelocity(0, 0); G.say(f.kind === "dance" ? "Your legs are your own again. You're breathless, and people are staring." : "It lets go of you. You get up, filthy, shaking, and not sure where you meant to go."); }
+  }
+  /** Notoriety: someone has heard of you and comes to find you, and trails after you. */
+  spawnFan() {
+    const p = this.player, side = Math.random() < 0.5 ? -1 : 1, x = Phaser.Math.Clamp(p.x + side * 170, 16, this.physics.world.bounds.width - 16), y = Phaser.Math.Clamp(p.y + (Math.random() - 0.5) * 120, 24, this.physics.world.bounds.height - 16);
+    const folk = makeFolk(rng((Math.random() * 1e9) >>> 0), `fan_${Math.floor(Math.random() * 1e6)}`, Math.random() < 0.2 ? "child" : "adult", Math.random() < 0.5, new Set());
+    const w = new Walker(this, folk, x, y, [x, y]);
+    const fan = { w, t: 40 + Math.random() * 40, sayT: 1, leaving: false };
+    this.fans.push(fan);
+    const sc = this;
+    this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y; }, get label() { return w.sprite.active && !fan.leaving ? `Talk to ${folk.name}, who has come to see you` : ""; }, act: () => sc.talkFan(fan) });
+    if (Math.random() < 0.6) G.say(`Someone is hurrying toward you, calling your name: ${folk.name}. Your fame has gone ahead of you.`);
+  }
+  fanTick(dt: number) {
+    for (const f of [...this.fans]) {
+      const s = f.w.sprite; if (!s.active) { this.fans.splice(this.fans.indexOf(f), 1); continue; }
+      if (!this.paused) f.t -= dt;
+      if (f.t <= 0 && !f.leaving) { f.leaving = true; f.w.say(pick(["I'll tell them I met you!", "Gods keep you!", "Wait till they hear!"])); }
+      const p = this.player, d = Math.hypot(s.x - p.x, s.y - p.y);
+      if (f.leaving) {
+        const ex = s.x < p.x ? -40 : this.physics.world.bounds.width + 40; f.w.goTo(ex, s.y);
+        if (s.x < -20 || s.x > this.physics.world.bounds.width + 20 || f.t < -25) { s.destroy(); continue; }
+      } else if (d > 30) f.w.goTo(p.x + (s.x < p.x ? -18 : 18), p.y + 6);
+      Object.defineProperty(f.w, "speed", { get: () => (d > 80 ? 64 : 40), configurable: true });
+      f.w.update(dt, this.paused);
+      if (!f.leaving && d < 60 && (f.sayT -= dt) <= 0) { f.sayT = 6 + Math.random() * 6; f.w.say(pick(f.sayT > 11 ? FAN_GREET : FAN_LINES)); }
+    }
+  }
+  /** Talking with an admirer: let them gush (and perhaps press a little gift on you), or send them off. */
+  talkFan(fan: { w: Walker; t: number; leaving: boolean }) {
+    const u = ui(this), name = fan.w.folk.name;
+    u.showTalk(name, "an admirer", `"${pick(FAN_GREET)}" ${name} can hardly stand still.`, [
+      { label: "Let them talk", fn: () => {
+        const gift = Math.random() < 0.35 ? pick(FAN_GIFTS) : null;
+        if (gift) G.addOrDrop(gift[0], gift[1]);
+        u.showTalk(name, "an admirer", `${name} tells you everything they've heard about you, most of it wrong, and all of it wonderful.${gift ? ` They press something on you as they go: ${gift[1] > 1 ? `${gift[1]} ` : "a "}${ITEMS[gift[0]].name.toLowerCase()}.` : ""}`, [{ label: "Goodbye", fn: () => u.closeTalk() }]);
+        fan.t = Math.min(fan.t, 6);
+      } },
+      { label: "Send them away", fn: () => { u.closeTalk(); fan.leaving = true; fan.w.say("Oh. Of course. Sorry."); } },
+    ]);
+  }
+  /**
+   * Notoriety: instead of the talk you expected, they challenge you (once a day each, at most). Accept, and win or lose
+   * before people; refuse, and swallow it (a humble thing). Returns true when the challenge took the talk's place.
+   */
+  maybeChallenge(key: string, name: string, rel?: string): boolean {
+    if (!G.notorious) return false;
+    const ch = (G.data.challenged ??= {}); if (ch[key] === G.dayNumber) return false; ch[key] = G.dayNumber;
+    if (!sure() && Math.random() >= challengeChance(notoX(G))) return false;
+    const c = pick(CHALLENGES), u = ui(this);
+    u.showTalk(name, "a challenge", `"So you're the famous one, are you? I've heard enough about you." ${name} squares up to you. They dare you to ${c.dare}. People are already gathering to watch. (Notoriety: Kleos ${G.data.currencies.Kleos} past your Erudition ${G.erudition})`, [
+      { label: `Accept (${c.arete})`, fn: () => {
+        G.addFatigue(10); const roll = d12(), need = (G.data.aretai[c.arete] ?? 3) + 2 - wk();
+        if (roll <= need) { if (rel) G.addRel(rel, 1); u.showTalk(name, "a challenge", `${c.win} (${c.arete} d12 ${roll}, needed 1–${need}${rel ? "; +1" : ""})`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); }
+        else { G.data.currencies.Kleos = Math.max(0, G.data.currencies.Kleos - 1); if (rel) G.addRel(rel, -1); u.showTalk(name, "a challenge", `${c.lose} (${c.arete} d12 ${roll}, needed 1–${need}; −1 Kleos${rel ? ", and they think less of you" : ""})`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); }
+      } },
+      { label: "Refuse", fn: () => { if (rel) G.addRel(rel, -1); u.showTalk(name, "a challenge", `"Thought so." ${name} spits, and turns away, and people laugh. You let it go.`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); G.humble("You swallow the insult"); } },
+    ]);
+    return true;
+  }
   common(dt: number): boolean {
-    this.spellTick(dt);
+    this.spellTick(dt); this.fanTick(dt);
     if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
     this.ambience?.update(dt, this.paused);
     if (this.fish) this.fishTick();
     if ((this.mealT -= dt) <= 0) {
-      this.mealT = 1; for (const m of G.mealTick()) G.say(m); this.thaumTick(); this.eclipseWords(); this.persesTick();
+      this.mealT = 1; for (const m of G.mealTick()) G.say(m); this.thaumTick(); this.eclipseWords(); this.persesTick(); this.afflictionTick();
       if (G.crownChanged) { G.crownChanged = false; dressPlayer(this); }
       if (!this.paused) this.maybeHearSong();
       for (const o of this.placedObjs) if (o.p.id === "Campfire") this.showFire(o);
@@ -11224,6 +11331,8 @@ class WildScene extends PlayScene {
   /** Calling at a farm: their table, the farm gate's goods, a day's work for pay, and in time what they know. */
   visitFarm(names: string, said?: string) {
     if (!said && this.waryHere("farm", "The farmhouse")) return;
+    TALKING.name = "they"; TALKING.rel = undefined;
+    if (!said && this.maybeChallenge(`farm:${this.key}`, "The farmer")) return;
     const f = this.rec.farm!, def = FARM_KINDS[f.kind], u = ui(this), today = G.dayNumber, again = (t?: string) => this.visitFarm(names, t);
     const title = `${def.title[0].toUpperCase()}${def.title.slice(1)}${f.second ? `, with ${SIDELINE[f.second]}` : ""}`;
     const opts: { label: string; fn: () => void }[] = [];
@@ -15133,6 +15242,8 @@ class WildScene extends PlayScene {
 
   /** Talking with wayfarers: news of the road, a little trade, and now and then someone who needs a hand. */
   talkWay(g: WayGroup, w: Wayfarer, said?: string) {
+    TALKING.name = w.folk.name; TALKING.rel = undefined;
+    if (!said && !g.def.hostile && this.maybeChallenge(`way:${g.seed ?? w.folk.name}`, w.folk.name)) return;
     const u = ui(this), d = g.def, today = G.dayNumber, first = !g.met;
     g.met = true; g.talking = true;
     if (d.id !== "runner") for (const p of g.people) { p.hold = Math.max(p.hold, 2); if (!p.lying) p.face(this.player.x, this.player.y); }
@@ -16875,6 +16986,8 @@ class VillageScene extends PlayScene {
   }
   /** Talking with someone of a village household: getting to know them, their big quest, and asking them to join you. */
   folkTalk(w: Walker, h: Household, said: string) {
+    TALKING.name = w.folk.name; TALKING.rel = w.folk.id;
+    if (w.folk.age !== "child" && this.maybeChallenge(w.folk.id, w.folk.name, w.folk.id)) return;
     const f = w.folk, u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.folkTalk(w, h, t);
     const opts: { label: string; fn: () => void }[] = f.age === "child" ? [] : [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
     const shop = f.age === "child" ? undefined : HOUSE_WARES[h.trade.id];
@@ -18083,6 +18196,13 @@ class UIScene extends Phaser.Scene {
   }
 
   showTalk(title: string, sub: string, text: string, opts: { label: string; fn: () => void }[], img?: string) {
+    // Madness: when you speak, the words may come out strange and frightening, and whoever hears them recoils.
+    if (G?.maddened) opts = opts.map((o) => !MAD_SPEECH.test(o.label) || MAD_NOT.test(o.label) ? o : { label: o.label, fn: () => {
+      if (!sure() && Math.random() >= madChance(madX(G))) { o.fn(); return; }
+      const who = TALKING.name || title, rel = TALKING.rel;
+      if (rel) G.addRel(rel, -(Math.abs(G.rel(rel)) + 3));
+      this.showTalk(title, sub, `${pick(MAD_SAY)}\n\n${cap1(who)} ${pick(MAD_REACT)}${rel ? ` (${relLabel(G.rel(rel))}: ${G.rel(rel) >= 0 ? "+" : ""}${G.rel(rel)})` : ""}\n\n(Madness: Pathos ${G.data.currencies.Pathos} past your Will ${G.will})`, [{ label: "Goodbye", fn: () => this.closeTalk() }]);
+    } });
     FLAW_TALK.at = performance.now(); // you've just spoken (Speech and arrows; Silence and spears)
     this.talkLast = { title, sub, text };
     SOUND.sfx("talk");
@@ -18124,6 +18244,8 @@ class UIScene extends Phaser.Scene {
   changeRel(id: string, d: number) { const r = G.npcRec(id); if (d < 0 && G.warded("Aphrodite")) return r.rel; return G.addRel(id, d); }
 
   talkTo(v: Villager, said?: string) {
+    TALKING.name = v.name; TALKING.rel = v.id;
+    if (!said && this.play()?.maybeChallenge(v.id, v.name, v.id)) return;
     const rec = G.npcRec(v.id), today = G.dayNumber;
     const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     const line = said ?? `"${pick(v.lines[relTier(rec.rel)])}"`;
