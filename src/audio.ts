@@ -478,7 +478,7 @@ export class SoundScape {
     this.noiseHit(t, 2600, 0.5, 0.008, fx, "bandpass", 2);
   }
 
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia") {
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "hubris") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     switch (name) {
@@ -489,6 +489,23 @@ export class SoundScape {
         [72, 76, 79, 84, 88, 91].forEach((m, i) => this.pluck(midi(m), t + i * 0.11, 0.09, fx, 2.6));
         for (const m of [60, 67, 72]) this.call(t, midi(m), midi(m), 2.4, 0.012, "sine", 0.004, 5, 3000);
         this.noiseHit(t + 0.6, 7000, 1.4, 0.01, fx, "highpass", 0.5);
+        break;
+      }
+      case "kleos": { // a herald's call: a bright fifth, then the octave, over a drum-roll of noise
+        [[60, 0], [67, 0.16], [72, 0.34], [79, 0.34]].forEach(([m, d]) => this.pluck(midi(m), t + d, 0.1, fx, 2.2));
+        this.call(t + 0.34, midi(72), midi(72), 1.6, 0.01, "triangle", 0.003, 5, 2600);
+        this.noiseHit(t, 300, 0.5, 0.05, fx, "lowpass");
+        break;
+      }
+      case "pathos": { // something moves in you: a slow falling minor third, held, and a low hum under it
+        [[69, 0], [66, 0.5], [62, 1.0]].forEach(([m, d]) => this.pluck(midi(m), t + d, 0.08, fx, 3));
+        this.call(t, midi(50), midi(50), 2.8, 0.012, "sine", 0.004, 3, 900);
+        break;
+      }
+      case "hubris": { // pride: a dark low stroke and a jarring tritone that hangs
+        this.noiseHit(t, 120, 0.7, 0.12, fx, "lowpass");
+        [[45, 0], [51, 0.05]].forEach(([m, d]) => this.call(t + d, midi(m), midi(m - 1), 1.8, 0.012, "sawtooth", 0.006, 6, 700));
+        this.pluck(midi(57), t + 0.3, 0.07, fx, 2); this.pluck(midi(63), t + 0.32, 0.07, fx, 2);
         break;
       }
       case "grunt": this.grunt(t, fx); break;

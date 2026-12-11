@@ -6003,7 +6003,7 @@ abstract class PlayScene extends Phaser.Scene {
     const k = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
     const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory");
     const base = roll <= need ? k : Math.ceil(k / 2), crowd = n >= 6 ? Math.ceil(base / 2) : n >= 4 ? Math.ceil(base / 4) : 0, got = (base + crowd) * (mem ? 2 : 1);
-    G.practice("oratory", 4); G.toldUntold(); G.data.currencies.Kleos += got;
+    G.practice("oratory", 4); G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, `your tale, told ${where}`);
     if (roll <= need && bob) for (const o of bob) this.tweens.add({ targets: o, y: o.y - 2, duration: 120, yoyo: true, repeat: 2, delay: Math.random() * 300 });
     ui(this).showTalk("Your tale", `${n} listening`, `You tell it ${where}: ${what}. ${roll <= need ? "They lean in to listen, and at the end they shout and stamp." : "Your words come out badly, and some drift away; still, some of it will travel."}${crowd ? " So many heard it that it will go farther than one telling usually does." : ""} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)}${crowd ? `; ${n} listening: +${crowd}` : ""})`, [{ label: "Done", fn: () => ui(this).closeTalk() }]);
   }
@@ -17637,7 +17637,8 @@ class UIScene extends Phaser.Scene {
 
   /** A gift of Ambrosia: the screen hushes, gold light rises, a chime, and the god's name. */
   ambrosiaShowing = false;
-  ambrosiaFx(g: { god: string; why: string }) {
+  ambrosiaFx(g: { god: string; why: string; kind?: "Kleos" | "Pathos" | "Hubris"; n?: number }) {
+    if (g.kind) { this.currencyFx(g.kind, g.n ?? 1, g.why); return; }
     this.ambrosiaShowing = true; SOUND.sfx("ambrosia");
     const root = this.add.container(0, 0).setDepth(40);
     const veil = this.add.rectangle(0, 0, W, H, 0x120c04, 0).setOrigin(0, 0); root.add(veil);
@@ -17658,6 +17659,51 @@ class UIScene extends Phaser.Scene {
     const done = () => { if (!root.active) return; this.tweens.add({ targets: root, alpha: 0, duration: 600, onComplete: () => { root.destroy(); this.ambrosiaShowing = false; } }); };
     this.time.delayedCall(4600, done);
     this.input.once("pointerdown", () => this.time.delayedCall(300, done));
+  }
+  /**
+   * The whole-screen moment for Kleos, Pathos or Hubris, each its own: Kleos in bronze and gold, rings going out across
+   * the screen like word spreading; Pathos in deep blue, slow drops falling; Hubris in dark red, the edges closing in and
+   * a shudder. Shorter and quieter than Ambrosia's. A click ends it.
+   */
+  currencyFx(kind: "Kleos" | "Pathos" | "Hubris", n: number, why: string) {
+    this.ambrosiaShowing = true; SOUND.sfx(kind === "Kleos" ? "kleos" : kind === "Pathos" ? "pathos" : "hubris");
+    const look = {
+      Kleos: { veil: 0x140e04, glow: 0xf0b848, title: "#ffd98a", sub: "#e0b060", greek: "κλέος · glory, the word of you that travels", line: `${cap1(why)}.\nPeople will tell it to people you have never met.`, mote: [0xffd98a, 0xe0a040] },
+      Pathos: { veil: 0x04081a, glow: 0x6a8ae0, title: "#b8c8ff", sub: "#8aa0e0", greek: "πάθος · what you have felt, and carry", line: `${cap1(why)}.\nIt stays with you, and it changes you a little.`, mote: [0xb8c8ff, 0x6a7ac8] },
+      Hubris: { veil: 0x1a0404, glow: 0xc83a28, title: "#ff9a80", sub: "#d86048", greek: "ὕβρις · pride that the gods resent", line: `${cap1(why)}.\nSomewhere, a god takes note of you, and not kindly.`, mote: [0xff8060, 0x8a1a10] },
+    }[kind];
+    const root = this.add.container(0, 0).setDepth(40);
+    const veil = this.add.rectangle(0, 0, W, H, look.veil, 0).setOrigin(0, 0); root.add(veil);
+    this.tweens.add({ targets: veil, fillAlpha: kind === "Hubris" ? 0.7 : 0.65, duration: 400 });
+    const glow = this.add.image(W / 2, H / 2 - 20, "lightHole").setScale(5).setTint(look.glow).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD); root.add(glow);
+    this.tweens.add({ targets: glow, alpha: 0.18, duration: 700, yoyo: true, hold: 1200 });
+    if (kind === "Kleos") for (let i = 0; i < 4; i++) { // word going out: square rings of pixels widening across the screen
+      const g = this.add.graphics().setAlpha(0); root.add(g);
+      const o = { r: 20 }; const draw = () => { g.clear(); g.lineStyle(3, look.mote[i % 2], 1); g.strokeRect(W / 2 - o.r * 1.5, H / 2 - 20 - o.r, o.r * 3, o.r * 2); };
+      this.tweens.add({ targets: o, r: 260, delay: 300 + i * 380, duration: 1700, onUpdate: draw, onStart: () => g.setAlpha(0.7) });
+      this.tweens.add({ targets: g, alpha: 0, delay: 900 + i * 380, duration: 1100 });
+    }
+    else if (kind === "Pathos") for (let i = 0; i < 30; i++) { // slow drops falling, like rain or tears
+      const m = this.add.rectangle(W / 2 + (Math.random() - 0.5) * 520, H / 2 - 160 - Math.random() * 80, 2, 4, look.mote[i % 2]).setAlpha(0); root.add(m);
+      this.tweens.add({ targets: m, y: m.y + 220 + Math.random() * 120, alpha: { from: 0.85, to: 0 }, delay: Math.random() * 1800, duration: 2400 + Math.random() * 900 });
+    } else { // Hubris: the edges darken inward, and the screen shudders
+      const g = this.add.graphics(); root.add(g);
+      for (let i = 0; i < 5; i++) { g.fillStyle(0x3a0604, 0.32 - i * 0.05); const t = i * 14; g.fillRect(t, t, W - t * 2, 14); g.fillRect(t, H - t - 14, W - t * 2, 14); g.fillRect(t, t + 14, 14, H - t * 2 - 28); g.fillRect(W - t - 14, t + 14, 14, H - t * 2 - 28); }
+      g.setAlpha(0); this.tweens.add({ targets: g, alpha: 1, duration: 500 });
+      this.cameras.main.shake(260, 0.004); this.scene.get(G.data.scene)?.cameras?.main.shake(260, 0.004);
+    }
+    const title = this.add.text(W / 2, H / 2 - 54, kind, { fontFamily: FONT, fontSize: "36px", color: look.title, stroke: "#100804", strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
+    const greek = this.add.text(W / 2, H / 2 - 20, look.greek, { fontFamily: FONT, fontSize: "14px", color: look.sub }).setOrigin(0.5).setAlpha(0);
+    const line = this.add.text(W / 2, H / 2 + 14, look.line, { fontFamily: FONT, fontSize: "15px", color: "#f2e6c9", align: "center", wordWrap: { width: 560 }, stroke: "#100804", strokeThickness: 3 }).setOrigin(0.5, 0).setAlpha(0);
+    const have = G.data.currencies[kind], lim = kind === "Kleos" ? G.erudition : kind === "Pathos" ? G.will : G.drive;
+    const over = have > lim ? ` · past your ${kind === "Kleos" ? "Erudition" : kind === "Pathos" ? "Will" : "Drive"} (${lim}): ${kind === "Kleos" ? "Notoriety" : kind === "Pathos" ? "Madness" : "Nemesis"}` : ` of ${lim}`;
+    const foot = this.add.text(W / 2, H / 2 + 74, `+${n} ${kind} · you have ${have}${over}`, { fontFamily: FONT, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0).setAlpha(0);
+    root.add([title, greek, line, foot]);
+    this.tweens.add({ targets: [title, greek], alpha: 1, duration: 600, delay: 150 });
+    this.tweens.add({ targets: [line, foot], alpha: 1, duration: 600, delay: 600 });
+    const done = () => { if (!root.active) return; this.tweens.add({ targets: root, alpha: 0, duration: 500, onComplete: () => { root.destroy(); this.ambrosiaShowing = false; } }); };
+    this.time.delayedCall(3400, done);
+    this.input.once("pointerdown", () => this.time.delayedCall(250, done));
   }
   /** Badly hurt: the screen's edges redden in stepped bands, pulsing, the lower your Vitality. */
   hurtGfx?: Phaser.GameObjects.Graphics;
@@ -18108,7 +18154,7 @@ class UIScene extends Phaser.Scene {
       const n = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
       const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory"), got = (roll <= need ? n : Math.ceil(n / 2)) * (mem ? 2 : 1); G.practice("oratory", 3);
       if (mem) { for (const vid of ["theron", "eudora", "lykos", "myrrhine"]) G.addRel(vid, 1); G.say("The rhapsode is listening, and by tomorrow it's a song. The whole village knows your name. (Memorable Words: twice the Kleos; +1 with Theron, Eudora, Lykos and Myrrhine)"); }
-      G.toldUntold(); G.data.currencies.Kleos += got;
+      G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, "your tale, told at the inn");
       this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${roll <= need ? "The room goes quiet to listen, and by morning it'll be all over the valley." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)})`);
     } });
     if (G.data.currencies.Kleos >= 1 && rec.named !== today && G.data.lifeStage >= 3) opts.push({ label: `Use your good name with ${v.name} (1 Kleos)`, fn: () => {

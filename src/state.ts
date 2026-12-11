@@ -502,7 +502,13 @@ export class GameState {
     if (ev === "festFeast") this.humble("You serve at the feast");
   }
   /** Gifts of Ambrosia waiting to be shown (UIScene.ambrosiaFx takes them one at a time). */
-  pendingGifts: { god: string; why: string }[] = [];
+  pendingGifts: { god: string; why: string; kind?: "Kleos" | "Pathos" | "Hubris"; n?: number }[] = [];
+  /** A whole-screen moment for a gain of Kleos, Pathos or Hubris (UIScene.ambrosiaFx shows it), merged with one still waiting. */
+  marked(kind: "Kleos" | "Pathos" | "Hubris", n: number, why: string) {
+    if (n <= 0) return;
+    const w = this.pendingGifts.find((p) => p.kind === kind);
+    if (w) { w.n = (w.n ?? 0) + n; w.why = why; } else this.pendingGifts.push({ god: "", why, kind, n });
+  }
   /**
    * Kharis, the gods' grace: dutiful and glorious things you do add to it (MERIT), and each time it fills (KHARIS_GIFT)
    * a god sends you a drop of Ambrosia. Devotion counts once a day; at most KHARIS_MONTH gifts a month come this way.
@@ -853,12 +859,13 @@ export class GameState {
     if (c === "Kleos" && n > 0) this.note("kleos");
     if (c === "Kleos" && n > 0 && !this.witnessed() && !th("presence")) {
       const now = Math.floor(n / 2), later = n - now;
-      this.data.currencies.Kleos += now; this.data.untold.push({ why, n: later });
+      this.data.currencies.Kleos += now; this.data.untold.push({ why, n: later }); if (now) this.marked("Kleos", now, why);
       this.say(`${now ? `+${now} Kleos: ${why}, though no one saw it.` : `No one saw it: ${why}.`} (Tell of it at the inn, to Eudora, for the rest.)`);
       return;
     }
     if (c === "Hubris" && god && n > 0) this.data.offended[god] = (this.data.offended[god] ?? 0) + n;
     this.data.currencies[c] += n; this.say(`+${n} ${c}${why ? `: ${why}` : ""}.`);
+    if (c !== "Ambrosia" && n > 0) this.marked(c, n, why);
   }
   /**
    * Something moves you: n of a Pathos. Fractions add up till they make a whole one (quietly, for the smallest);
@@ -912,7 +919,7 @@ export class GameState {
   humble(what: string) {
     this.data.humble++;
     if (this.data.humble >= 3 && this.data.currencies.Hubris > 0) {
-      this.data.humble = 0; this.data.currencies.Hubris--; this.data.currencies.Pathos++;
+      this.data.humble = 0; this.data.currencies.Hubris--; this.data.currencies.Pathos++; this.marked("Pathos", 1, "pride bent into humility");
       const top = Object.entries(this.data.offended).sort((a, b) => b[1] - a[1])[0]; if (top) this.data.offended[top[0]] = Math.max(0, top[1] - 1);
       this.say(`${what}: the third humble thing. Something proud in you bends. (−1 Hubris, +1 Pathos)`);
     } else if (this.data.currencies.Hubris > 0) this.say(`${what}: a humble thing (${this.data.humble} of 3 toward laying down a Hubris).`);
