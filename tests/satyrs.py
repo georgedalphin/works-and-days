@@ -35,10 +35,11 @@ async def main():
         if "hold" in ARGS:
             await thief(pg)
             x0 = await pg.evaluate(f"[{Wd}.player.x, {Wd}.player.y]")
-            await pg.keyboard.down("d"); await pg.wait_for_timeout(500); await pg.keyboard.up("d")
+            await pg.evaluate(f"{Wd}.folkMeet.grab.t = 99"); await pg.keyboard.down("d"); await pg.wait_for_timeout(300); await pg.keyboard.up("d")
             x1 = await pg.evaluate(f"[{Wd}.player.x, {Wd}.player.y, {Wd}.folkMeet?.grab?.t]")
             print("hold: before", x0, "after D held", x1, "|", await pg.evaluate("window._log.slice(-1)[0]"))
             await pg.screenshot(path="/home/claude/test/satyrs_hold.png")
+            await pg.evaluate(f"{Wd}.folkMeet.grab && ({Wd}.folkMeet.grab.t = 99)")  # (the test is slower than a player: hold him there)
             # click him
             await pg.evaluate(f"(()=>{{ const s={Wd}, t=s.folkMeet.imgs[0], c=s.cameras.main; window._clk=[(t.x-c.worldView.x)*c.zoom, (t.y-c.worldView.y)*c.zoom]; }})()")
             xy = await pg.evaluate("window._clk")

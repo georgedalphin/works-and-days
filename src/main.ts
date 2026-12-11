@@ -8938,7 +8938,7 @@ const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || 
 const ANGRY_TURN = new Set<string>(["wolf", "boar", "bear", "lion", "bull", "jackal", "ram", "centaur", "gcrab", "gscorpion", "nemean"]);
 const ANGRY_TURN_CHANCE = 0.55, ANGRY_FEAR = 170;
 /** The satyr thief: how long he holds you, his dancing pace (a little under a walk), and what he calls back. */
-const THIEF_HOLD = 1.8, THIEF_PACE = 46;
+const THIEF_HOLD = 1, THIEF_PACE = 46;
 const THIEF_JEERS = ["Over his shoulder: \"Too slow, too slow!\"", "He stops to waggle his tail at you.", "\"Catch me, catch me!\" he sings.", "He kicks up his heels and laughs at you."];
 function satyrStep(t: number, who: number): { frame: number; lift: number; dx: number; flip: boolean; spin?: boolean } {
   const beat = t * 3, n = Math.floor(beat), ph = beat - n, count = ((n % 8) + 8) % 8, wild = (who * 7 + Math.floor(n / 8)) % 3;
@@ -13206,7 +13206,7 @@ class WildScene extends PlayScene {
    * after three (two with a power move) he bolts howling from the land for today; and every satyr here turns on you.
    */
   strikeFolk(aim: number, reach: number, armed: boolean, power: boolean): boolean {
-    const fm = this.folkMeet, thief = fm?.m.id === "thief" ? fm.imgs[0] : undefined;
+    const fm = this.folkMeet, thief = fm?.m.id === "thief" && !fm.run?.empty ? fm.imgs[0] : undefined; // (once he's let go empty-handed, he's no one to strike)
     const all: Phaser.GameObjects.Image[] = [...this.satyrs, ...(this.rec.lair?.id === "den" ? this.lairFolk : []), ...(fm && fm.m.kind === "satyr" && !fm.done ? fm.imgs : []), ...(thief ? [thief] : [])];
     const near = all.filter((i) => i.active && i.visible && !i.getData("down") && Math.hypot(i.x - this.player.x, i.y - this.player.y) <= reach + 4
       && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(i.y - this.player.y, i.x - this.player.x) - aim)) <= 1.3)
