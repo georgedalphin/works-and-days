@@ -113,6 +113,20 @@ const ROCK_HITS = 3;
  * Keys held down, as the page sees them. Each screen's scene makes fresh key objects that start "up" until the key is
  * pressed again, so a movement key held while walking off one screen onto the next would be dropped: this keeps it.
  */
+/**
+ * The right button closes windows and talks; it never presses a button, picks an option or clicks a row. Every object's
+ * pointerdown/pointerup goes through here, so a right click on a window's option closes the window and does nothing else.
+ * (Calls with no pointer, as tests make, pass through.)
+ */
+{
+  const proto = Phaser.GameObjects.GameObject.prototype as unknown as { emit: (ev: string | symbol, ...args: unknown[]) => boolean };
+  const emit0 = proto.emit;
+  proto.emit = function (this: unknown, ev: string | symbol, ...args: unknown[]) {
+    const p = args[0] as { button?: number; rightButtonDown?: () => boolean } | undefined;
+    if ((ev === "pointerdown" || ev === "pointerup") && p && typeof p.rightButtonDown === "function" && (p.button === 2 || p.rightButtonDown())) return false;
+    return emit0.call(this, ev, ...args);
+  };
+}
 const HELD = new Set<string>();
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e) => HELD.add(e.code));
