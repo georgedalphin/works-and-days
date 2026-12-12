@@ -4916,10 +4916,33 @@ abstract class PlayScene extends Phaser.Scene {
   }
   boardBoat(o: { p: Placed; img?: Phaser.GameObjects.Image }, quiet = false) {
     if (this.boat) return;
+    if (!quiet) this.leaveForBoat();
     this.boat = o;
     this.player.setPosition(o.img!.x, o.img!.y - 12); this.player.setVelocity(0, 0);
     this.player.body!.checkCollision.none = false;
     if (!quiet) G.say("You step down into the boat and take up the oars. (Move to row; E to step ashore. Row off the edge of the map to go on by water.)");
+  }
+  /**
+   * Taking to the water: your hound jumps in with you; the rest of your animals (a donkey, an ox, the horse, a tamed
+   * creature) are left on the shore where they stand, and wait there, ambling about, till you come back for them.
+   */
+  leaveForBoat() {
+    if (this.riding) this.dismountBeast(true);
+    const left: string[] = [];
+    for (const h of this.herd.values()) {
+      const b = h.b; if (!b.follow || b.wait) continue;
+      if (b.kind === "hound") { b.inBoat = true; G.say(`${b.name} leaps into the boat after you and sits up in the bow.`); }
+      else { this.leaveBeast(b, h.sprite.x, h.sprite.y); left.push(b.name); }
+    }
+    const c = G.data.companion, p = this.pet;
+    if (c && p && !c.stay) { if (p.riding) this.dismount(true); c.stay = { scene: this.petPlaceKey(), wx: G.data.wx, wy: G.data.wy, x: p.sprite.x, y: p.sprite.y }; left.push(c.name); }
+    if (left.length) G.say(`${left.join(" and ")} ${left.length > 1 ? "stay" : "stays"} on the shore, and will wait there for you.`);
+  }
+  /** Leave one of your animals waiting here (not on the farm: there it is simply home). */
+  leaveBeast(b: Beast, x: number, y: number) {
+    if (this.scene.key === "Farm") { b.follow = false; return; }
+    b.wait = { place: this.petPlaceKey(), x, y }; b.follow = true;
+    const h = this.herd.get(b.id); if (h) { h.tx = x; h.ty = y; h.wanderT = 2; }
   }
   /** Step out onto the nearest dry ground, leaving the boat where it floats. */
   disembark() {
@@ -5127,7 +5150,7 @@ abstract class PlayScene extends Phaser.Scene {
     return m;
   }
   // ---------------------------------------------------------------- companions (Artemis' grace)
-  pet?: { sprite: Phaser.GameObjects.Sprite; animT: number; biteT: number; huntT: number; target?: Animal; prey?: Animal; riding: boolean; said: boolean; t: Target };
+  pet?: { sprite: Phaser.GameObjects.Sprite; animT: number; biteT: number; huntT: number; target?: Animal; prey?: Animal; riding: boolean; said: boolean; t: Target; wx?: number; wy?: number };
   warned = new Set<Animal>(); dangerT = 0;
   /** Is this wild creature drawn to the food you hold out (and can it be tamed by you, now)? */
   lured(a: Animal): boolean {
@@ -5341,7 +5364,10 @@ abstract class PlayScene extends Phaser.Scene {
         if (goal === p.prey) { G.say(`${c.name} runs down the ${beast(goal.kind)} and leaves it at your feet.`); this.kill(goal); p.prey = undefined; p.huntT = 60; }
         else this.petBite(goal, tm?.bite ?? 1);
       }
-    } else if (c.stay) { vx = 0; vy = 0; }
+    } else if (c.stay) { // waiting where you left it, ambling about the spot
+      if ((p.huntT -= dt) <= 0 || p.wx === undefined) { p.huntT = 3 + Math.random() * 5; p.wx = c.stay.x + (Math.random() - 0.5) * 50; p.wy = c.stay.y + (Math.random() - 0.5) * 36; }
+      const d = Math.hypot(p.wx! - s.x, p.wy! - s.y); if (d > 3) { vx = (p.wx! - s.x) / d * def.walk; vy = (p.wy! - s.y) / d * def.walk; }
+    }
     else if (dist > 260 && this.depthAt(this.player.x - 14, this.player.y + 11) < 2) { s.setPosition(this.player.x - 14, this.player.y + 6); }
     else if (dist > 22) {
       const sp = Math.min(160, Math.max(def.walk * 2.5, 70) * (dist > 80 ? 1.8 : 1));
@@ -5394,16 +5420,18 @@ abstract class PlayScene extends Phaser.Scene {
   /** Which of your animals belong in this scene: all of them on the farm, those walking with you elsewhere outdoors. */
   herdWanted(): Beast[] {
     if (!this.petAllowed()) return [];
-    return G.data.beasts.filter((b) => this.scene.key === "Farm" || b.follow);
+    const here = this.petPlaceKey();
+    return G.data.beasts.filter((b) => b.wait ? b.wait.place === here : this.scene.key === "Farm" || b.follow);
   }
   /** Where an animal kept at home spends its day: the hound by the door, the others grazing in the pen. */
   homeSpot(b: Beast): [number, number] {
+    if (b.wait) return [b.wait.x + (Math.random() * 40 - 20), b.wait.y + (Math.random() * 30 - 15)]; // ambling about where it was left
     if (b.kind === "hound") return [DOOR.tx * TILE + 8 + (Math.random() * 40 - 20), (DOOR.ty + 2) * TILE + Math.random() * 12];
     return [(PEN.x0 + 1.5 + Math.random() * (PEN.x1 - PEN.x0 - 2.5)) * TILE, (PEN.y0 + 2 + Math.random() * (PEN.y1 - PEN.y0 - 3)) * TILE];
   }
   spawnBeast(b: Beast) {
-    const atHome = !b.follow && this.scene.key === "Farm";
-    const [x, y] = atHome ? this.homeSpot(b) : [this.player.x + (Math.random() < 0.5 ? -16 : 16), this.player.y + 8 + Math.random() * 6];
+    const atHome = (!b.follow && this.scene.key === "Farm") || !!b.wait;
+    const [x, y] = b.wait ? [b.wait.x, b.wait.y] : atHome ? this.homeSpot(b) : [this.player.x + (Math.random() < 0.5 ? -16 : 16), this.player.y + 8 + Math.random() * 6];
     const sprite = this.add.sprite(x, y, b.kind, 0).setDepth(y);
     const sc = this;
     const t: Target = { get x() { return sprite.x; }, get y() { return sprite.y + 2; },
@@ -5449,7 +5477,10 @@ abstract class PlayScene extends Phaser.Scene {
       this.beastMenu(b);
       u.showTalk(b.name, `your ${def.name}`, `${b.name} wolfs it down and leans against your legs.${week ? " Artemis smiles on a hunter who keeps a good hound. (Artemis +1)" : ""}`, [{ label: "Back", fn: () => this.beastMenu(b) }]);
     } });
-    if (this.scene.key === "Farm" || b.kind === "hound") {
+    if (b.wait) opts.push({ label: `Come with me, ${b.name}`, fn: () => { u.closeTalk(); b.wait = undefined; b.follow = true; G.say(`${b.name} comes to your side again.`); } });
+    else if (b.follow && this.scene.key !== "Farm") opts.push({ label: `Wait here for me`, fn: () => { u.closeTalk(); this.leaveBeast(b, h.sprite.x, h.sprite.y); G.say(`${b.name} stays here. ${b.kind === "hound" ? "He'll" : "It'll"} wait till you come back for ${b.kind === "hound" ? "him" : "it"}.`); } });
+    if (b.wait) { /* waiting: come with me (above) */ }
+    else if (this.scene.key === "Farm" || b.kind === "hound") {
       if (b.follow) opts.push({ label: this.scene.key === "Farm" ? `Leave ${b.name} at home` : `Send ${b.name} home`, fn: () => { u.closeTalk(); b.follow = false; G.say(this.scene.key === "Farm" ? `${b.name} stays home on the farm.` : `${b.name} turns for home. You'll find ${b.kind === "hound" ? "him" : "it"} at the farm.`); if (this.scene.key !== "Farm") this.dropBeast(h, true); } });
       else opts.push({ label: `Bring ${b.name} with you`, fn: () => { u.closeTalk(); b.follow = true; G.say(`${b.name} falls in behind you.`); } });
     } else if (b.follow) opts.push({ label: `Send ${b.name} home`, fn: () => { u.closeTalk(); b.follow = false; G.say(`${b.name} plods off toward home. It knows the way.`); this.dropBeast(h, true); } });
@@ -5502,7 +5533,7 @@ abstract class PlayScene extends Phaser.Scene {
     const want = this.herdWanted();
     if (!this.petAllowed()) { for (const b of G.data.beasts) b.riding = false; return; }
     for (const h of [...this.herd.values()]) if (!want.includes(h.b) || !G.data.beasts.includes(h.b)) this.dropBeast(h, true);
-    for (const b of want) if (!this.herd.has(b.id) && !this.boat && !this.underfoot()) this.spawnBeast(b);
+    for (const b of want) if (!this.herd.has(b.id) && ((!this.boat && !this.underfoot()) || b.wait || (b.inBoat && this.boat))) this.spawnBeast(b);
     if (this.paused) return;
     if (G.toPanniers) { if (this.panniersSaidT <= 0) G.say(`Your pack is full: it goes into ${poss(G.toPanniers)} panniers.`); this.panniersSaidT = 10; G.toPanniers = ""; }
     this.panniersSaidT -= dt;
@@ -5525,7 +5556,16 @@ abstract class PlayScene extends Phaser.Scene {
         }
         continue;
       }
-      const followOn = b.follow;
+      if (b.inBoat) {
+        // Sitting up in the boat behind you; out on the shore with you when you step out.
+        if (this.boat) {
+          const bx = this.player.x + (this.facing === 1 ? 9 : -9);
+          s.setPosition(bx, this.player.y + 6).setDepth(this.player.y + 1.5).setFlipX(this.facing === 1).setFrame(0).setCrop(0, 0, 16, 12);
+          continue;
+        }
+        b.inBoat = false; s.setCrop(); s.setPosition(this.player.x + (this.facing === 1 ? 12 : -12), this.player.y + 4);
+      }
+      const followOn = b.follow && !b.wait;
       if (this.yoked === b.id) {
         // At the plough: he walks your path a little behind you, and the share breaks the ground where he treads.
         const last = this.trail[this.trail.length - 1];
@@ -5685,6 +5725,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (this.riding === h.b.id || this.yoked === h.b.id) continue;
       if (h.mode === "romp" || h.mode === "play" || (h.strayUntil ?? 0) > now) h.b.heeds = (h.b.heeds ?? 0) + 1; // it came away from its fun: it's learning
       h.calledAt = now; h.focusUntil = now + CALL_MS + FOCUS_MS; h.strayUntil = 0; n++;
+      if (h.b.wait) { h.b.wait = undefined; h.b.follow = true; } // whistled for, it leaves off waiting and comes
     }
     if (n && now - this.whistleSaidAt > 20000) { this.whistleSaidAt = now; G.say(n === 1 ? `You whistle, and ${[...this.herd.values()][0].b.name} comes.` : "You whistle, and your animals come."); }
   }

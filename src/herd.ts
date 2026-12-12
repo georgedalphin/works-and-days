@@ -14,6 +14,10 @@ export interface Beast {
   heeds?: number;
   /** Walking with you (true), or kept at home on the farm. */
   follow: boolean;
+  /** Left waiting somewhere (told to, or when you took to a boat): the place (PlayScene.petPlaceKey) and the spot. It ambles about there until you come back for it. */
+  wait?: { place: string; x: number; y: number };
+  /** In the boat with you (the hound). */
+  inBoat?: boolean;
   /** The last day it went to bed hungry (the manger empty); it works badly the next day. */
   hungry?: number;
   /** The ox's ploughing: how many furrows (tiles) it has drawn today. */
