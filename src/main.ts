@@ -1044,6 +1044,21 @@ function laborCost(effort: number, aretai: string): [keyof typeof G.essence, num
  * Pay for a piece of work: Essence from the element of the Aretai it tests, cheaper the more skilled you are
  * and in the matching hour, plus Energy. When the element runs dry you must wait for it to refill.
  */
+/** Farming expertise: tilling and watering cost a little less, a twelfth a level (to no less than 0.6). */
+const farmEase = () => Math.max(0.6, 1 - 0.08 * G.ex("farming"));
+/**
+ * Pouring the jar on a furrow: a little Water Essence (the element of the jar), the amount set by Oikos,
+ * the patron's hour and Farming. Returns false, and says so, when your Water is spent.
+ */
+function waterLabor(): boolean {
+  const cost = skillCost(EFFORT.water, G.data.aretai.Oikos ?? 3) * G.hourDiscount("Oikos") * farmEase();
+  if (!G.spend({ Water: cost })) {
+    G.spentFlash = { el: "Water", at: performance.now() };
+    if (performance.now() - lastSpentSay > 1500) { G.say("Your Water is spent: the jar feels heavy in your hands. Let it well up again a moment."); lastSpentSay = performance.now(); }
+    return false;
+  }
+  return true;
+}
 function labor(effort: number, fatigue: number, aretai: string): string | null {
   if (aretai === "Techne" && th("rapid")) return " (Rapid Fabrication: it flies from your hands)";
   if (G.exhausted && fatigue > 0) { G.say("You are too exhausted to work. Rest."); return null; }
@@ -8847,7 +8862,7 @@ class FarmScene extends PlayScene {
         if (this.baseGround[y][x] === T.PATH) { G.say("Leave the path to the road."); return; }
         if (inPen(x, y)) { G.say("Not in the goat pen."); return; }
         if (soil) { G.say("This soil is already tilled. (Right click with the hoe to rake it back to grass.)"); return; }
-        { const b = labor(EFFORT.till, 2, "Oikos"); if (b === null) return;
+        { const b = labor(EFFORT.till * farmEase(), 2, "Oikos"); if (b === null) return;
           if (obj === T.FLOWERS) this.clearObject(x, y);
           this.setGround(x, y, "tilled"); G.say(`You break the ground.${b}`); rollFind("hoe", FIND_CHANCE.hoe); }
         return;
@@ -8860,6 +8875,7 @@ class FarmScene extends PlayScene {
         if (!soil) { G.say("Water only does good on tilled soil."); return; }
         if (soil === "wet") { G.say("This soil is already watered."); return; }
         if (G.data.jarWater <= 0) { G.say("The jar is empty. Fill it at the well."); return; }
+        if (!waterLabor()) return;
         if (!G.warded("Poseidon")) G.data.jarWater -= 1; this.setGround(x, y, "wet");
         if (G.data.jarSpring && G.data.crops[`${x},${y}`]) { G.data.crops[`${x},${y}`].nymph = true; G.say("The Naiad's water sinks in, and the plant seems to lift."); }
         if (G.data.jarWater === 0) G.say("You water the soil. The jar is empty now.");

@@ -92,6 +92,8 @@ export const EFFORT = {
   till: 2, cut: 2, pull: 3, dig: 3, gather: 1, plant: 1, plantCutting: 2, repair: 5, hand: 1, station: 3, calm: 3,
   // Water: Gnosis (study), Logos (wit).
   study: 3, mock: 2,
+  // Water drawn by Oikos: pouring the jar on a furrow (paid from Water, scaled by Oikos).
+  water: 0.8,
   // Air: Ourania (aim), Pneuma (rites), Aiolos (running, per second: ESSENCE.runPerSecond).
   shoot: 2.5, rite: 3,
 };
