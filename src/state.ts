@@ -245,8 +245,8 @@ export interface SaveData {
   growth: number;
   farmPicked: Record<string, number>;
   npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number; hugged?: number; played?: number; treat?: number; secret?: boolean; relPts?: number; close?: boolean; named?: number; opened?: number; visited?: number; visits?: number }>;
-  /** The day a villager last came up to the farm to visit (one a day at most). */
-  visitDay?: number;
+  /** Today's plan of who in the village means to come up to the farm, and when (built the first time you're on the farm each day). */
+  visitPlan?: { day: number; due: { id: string; hour: number; state: "due" | "came" | "missed" }[] };
   stranger: { kind: number; god: string; arrived: number; hosted: boolean; sensed: boolean } | null;
   tools: Record<string, number>; // tool levels from the smith (1 = as you started)
   smithJob: { tool: string; level: number; ready: number } | null;

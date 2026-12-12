@@ -7138,7 +7138,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { villageCallers, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -8067,23 +8067,43 @@ const TIR_HUB: [number, number] = [24, 12];
 const d12 = () => 1 + Math.floor(Math.random() * 12);
 
 // ------------------------------------------------------------------ friends who come calling
-/** A villager this fond of you may come up from the village to see you at the farm; this fond, they bring a gift. */
+/** Anyone in the village this fond of you may come up to see you at the farm; this fond, they bring a gift. */
 const VISIT_REL = 6, VISIT_GIFT_REL = 9;
-/** Days between one villager's visits, and the chance each check (every VISIT_EVERY s on the farm by day) that someone comes. */
-const VISIT_GAP = 4, VISIT_EVERY = 20, VISIT_CHANCE = 0.06;
-/** What each brings when they bring something. */
+/** A friend's chance of coming on a given day, by friendship: 10% at 6, 31% at 12, times their own temper (visitTemper). */
+const visitChance = (rel: number, id: string) => (0.1 + 0.035 * (rel - VISIT_REL)) * visitTemper(id);
+/**
+ * However many friends you have, the village as a whole sends about this many parties up the hill a day at most
+ * (each friend's chance is scaled down to fit when they'd add up to more): visits stay a pleasure, not a crowd.
+ */
+const VISIT_DAILY = 0.3;
+/** Days at least between one friend's visits: six at friendship 6, two at 12 or more. */
+const visitGap = (rel: number) => Math.max(2, 6 - Math.floor((rel - VISIT_REL) * 2 / 3));
+/** Each person's own way: some drop by often, some seldom (0.6–1.4), fixed for the life. */
+const visitTemper = (id: string) => 0.6 + ((hashStr(`${G.data.seed}:${id}`) >>> 0) % 81) / 100;
+/** The chance a friend brings someone along: a housemate, or another friend of yours. */
+const VISIT_ALONG = 0.35;
+/** What the four named villagers bring; household folk bring their trade's (VISIT_TRADE_GIFTS), children little treasures. */
 const VISIT_GIFTS: Record<string, [string, number][]> = {
   theron: [["Bread", 2], ["Honey", 1], ["Barley", 3], ["Millet", 3]],
   lykos: [["Arrow", 6], ["Copper", 1], ["Lamp", 1]],
   eudora: [["Wine", 1], ["Cheese", 2], ["Bread", 2], ["Figs", 3]],
   myrrhine: [["Frankincense", 1], ["Myrtle", 2], ["OliveOil", 1]],
 };
+const VISIT_TRADE_GIFTS: Record<string, [string, number][]> = {
+  potter: [["Amphora", 1], ["Lamp", 1], ["Clay", 3]], weaver: [["Cloth", 1], ["Wool", 2]], goatherd: [["Milk", 2], ["Cheese", 2]],
+  carpenter: [["Wood", 4], ["Stool", 1]], beekeeper: [["Honey", 2], ["Wax", 2]], basketmaker: [["Basket", 1], ["Fiber", 4]],
+  oldsoldier: [["Javelin", 1], ["Arrow", 6]], midwife: [["Mint", 3], ["Sage", 2], ["Yarrow", 2]], baker: [["Bread", 3], ["Maza", 2]], charcoal: [["Torch", 2]],
+};
+const VISIT_CHILD_GIFTS: [string, number][] = [["Feather", 1], ["Flowers", 2], ["Amber", 1]];
 /** Why they came: the first words, as they come up to you. */
 const VISIT_HELLO: Record<string, string[]> = {
   theron: ["I was passing with the cart, and thought: I'll see how the young farmer does.", "The mill can grind without me for an hour. Show me your fields."],
   lykos: ["The forge is banked. I wanted air, and the walk up here's a good one.", "Came to see whether you're keeping that hoe sharp. And you. Mostly you."],
   eudora: ["The inn's quiet till evening, so I've come to see you for once, instead of you me.", "I missed your face at the inn, so I brought the inn to you. Well, me."],
   myrrhine: ["The goddess can spare me for an afternoon. I wanted to see where you live.", "I walked up to bless the boundary stones, and found my feet bringing me to your door."],
+  adult: ["I had an hour free, and thought of you.", "We've been meaning to come up and see the place for ages.", "Don't stop working on my account. I only came to say hello.", "The walk up does me good, and the company better."],
+  child: ["I ran all the way! Can I see your goats?", "Mother said I could come if I'm back by supper.", "Hello! Is this all yours? All of it?"],
+  group: ["We all walked up together. I hope that's all right!", "We were talking about you, and somebody said: let's go and see. So here we are.", "A whole procession of us. Put the water on."],
 };
 /** The kind things they say, ambling about the farm with you. */
 const VISIT_NICE: Record<string, string[]> = {
@@ -8091,87 +8111,142 @@ const VISIT_NICE: Record<string, string[]> = {
   lykos: ["Good fence, that.", "You keep your tools well.", "Quiet up here. I like it.", "Nice to be away from the fire."],
   eudora: ["Oh, it's lovely here!", "You should come down more.", "I could sit here all day.", "Look at that view!"],
   myrrhine: ["The gods watch this place kindly.", "There's peace here.", "Demeter smiles on these furrows.", "I'm glad I came."],
+  adult: ["It's good up here.", "You've made it a home.", "What a fine morning.", "I'd forgotten how quiet the hill is.", "Your goats look well.", "We should do this more."],
+  child: ["Look, a beetle!", "Can I come again?", "Your farm's the best farm.", "I'm going to have a farm too."],
 };
 const VISIT_LEAVE = ["Well, I'd best get back. Thank you for the company.", "Look at the sun! I must go. Come down and see us.", "Time I was off. This was good.", "I'll leave you to your work. Gods keep you."];
 /** Odd things a visitor happens to know, when your listening doesn't turn up anything else. */
 const VISIT_FACT = ["\"Did you know cranes fly over twice a year, and that's when to plough? My grandmother never once missed it.\"", "\"They say an owl on your roof means Athena is looking after the house. Or mice. Probably mice.\"", "\"Bees won't sting a man who's eaten honey that morning. Or so I was told, and I've never been stung.\"", "\"If the swallows fly low, there's rain by evening. Watch them.\"", "\"Olive wood burns hot and clean. Never waste it on a cooking fire.\"", "\"A sneeze when you're making a vow means the gods heard it. Mind what you promise.\""];
-/** A villager as someone who can walk about (they're drawn as a single figure in the village). */
-const villagerFolk = (v: Villager): Folk => ({ id: `vis_${v.id}`, name: v.name, age: v.look.hair === "#d8d8d0" ? "elder" : "adult", female: !v.look.beard, look: { tunic: v.look.tunic, hair: v.look.hair, skin: v.look.skin }, extras: { beard: v.look.beard, veil: v.look.veil, long: !v.look.beard } });
+/** Everyone in the village you can befriend: the four you know by name, and every member of the six households. */
+interface Caller { id: string; name: string; folk: Folk; villager?: Villager; trade?: Household["trade"]; house?: string }
+function villageCallers(): Caller[] {
+  const out: Caller[] = Object.values(VILLAGERS).map((v) => ({ id: v.id, name: v.name, villager: v, folk: { id: `vis_${v.id}`, name: v.name, age: v.look.hair === "#d8d8d0" ? "elder" : "adult", female: !v.look.beard, look: { tunic: v.look.tunic, hair: v.look.hair, skin: v.look.skin }, extras: { beard: v.look.beard, veil: v.look.veil, long: !v.look.beard } } }));
+  for (const h of villageHouseholds(G.data.seed)) for (const m of h.members) out.push({ id: m.id, name: m.name, folk: m, trade: h.trade, house: h.house.key });
+  return out;
+}
+/** Who would come along with a friend: someone of their own house first, else another friend of yours. */
+function visitCompanion(c: Caller, all: Caller[], taken: Set<string>): Caller | undefined {
+  const ok = (o: Caller) => o.id !== c.id && !taken.has(o.id) && G.npcRec(o.id).rel >= VISIT_REL;
+  const kin = all.filter((o) => ok(o) && o.house && o.house === c.house);
+  const pool = kin.length && Math.random() < 0.7 ? kin : all.filter(ok);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined;
+}
 
 class FarmScene extends PlayScene {
-  /** A friend from the village come up to see you: walking up, waiting to talk, ambling about with you, going home. */
-  visitor?: { v: Villager; w: Walker; phase: "come" | "wait" | "amble" | "leave"; t: number; nextT: number; stay: number; sayT: number; gift?: [string, number]; talked: boolean; target: Target };
-  visitRollT = 0;
+  /** Friends from the village come up to see you: walking up, waiting to talk, ambling about with you, going home. */
+  visitors: { c: Caller; w: Walker; phase: "come" | "wait" | "amble" | "leave"; t: number; nextT: number; sayT: number; stay: number; gift?: [string, number]; talked: boolean; target: Target; off: number }[] = [];
+  /** Plan the day's callers (once a day): each friend rolls by their own friendship and temper, and may bring someone along. */
+  visitPlan(): NonNullable<typeof G.data.visitPlan> {
+    const today = G.dayNumber;
+    if (G.data.visitPlan?.day === today) return G.data.visitPlan;
+    const plan: NonNullable<typeof G.data.visitPlan> = { day: today, due: [] };
+    const sure = (window as unknown as { VISIT_SURE?: string[] }).VISIT_SURE;
+    const all = villageCallers(), taken = new Set<string>(), from = Math.max(2, G.data.clock + 0.25), to = G.daylight - 2.5;
+    const free = (c: Caller) => { const r = G.npcRec(c.id); return r.rel >= VISIT_REL && today - (r.visited ?? -99) >= visitGap(r.rel) && r.wary !== today; };
+    const sum = all.filter(free).reduce((n, c) => n + visitChance(G.npcRec(c.id).rel, c.id), 0), scale = sum > VISIT_DAILY ? VISIT_DAILY / sum : 1;
+    if (to > from) for (const c of Phaser.Utils.Array.Shuffle([...all])) {
+      if (taken.has(c.id)) continue;
+      const r = G.npcRec(c.id);
+      const comes = sure ? sure.includes(c.id) : free(c) && Math.random() < visitChance(r.rel, c.id) * scale;
+      if (!comes) continue;
+      const hour = sure ? from : from + Math.random() * (to - from);
+      plan.due.push({ id: c.id, hour, state: "due" }); taken.add(c.id);
+      // Sometimes they bring someone along, and now and then that one brings another.
+      for (let k = 0, lead = c; !sure && k < 3 && Math.random() < (k ? VISIT_ALONG * 0.6 : VISIT_ALONG); k++) { const o = visitCompanion(lead, all, taken); if (!o) break; plan.due.push({ id: o.id, hour, state: "due" }); taken.add(o.id); lead = o; }
+    }
+    G.data.visitPlan = plan;
+    return plan;
+  }
   visitTick(dt: number) {
-    const today = G.dayNumber, p = this.player;
-    if (!this.visitor) {
-      if ((this.visitRollT -= dt) > 0) return;
-      this.visitRollT = VISIT_EVERY;
-      if (!G.isDay || G.data.clock < 2 || G.data.clock > G.daylight - 2 || G.data.visitDay === today || this.paused) return;
-      const sure = (window as unknown as { VISIT_SURE?: string }).VISIT_SURE;
-      const who = Object.values(VILLAGERS).filter((v) => { const r = G.npcRec(v.id); return (sure ? v.id === sure : true) && r.rel >= VISIT_REL && today - (r.visited ?? -99) >= VISIT_GAP && r.wary !== today; });
-      if (!who.length || (!sure && Math.random() >= VISIT_CHANCE)) return;
-      this.startVisit(who[Math.floor(Math.random() * who.length)]);
-      return;
-    }
-    const V = this.visitor, s = V.w.sprite;
-    V.w.update(dt, this.paused); V.t += dt;
-    const d = Math.hypot(p.x - s.x, p.y - s.y);
-    if (V.phase === "come") {
-      if (V.t > 1) { V.t = 0; V.w.goTo(p.x + (s.x < p.x ? -18 : 18), p.y + 4); }
-      if (d < 34) { V.phase = "wait"; V.t = 0; V.w.doing = "idle"; V.w.say(pick([`${G.data.name || "Friend"}!`, "Hello there!", "There you are!"])); }
-    } else if (V.phase === "wait") {
-      if (d > 60) V.w.goTo(p.x + (s.x < p.x ? -18 : 18), p.y + 4);
-      if (V.t > 75) this.endVisit(true); // you never came to talk: they go home
-    } else if (V.phase === "amble") {
-      if ((V.nextT -= dt) <= 0) {
-        V.nextT = 2.5 + Math.random() * 3;
-        const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 34;
-        V.w.goTo(Phaser.Math.Clamp(p.x + Math.cos(a) * r, 2 * TILE, (MW - 2) * TILE), Phaser.Math.Clamp(p.y + Math.sin(a) * r, 2 * TILE, (MH - 2) * TILE)); V.w.wait = 4;
+    const p = this.player;
+    // Who's due: everyone whose hour has come arrives together. Anyone whose hour passed while you were away found you out.
+    if (!this.paused && G.isDay) {
+      const plan = this.visitPlan(), now = G.data.clock, all = villageCallers();
+      const due = plan.due.filter((d) => d.state === "due" && d.hour <= now);
+      if (due.length) {
+        const late = due.filter((d) => now - d.hour > 1.5), come = due.filter((d) => now - d.hour <= 1.5);
+        for (const d of late) { d.state = "missed"; const c = all.find((o) => o.id === d.id); if (c) this.missedVisit(c); }
+        const callers = come.map((d) => { d.state = "came"; return all.find((o) => o.id === d.id); }).filter((c): c is Caller => !!c);
+        if (callers.length) this.startVisit(callers);
       }
-      // Now and then a kind word: every 9–16 seconds or so, while you're near enough to hear it.
-      if ((V.sayT -= dt) <= 0 && d < 160) { V.sayT = 9 + Math.random() * 7; V.w.say(pick(VISIT_NICE[V.v.id] ?? ["It's good here."])); }
-      if (V.t > V.stay) this.endVisit(false);
-    } else if (V.phase === "leave") {
-      if (Math.hypot(s.x - (24 * TILE + 8), s.y - (MH - 0.5) * TILE) < 10 || V.t > 60) { s.destroy(); this.targets = this.targets.filter((t) => t !== V.target); this.visitor = undefined; }
+    }
+    for (const V of [...this.visitors]) {
+      const s = V.w.sprite; V.w.update(dt, this.paused); V.t += dt;
+      const d = Math.hypot(p.x - s.x, p.y - s.y), side = V.off;
+      if (V.phase === "come") {
+        if (V.t > 1) { V.t = 0; V.w.goTo(p.x + side, p.y + 4 + (Math.abs(side) > 30 ? 8 : 0)); }
+        if (d < 34 + Math.abs(side) * 0.6) { V.phase = "wait"; V.t = 0; V.w.doing = "idle"; V.w.say(pick([`${G.data.name || "Friend"}!`, "Hello there!", "There you are!"])); }
+      } else if (V.phase === "wait") {
+        if (d > 70) V.w.goTo(p.x + side, p.y + 4);
+        if (V.t > 80) this.endVisit(V, true); // you never came to talk: they go home
+      } else if (V.phase === "amble") {
+        if ((V.nextT -= dt) <= 0) {
+          V.nextT = 2.5 + Math.random() * 3;
+          const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 34;
+          V.w.goTo(Phaser.Math.Clamp(p.x + Math.cos(a) * r, 2 * TILE, (MW - 2) * TILE), Phaser.Math.Clamp(p.y + Math.sin(a) * r, 2 * TILE, (MH - 2) * TILE)); V.w.wait = 4;
+        }
+        // Now and then a kind word, while you're near enough to hear it (in a group, they take turns).
+        if ((V.sayT -= dt) <= 0 && d < 160) { V.sayT = 9 + Math.random() * 7 + 4 * (this.visitors.length - 1); V.w.say(pick(VISIT_NICE[V.c.id] ?? VISIT_NICE[V.c.folk.age === "child" ? "child" : "adult"])); }
+        if (V.t > V.stay) this.endVisit(V, false);
+      } else if (V.phase === "leave") {
+        if (Math.hypot(s.x - (24 * TILE + 8), s.y - (MH - 0.5) * TILE) < 10 || V.t > 60) { s.destroy(); this.targets = this.targets.filter((t) => t !== V.target); this.visitors = this.visitors.filter((o) => o !== V); }
+      }
     }
   }
-  startVisit(v: Villager) {
-    const rec = G.npcRec(v.id), today = G.dayNumber;
-    G.data.visitDay = today; rec.visited = today; rec.visits = (rec.visits ?? 0) + 1;
-    const w = new Walker(this, villagerFolk(v), 24 * TILE + 8, (MH - 0.5) * TILE, [24 * TILE + 8, (MH - 0.5) * TILE]);
-    const giftsOn = rec.rel >= VISIT_GIFT_REL && (rec.visits === 1 || Math.random() < 0.6);
-    const g = giftsOn ? (VISIT_GIFTS[v.id] ?? []).filter(([id]) => ITEMS[id]) : [];
-    const sc = this;
-    const target: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y; }, get label() { const V = sc.visitor; return !V || V.phase === "leave" ? "" : `Talk to ${v.name}`; }, act: () => sc.visitTalk() };
-    this.visitor = { v, w, phase: "come", t: 1, nextT: 0, sayT: 4, stay: 60 + Math.random() * 45, gift: g.length ? g[Math.floor(Math.random() * g.length)] : undefined, talked: false, target };
-    this.targets.push(target);
-    G.say(`${v.name} is coming up the road from the village${(G.npcRec(v.id).visits ?? 1) > 1 ? " again" : ""}, to see you.`);
+  /** What a caller brings, if they bring something today. */
+  visitGift(c: Caller): [string, number] | undefined {
+    const rec = G.npcRec(c.id);
+    if (rec.rel < VISIT_GIFT_REL || !((rec.visits ?? 0) <= 1 || Math.random() < 0.6)) return undefined;
+    const list = (c.villager ? VISIT_GIFTS[c.id] : c.folk.age === "child" ? VISIT_CHILD_GIFTS : VISIT_TRADE_GIFTS[c.trade?.id ?? ""] ?? []).filter(([id]) => ITEMS[id]);
+    return list.length ? list[Math.floor(Math.random() * list.length)] : undefined;
   }
-  endVisit(unmet: boolean) {
-    const V = this.visitor; if (!V || V.phase === "leave") return;
+  startVisit(callers: Caller[]) {
+    const today = G.dayNumber, sc = this;
+    callers.forEach((c, i) => {
+      const rec = G.npcRec(c.id); rec.visited = today; rec.visits = (rec.visits ?? 0) + 1;
+      const x0 = 24 * TILE + 8 + (i % 2 ? 10 : -10) * Math.ceil(i / 2), y0 = (MH - 0.5) * TILE + i * 6;
+      const w = new Walker(this, c.folk, x0, y0, [x0, y0]);
+      const target: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y; }, get label() { const V = sc.visitors.find((o) => o.w === w); return !V || V.phase === "leave" ? "" : `Talk to ${c.name}`; }, act: () => { const V = sc.visitors.find((o) => o.w === w); if (V) sc.visitTalk(V); } };
+      this.visitors.push({ c, w, phase: "come", t: 1 - i * 0.6, nextT: 0, sayT: 4 + i * 5, stay: 60 + Math.random() * 45 + callers.length * 10, gift: this.visitGift(c), talked: false, target, off: [-18, 18, -36, 36, -54, 54][i % 6] });
+      this.targets.push(target);
+    });
+    const names = callers.map((c) => c.name), list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    G.say(`${list} ${names.length === 1 ? "is" : "are"} coming up the road from the village, to see you.`);
+  }
+  /** Someone came while you were away: they leave word, and their gift by the door. */
+  missedVisit(c: Caller) {
+    const rec = G.npcRec(c.id); rec.visited = G.dayNumber;
+    const g = this.visitGift(c);
+    if (g) this.leaveOnGround(g[0], g[1], 1, DOOR_X + 18, DOOR.ty * TILE + 22);
+    G.say(`${c.name} came up from the village while you were out${g ? `, and left ${g[1] > 1 ? `${g[1]} ${ITEMS[g[0]].name.toLowerCase()}` : `a ${ITEMS[g[0]].name.toLowerCase()}`} by your door` : ", and went home again"}.`);
+  }
+  endVisit(V: FarmScene["visitors"][number], unmet: boolean) {
+    if (V.phase === "leave") return;
     if (!unmet) V.w.say(pick(VISIT_LEAVE));
-    else G.say(`${V.v.name} waited a while, then went back down to the village.`);
+    else { G.say(`${V.c.name} waited a while, then went back down to the village${V.gift ? `, leaving ${V.c.folk.female ? "her" : "his"} gift by your door` : ""}.`); if (V.gift) { this.leaveOnGround(V.gift[0], V.gift[1], 1, DOOR_X + 18, DOOR.ty * TILE + 22); V.gift = undefined; } }
     V.phase = "leave"; V.t = 0; V.w.goTo(24 * TILE + 8, (MH - 0.5) * TILE); V.w.wait = 999;
   }
-  /** Talking with your visitor: the chat (and something they know), their gift, and then they stay a while. */
-  visitTalk(said?: string) {
-    const V = this.visitor; if (!V) return;
-    const v = V.v, u = ui(this), rec = G.npcRec(v.id), today = G.dayNumber;
-    if (!said) { TALKING.name = v.name; TALKING.rel = v.id; }
+  /** Talking with a visitor: the chat (and something they know), their gift, and then they stay a while. */
+  visitTalk(V: FarmScene["visitors"][number], said?: string) {
+    const c = V.c, u = ui(this), rec = G.npcRec(c.id), today = G.dayNumber;
+    if (!said) { TALKING.name = c.name; TALKING.rel = c.id; }
     const opts: { label: string; fn: () => void }[] = [];
-    const again = (t: string) => this.visitTalk(t), she = v.look.beard ? "he" : "she";
+    const again = (t: string) => this.visitTalk(V, t), she = c.folk.female ? "she" : "he", child = c.folk.age === "child";
+    const others = this.visitors.filter((o) => o !== V && o.phase !== "leave").map((o) => o.c.name);
     if (!V.talked) opts.push({ label: "Sit and talk a while", fn: () => {
-      V.talked = true; rec.talked = today; G.note(`chat:${v.id}`);
-      const cw = chatWarmth(2), r = G.addRel(v.id, cw.gain);
-      const learn = talkLearn({ who: v.name, topics: v.id, god: v.patron, mod: 1, friend: true, pron: she });
-      again(`You sit on the wall in the sun, and ${v.name} talks: the village, the weather, who's courting whom. "${pick(v.lines[relTier(r)])}"${cw.gain ? `\n\n(${v.name} +${cw.gain}.)` : ""}${learn || `\n\nAnd, out of nowhere: ${pick(VISIT_FACT)}`}`);
+      V.talked = true; rec.talked = today; G.note(`chat:${c.id}`);
+      const cw = chatWarmth(2), r = G.addRel(c.id, cw.gain);
+      const learn = child ? "" : talkLearn({ who: c.name, topics: c.villager ? c.id : c.trade?.id, god: c.villager?.patron ?? c.trade?.patron, mod: 1, friend: true, pron: she });
+      const words = c.villager ? `"${pick(c.villager.lines[relTier(r)])}"` : child ? pick([`${c.name} tells you everything about everything: the dog, a fight, a dream about a horse.`, `${c.name} wants to know the goats' names, all of them, and whether goats dream.`]) : pick(c.trade?.lines ?? ["\"It's a good life, mostly.\""]);
+      again(`You sit on the wall in the sun${others.length ? ` with ${others.join(" and ")}` : ""}, and ${c.name} talks${child ? "" : ": the village, the weather, who's courting whom"}. ${words}${cw.gain ? `\n\n(${c.name} ${cw.gain > 0 ? "+" : "−"}${Math.abs(cw.gain)}.)${cw.note}` : cw.note}${learn || (child ? "" : `\n\nAnd, out of nowhere: ${pick(VISIT_FACT)}`)}`);
     } });
     if (V.gift) opts.push({ label: "Accept what they've brought", fn: () => {
-      const [id, n] = V.gift!; V.gift = undefined; G.addOrDrop(id, n); G.addRel(v.id, 0);
-      again(`"${pick(["I brought you a little something. Don't make a fuss.", "Here. I thought of you when I saw it.", "For the house. Every house needs one."])}" ${v.name} presses ${n > 1 ? `${n} ${ITEMS[id].name.toLowerCase()}` : `the ${ITEMS[id].name.toLowerCase()}`} on you. (${ITEMS[id].name} +${n})`);
+      const [id, n] = V.gift!; V.gift = undefined; G.addOrDrop(id, n);
+      const what = n > 1 ? `${n} ${ITEMS[id].name.toLowerCase()}` : `the ${ITEMS[id].name.toLowerCase()}`;
+      again(child ? `${c.name} holds out a grubby hand: ${what}. "It's for you. I found it." (${ITEMS[id].name} +${n})` : `"${pick(["I brought you a little something. Don't make a fuss.", "Here. I thought of you when I saw it.", "For the house. Every house needs one."])}" ${c.name} presses ${what} on you. (${ITEMS[id].name} +${n})`);
     } });
-    u.showTalk(v.name, `Come up from the village to see you · ${relLabel(rec.rel)}`, said ?? `"${pick(VISIT_HELLO[v.id] ?? ["I came to see you."])}"`, opts);
+    const hello = others.length && V.off === -18 ? VISIT_HELLO.group : VISIT_HELLO[c.id] ?? VISIT_HELLO[child ? "child" : "adult"];
+    u.showTalk(c.name, `Come up from the village to see you · ${relLabel(rec.rel)}`, said ?? `"${pick(hello)}"`, opts);
     // Once you've talked, they stay about the farm with you a while.
     if (V.phase === "wait" || V.phase === "come") { V.phase = "amble"; V.t = 0; V.nextT = 6; }
   }
@@ -8210,7 +8285,7 @@ class FarmScene extends PlayScene {
   }
 
   create() {
-    this.visitor = undefined; this.visitRollT = 8; // (scene instances are reused: a visit doesn't outlast leaving the farm)
+    this.visitors = []; // (scene instances are reused: a visit doesn't outlast leaving the farm)
     this.leaving = false;
     const r = rng(G.data.seed);
     const ground: number[][] = [], objs: number[][] = [];
