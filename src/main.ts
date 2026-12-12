@@ -204,7 +204,7 @@ const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   gorgon: { name: "the Gorgon", rows: ["e.e.e.e", ".eeeee.", "essssse", ".sdsds.", ".sssss.", "..sss.."] },
   hydra: { name: "the Hydra", rows: ["e..e..e", "e..e..e", ".e.e.e.", "..eee..", ".eeeee."] },
   pegasus: { name: "Pegasus' spring", rows: ["......p", "....ppp", "..ppppp", ".pppppp", "pppppp.", ".ppp..."] },
-  cave: { name: "a cave", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
+  cave: { name: "caves", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
   spring: { name: "the Naiad's spring", rows: ["...b...", "..bbb..", ".bbBbb.", ".bbbbb.", "..bbb.."] },
   chiron: { name: "Chiron", rows: [".y...y.", ".y...y.", ".ywwwy.", ".ywwwy.", "..yyy..", "...y..."] },
   sphinx: { name: "the Sphinx", rows: ["w.....w", "ww...ww", ".wwyww.", "..yyy..", ".yy.yy."] },
@@ -21621,8 +21621,23 @@ class UIScene extends Phaser.Scene {
     }
     { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) if (!q.id || !G.data.sites[q.id]) { icon(q.icon, q.x, q.y); const [px, py] = at(q.x, q.y); layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
     const seen = (key?: string) => !!key && !!G.data.screens[key];
-    for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
+    for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["spring", an.spring]] as [string, string | undefined][])
       if (seen(key) || (key && G.data.told?.[kind])) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
+    // Caves, many of them now: a small mark in the corner of each stretch where you've seen a way into the rock (the
+    // great cave, a beast's den, a hollow, an old working), so it sits beside whatever else is marked there.
+    const small = (key: string, x: number, y: number) => {
+      const d = MAP_ICONS[key]; if (!d) return; shown.add(key);
+      const ss = Math.max(1, Math.floor(s / 2)), [px, py] = at(x, y), cx = px + 2, cy = py + c - 2 - d.rows.length * ss;
+      for (const pass of [0, 1]) d.rows.forEach((row, j) => [...row].forEach((ch, i) => {
+        if (ch === ".") return;
+        if (pass === 0) ig.fillStyle(0x2a1a10, 0.85).fillRect(cx + i * ss + 1, cy + j * ss + 1, ss, ss);
+        else ig.fillStyle(MAP_PAL[ch] ?? 0xffffff, 1).fillRect(cx + i * ss, cy + j * ss, ss, ss);
+      }));
+    };
+    for (const [k, r] of Object.entries(G.data.screens)) {
+      const lm = r.feature ? LANDMARKS[r.feature] : undefined;
+      if (k === an.cave || lm?.props.some((pr) => pr[0] === "cavemouth" || pr[0] === "den")) { const [x, y] = k.split(",").map(Number); small("cave", x, y); }
+    }
     const [hx, hy] = at(here[0], here[1]), home = !here[0] && !here[1], you = this.add.circle(hx + (home ? c * 0.8 : c / 2), hy + (home ? c * 0.2 : c / 2), Math.max(2, c / (home ? 6 : 4)), 0xd8402a).setStrokeStyle(1, 0xffffff);
     layer.add(you); marks.push([you.x, you.y]); this.tweens.add({ targets: you, scale: 1.4, yoyo: true, repeat: -1, duration: 500 });
     // A legend of the lands, along the bottom, and of the marks.
