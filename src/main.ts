@@ -830,6 +830,8 @@ const exTag = (id: string) => { const n = G.ex(id); return n ? ` + ${EX[id].name
 /** A Kardia check: the hunter's heart. d12 at or under Kardia + mod. */
 function kardiaCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Kardia ?? 3) + mod - wk())), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need, roll, need }; }
 /** A Phoenix check: d12 at or under Phoenix + mod. */
+/** Asking travelers to let you sleep at their fire: a stranger after dark is a hard ask (a chat is +4). */
+const CAMP_NIGHT_MOD = -1;
 function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Phoenix ?? 3) + mod - wk())), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need || th("presence"), roll, need, warm: roll <= Math.floor(((G.data.aretai.Phoenix ?? 3) + mod) / 3) }; }
 /**
  * A friendly chat: a Phoenix check (+4) decides whether it warms them at all; a fine roll (a third of what you
@@ -1953,6 +1955,14 @@ abstract class PlayScene extends Phaser.Scene {
     const hours = G.sleepHours, rec = Math.min(G.data.fatigue, hours * 12 * 0.5);
     const early = G.isDay && G.data.clock < G.daylight - 2 ? "\nIt is still day: the rest of today will pass, and only the night's sleep counts." : "";
     ui(this).choose(`Sleep here by the fire until dawn?${early}\n\nThe ground is hard: about ${hours.toFixed(1)} hours of rough sleep, restoring ${Math.round(rec)} Energy (half what a bed gives). You will wake here.`, () => ui(this).sleep(this, false, undefined, true));
+  }
+  /** Sleep as someone's guest, at a travelers' fire or in a hut or farmhouse: a fleece and a roof or a watch kept, so about a tent's rest. */
+  guestSleep(where: "camp" | "home" = "camp", who?: string) {
+    const hours = G.sleepHours, credit = G.gear.blanket ? 0.95 : 0.85, rec = Math.min(G.data.fatigue, hours * 12 * credit);
+    const early = G.isDay && G.data.clock < G.daylight - 2 ? "\nIt is still day: the rest of today will pass, and only the night's sleep counts." : "";
+    const how = where === "camp" ? "Lie down by their fire and sleep until dawn?" : "Bed down by their hearth and sleep until dawn?";
+    const why = where === "camp" ? "With a fleece under you and someone keeping watch" : "Under a roof, on a pallet by the embers";
+    ui(this).choose(`${how}${early}\n\n${why}: about ${hours.toFixed(1)} hours of sleep, restoring ${Math.round(rec)} Energy. You will wake ${where === "camp" ? `here${who ? `, with ${who} and the rest packing up to go on` : ""}` : "at their door"}.`, () => ui(this).sleep(this, false, undefined, where === "camp" ? "guest" : "guesthouse"));
   }
   /** Sleep in your tent: nearly a bed's rest (all of it with a cloak for a blanket), and you wake here. */
   tentSleep() {
@@ -11613,6 +11623,32 @@ class WildScene extends PlayScene {
   }
 
   /** Calling at a farm: their table, the farm gate's goods, a day's work for pay, and in time what they know. */
+  /**
+   * After dark, asking a camp, a hut or a farm to let you sleep there: strangers take in a stranger only on a good
+   * Phoenix roll (CAMP_NIGHT_MOD, a hard ask), helped by what you've already shared with them (`warm`) and Zeus
+   * Xenios. Once refused they won't be asked again tonight; once taken in, you can lie down whenever you like.
+   */
+  stayOptions(rec: { night?: number; nightNo?: number }, opts: { label: string; fn: () => void }[], again: (t?: string) => void, warm: number, where: "camp" | "home", who: string, female: boolean) {
+    const today = G.dayNumber;
+    if (G.isDay && G.data.clock < G.daylight - 1) return;
+    const fire = where === "camp";
+    if (rec.night === today) { opts.push({ label: fire ? "Lie down by their fire for the night" : "Bed down for the night", fn: () => { ui(this).closeTalk(); this.guestSleep(where, who); } }); return; }
+    if (rec.nightNo === today) return;
+    opts.push({ label: fire ? "Ask to spend the night at their fire" : "Ask to sleep here tonight", fn: () => {
+      const c = charmCheck(CAMP_NIGHT_MOD + warm + Math.min(2, Math.max(0, G.boon("Zeus"))) + G.ex("flattery"));
+      const roll = `(Phoenix: d12 ${c.roll}, needed 1–${c.need})`, hs = female ? "her" : "his";
+      if (!c.ok) {
+        rec.nightNo = today;
+        again(`${fire ? pick([`They glance at one another. "No offense, friend, but we don't know you. We'll sleep easier with you sleeping somewhere else."`, `${who} shakes ${hs} head. "There's room, but not for a stranger. Not out here, not after dark."`, `A long silence round the fire. "We've been robbed by friendly faces before. Go well, and go on."`])
+          : pick([`${who} looks past you into the dark, and back. "I'm sorry. With the children in the house, I can't take in someone I don't know." The door stays where it is.`, `"We've no room, and less trust. There's a lee under the big rock, down the slope. Zeus keep you."`, `${who} hesitates a long moment, then shakes ${hs} head. "Not tonight. Come by in daylight, and we'll see."`])} ${roll}`);
+        return;
+      }
+      rec.night = today; G.note("hospitality");
+      const v = G.addFavor("Zeus", 1, 6);
+      again(`${fire ? pick([`"Sit, sit. One more makes no difference to the cold." They shift along to make room, and someone throws you a spare fleece.`, `${who} looks you over and decides. "You can sleep by the fire. We keep a watch in turns; you'll take one."`, `"A stranger at night is Zeus' own guest. Lie down, friend. We'll wake you if the wolves come."`])
+        : pick([`"A stranger at the door at night is Zeus' own guest." ${who} makes up a pallet of fleeces by the hearth for you.`, `${who} looks you over by the lamp, and stands aside. "There's the corner by the fire, and a blanket. We rise early."`, `"Come in out of the dark. The dog will get used to you."`])} ${roll} (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`);
+    } });
+  }
   visitFarm(names: string, said?: string) {
     if (!said && this.waryHere("farm", "The farmhouse")) return;
     TALKING.name = "they"; TALKING.rel = undefined;
@@ -11661,6 +11697,7 @@ class WildScene extends PlayScene {
     // What they know, told to a friend.
     if (f.rel >= 5 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; G.practice(f.kind === "flock" ? "husbandry" : f.kind === "herbs" ? "herbalism" : "farming", 20, true); again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
     const head = this.farmFolk[0]?.folk;
+    this.stayOptions(f, opts, again, (f.hosted === today ? 1 : 0) + Math.min(2, Math.floor(Math.max(0, f.rel) / 3)), "home", head?.name ?? "The farmer", head?.female ?? false);
     if (head) u.errandOptions({ type: "farm", id: `farm${f.seed}`, name: head.name, female: head.female, farmKey: this.key }, opts, (t) => again(t), 30, f.kind === "flock", this.key);
     u.showTalk(title, `${names} · ${def.patron}'s folk`, said ?? (G.isDay ? pick(def.greeting) : `A dog barks; a shutter opens. "Who's there?" Then: ${pick(def.greeting)}`), opts);
   }
@@ -11745,6 +11782,7 @@ class WildScene extends PlayScene {
       u.showTalk(kind.title, names, seen ? `Something about the eldest of them catches at you: eyes a little too bright, a stillness too deep for a hut in the wild. Whoever this is, they are more than they seem. (d12 ${roll}, needed 1–${target})` : `Ordinary folk, weathered by the wild, kind enough. (d12 ${roll}, needed 1–${target})`, [{ label: "Back", fn: again }]);
     } });
     const elder = this.hutFolk[0]?.folk;
+    this.stayOptions(hut, opts, (t?: string) => t ? u.showTalk(kind.title, names, t, [{ label: "Back", fn: again }]) : again(), (hut.hosted === today ? 1 : 0) + ((hut as { gifted?: number }).gifted === today ? 1 : 0), "home", elder?.name ?? "The eldest", elder?.female ?? false);
     if (elder) u.errandOptions({ type: "hut", id: `hut${this.key}`, name: elder.name, female: elder.female, hutKey: this.key }, opts, (t) => u.showTalk(kind.title, names, t, [{ label: "Back", fn: again }]), 30, ["shepherd", "goatherd"].includes(kind.id), this.key);
     u.showTalk(kind.title, `${names} · ${poss(kind.patron)} folk`, G.isDay ? kind.greeting : `A voice behind the door: "Who's there at this hour?" Then the bar lifts. ${kind.greeting}`, opts);
   }
@@ -15719,6 +15757,8 @@ class WildScene extends PlayScene {
           again(`They make room for you on the log. Someone hands you bread and a cup; someone else tells a story about a one-eyed giant that you're fairly sure isn't true. (Energy +20, Vitality +4, Essence full)`);
         } });
         share("Zeus", 6, "You add your share to the common pot, as a guest should. Zeus Xenios sees it.");
+        // At night: ask to sleep at their fire (a good Phoenix roll; easier if you've eaten or sung with them).
+        this.stayOptions(g.done, opts, (t?: string) => again(t ?? ""), (g.done.fed !== undefined ? 1 : 0) + (g.done.sat === today || g.done.sang !== undefined ? 1 : 0), "camp", w.folk.name, w.folk.female);
         if (G.data.songs.length && g.done.sang === undefined) opts.push({ label: "Sing them a song", fn: () => {
           g.done.sang = today; const m = melody(pick(G.data.songs)), coin = 2 + Math.floor(Math.random() * 5); G.data.silver += coin;
           const v = G.addFavor("Apollo", 1, 4);
@@ -21774,12 +21814,14 @@ class UIScene extends Phaser.Scene {
     this.time.delayedCall(700, () => { this.showTalk("The days pass", `${G.dateLabel().split(" · ").slice(0, 3).join(" · ")}`, text, [{ label: "Carry on", fn: () => this.closeTalk() }]); });
   }
 
-  sleep(from: Phaser.Scene, collapsed: boolean, cause?: string, camp: boolean | "tent" = false) {
+  sleep(from: Phaser.Scene, collapsed: boolean, cause?: string, camp: boolean | "tent" | "guest" | "guesthouse" = false) {
     this.modal = true;
     if (this.inv) this.toggleInventory();
     this.modal = true;
     const away = from.scene.key === "Wild" && !camp;
-    const { hoursSlept, recovered, healed, notes } = G.sleep(collapsed, camp);
+    const { hoursSlept, recovered, healed, notes } = G.sleep(collapsed, camp === "guest" || camp === "guesthouse" ? "tent" : camp); // a guest at a fire sleeps about as well as in a tent
+    if (camp === "guesthouse") notes.unshift(pick(["At first light they give you bread and a cup of milk, and see you to the door.", "You wake to the household already at work. Someone presses a heel of bread on you, and you thank them and go.", "\"Go well, and come by again in daylight,\" they say at the door, and mean it."]));
+    if (camp === "guest") notes.unshift(pick(["At dawn they share out the last of the bread, wish you well, and take the road.", "You wake to them stamping out the fire. They share a cup of watered wine with you, and go their way.", "In the grey light they are already loading up. \"Zeus keep you,\" says one, and they're gone down the road."]));
     if (G.data.knockedOut) { // a hard waking: half your Vitality and half your Energy, whatever the night gave
       G.data.knockedOut = false;
       G.data.vitality = Math.ceil(G.vitalityMax / 2); G.data.fatigue = Math.max(G.data.fatigue, 50);
@@ -21799,12 +21841,12 @@ class UIScene extends Phaser.Scene {
     const cover = this.add.rectangle(0, 0, W, H, 0x0b1630, 0).setOrigin(0, 0).setDepth(30);
     this.tweens.add({ targets: cover, fillAlpha: 1, duration: 600 });
     const lines = [
-      cause ?? (collapsed ? "You collapse from exhaustion in the second watch of the night." : camp === "tent" ? "You sleep in your tent, rolled in the fleece, with the night going on outside." : camp ? "You sleep on the hard ground by the fire, waking now and then to feed it." : "You sleep."),
+      cause ?? (collapsed ? "You collapse from exhaustion in the second watch of the night." : camp === "tent" ? "You sleep in your tent, rolled in the fleece, with the night going on outside." : camp === "guest" ? "You sleep among strangers by their fire, and take your turn at the watch." : camp === "guesthouse" ? "You sleep by a stranger's hearth, under their roof, with their dog snoring beside you." : camp ? "You sleep on the hard ground by the fire, waking now and then to feed it." : "You sleep."),
       "",
       `Dawn. ${G.dateLabel()}`,
       `${G.moon}`,
       "",
-      `${hoursSlept.toFixed(1)} hours of sleep${collapsed || camp === true ? " (poor rest: less of it counts)" : camp === "tent" ? " (in the tent)" : ""}, ${Math.round(recovered)} Energy restored${healed >= 1 ? `, ${Math.round(healed)} Vitality healed` : ""}.`,
+      `${hoursSlept.toFixed(1)} hours of sleep${collapsed || camp === true ? " (poor rest: less of it counts)" : camp === "tent" ? " (in the tent)" : camp === "guest" ? " (a guest at their fire)" : camp === "guesthouse" ? " (a guest under their roof)" : ""}, ${Math.round(recovered)} Energy restored${healed >= 1 ? `, ${Math.round(healed)} Vitality healed` : ""}.`,
       ...notes,
       saved ? "Your life is saved." : "(This browser would not let the game save.)",
       "",
