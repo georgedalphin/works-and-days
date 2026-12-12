@@ -3219,6 +3219,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.hurtAt = this.time.now;
     const cutthroat = a.kind === "brigand" && !!(this as unknown as { ways?: WayGroup[] }).ways?.some((g) => g.cutthroat && g.foes.includes(a as FigureFoe));
     if (blk === "block") {
+      a.flurryLeft = 0; // a blow turned on the shield breaks the run of them
       const sh = G.data.worn.shield!, full = sh === "Aspis", cost = full ? 4 : 3;
       G.addFatigue(cost); this.invuln = 0.6; SOUND.sfx("chop");
       const through = full ? 0 : Math.ceil(creatureBlow(a.kind) / 2);
@@ -3237,7 +3238,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (hit.turned) SOUND.sfx("chop");
     G.heal(-dmg); G.addFatigue(2);
     if (G.warded("Ares")) G.data.vitality = Math.max(1, G.data.vitality);
-    this.invuln = 1; this.knock = 0.22;
+    this.invuln = a.flurryLeft > 0 ? 0.45 : 1; this.knock = 0.22; // (in a flurry the next bite comes quick, and can land)
     const ang = Math.atan2(this.player.y - a.sprite.y, this.player.x - a.sprite.x);
     const throwV = a.kind === "centaur" ? 280 : 170; // the hooved charge knocks you sprawling
     this.player.setVelocity(Math.cos(ang) * throwV, Math.sin(ang) * throwV); if (a.kind === "centaur") this.knock = 0.35;

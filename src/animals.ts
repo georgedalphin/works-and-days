@@ -146,8 +146,20 @@ export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
  * were. Step aside and it misses; then it backs off and begins again. feints: how many, at least and at most;
  * windup: seconds of warning; lunge: its lunge speed as a multiple of its charge; ring: how far off it feints.
  */
-export interface FightStyle { feints: [number, number]; moves: ("circle" | "dart" | "display")[]; windup: number; lunge: number; ring: number }
-const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: number, lunge: number, ring: number): FightStyle => ({ feints, moves, windup, lunge, ring });
+export interface FightStyle { feints: [number, number]; moves: ("circle" | "dart" | "display")[]; windup: number; lunge: number; ring: number; flurry?: [number, number] }
+const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: number, lunge: number, ring: number, flurry?: [number, number]): FightStyle => ({ feints, moves, windup, lunge, ring, flurry });
+/**
+ * The vicious ones: once they commit they go all in, two or three attacks in quick succession (a short wind-up between
+ * each, still a flash to read), before they hang back and feint again; and they come in sooner (VICIOUS_IN / _BREAK).
+ * A dodge, a block or a parry throws one off balance and ends the flurry there.
+ */
+const FLURRY: Record<string, [number, number]> = {
+  wolf: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
+  strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
+};
+const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
+/** A quick follow-up's wind-up: this much of the first's, never under a fifth of a second. */
+const FLURRY_WINDUP = 0.45, FLURRY_RECOIL = 0.28;
 export const FIGHT_DEFAULT = STYLE([1, 2], ["circle", "dart"], 0.45, 1.3, 40);
 export const FIGHT: Record<string, FightStyle> = {
   wolf: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), melankyos: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), // circles and snaps
@@ -168,6 +180,13 @@ export const FIGHT: Record<string, FightStyle> = {
 };
 /** The chance a round opens with no feints at all, and the chance after each feint that it breaks off feinting and attacks. */
 const STRAIGHT_IN = 0.3, FEINT_BREAK = 0.3;
+for (const [k, f] of Object.entries(FLURRY)) if (FIGHT[k]) FIGHT[k].flurry = f;
+/**
+ * The quick ones (hare, fox, deer, wild goat, bustard): startled, they run longer and faster at first, and jink this way
+ * and that away from you, so running one down is hard; creep up, or shoot from afar.
+ */
+export const DASHERS = new Set(["hare", "fox", "deer", "ibex", "bustard"]);
+const DASH_BURST = 1.3, DASH_RUN = 1.18, DASH_TIME: [number, number] = [2.2, 3.2], JINK: [number, number] = [0.4, 0.75], DASH_WARY = 1.25;
 const randInt = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
 
 export class Animal {
@@ -216,12 +235,14 @@ export class Animal {
   /** Stagger it for `sec`: it stops whatever it was about, reels, and is open to a strong blow. */
   stagger(sec: number, why: "missed" | "staggered" | "parried" = "staggered") {
     if (this.state === "dead" || this.state === "gone") return;
+    this.flurryLeft = 0; // off balance: the run of attacks is broken
     if (this.state === "recoil") this.state = "charge";
     if (this.state !== "charge") return; // only a creature fighting you reels; a fleeing one just runs on
     this.restoreTint(); this.fightPhase = "reel"; this.fightT = sec; this.poiseHits = 0; this.sprite.setVelocity(0, 0);
     this.offBalanced?.(this, why);
   }
-  fightT = 0; feintLen = 0; feintsLeft = 0; feintMove: FightStyle["moves"][number] = "circle"; lungeAng = 0; circleSign = 1;
+  fleeFrom?: { x: number; y: number };
+  fightT = 0; feintLen = 0; feintsLeft = 0; flurryLeft = 0; jinkT = 0; feintMove: FightStyle["moves"][number] = "circle"; lungeAng = 0; circleSign = 1;
   private tintWas: number | null | undefined = undefined;
   hp = -1; // set from the quarry table on the first hit
   /** Footing: the pace it means to go (before mud, brush or water slows it), what was last applied, and its breath in deep water. */
@@ -281,7 +302,7 @@ export class Animal {
     if (this.state === "charge" || this.state === "recoil") { this.hunt(dt, player, dist); this.animate(dt); return; }
     if (this.angry > 0) this.angry -= dt;
     if (d.scare && this.state !== "flee" && !this.appeased && this.angry <= 0) { // (a beast in a fury, gone for someone else, doesn't shy from you)
-      if (dist < d.scare * scareMult) {
+      if (dist < d.scare * scareMult * (DASHERS.has(this.kind) ? DASH_WARY : 1)) { // (the quick ones are warier: off sooner)
         for (const a of this.flock.length ? this.flock : [this]) if (a.state !== "flee" && a.state !== "gone") a.bolt(player);
       }
     }
@@ -314,6 +335,12 @@ export class Animal {
           s.setAlpha(Math.max(0, s.alpha - dt * 0.8));
           if (this.timer <= 0) { this.state = "gone"; this.timer = rand(18, 40); s.setVisible(false); s.setVelocity(0, 0); }
         } else if (this.timer <= 0) { this.state = "idle"; this.timer = rand(...d.idle); }
+        else if (DASHERS.has(this.kind) && (this.jinkT -= dt) <= 0) { // a jink: off at a new slant, still away from you
+          this.jinkT = rand(...JINK);
+          const away = Math.atan2(s.y - player.y, s.x - player.x) + (Math.random() < 0.5 ? -1 : 1) * rand(0.2, 0.55);
+          const sp = d.flee * (this.timer > 1 ? DASH_RUN : 1);
+          s.setVelocity(Math.cos(away) * sp, Math.sin(away) * sp);
+        }
         break;
     }
     this.animate(dt);
@@ -341,7 +368,12 @@ export class Animal {
       if (this.awayT > 0.8 || (this.awayT > 0.3 && dist > threat) || dist > threat * 3) { this.retreat(player); return; }
     }
     if (this.state === "recoil") {
-      if (this.timer <= 0) { this.state = "charge"; this.fightPhase = "back"; this.fightT = 0.3; this.restoreTint(); }
+      if (this.timer <= 0) {
+        this.state = "charge"; this.restoreTint();
+        const st0 = FIGHT[this.kind] ?? FIGHT_DEFAULT;
+        if (this.flurryLeft > 0) { this.flurryLeft--; this.fightPhase = "windup"; this.fightT = Math.max(0.2, st0.windup * FLURRY_WINDUP); this.poiseHits = 0; this.telegraph?.(this); } // straight in again
+        else { this.fightPhase = "back"; this.fightT = 0.3; }
+      }
       return;
     }
     const gu = (d.giveUp ?? 230) * PURSUIT.mult; // a fleet-footed quarry (Aiolos) is given up sooner
@@ -368,7 +400,7 @@ export class Animal {
           const inward = this.fightT > this.feintLen / 2;
           if (inward && dist < 16) go(ang + Math.PI, d.charge * 0.6); else go(inward ? ang : ang + Math.PI, d.charge * (inward ? 0.8 : 0.6));
         } else { s.setVelocity(0, 0); this.flicker(0xffe6c4, 7); } // a display: pawing, rearing, swaying
-        if (this.fightT <= 0) { this.restoreTint(); if (--this.feintsLeft > 0 && Math.random() > FEINT_BREAK) this.nextFeint(st); else this.startWindup(st); }
+        if (this.fightT <= 0) { this.restoreTint(); if (--this.feintsLeft > 0 && Math.random() > (st.flurry ? VICIOUS_BREAK : FEINT_BREAK)) this.nextFeint(st); else this.startWindup(st); }
         break;
       }
       case "windup": // the warning: still, and flashing
@@ -383,8 +415,8 @@ export class Animal {
         if (dist < 11 + d.charge * st.lunge * dt * 0.6) { // (a fast lunge can't skip past you between frames)
           this.strikes?.(this);
           // (unless the blow ended the fight: you're down, and it has been called off or sent on its way)
-          if (this.state === "charge" && this.fightPhase === "lunge") { this.state = "recoil"; this.timer = 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60); }
-        } else if (this.fightT <= 0) this.stagger(st.windup + 0.6, "missed"); // missed: its own weight carries it on, and it's off balance a moment
+          if (this.state === "charge" && this.fightPhase === "lunge") { this.state = "recoil"; this.timer = this.flurryLeft > 0 ? FLURRY_RECOIL : 0.6; s.setVelocity(-Math.cos(ang) * 60, -Math.sin(ang) * 60); }
+        } else if (this.fightT <= 0) { this.flurryLeft = 0; this.stagger(st.windup + 0.6, "missed"); } // missed: its own weight carries it on, and it's off balance a moment
         break;
       case "reel": // off balance: it stands swaying, open to a blow, then gathers itself
         s.setVelocity(0, 0); this.flicker(0xfff2c0, 5);
@@ -399,7 +431,8 @@ export class Animal {
 
   /** A new round of feints, fewer than its style's most, and sometimes none at all: it comes straight on (after its wind-up). */
   private beginBout(st: FightStyle) {
-    this.feintsLeft = Math.random() < STRAIGHT_IN ? 0 : randInt(Math.max(1, st.feints[0] - 1), st.feints[1]);
+    this.flurryLeft = st.flurry ? randInt(st.flurry[0], st.flurry[1]) - 1 : 0;
+    this.feintsLeft = Math.random() < (st.flurry ? VICIOUS_IN : STRAIGHT_IN) ? 0 : randInt(Math.max(1, st.feints[0] - 1), st.feints[1]);
     if (this.feintsLeft <= 0) this.startWindup(st); else this.nextFeint(st);
   }
   private nextFeint(st: FightStyle) {
@@ -457,9 +490,10 @@ export class Animal {
     const s = this.sprite, d = this.def;
     let ang = Math.atan2(s.y - from.y, s.x - from.x) + rand(-0.5, 0.5);
     if (SPECIES[this.kind].flies) ang = Math.atan2(-1, Math.sign(s.x - from.x) || 1) + rand(-0.4, 0.4); // up and away
-    s.setVelocity(Math.cos(ang) * d.flee, Math.sin(ang) * d.flee);
-    this.state = "flee";
-    this.timer = SPECIES[this.kind].flies ? 1.4 : rand(0.9, 1.4);
+    const dash = DASHERS.has(this.kind) && !SPECIES[this.kind].flies;
+    s.setVelocity(Math.cos(ang) * d.flee * (dash ? DASH_BURST : 1), Math.sin(ang) * d.flee * (dash ? DASH_BURST : 1));
+    this.state = "flee"; this.fleeFrom = { x: from.x, y: from.y }; this.jinkT = rand(...JINK);
+    this.timer = SPECIES[this.kind].flies ? 1.4 : dash ? rand(...DASH_TIME) : rand(0.9, 1.4);
   }
 
   /** A bird comes down again somewhere in its home range. */
