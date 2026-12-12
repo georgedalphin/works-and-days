@@ -7099,13 +7099,19 @@ class CreationScene extends Phaser.Scene {
   hero?: Hero; heroQuick = false; heroSel = -1;
   /** Take on one of the twelve ready-made lives: every choice of the Wheel set as the Core Rules' archetype has it. */
   applyHero(h: Hero) {
-    this.hero = h; this.mode = "free"; this.stage = 5; // an Adult, as the rules build them
+    this.hero = h; this.mode = "free"; this.stage = DEFAULT_STAGE; // a Young Adult, like any new life (the rules build them as Adults)
     this.picks[0] = h.sign; this.picks[1] = h.birthright; this.picks[3] = h.training;
     this.picks[4] = Math.max(0, HAMARTIAI.findIndex((x) => x.name === h.hamartia));
     this.picks[10] = Math.max(0, ASTHENEIAI.findIndex((x) => x.name === h.astheneia));
     this.picks[11] = Math.max(0, MOROI.findIndex((x) => x.name === h.moros));
     this.chosen = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     HERO_ARETAI.forEach((a, i) => { this.aretai[a] = Math.max(1, Math.min(ARETAI_MAX_AT_CREATION, h.aretai[i] - this.bonus(a))); });
+    // Fewer points than the rules' Adult: take them from the lesser Aretai (the largest of those first), never the best three.
+    const best = new Set(heroBest(h).map(([a]) => a));
+    for (let guard = 0; guard < 60 && this.pointsLeft() < 0; guard++) {
+      const a = HERO_ARETAI.filter((x) => !best.has(x) && this.aretai[x] > 1).sort((x, y) => this.aretai[y] - this.aretai[x])[0];
+      if (!a) break; this.aretai[a]--;
+    }
     this.fitAretai();
     this.favor = { ...h.favor }; const sg = SIGN_GOD[h.sign]; this.favor[sg] = (this.favor[sg] ?? 0) - 1; if (!this.favor[sg]) delete this.favor[sg];
     this.gift = h.gift; this.fitGift();
@@ -7428,7 +7434,7 @@ class CreationScene extends Phaser.Scene {
       txt(X + ttl.width + 14, py + 20, `${SIGNS[h.sign].name.replace(/^The /, "born under the ")} · ${BIRTHRIGHTS[h.birthright].name.replace(/^The /, "")} upbringing · trained in ${TRAININGS[h.training].name.toLowerCase()}`, 12, "#c9b48f");
       const about = txt(X, py + 46, h.about, 12, "#e0d2b4", { wordWrap: { width: PW }, lineSpacing: 2 });
       const play = txt(X, about.y + about.height + 6, `Playing them: ${h.play}`, 12, "#f2c14e", { wordWrap: { width: PW } });
-      const top = HERO_ARETAI.map((a, i) => [a, h.aretai[i]] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const top = heroBest(h);
       const gods = Object.entries(h.favor).sort((a, b) => b[1] - a[1]).map(([g, v]) => `${g} ${v > 0 ? "+" : "−"}${Math.abs(v)}`).join(", ");
       const kit = h.kit.map(([id, n]) => `${n > 1 ? `${n} ` : ""}${ITEMS[id]?.name ?? id}`).join(", ");
       const rows: [string, string][] = [
@@ -7881,6 +7887,8 @@ class CreationScene extends Phaser.Scene {
   }
 }
 const WC = { x: 250, y: 330, r0: 95, r1: 205 };
+/** A ready-made life's three best Aretai, as the rules give them. */
+const heroBest = (h: Hero) => HERO_ARETAI.map((a, i) => [a, h.aretai[i]] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 3);
 /** A color mixed toward white, for names that must read on a dark panel. */
 const lighten = (hex: string, t: number) => { const c = Phaser.Display.Color.HexStringToColor(hex); const m = (v: number) => Math.round(v + (255 - v) * t); return `rgb(${m(c.red)},${m(c.green)},${m(c.blue)})`; };
 /** The guide's pages, in order, and the Wheel's steps each one covers (Expertises, Thaumatai and Moros have no page; the name page borrows Logos' backdrop). */
@@ -21711,5 +21719,5 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
-(window as unknown as { HEROES: typeof HEROES; HERO_ARETAI: typeof HERO_ARETAI }).HEROES = HEROES; (window as unknown as { HERO_ARETAI: typeof HERO_ARETAI }).HERO_ARETAI = HERO_ARETAI;
+(window as unknown as { HEROES: typeof HEROES; HERO_ARETAI: typeof HERO_ARETAI }).HEROES = HEROES; (window as unknown as { HERO_ITEMS: typeof ITEMS }).HERO_ITEMS = ITEMS; (window as unknown as { HERO_ARETAI: typeof HERO_ARETAI }).HERO_ARETAI = HERO_ARETAI;
 (window as unknown as { Animal: typeof Animal }).Animal = Animal; // for testing from the console

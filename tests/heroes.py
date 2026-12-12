@@ -1,6 +1,6 @@
 """The twelve ready-made lives at the start: the opening page (heroes_intro.png), Enter to the heroes (heroes_none.png),
 each of the twelve applied (points all spent, its Aretai as the rules give them, its gift and gods), two detail shots,
-then the Hunter begun: name page, review (heroes_review.png), and the life: Aretai, gift, kit, the save's hero."""
+the best three Aretai as the rules give them, the stage the default; then the Hunter begun: name page, review (heroes_review.png), and the life: Aretai, gift, kit, the save's hero."""
 import asyncio
 from playwright.async_api import async_playwright
 SHOT = "/home/claude/test/"
@@ -20,7 +20,7 @@ async def main():
         for i in range(12):
             await pg.keyboard.press("ArrowRight"); await pg.wait_for_timeout(150)
             r = await pg.evaluate(f"""(()=>{{ const c={C}; const h=window.HEROES[c.heroSel]; const fin=window.HERO_ARETAI.map(a=>c.aretai[a]+c.bonus(a));
-              return [h.id, c.pointsLeft(), c.resLeft(), c.exLeft(), fin.join(',')===h.aretai.join(',') ? 'aretai ok' : 'aretai '+fin.join(','), c.gift===h.gift ? 'gift ok' : 'gift '+c.gift, JSON.stringify(c.exPts), JSON.stringify(c.res)]; }})()""")
+              return [h.id, c.pointsLeft(), c.resLeft(), c.exLeft(), (()=>{{ const best=window.HERO_ARETAI.map((a,i)=>[i,h.aretai[i]]).sort((x,y)=>y[1]-x[1]).slice(0,3); return best.every(([i,v])=>fin[i]===v) ? 'best ok, all '+fin.join(',') : 'best WRONG '+fin.join(','); }})(), 'stage '+c.stage, 'kit '+h.kit.map(([id,n])=>(window.HERO_ITEMS[id]?'':'MISSING ')+n+' '+id).join(', '), c.gift===h.gift ? 'gift ok' : 'gift '+c.gift, JSON.stringify(c.exPts), JSON.stringify(c.res)]; }})()""")
             print(" ", r)
             if r[0] in ("hunter", "priest"): await pg.screenshot(path=SHOT + f"heroes_{r[0]}.png")
         # the Hunter: click its card twice (second click begins)
