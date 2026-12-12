@@ -244,7 +244,9 @@ export interface SaveData {
   /** Aretai points from growing up, still to be placed. */
   growth: number;
   farmPicked: Record<string, number>;
-  npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number; hugged?: number; played?: number; treat?: number; secret?: boolean; relPts?: number; close?: boolean; named?: number; opened?: number }>;
+  npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number; hugged?: number; played?: number; treat?: number; secret?: boolean; relPts?: number; close?: boolean; named?: number; opened?: number; visited?: number; visits?: number }>;
+  /** The day a villager last came up to the farm to visit (one a day at most). */
+  visitDay?: number;
   stranger: { kind: number; god: string; arrived: number; hosted: boolean; sensed: boolean } | null;
   tools: Record<string, number>; // tool levels from the smith (1 = as you started)
   smithJob: { tool: string; level: number; ready: number } | null;
