@@ -18,5 +18,7 @@ async def main():
         print("landmarks with a way in:", r)
         await pg.evaluate(f"{U}.openMap()"); await pg.wait_for_timeout(800)
         await pg.screenshot(path="/home/claude/test/map_caves.png")
+        print("labels:", await pg.evaluate(f"{U}.children.list.flatMap(o=>o.list??[o]).filter(o=>o.type==='Text').map(o=>o.text).filter(t=>t.length<30)"))
+        print("place in the village:", await pg.evaluate("(()=>{ const s0=G.data.scene; G.data.scene='Village'; const l=G.locationLabel(); G.data.scene=s0; return l; })()"))
         print("ERRORS:", errs); await b.close()
 asyncio.run(main())

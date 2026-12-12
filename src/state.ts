@@ -29,8 +29,7 @@ import {
   NIGHT_WATCHES_PLAYABLE, SLEEP_RECOVERY_PER_HOUR, moonPhase,
   ITEMS, money, STACK_MAX, JAR_CAPACITY, INVENTORY_SIZE, MANGER_MAX, TROUGH_MAX,
   START_GOATS, type Goat, terrain, HOME_TERRAIN, GROW_DAYS, FLOCK_MAX, SHEEP_NAMES, KID_NAMES,
-  CROPS, seedId, START_SEEDS, START_SILVER, STARTING_ARROWS, ARCHERY, START_LIFE_THREAD, DRY_LIMIT, QUALITY_MULT,
-} from "./data";
+  CROPS, seedId, START_SEEDS, START_SILVER, STARTING_ARROWS, ARCHERY, START_LIFE_THREAD, DRY_LIMIT, QUALITY_MULT, HOME_VILLAGE } from "./data";
 
 /** Perses' thread (main.ts persesTick and the rest). */
 export interface PersesLeg { kind: "king" | "delphi" | "hamlet" | "lair" | "chiron" | "captive"; name: string; x?: number; y?: number; lair?: string }
@@ -728,7 +727,7 @@ export class GameState {
   locationLabel(): string {
     if (this.data.scene === "House") return "Your hut";
     if (this.data.scene === "Farm") return "Your homestead · Cultivated Farmlands";
-    if (this.data.scene === "Village") return "The village · a stadion from home";
+    if (this.data.scene === "Village") return `${HOME_VILLAGE}, the village · a stadion from home`;
     if (this.data.scene === "Gym") return "The gymnasion · east of the village";
     if (this.data.scene === "Cyclops") return "The Cyclops' cave";
     if (this.data.scene === "Labyrinth") return `The Labyrinth beneath Knossos${this.data.torchLit ? " · torchlit" : " · in darkness"}`;

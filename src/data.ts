@@ -588,3 +588,6 @@ export const CAVE_KINDS: Record<CaveType, { boss: "myrmex" | "lampad" | "eidolon
   chthonic: { boss: "eidolon", signs: "A cold that is not the cold of stone, and something like whispering.", hoard: "grave goods, laid with someone long dead" },
 };
 export const CAVE_LEVELS = 2;
+
+/** Your own village, just below the farm: Hesiod's Askra, under Helicon ("bad in winter, hard in summer, good at no time", he says). */
+export const HOME_VILLAGE = "Askra";

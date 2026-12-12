@@ -12,7 +12,7 @@ import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, ma
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
 import { SOUND } from "./audio";
 import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, TRADES, type Household, type Folk } from "./folk";
-import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station } from "./data";
+import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station, HOME_VILLAGE } from "./data";
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from "./divine";
@@ -195,7 +195,7 @@ const MAP_MIN_CELL = 22;
 const MAP_PAL: Record<string, number> = { r: 0xa8482a, w: 0xf0e6cc, d: 0x3a2a1a, g: 0x8a8780, G: 0x5a5650, y: 0xe8c050, k: 0x6a4a2a, b: 0x5a9ad0, B: 0xd8f0ff, e: 0x4a7a2a, s: 0x9ab07a, q: 0x8a8378, p: 0xffffff, o: 0x7a4a20, f: 0xf08020 };
 const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   farm: { name: "your farm", rows: ["...r...", "..rrr..", ".rrrrr.", ".wwdww.", ".wwdww."] },
-  village: { name: "the village", rows: [".r...r.", "rrr.rrr", "www.www", "wdw.wdw"] },
+  village: { name: "village", rows: [".r...r.", "rrr.rrr", "www.www", "wdw.wdw"] },
   gym: { name: "the gymnasion and theater", rows: ["ooooooo", ".......", "g.....g", "gg...gg", ".ggggg."] },
   fortress: { name: "citadel", rows: ["g.g.g.g", "ggggggg", ".gGgGg.", ".ggggg.", ".ggdgg.", ".ggdgg."] },
   delphi: { name: "Delphi", rows: ["...y...", ".yyyyy.", "yyyyyyy", ".w.w.w.", ".w.w.w.", "yyyyyyy"] },
@@ -17334,7 +17334,7 @@ class VillageScene extends PlayScene {
       });
     }
     this.cameras.main.fadeIn(250);
-    G.say(G.isDay ? "The village. Smoke from the smithy, the creak of the mill." : "The village sleeps. A dog barks somewhere.");
+    G.say(G.isDay ? `${HOME_VILLAGE}, your village. Smoke from the smithy, the creak of the mill.` : `${HOME_VILLAGE} sleeps. A dog barks somewhere.`);
   }
 
   hens: { img: Phaser.GameObjects.Image; t: number; peck: number }[] = [];
@@ -21613,8 +21613,10 @@ class UIScene extends Phaser.Scene {
         else ig.fillStyle(MAP_PAL[ch] ?? 0xffffff, 1).fillRect(cx + i * s, cy + j * s, s, s);
       }));
     };
-    icon("farm", 0, 0); icon("village", 0, 1); if (G.data.screens["1,1"]) icon("gym", 1, 1);
-    for (const k of Object.keys(G.data.screens)) { const [x, y] = k.split(",").map(Number), t = G.data.screens[k].terrain, hm = t !== 6 && t !== 7 && !G.data.screens[k].site ? hamletAt(G.data.seed, x, y) : null; if (hm) { icon("village", x, y); const [px, py] = at(x, y); if (c >= 18) layer.add(this.add.text(px + c / 2, py + c + 1, hm.name, { ...font, fontSize: "10px", color: "#3a2a1a" }).setOrigin(0.5, 0)); } }
+    // Villages are named on the map like the citadels: your own, and every other you've come to.
+    const vName = (x: number, y: number, name: string) => { if (c < 10) return; const [px, py] = at(x, y); layer.add(this.add.text(px + c / 2, py + c + 1, name, { ...font, fontSize: "11px", color: "#3a2a1a" }).setOrigin(0.5, 0)); };
+    icon("farm", 0, 0); icon("village", 0, 1); vName(0, 1, HOME_VILLAGE); if (G.data.screens["1,1"]) icon("gym", 1, 1);
+    for (const k of Object.keys(G.data.screens)) { const [x, y] = k.split(",").map(Number), t = G.data.screens[k].terrain, hm = t !== 6 && t !== 7 && !G.data.screens[k].site ? hamletAt(G.data.seed, x, y) : null; if (hm) { icon("village", x, y); vName(x, y, hm.name); } }
     for (const st of Object.values(G.data.sites)) {
       const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
