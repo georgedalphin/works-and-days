@@ -86,7 +86,7 @@ export const PLACES: Record<number, PlaceList> = {
       P("Pasture", "field", 7, 0.05, [["trough", 2, 1]], [["Wool", 1], ["Milk", 1]], 3, "A fenced pasture where somebody's sheep graze, unconcerned with you."),
       P("Farm path", "clearing", 6, 0.03, [["herm", 0, 0, true]], [["Wood", 1], ["Stone", 1]], 2, "A dirt road between the fields, with a herm at the turning.", { action: "offer", god: "Hermes" }),
       P("Irrigation ditch", "reeds", 6, 0.25, [], [["Fiber", 2], ["Mint", 1], ["Feather", 1]], 4, "A channel leading water out to the crops, rushes along its banks.", { action: "drink" }),
-      P("Vegetable garden", "field", 5, 0.08, [], [["Garlic", 1], ["Chickpeas", 2], ["Celery", 1]], 4, "A small walled plot of vegetables. Someone's dinner.", { build: [{ k: "garden", w: 9, h: 7 }] }),
+      P("Vegetable garden", "field", 5, 0.08, [], [["Garlic", 1], ["Chickpeas", 2], ["Celery", 1]], 4, "A small plot of vegetables in neat rows. Someone's dinner.", { build: [{ k: "garden", w: 9, h: 7 }] }),
       P("Hayfield", "field", 7, 0.1, [], [["Fiber", 3], ["Oats", 2]], 5, "Grass cut and drying in rows for the winter's fodder.", { action: "rest" }),
       P("Orchard", "grove", 7, 0.3, [], [["Plum", 2], ["Olives", 2], ["Wood", 1]], 5, "Rows of fruit trees, young and old together."),
       P("Barn", "clearing", 5, 0.05, [], [["Fiber", 2], ["Oats", 1]], 3, "A storehouse for harvest and tools, its door on a latch.", { cache: { label: "Look in the barn", items: [["Barley", 3], ["Fiber", 3]], text: "Spare sacks and a corner of loose grain." }, build: [{ k: "barn", dy: -1 }] }),

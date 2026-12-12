@@ -2639,28 +2639,45 @@ export function paintCreationBg(scene: Phaser.Scene, key: string, theme: number,
 }
 
 /**
- * Fences that join: 16 pieces by which neighbors are fences too (N 1, E 2, S 4, W 8). A post in the middle;
- * rails run out east and west as two bars, and north and south as a narrow rail seen end-on, with a post where a run ends.
+ * Fences that join: 16 pieces by which neighbors are fences too (N 1, E 2, S 4, W 8), each in two variants (frame m, and
+ * m + 16 with no post). An east-west run shows two long rails, a slim post every other tile (FarmScene and others pick
+ * the variant by x); a north-south run is seen from above, one continuous rail with its lit top, a post-top every other
+ * tile; corners, joins and ends stand on a stout capped post, ends (a gate) a little taller.
  */
 export function makeFenceTextures(scene: Phaser.Scene) {
   if (scene.textures.exists("fences")) return;
-  const rail = "#8a5f35", dark = "#5a3d22", post = "#6b4a2b", top = "#a87443";
-  const tx = canvasTex(scene, "fences", 16 * 16, 16, (c) => {
-    for (let m = 0; m < 16; m++) {
-      const o = m * 16, N = m & 1, E = m & 2, S = m & 4, Wd = m & 8;
-      px(c, o + 5, 14, 6, 1, "rgba(0,0,0,0.18)"); // shadow at the foot
-      if (E) { px(c, o + 8, 5, 8, 2, rail); px(c, o + 8, 10, 8, 2, rail); px(c, o + 8, 7, 8, 1, dark); }
-      if (Wd) { px(c, o, 5, 8, 2, rail); px(c, o, 10, 8, 2, rail); px(c, o, 7, 8, 1, dark); }
-      if (N) { px(c, o + 7, 0, 2, 6, rail); px(c, o + 9, 0, 1, 6, dark); }
-      if (S) { px(c, o + 7, 10, 2, 6, rail); px(c, o + 9, 10, 1, 6, dark); }
-      // The post: taller at corners, ends and joins; a slim one in the middle of a straight run.
-      const straight = (m === 10 || m === 5);
-      if (straight && m === 10) { px(c, o + 7, 3, 2, 11, post); px(c, o + 7, 3, 2, 1, top); }
-      else if (straight) { px(c, o + 6, 5, 4, 6, post); px(c, o + 6, 5, 4, 1, top); }
-      else { px(c, o + 6, 2, 4, 12, post); px(c, o + 6, 2, 4, 1, top); px(c, o + 9, 3, 1, 11, dark); }
+  const rail = "#8a5f35", lit = "#b07c48", dark = "#5a3d22", post = "#6b4a2b", cap = "#c08850", shade = "rgba(0,0,0,0.18)";
+  const tx = canvasTex(scene, "fences", 32 * 16, 16, (c) => {
+    for (let v = 0; v < 2; v++) for (let m = 0; m < 16; m++) {
+      const o = (v * 16 + m) * 16, N = m & 1, E = m & 2, S = m & 4, Wd = m & 8;
+      const n = (N ? 1 : 0) + (E ? 1 : 0) + (S ? 1 : 0) + (Wd ? 1 : 0);
+      const hRun = m === 10, vRun = m === 5, bare = v === 1 && (hRun || vRun);
+      // East and west: two rails, lit along the top, a shadow under the lower one.
+      const hRail = (x0: number, w: number) => {
+        px(c, o + x0, 13, w, 1, shade);
+        for (const y of [5, 10]) { px(c, o + x0, y, w, 2, rail); px(c, o + x0, y, w, 1, lit); px(c, o + x0, y + 2, w, 1, dark); }
+      };
+      if (E) hRail(8, 8);
+      if (Wd) hRail(0, 8);
+      // North and south: the rail seen from above, its lit top and dark flank, a soft shadow beside it.
+      const vRail = (y0: number, h: number) => { px(c, o + 10, y0, 1, h, shade); px(c, o + 6, y0, 3, h, rail); px(c, o + 6, y0, 2, h, lit); px(c, o + 9, y0, 1, h, dark); };
+      if (N) vRail(0, 8);
+      if (S) vRail(8, 8);
+      if (bare) continue;
+      if (hRun) { // a slim post in the run
+        px(c, o + 7, 3, 2, 11, post); px(c, o + 7, 3, 2, 1, cap); px(c, o + 8, 4, 1, 10, dark);
+      } else if (vRun) { // a post-top in the run, seen from above, its side below
+        px(c, o + 5, 5, 5, 6, post); px(c, o + 5, 5, 5, 2, cap); px(c, o + 9, 6, 1, 5, dark); px(c, o + 10, 7, 1, 4, shade);
+      } else { // a stout post at a corner, a join or an end: capped, with a little peaked top; ends (a gate) stand taller
+        const top = n <= 1 ? 0 : 1;
+        px(c, o + 5, 13, 6, 2, shade);
+        px(c, o + 5, top + 2, 5, 12 - top, post); px(c, o + 9, top + 3, 1, 11 - top, dark);
+        px(c, o + 5, top + 2, 5, 2, cap); px(c, o + 6, top + 1, 3, 1, cap); px(c, o + 7, top, 1, 1, lit);
+        px(c, o + 5, 9, 5, 1, dark); // a binding round the post where the rails meet
+      }
     }
   });
-  for (let m = 0; m < 16; m++) tx.add(m, 0, m * 16, 0, 16, 16);
+  for (let f = 0; f < 32; f++) tx.add(f, 0, f * 16, 0, 16, 16);
 }
 
 /**

@@ -1915,7 +1915,10 @@ abstract class PlayScene extends Phaser.Scene {
       if (t.index !== T.FENCE) return;
       t.setAlpha(0);
       const m = (is(t.x, t.y - 1) ? 1 : 0) | (is(t.x + 1, t.y) ? 2 : 0) | (is(t.x, t.y + 1) ? 4 : 0) | (is(t.x - 1, t.y) ? 8 : 0);
-      this.fenceImgs.push(this.add.image(t.pixelX, t.pixelY, "fences", m).setOrigin(0, 0).setDepth(t.pixelY + 13));
+      // In a straight run, a post only every other tile (counted from the run's start), so the rails read as long.
+      const run = m === 10 ? (() => { let k = 0; while (is(t.x - k - 1, t.y) && k < 64) k++; return k; })() : m === 5 ? (() => { let k = 0; while (is(t.x, t.y - k - 1) && k < 64) k++; return k; })() : 0;
+      const f = (m === 10 || m === 5) && run % 2 === 1 ? m + 16 : m;
+      this.fenceImgs.push(this.add.image(t.pixelX, t.pixelY, "fences", f).setOrigin(0, 0).setDepth(t.pixelY + 13));
     });
   }
   /** Show a campfire lit or cold (it goes out when its fuel is spent). */
@@ -5067,12 +5070,15 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setPosition(land[0] * TILE + 8, land[1] * TILE + 8); this.player.setVelocity(0, 0);
     G.say("You step ashore and pull the boat up into the shallows.");
   }
+  /** When you last came in by boat (scene time): the map's edges don't take you on for a moment after. */
+  arrivedAt = -1e9;
   /** Arriving by boat: put it on the nearest water to where you came in (or, with no water near, carry it). */
   landBoat(): boolean {
     G.data.boatCarry = false; G.note("boatmap");
     const o = this.objLayer()!; const ptx = Math.floor(this.player.x / TILE), pty = Math.floor(this.player.y / TILE);
     let best: [number, number] | null = null, bd = 99;
     for (let y = pty - 6; y <= pty + 6; y++) for (let x = ptx - 6; x <= ptx + 6; x++) {
+      if (x < 1 || y < 1 || x > WW - 2 || y > WH - 2) continue; // never on the edge's own row: that would row you straight back out
       if (!waterKind(o.getTileAt(x, y)?.index)) continue;
       const d = Math.hypot(x - ptx, y - pty); if (d < bd) { bd = d; best = [x, y]; }
     }
@@ -5083,6 +5089,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     G.data.placed.push({ id: "Boat", where: this.placeKey(), x: best[0], y: best[1] });
     this.player.setPosition(best[0] * TILE + 8, best[1] * TILE + 3);
+    this.arrivedAt = this.time.now; // and a moment's grace before an edge can take you on again
     return true;
   }
   /** Where a boat can be set down: in the water, with dry land beside it. */
@@ -9905,7 +9912,7 @@ class WildScene extends PlayScene {
     this.makePlayer(sx, sy);
     this.ambience = new Ambience(this, G, { outdoor: true, terrain: this.landTerrain, layer: this.objects });
     this.player.setCollideWorldBounds(true);
-    this.physics.add.collider(this.player, this.objects); this.buildTrunks();
+    this.physics.add.collider(this.player, this.objects); this.buildTrunks(); this.refreshFences(); // (every screen's fences join up: yards, folds, enclosures)
     this.wolvesOut = false;
     // Forage: placed from the screen's own seed, so the same plants are there every visit.
     const fgen = rng(screenSeed(wx, wy) ^ 0x2545f491);
@@ -10706,10 +10713,10 @@ class WildScene extends PlayScene {
         break;
       }
       case "barn": clear(x0 - 3, y0 - 3, x0 + 3, y0 + 2); clear(x0 - 3, y0 + 1, x0 + 3, y0 + 2, T.DIRT); out.push(["lm_barn", (b.dx ?? 0), (b.dy ?? 0), true, 72], ["v_sacks", 3 + (b.dx ?? 0), 2 + (b.dy ?? 0), true], ["v_woodpile", -3 + (b.dx ?? 0), 2 + (b.dy ?? 0), true]); break;
-      case "garden": { // a fenced plot of beds in rows, a gate in the fence
-        const w = b.w ?? 9, h = b.h ?? 7, r = rect(w, h, T.FENCE, b.gate ?? "S");
-        for (let y = r.ya + 1; y < r.yb; y++) for (let x = r.xa + 1; x < r.xb; x++) put(x, y, -1, (y - r.ya) % 2 ? T.TILLED : T.DIRT);
-        out.push(["v_garden", (b.dx ?? 0), (b.dy ?? 0), false]);
+      case "garden": { // an open plot of beds in rows, part of the ground: you walk in among them, and are always drawn over them
+        const w = b.w ?? 9, h = b.h ?? 7, xa = x0 - Math.floor(w / 2), ya = y0 - Math.floor(h / 2);
+        for (let y = ya; y < ya + h; y++) for (let x = xa; x < xa + w; x++) put(x, y, -1, (y - ya) % 2 ? T.TILLED : T.DIRT);
+        out.push(["v_garden", (b.dx ?? 0), (b.dy ?? 0), false, -1]); // (sw −1: laid flat on the ground)
         break;
       }
       case "houses": { // cottages about a little square
@@ -10858,7 +10865,7 @@ class WildScene extends PlayScene {
     rec.lmTook ??= {};
     for (const [key, dx, dy, solid, sw] of [...this.lmBuilt, ...d.props] as [string, number, number, boolean?, number?][]) {
       const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 14;
-      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(sw ? standDepth(y) : footDepth(y));
+      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(sw === -1 ? 2 : sw ? standDepth(y) : footDepth(y)); // (−1: flat on the ground, like a garden's beds)
       if (solid) this.solidAt(x, y - 4, sw ?? Math.min(img.width - 6, 40), 8);
       if (key === "pl_Campfire") this.targets.push({ x, y: y + 6, label: "Cook at the fire", act: () => this.cookAtFire("The fire's embers are still warm. You blow them up, and set your pot on the stones.") });
     }
@@ -16070,6 +16077,7 @@ class WildScene extends PlayScene {
     this.desertHeat(dt);
     const px = this.player.x, py = this.player.y;
     if (this.knock > 0) return; // a blow can't throw you onto the next map
+    if (this.time.now - this.arrivedAt < 1200) return; // just come in by boat: a moment before an edge can take you on again
     if (px < 7 && this.open.W) { if (this.mayLeave(-1, 0)) this.leaveFor(-1, 0, "E"); }
     else if (px > WW * TILE - 7 && this.open.E) { if (this.mayLeave(1, 0)) this.leaveFor(1, 0, "W"); }
     else if (py < 6 && this.open.N) { if (this.mayLeave(0, -1)) this.leaveFor(0, -1, "S"); }
