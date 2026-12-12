@@ -9236,6 +9236,9 @@ function sideGates(wx: number, wy: number, side: Side): number[] {
 
 /** The screens one step from your homestead or the village, in each direction: always home country. */
 const HOME_RING = new Set(["1,0", "-1,0", "0,-1", "1,1", "-1,1", "0,2"]);
+/** No sea within this many stadia of home (counted from the farm or the village, whichever is nearer): the home country is all dry land, so no shore runs into it. */
+const DRY_HOME = 3;
+const dryHome = (x: number, y: number) => Math.max(Math.abs(x), Math.min(Math.abs(y), Math.abs(y - 1))) <= DRY_HOME;
 /** Next door to home, only farmland, woodland or the mineral hills: a land rolled as anything else becomes one of them. */
 function homeRing(x: number, y: number, t: number) {
   if (!HOME_RING.has(`${x},${y}`) || t === 2 || t === 3 || t === 4) return t;
@@ -9401,7 +9404,7 @@ class WildScene extends PlayScene {
       else if (fort && (foundNow = this.foundSite(fort))) { /* the whole citadel is laid out */ }
       else {
         // What the neighbours' borders say this must be: a coast where their sea meets yours, ocean where it is all sea.
-        const d = this.shoreFor(wx, wy, r);
+        const d = dryHome(wx, wy) ? { kind: "land" as const, free: undefined } : this.shoreFor(wx, wy, r); // the home country is dry land
         if (d.kind === "ocean") {
           const isle = isleAt(G.data.seed, wx, wy);
           if (!(isle && this.isleFits(isle) && (foundNow = this.foundSite(isle)))) G.data.screens[this.key] = { terrain: 6, special: false, feature: "Open sea", cleared: [] };
@@ -9773,7 +9776,7 @@ class WildScene extends PlayScene {
         else if (n.terrain === 7) { if (n.shore) { known[sd] = n.shore[opp[sd]]; from[sd] = "coast"; } }
         else { known[sd] = "0"; from[sd] = "land"; }
       } else if (creteAt(G.data.anchors, nx, ny)) { known[sd] = "1"; from[sd] = "virtual"; }
-      else if (fortressAt(G.data.seed, nx, ny) || uniqueAt(G.data.anchors, nx, ny) || G.data.forceTerrain?.[`${nx},${ny}`] !== undefined) { known[sd] = "0"; from[sd] = "virtual"; }
+      else if (dryHome(nx, ny) || fortressAt(G.data.seed, nx, ny) || uniqueAt(G.data.anchors, nx, ny) || G.data.forceTerrain?.[`${nx},${ny}`] !== undefined) { known[sd] = "0"; from[sd] = "virtual"; } // (the home country will be dry land)
     }
     return { known, from };
   }
@@ -9824,6 +9827,7 @@ class WildScene extends PlayScene {
     for (let d = 1; d <= 2; d++) for (let l = -1; l <= 1; l++) {
       const x = wx + dx * d + px * l, y = wy + dy * d + py * l, k = `${x},${y}`, n = G.data.screens[k], w = d === 1 && l === 0 ? 2 : 1;
       if (HOME_RING.has(k) || (x === 0 && (y === 0 || y === 1))) score -= 3 * w;
+      else if (!n && dryHome(x, y)) score -= 3 * w;
       else if (n) score += (n.terrain === 6 ? 2 : n.terrain === 7 ? (n.shore && Object.values(n.shore).some((q) => q === "1") ? 0.5 : -1) : -2) * w;
       else if (G.data.seaReserved?.[k]) score += 1.5 * w;
       else if (fortressAt(G.data.seed, x, y) || uniqueAt(G.data.anchors, x, y) || G.data.forceTerrain?.[k] !== undefined) score -= 2 * w;
@@ -9837,7 +9841,7 @@ class WildScene extends PlayScene {
     for (const sd of ["N", "S", "E", "W"] as Side[]) {
       if (shore[sd] !== "1") continue;
       const [dx, dy] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[sd];
-      for (let d = 1; d <= 2; d++) { const k = `${wx + dx * d},${wy + dy * d}`; if (!G.data.screens[k] && !res[k] && !HOME_RING.has(k)) res[k] = opp[sd]; }
+      for (let d = 1; d <= 2; d++) { const k = `${wx + dx * d},${wy + dy * d}`; if (!G.data.screens[k] && !res[k] && !HOME_RING.has(k) && !dryHome(wx + dx * d, wy + dy * d)) res[k] = opp[sd]; }
     }
   }
   /** An isle shows only where all round it is open sea (or not yet walked), and never on Crete's waters. */
@@ -10763,6 +10767,7 @@ class WildScene extends PlayScene {
       let t = G.data.screens[key]?.terrain ?? G.data.rumors.find((q) => q.key === key)?.terrain;
       if (t === undefined) {
         t = homeRing(x, y, rollTerrain(this.rec.terrain, rng((screenSeed(x, y) ^ 0x5ee) >>> 0)).terrain);
+        if (dryHome(x, y) && (t === 6 || t === 7)) t = 3; // no sea in the home country
         G.data.rumors.push({ key, terrain: t, from: "lookout", day: G.dayNumber, told: true });
       }
       seen.push(`${k > 1 ? "far " : ""}${name}: ${terrain(t).name.toLowerCase()}`);
@@ -19152,7 +19157,8 @@ class UIScene extends Phaser.Scene {
     if (!cands.length) return null;
     let k = Math.random() * cands.reduce((n, [, w]) => n + w, 0), key = cands[0][0];
     for (const [c, w] of cands) { if ((k -= w) <= 0) { key = c; break; } }
-    const ts = terrains ?? RUMOR_TERRAINS[vid];
+    const [kx, ky] = key.split(",").map(Number), all = terrains ?? RUMOR_TERRAINS[vid];
+    const ts = dryHome(kx, ky) ? (all.filter((t) => t !== 6 && t !== 7).length ? all.filter((t) => t !== 6 && t !== 7) : [3]) : all; // no sea in the home country
     const r: Rumor = { key, terrain: ts[Math.floor(Math.random() * ts.length)], from: vid, day: G.dayNumber };
     G.data.rumors.push(r);
     return r;
