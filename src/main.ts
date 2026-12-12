@@ -19,6 +19,7 @@ import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
+import { HEROES, HERO_ARETAI, type Hero } from "./heroes";
 import { notoX, madX, FAN_EVERY, FAN_MAX, fanChance, FAN_GREET, FAN_LINES, FAN_GIFTS, challengeChance, CHALLENGES, madChance, MAD_SAY, MAD_REACT, madWobble, madFitChance, FIT_START } from "./afflictions";
 import { bindFlaws, flawTick, flawLabor, flawHurtBy, weakNow, astheneiaExtra, FLAW_TALK, RULES as FLAW_RULES } from "./flaws";
 import { THAUMATA, TH, th, thUse, startThaum, isReady, hoursLeft, bindThaum, elementOf, THAUM_COST, newThaum } from "./thaumata";
@@ -7094,11 +7095,40 @@ class CreationScene extends Phaser.Scene {
   page = "intro";
   /** On the flaws page: which list is open for choosing ("h" hamartia, "a" astheneia). */
   flawList = "";
+  /** A ready-made life chosen (HEROES): its id, and whether to go straight from the name to the review. */
+  hero?: Hero; heroQuick = false; heroSel = -1;
+  /** Take on one of the twelve ready-made lives: every choice of the Wheel set as the Core Rules' archetype has it. */
+  applyHero(h: Hero) {
+    this.hero = h; this.mode = "free"; this.stage = 5; // an Adult, as the rules build them
+    this.picks[0] = h.sign; this.picks[1] = h.birthright; this.picks[3] = h.training;
+    this.picks[4] = Math.max(0, HAMARTIAI.findIndex((x) => x.name === h.hamartia));
+    this.picks[10] = Math.max(0, ASTHENEIAI.findIndex((x) => x.name === h.astheneia));
+    this.picks[11] = Math.max(0, MOROI.findIndex((x) => x.name === h.moros));
+    this.chosen = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    HERO_ARETAI.forEach((a, i) => { this.aretai[a] = Math.max(1, Math.min(ARETAI_MAX_AT_CREATION, h.aretai[i] - this.bonus(a))); });
+    this.fitAretai();
+    this.favor = { ...h.favor }; const sg = SIGN_GOD[h.sign]; this.favor[sg] = (this.favor[sg] ?? 0) - 1; if (!this.favor[sg]) delete this.favor[sg];
+    this.gift = h.gift; this.fitGift();
+    this.exPts = {};
+    for (const [id, n] of Object.entries(h.ex)) if (EX[id]) this.exPts[id] = Math.max(0, n - this.exFree(id));
+    this.fitEx();
+    for (let pass = 0; pass < 3 && this.exLeft() > 0; pass++) for (const id of Object.keys(h.ex)) { // any points left: more of the same
+      if (this.exLeft() <= 0) break;
+      const water = ["Metis", "Gnosis", "Logos"].includes(EX[id].arete);
+      if ((this.exPts[id] ?? 0) + this.exFree(id) < this.exCap(id) && (water || this.exDry() < this.ls.expertise)) this.exPts[id] = (this.exPts[id] ?? 0) + 1;
+    }
+    if (this.exLeft() > 0) { const keep = { ...this.exPts }; this.fatesEx(); for (const [id, n] of Object.entries(keep)) if ((this.exPts[id] ?? 0) < n) this.exPts[id] = n; this.fitEx(); }
+    const br = BIRTHRIGHTS[h.birthright];
+    this.res = { Wealth: Math.max(1, h.res[0] - (br.wealth ?? 0)), Health: Math.max(1, h.res[1] - (br.health ?? 0)), Stealth: Math.max(1, h.res[2] - (br.stealth ?? 0)) };
+    for (let guard = 0; guard < 20 && this.resLeft() !== 0; guard++) { const d = Math.sign(this.resLeft()); const k = d > 0 ? "Health" : this.res.Health > 1 ? "Health" : "Wealth"; this.res[k] += d; }
+    this.look = { tunic: TUNICS[h.look.tunic], hair: HAIRS[h.look.hair], skin: SKINS[h.look.skin] };
+    this.redress();
+  }
 
   constructor() { super("Creation"); }
 
   create() {
-    this.done = false; this.naming = false; this.note = ""; this.sel = 0; this.mode = "four"; this.bg = undefined; this.bgKey = ""; this.page = "intro"; this.flawList = ""; this.stage = DEFAULT_STAGE;
+    this.done = false; this.naming = false; this.note = ""; this.sel = 0; this.mode = "four"; this.bg = undefined; this.bgKey = ""; this.page = "intro"; this.flawList = ""; this.stage = DEFAULT_STAGE; this.hero = undefined; this.heroQuick = false; this.heroSel = -1;
     this.name = NAMES[d12i() % NAMES.length];
     this.rollAll();
     this.cameras.main.setBackgroundColor("#1f2a3a");
@@ -7121,8 +7151,15 @@ class CreationScene extends Phaser.Scene {
       }
       if (this.naming) { if (e.key === "Enter" || e.key === "Escape") { this.naming = false; this.draw(); } return; }
       const gi = GUIDE.findIndex((g) => g.id === this.page);
-      if (e.key === "Enter") { if (this.page === "review") this.finish(); else if (gi >= 0) this.next(); else if (this.page === "intro") this.startGuide(); }
-      else if (e.key === "Escape" && (gi > 0 || this.page === "review")) this.back();
+      if (this.page === "heroes") {
+        const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key];
+        if (d !== undefined) { const i = this.heroSel < 0 ? 0 : (this.heroSel + d + 12) % 12; this.heroSel = i; this.applyHero(HEROES[i]); this.hero = undefined; this.draw(); }
+        else if (e.key === "Enter" && this.heroSel >= 0) this.takeHero(true);
+        else if (e.key === "Escape") { this.page = "intro"; this.draw(); }
+        return;
+      }
+      if (e.key === "Enter") { if (this.page === "review") this.finish(); else if (gi >= 0) this.next(); else if (this.page === "intro") { this.page = "heroes"; this.draw(); } }
+      else if (e.key === "Escape" && (gi > 0 || this.page === "review" || (gi === 0 && this.hero))) this.back();
     });
     this.time.addEvent({ delay: 520, loop: true, callback: () => { if (this.page === "name" && !this.naming && !this.done) this.draw(); } }); // the name's blinking cursor
     this.draw();
@@ -7356,7 +7393,61 @@ class CreationScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- the guide
   /** Into the guide: every choice open to you, the Fates' rolls as the starting point. */
-  startGuide() { this.mode = "free"; this.page = "name"; this.note = ""; this.draw(); }
+  startGuide() { this.hero = undefined; this.heroQuick = false; this.mode = "free"; this.page = "name"; this.note = ""; this.draw(); }
+  /** Begin as the chosen ready-made life: a name and a look, then the review (or the whole guide, to change things first). */
+  takeHero(quick: boolean) {
+    const h = HEROES[this.heroSel]; if (!h) return;
+    this.applyHero(h); this.heroQuick = quick; this.page = "name"; this.note = ""; this.draw();
+  }
+  /**
+   * The twelve ready-made lives: a grid of cards, and below it the one you've picked: who they are, what playing them is
+   * like, what they're best at, their gift, their gods, their flaw, and what they carry. Begin as them, or change things.
+   */
+  drawHeroes(root: Phaser.GameObjects.Container, txt: (x: number, y: number, t: string, size?: number, color?: string, extra?: object) => Phaser.GameObjects.Text,
+    button: (x: number, y: number, t: string, fn: () => void, on?: boolean, size?: number) => Phaser.GameObjects.Text, veil: (x: number, y: number, w: number, h: number, a?: number) => void) {
+    txt(W / 2, 44, "Choose who you are. Each is a whole life, ready to begin: you can change anything about it later in the guide.", 12, "#c9b48f").setOrigin(0.5, 0);
+    const cw = 222, ch = 58, x0 = (W - (cw * 4 + 8 * 3)) / 2, y0 = 66;
+    HEROES.forEach((h, i) => {
+      const x = x0 + (i % 4) * (cw + 8), y = y0 + Math.floor(i / 4) * (ch + 6), on = this.heroSel === i, col = Phaser.Display.Color.HexStringToColor(WHEEL[h.sign].color).color;
+      const box = this.add.rectangle(x, y, cw, ch, on ? 0x3a2c1a : 0x12141c, on ? 0.95 : 0.82).setOrigin(0, 0).setStrokeStyle(on ? 2 : 1, on ? 0xf2c14e : 0x4a4a5a);
+      root.add(box); root.add(this.add.rectangle(x + 3, y + 3, 5, ch - 6, col, 0.9).setOrigin(0, 0));
+      txt(x + 16, y + 6, h.title, 15, on ? "#f2c14e" : "#f2e6c9");
+      txt(x + 16, y + 27, h.tag, 11, "#c9b48f", { wordWrap: { width: cw - 26 } });
+      box.setInteractive({ useHandCursor: true }).on("pointerover", () => { if (!on) box.setStrokeStyle(1, 0xc9b48f); }).on("pointerout", () => { if (!on) box.setStrokeStyle(1, 0x4a4a5a); })
+        .on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); if (this.heroSel === i) { this.takeHero(true); return; } this.heroSel = i; this.applyHero(h); this.hero = undefined; this.draw(); });
+    });
+    const py = y0 + 3 * (ch + 6) + 6;
+    veil(x0, py, W - x0 * 2, H - py - 52);
+    const h = HEROES[this.heroSel];
+    if (!h) {
+      txt(W / 2, py + 120, "Pick one of the twelve to see who they are.\n(Click a card, or use the arrow keys.)", 15, "#c9b48f", { align: "center" }).setOrigin(0.5, 0);
+    } else {
+      root.add(this.add.image(x0 + 70, py + 92, "player", 0).setScale(5));
+      const X = x0 + 150, PW = W - x0 * 2 - 170;
+      const ttl = txt(X, py + 12, h.title, 22, "#fbe39a");
+      txt(X + ttl.width + 14, py + 20, `${SIGNS[h.sign].name.replace(/^The /, "born under the ")} · ${BIRTHRIGHTS[h.birthright].name.replace(/^The /, "")} upbringing · trained in ${TRAININGS[h.training].name.toLowerCase()}`, 12, "#c9b48f");
+      const about = txt(X, py + 46, h.about, 12, "#e0d2b4", { wordWrap: { width: PW }, lineSpacing: 2 });
+      const play = txt(X, about.y + about.height + 6, `Playing them: ${h.play}`, 12, "#f2c14e", { wordWrap: { width: PW } });
+      const top = HERO_ARETAI.map((a, i) => [a, h.aretai[i]] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const gods = Object.entries(h.favor).sort((a, b) => b[1] - a[1]).map(([g, v]) => `${g} ${v > 0 ? "+" : "−"}${Math.abs(v)}`).join(", ");
+      const kit = h.kit.map(([id, n]) => `${n > 1 ? `${n} ` : ""}${ITEMS[id]?.name ?? id}`).join(", ");
+      const rows: [string, string][] = [
+        ["Best at", top.map(([a, v]) => `${a} ${v}`).join(", ") + `  (${top.map(([a]) => (ARETAI_PLAIN[a] ?? "").split(/[.:;]/)[0].toLowerCase()).filter(Boolean).slice(0, 2).join("; ")})`],
+        ["Gift", `${TH[h.gift]?.name ?? h.gift}: ${TH[h.gift]?.does ?? ""}`],
+        ["The gods", gods],
+        ["Flaw", `${h.hamartia}: ${HAMARTIAI.find((x) => x.name === h.hamartia)?.text ?? ""}`],
+        ["Carries", `the farm's tools${kit ? `, and ${kit}` : ""}`],
+      ];
+      let y = play.y + play.height + 10;
+      for (const [k, v] of rows) { txt(X, y, k, 12, "#c9b48f"); const t = txt(X + 78, y, v, 12, "#f2e6c9", { wordWrap: { width: PW - 78 } }); y += Math.max(18, t.height + 4); }
+    }
+    button(x0, H - 40, "‹ Back", () => { this.page = "intro"; this.draw(); }, true, 15);
+    if (h) {
+      button(W / 2 - 40, H - 40, "Change things first", () => this.takeHero(false), true, 14).setOrigin(0.5, 0);
+      const b = button(W - x0, H - 42, `Begin as ${h.title.replace(/^The /, "the ")}  ›`, () => this.takeHero(true), true, 17).setOrigin(1, 0); b.setColor("#f2c14e");
+    }
+    if (this.note) txt(W / 2, H - 64, this.note, 12, "#fbe39a").setOrigin(0.5, 0);
+  }
   /** Whether the guide's page is done, and if not, why not. */
   pageBlock(id: string): string {
     if (id === "name" && !this.name.trim()) return "Give yourself a name first.";
@@ -7368,12 +7459,13 @@ class CreationScene extends Phaser.Scene {
   next() {
     const gi = GUIDE.findIndex((g) => g.id === this.page); if (gi < 0) return;
     const why = this.pageBlock(this.page); if (why) { this.note = why; this.draw(); return; }
+    if (this.hero && this.heroQuick && this.page === "name") { this.page = "review"; this.note = ""; this.draw(); return; }
     this.page = gi + 1 < GUIDE.length ? GUIDE[gi + 1].id : "review"; this.note = ""; this.flawList = ""; this.draw();
   }
   back() {
-    if (this.page === "review") { this.page = GUIDE[GUIDE.length - 1].id; this.note = ""; this.draw(); return; }
+    if (this.page === "review") { this.page = this.hero && this.heroQuick ? "name" : GUIDE[GUIDE.length - 1].id; this.note = ""; this.draw(); return; }
     const gi = GUIDE.findIndex((g) => g.id === this.page);
-    this.page = gi > 0 ? GUIDE[gi - 1].id : "intro"; this.note = ""; this.flawList = ""; this.draw();
+    this.page = gi > 0 ? GUIDE[gi - 1].id : this.hero ? "heroes" : "intro"; this.note = ""; this.flawList = ""; this.draw();
   }
   /** Spread the Aretai to suit your upbringing and training: their Aretai high, the rest a little lower. */
   suggestAretai() {
@@ -7420,17 +7512,19 @@ class CreationScene extends Phaser.Scene {
       veil(150, 70, W - 300, 480);
       txt(W / 2, 92, "A life is about to begin.", 20, "#fbe39a").setOrigin(0.5, 0);
       txt(W / 2, 126, "The three Fates spin every mortal's thread. Before yours is spun, you may shape it: who you are, where you come from, what you're good at, and which gods have an eye on you. Whatever you leave alone, the Fates decide.\n\nIt takes a few minutes, and nothing here is wrong: every life can farm, fish, fight and make friends. Your choices only make some things come easier.", 14, "#e0d2b4", { wordWrap: { width: W - 360 }, align: "center", lineSpacing: 3 }).setOrigin(0.5, 0);
-      root.add(this.add.image(W / 2, 326, "player", 0).setScale(4));
+      root.add(this.add.image(W / 2, 292, "player", 0).setScale(3));
       const big = (y: number, t: string, sub: string, fn: () => void) => {
         const b = button(W / 2, y, t, fn, true, 19).setOrigin(0.5, 0);
         txt(W / 2, y + 26, sub, 12, "#c9b48f").setOrigin(0.5, 0);
         return b;
       };
-      big(392, "Guide me through it  ›", "Recommended: one choice at a time, with what each one means.", () => this.startGuide()).setColor("#f2c14e");
-      big(448, "Let the Fates decide", "A whole life drawn at random. You can still name yourself and look it over.", () => { this.rollAll(); this.mode = "free"; this.page = "review"; this.draw(); });
-      big(504, "Show me the whole Wheel", "For those who know AEGIS: all twelve steps at once.", () => { this.page = "wheel"; this.mode = "four"; this.draw(); });
+      big(338, "Choose who you are  ›", "Recommended: twelve ready-made lives, one for each sign of the Wheel. Pick one and begin.", () => { this.page = "heroes"; this.note = ""; this.draw(); }).setColor("#f2c14e");
+      big(394, "Make my own, step by step", "One choice at a time, with what each one means.", () => this.startGuide());
+      big(450, "Let the Fates decide", "A whole life drawn at random. You can still name yourself and look it over.", () => { this.hero = undefined; this.rollAll(); this.mode = "free"; this.page = "review"; this.draw(); });
+      big(506, "Show me the whole Wheel", "For those who know AEGIS: all twelve steps at once.", () => { this.hero = undefined; this.page = "wheel"; this.mode = "four"; this.draw(); });
       return;
     }
+    if (this.page === "heroes") { this.drawHeroes(root, txt, button, veil); return; }
 
     // The progress strip: every page, the current one lit; pages you've passed can be clicked.
     const gi = GUIDE.findIndex((x) => x.id === this.page);
@@ -7776,6 +7870,7 @@ class CreationScene extends Phaser.Scene {
       d.spearGiven = true; d.spearHotbar = true;
     }
     d.birth = { sign: sign.name, birthright: br.name, training: tr.name, hamartia: [ham.name, ham.text], astheneia: [ast.name, ast.text], moros: [mor.name, mor.text] };
+    if (this.hero) { for (const [id, n] of this.hero.kit) if (ITEMS[id]) st.addItem(id, n); d.hero = this.hero.id; }
     st.say(`${d.name}, ${sign.name.replace(/^The /, "born under the ")}, of the ${br.name.replace(/^The /, "")}, ${this.stage < 3 ? "being raised toward" : "trained in"} ${tr.name.toLowerCase()}.`);
     if (d.family) {
       const [m, f] = d.family.parents;
@@ -21616,4 +21711,5 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
+(window as unknown as { HEROES: typeof HEROES; HERO_ARETAI: typeof HERO_ARETAI }).HEROES = HEROES; (window as unknown as { HERO_ARETAI: typeof HERO_ARETAI }).HERO_ARETAI = HERO_ARETAI;
 (window as unknown as { Animal: typeof Animal }).Animal = Animal; // for testing from the console

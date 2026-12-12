@@ -15,8 +15,8 @@ async def main():
         await pg.wait_for_function("game.scene.isActive('Creation')", timeout=30000); await pg.wait_for_timeout(1200)
         await pg.screenshot(path=SHOT + "guide_intro.png")
         texts = lambda: pg.evaluate(f"{C}.root.list.filter(o=>o.type==='Text').map(o=>o.text)")
-        # Guide me: Enter on the opening page.
-        await pg.keyboard.press("Enter"); await pg.wait_for_timeout(300)
+        # Make my own (Enter on the opening page now goes to the ready-made lives: tests/heroes.py).
+        await pg.evaluate(f"{C}.startGuide()"); await pg.wait_for_timeout(300)
         print("page:", await pg.evaluate(f"{C}.page"))
         # Type a name.
         for _ in range(16): await pg.keyboard.press("Backspace")

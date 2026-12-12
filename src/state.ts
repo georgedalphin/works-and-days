@@ -217,6 +217,8 @@ export interface SaveData {
   /** When this life was last saved (ms since 1970), for the list of lives. */
   savedAt?: number;
   look: { tunic: string; hair: string; skin: string };
+  /** The ready-made life begun as (HEROES id), if one was. */
+  hero?: string;
   birth: { sign: string; birthright: string; training: string; hamartia: [string, string]; astheneia: [string, string]; moros: [string, string] } | null;
   health: number; // Resources: your Vitality is 6 per point of Health (4 is the baseline: 24 Vitality)
   /** Vitality: hit points. Blows and hazards take it; at 0 you fall, and your Life Thread frays. Food and sleep heal it. */
