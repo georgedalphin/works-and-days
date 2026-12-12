@@ -10613,6 +10613,33 @@ class WildScene extends PlayScene {
     for (const b of d.build ?? []) this.stampBuild(b, cx, cy, objs, ground, gen);
   }
 
+  /**
+   * Where a herm may stand: never in water, and not right at its edge. The tile asked for if it is dry with dry
+   * ground all round it; otherwise the nearest such tile (so a herm by a pool or the sea stands a step back from it).
+   */
+  dryStand(tx: number, ty: number): [number, number] {
+    const o = this.objects, wet = (x: number, y: number) => x < 0 || y < 0 || x >= WW || y >= WH || waterKind(o.getTileAt(x, y)?.index) > 0;
+    const ok = (x: number, y: number) => { if (x < 2 || y < 2 || x >= WW - 2 || y >= WH - 2) return false; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (wet(x + i, y + j)) return false; return true; };
+    if (ok(tx, ty)) return [tx, ty];
+    for (let r = 1; r <= 12; r++) {
+      let best: [number, number] | null = null, bd = 1e9;
+      for (let y = ty - r; y <= ty + r; y++) for (let x = tx - r; x <= tx + r; x++) {
+        if (Math.max(Math.abs(x - tx), Math.abs(y - ty)) !== r || !ok(x, y)) continue;
+        const d = Math.hypot(x - tx, y - ty); if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (best) return best;
+    }
+    return [tx, ty];
+  }
+  /** The landmark's props, a herm moved off any water (see dryStand); the rest as laid out. */
+  lmProps(): [string, number, number, boolean?, number?][] {
+    const lm = this.lm!; return (lm.def.props as [string, number, number, boolean?, number?][]).map((p) => {
+      if (p[0] !== "herm") return p;
+      const [x, y] = this.dryStand(lm.x + p[1], lm.y + p[2]);
+      if (x !== lm.x + p[1] || y !== lm.y + p[2]) { this.objects.removeTileAt(x, y); this.removeTrunk?.(x, y); }
+      return [p[0], x - lm.x, y - lm.y, p[3], p[4]];
+    });
+  }
   /** Draw the landmark's props, lay out what can be found there this season, and its cache and special action. */
   setupLandmark() {
     this.lmInside = false; this.lmGuards = [];
@@ -10627,7 +10654,7 @@ class WildScene extends PlayScene {
       }
     }
     const lm = this.lm; if (!lm) return;
-    const d = lm.def, sk = seasonKey(G.data.year, G.month.season), sc = this, rec = this.rec;
+    const d = { ...lm.def, props: this.lmProps() }, sk = seasonKey(G.data.year, G.month.season), sc = this, rec = this.rec;
     rec.lmTook ??= {};
     for (const [key, dx, dy, solid, sw] of [...this.lmBuilt, ...d.props] as [string, number, number, boolean?, number?][]) {
       const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 14;
@@ -11305,7 +11332,9 @@ class WildScene extends PlayScene {
     const sc = this, rec = this.rec, cx = 20, cy = 15;
     // The herm at the crossroads: Hermes' by day, Hecate's by night.
     if (rec.crossroads) {
-      const hx = (cx + 1) * TILE + 6, hy = (cy - 1) * TILE + 14;
+      const [htx, hty] = this.dryStand(cx + 1, cy - 1);
+      if (htx !== cx + 1 || hty !== cy - 1) { this.objects.removeTileAt(htx, hty); this.removeTrunk(htx, hty); }
+      const hx = htx * TILE + 6, hy = hty * TILE + 14;
       this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy));
       this.solidAt(hx, hy - 3, 8, 6);
       // Hecate's wise woman keeps one crossroads of her own, with no other of her kind within two stadia; there she comes most nights.
