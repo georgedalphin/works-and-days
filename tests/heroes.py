@@ -20,7 +20,7 @@ async def main():
         for i in range(12):
             await pg.keyboard.press("ArrowRight"); await pg.wait_for_timeout(150)
             r = await pg.evaluate(f"""(()=>{{ const c={C}; const h=window.HEROES[c.heroSel]; const fin=window.HERO_ARETAI.map(a=>c.aretai[a]+c.bonus(a));
-              return [h.id, c.pointsLeft(), c.resLeft(), c.exLeft(), (()=>{{ const best=window.HERO_ARETAI.map((a,i)=>[i,h.aretai[i]]).sort((x,y)=>y[1]-x[1]).slice(0,3); return best.every(([i,v])=>fin[i]===v) ? 'best ok, all '+fin.join(',') : 'best WRONG '+fin.join(','); }})(), 'stage '+c.stage, 'kit '+h.kit.map(([id,n])=>(window.HERO_ITEMS[id]?'':'MISSING ')+n+' '+id).join(', '), c.gift===h.gift ? 'gift ok' : 'gift '+c.gift, JSON.stringify(c.exPts), JSON.stringify(c.res)]; }})()""")
+              return [h.id, c.pointsLeft(), c.resLeft(), c.exLeft(), (fin.join(',')===h.aretai.join(',') ? 'aretai exact' : 'aretai DIFFER '+fin.join(',')), (()=>{{ const e=fin[0]+fin[1]+fin[2], w=fin[3]+fin[4]+fin[5], a=fin[6]+fin[7]+fin[8], f=fin[9]+fin[10]+fin[11]; return 'pools E'+e+' W'+w+' A'+a+' F'+f; }})(), 'stage '+c.stage, 'kit '+h.kit.map(([id,n])=>(window.HERO_ITEMS[id]?'':'MISSING ')+n+' '+id).join(', '), c.gift===h.gift ? 'gift ok' : 'gift '+c.gift, JSON.stringify(c.exPts), JSON.stringify(c.res)]; }})()""")
             print(" ", r)
             if r[0] in ("hunter", "priest"): await pg.screenshot(path=SHOT + f"heroes_{r[0]}.png")
         # the Hunter: click its card twice (second click begins)

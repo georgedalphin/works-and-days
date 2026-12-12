@@ -7147,7 +7147,7 @@ class CreationScene extends Phaser.Scene {
     this.picks[11] = Math.max(0, MOROI.findIndex((x) => x.name === h.moros));
     this.chosen = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     HERO_ARETAI.forEach((a, i) => { this.aretai[a] = Math.max(1, Math.min(ARETAI_MAX_AT_CREATION, h.aretai[i] - this.bonus(a))); });
-    // Fewer points than the rules' Adult: take them from the lesser Aretai (the largest of those first), never the best three.
+    // (They are drawn up for a Young Adult's points; should they not fit, the lesser Aretai give way, never the best three.)
     const best = new Set(heroBest(h).map(([a]) => a));
     for (let guard = 0; guard < 60 && this.pointsLeft() < 0; guard++) {
       const a = HERO_ARETAI.filter((x) => !best.has(x) && this.aretai[x] > 1).sort((x, y) => this.aretai[y] - this.aretai[x])[0];
@@ -7928,7 +7928,7 @@ class CreationScene extends Phaser.Scene {
   }
 }
 const WC = { x: 250, y: 330, r0: 95, r1: 205 };
-/** A ready-made life's three best Aretai, as the rules give them. */
+/** A ready-made life's three best Aretai. */
 const heroBest = (h: Hero) => HERO_ARETAI.map((a, i) => [a, h.aretai[i]] as [string, number]).sort((a, b) => b[1] - a[1]).slice(0, 3);
 /** A color mixed toward white, for names that must read on a dark panel. */
 const lighten = (hex: string, t: number) => { const c = Phaser.Display.Color.HexStringToColor(hex); const m = (v: number) => Math.round(v + (255 - v) * t); return `rgb(${m(c.red)},${m(c.green)},${m(c.blue)})`; };
