@@ -36,7 +36,7 @@ import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLE
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
-import type { CropRec, HintRec, PersesRec, HollowRec } from "./state";
+import type { CropRec, HintRec, PersesRec, PersesLeg, HollowRec } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
@@ -303,9 +303,67 @@ function persesPlan(p: PersesRec) {
   const b = cands.find((c) => c !== a && c.fate === "brigands" && c.d >= (a?.d ?? 0) + 3 && !G.data.sites[c.id]?.cleared) ?? cands.find((c) => c !== a && c.fate === "brigands") ?? cands.find((c) => c !== a);
   if (a) p.a = { id: a.id, name: nameFor(a, "thriving"), x: a.x, y: a.y };
   if (b) p.b = { id: b.id, name: nameFor(b, "brigands"), x: b.x, y: b.y };
+  if (p.trail === undefined) { persesTrail(p); return; }
   const kind = (["nemea", "stymphalos", "sphinx", "graiai", "chimaera"] as HintKind[]).find((k) => !lairDone(k) && !G.data.told?.[k] && !(G.data.anchors[k] && G.data.screens[G.data.anchors[k]!]))
     ?? (["nemea", "stymphalos", "sphinx", "graiai", "chimaera"] as HintKind[]).find((k) => !lairDone(k));
   if (kind && foretellLair(kind)) p.lair = kind;
+}
+/**
+ * The search for Perses, one place at a time: the king's citadel (his letter's only place), Delphi (the king says he
+ * went to ask the god), then a road that differs from world to world: one or two of a village wine-shop where he
+ * gambled, a lair he ran from, Chiron's cave, in an order of the world's own; and at the end the brigands' citadel. Each
+ * place, once you ask there, names the next; only then is it put on your map.
+ */
+function persesTrail(p: PersesRec) {
+  const r = rng((G.data.seed ^ 0x9e75e5) >>> 0), legs: PersesLeg[] = [];
+  if (p.a) legs.push({ kind: "king", name: p.a.name, x: p.a.x, y: p.a.y });
+  legs.push({ kind: "delphi", name: "Delphi" });
+  const pool: PersesLeg["kind"][] = ["hamlet", "lair", "chiron"].sort(() => r() - 0.5) as PersesLeg["kind"][];
+  const n = r() < 0.5 ? 1 : 2;
+  for (const k of pool.slice(0, n)) {
+    if (k === "hamlet") {
+      let best: { x: number; y: number; name: string; d: number } | null = null;
+      for (let y = -16; y <= 16; y++) for (let x = -16; x <= 16; x++) {
+        const d = Math.abs(x) + Math.abs(y); if (d < 7 || d > 16) continue;
+        const h = hamletAt(G.data.seed, x, y); if (!h || G.data.screens[`${x},${y}`]) continue;
+        const score = d + r() * 6; if (!best || score < best.d) best = { x, y, name: h.name, d: score };
+      }
+      if (best) { legs.push({ kind: "hamlet", name: best.name, x: best.x, y: best.y }); (G.data.forceTerrain ??= {})[`${best.x},${best.y}`] = 3; }
+    } else if (k === "lair") {
+      const kind = (["nemea", "stymphalos", "sphinx", "graiai", "chimaera"] as HintKind[]).sort(() => r() - 0.5).find((q) => !lairDone(q) && !G.data.told?.[q]);
+      if (kind) { legs.push({ kind: "lair", name: LAIR_NAME[kind], lair: kind }); p.lair = kind; }
+    } else if (!lairDone("chiron" as HintKind)) legs.push({ kind: "chiron", name: "Chiron's cave" });
+  }
+  if (p.b) legs.push({ kind: "captive", name: p.b.name, x: p.b.x, y: p.b.y });
+  p.trail = legs; p.at = 0;
+}
+/** The place you're looking for Perses at now (the trail's), or undefined. */
+const persesLead = (p?: PersesRec | null) => (p?.trail && p.at !== undefined && !p.end ? p.trail[p.at] : undefined);
+/**
+ * You asked at the current place: the trail moves on to the next, which is now known (put on the map: Delphi by its
+ * anchor, a lair or Chiron by the hint system), and its name and way are given for the teller's words.
+ */
+function persesOn(p: PersesRec): { name: string; where: string; leg?: PersesLeg } {
+  p.at = (p.at ?? 0) + 1; const L = p.trail![p.at];
+  if (!L) return { name: "", where: "" };
+  if (L.kind === "delphi") {
+    const k = G.data.anchors.delphi; if (k) { const [x, y] = k.split(",").map(Number); L.x = x; L.y = y; }
+    return { name: "Delphi", where: L.x !== undefined ? directions(L.x, L.y!) : "far off, where the mountain shoulders the sky", leg: L };
+  }
+  if (L.kind === "lair") { const w = foretellLair(L.lair as HintKind); return { name: L.name, where: w || "somewhere out in the wild", leg: L }; }
+  if (L.kind === "chiron") { const w = foretellLair("chiron" as HintKind); return { name: "Chiron's cave", where: w || "on a wooded mountain", leg: L }; }
+  if (L.kind === "captive") p.step = Math.max(p.step, 2);
+  return { name: L.name, where: L.x !== undefined ? directions(L.x, L.y!) : "", leg: L };
+}
+/** What someone on the trail tells you of where he went next. */
+function persesTold(teller: "king" | "delphi" | "hamlet" | "lair" | "chiron", next: { name: string; where: string; leg?: PersesLeg }): string {
+  const k = next.leg?.kind, at = `${next.name}, ${next.where}`;
+  const lead = k === "hamlet" ? `he went off to ${at}. A village with a wine-shop, and dice, and a man who'd take a wager`
+    : k === "lair" ? `he set out for ${at}, to prove he wasn't afraid of anything`
+    : k === "chiron" ? `he went looking for Chiron, the wise centaur, ${next.where}, to learn how a man mends his life`
+    : k === "captive" ? `he took the road to ${at}. And the men who hold that place now are brigands`
+    : k === "delphi" ? `he was going to Delphi, ${next.where}, to ask Apollo's oracle whether his luck would ever turn` : `he went on, and no one saw where`;
+  return teller === "king" ? lead : lead[0].toUpperCase() + lead.slice(1);
 }
 /**
  * Mend a promise the world broke: if a citadel Perses named was found under another name (an older signpost took it),
@@ -327,14 +385,37 @@ function persesMend(p: PersesRec) {
     if (!pick) { q.name = found.name; continue; } // nowhere else to put it: let the letter's place be the one you found
     if (names[q.id] === q.name) delete names[q.id];
     names[pick.id] = q.name; p[role] = { ...pick, name: q.name };
+    for (const L of p.trail ?? []) if ((role === "a" && L.kind === "king") || (role === "b" && L.kind === "captive")) { L.x = pick.x; L.y = pick.y; L.name = q.name; }
     if (p.letters.length) p.letters[0] = persesLetter1(p); // his letters' directions follow the place
     if (role === "b" && p.letters.length > 1) p.letters[1] = persesLetter2(p);
   }
+}
+/** Where the map marks the search: on a trail, only the place you're looking for now (lairs and Chiron are marked by their hints); else the old letters' two citadels. */
+function persesMarks(p: PersesRec): { x: number; y: number; name: string; id?: string; icon: string }[] {
+  if (!p.trail) return [p.a, p.b].filter((q): q is NonNullable<typeof q> => !!q).map((q) => ({ ...q, icon: "fortress" }));
+  const L = persesLead(p); if (!L || L.x === undefined || L.kind === "lair" || L.kind === "chiron") return [];
+  if (L.kind === "delphi" && Object.values(G.data.sites).some((q) => q.kind === "delphi")) return [];
+  const id = L.kind === "king" ? p.a?.id : L.kind === "captive" ? p.b?.id : undefined;
+  return [{ x: L.x, y: L.y!, name: L.name, id, icon: L.kind === "hamlet" ? "village" : L.kind === "delphi" ? "delphi" : "fortress" }];
 }
 const persesKing = (p: PersesRec) => { const s = p.a ? Object.values(G.data.sites).find((q) => q.name === p.a!.name) : undefined; return s?.king ?? (p.a ? CITADELS.find((c) => c.name === p.a!.name)?.king : undefined) ?? "the king"; };
 const persesWhere = (c?: { x: number; y: number }) => (c ? directions(c.x, c.y) : "somewhere far off");
 /** His first letter. */
 function persesLetter1(p: PersesRec): string {
+  if (p.trail) {
+    const young = persesYoung(), A = p.a?.name ?? "a citadel", K = persesKing(p);
+    const to = young ? "To my mother and father, from Perses." : `To ${persesYou()}, from Perses, your brother.`;
+    const sorry = young
+      ? "I know what you think of me. I took the better half of the land when Father divided it, and sold it, and the silver is gone. I won't pretend it went on anything but cups and dice and the favor of kings."
+      : "I know what you think of me. You're right, mostly. I took the better half of Father's land when he divided it, and sold it, and the silver is gone. I won't pretend it went on anything but cups and dice and the favor of kings.";
+    return `${to}
+
+${sorry}
+
+I'm at ${A}, ${persesWhere(p.a)}, in the hall of King ${K}, who took me in as a guest. I've done a thing here I'm not proud of, and I won't be staying. Don't believe all the king tells you about me. Believe some. If you ever want to find me, start there: he'll know which way I went.
+
+${young ? "Tell the little one I'm sorry about the goat. — Perses" : "Don't come for me. Or come. I don't know anymore. — P."}`;
+  }
   const young = persesYoung(), A = p.a?.name ?? "a citadel", B = p.b?.name ?? "a citadel", K = persesKing(p), lair = p.lair ? LAIR_NAME[p.lair as HintKind] : "a place I won't name";
   const to = young ? "To my mother and father, from Perses." : `To ${persesYou()}, from Perses, your brother.`;
   const sorry = young
@@ -2816,7 +2897,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (p.step === 0 && today > p.strangerDay && home && !this.paused && !ui(this).modal && !ui(this).talkPanel) { // he went without a word: the tablet's on the doorstep
       p.step = 1; p.letterDay = today; persesPlan(p); const L = persesLetter1(p); p.letters.push(L); this.persesLeave();
-      ui(this).showTalk("A letter from Perses", "left on the doorstep", `The stranger is gone. On the doorstep, weighted with a stone, is a wax tablet.\n\n${L}\n\n(Your quests, O, and your map, M, mark the places he names.)`, []);
+      ui(this).showTalk("A letter from Perses", "left on the doorstep", `The stranger is gone. On the doorstep, weighted with a stone, is a wax tablet.\n\n${L}\n\n(Your quests, O, and your map, M, mark ${p.trail ? "where he was" : "the places he names"}.)`, []);
       return;
     }
     if (p.step >= 1 && !p.end && this.mendT-- <= 0) { this.mendT = 30; persesMend(p); }
@@ -2824,7 +2905,7 @@ abstract class PlayScene extends Phaser.Scene {
       p.revealed = true; const v = G.addFavor("Hermes", 1, 6);
       G.say(`The stranger is gone with the dawn, no one saw which way. The cup he drank from is full again, of wine you didn't pour, and by the door lies a single feather from a hat's brim. Hermes, the god of roads and messages, keeps guest-right too. (Hermes ${v >= 0 ? "+" : ""}${v})`);
     }
-    if (p.step === 1 && p.letterDay !== undefined && today >= p.letterDay + 5 && (home || key === "Village") && !this.paused && !ui(this).modal && !ui(this).talkPanel) {
+    if (p.step === 1 && !p.trail && p.letterDay !== undefined && today >= p.letterDay + 5 && (home || key === "Village") && !this.paused && !ui(this).modal && !ui(this).talkPanel) {
       p.step = 2; const L = persesLetter2(p); p.letters.push(L);
       ui(this).showTalk("A second letter", persesYoung() ? "for your mother and father" : "from Perses", `A boy from the village runs up with a tablet a carter brought in from the road.\n\n${L}\n\n(Your quests, O, and your map, M, mark ${p.b?.name ?? "the place"}.)`, []);
     }
@@ -2843,7 +2924,7 @@ abstract class PlayScene extends Phaser.Scene {
         ? (young ? `Your mother brings water for his feet, your father sets bread and cheese before him and the good wine, and no one asks his business until he has eaten: that is the law of Zeus Xenios. Then he takes a wax tablet from his bag, and your mother reads it aloud by the fire while your father stares at the hearth. (Zeus +1)` : `You bring water for his feet and set bread and cheese before him, and pour the good wine, and you don't ask his business until he has eaten: that is the law of Zeus Xenios. Then he takes a wax tablet from his bag and puts it in your hands. He doesn't watch while you read. (Zeus +1, Energy +10)`)
         : `He doesn't argue. He sets the tablet on the gatepost and goes back down the track, and as he goes you could swear there are little wings on his sandals. (Zeus −1: Zeus watches the gate of every house.)`;
       u.showTalk("The stranger", "a traveler at dusk", how, [{ label: "Read the tablet", fn: () => {
-        u.showTalk("A letter from Perses", young ? "read aloud by your mother" : "scratched in a wax tablet", `${L}\n\n(Your quests, O, and your map, M, mark the places he names.)`, [{ label: "Put it away", fn: () => { u.closeTalk(); this.persesLeave(); } }]);
+        u.showTalk("A letter from Perses", young ? "read aloud by your mother" : "scratched in a wax tablet", `${L}\n\n(Your quests, O, and your map, M, mark ${p.trail ? "where he was" : "the places he names"}.)`, [{ label: "Put it away", fn: () => { u.closeTalk(); this.persesLeave(); } }]);
       } }]);
     };
     u.showTalk("The stranger", "a traveler at dusk", intro, [
@@ -9934,7 +10015,7 @@ class WildScene extends PlayScene {
         if (s.fate === "haunted" && !s.cleared && !G.isDay) this.time.delayedCall(1500, () => this.summon("eidolon", 1));
       }
       // Perses, held here (his second letter): tied by the hearth.
-      { const pr = G.data.perses; if (heart && pr && pr.b?.name === s.name && pr.step >= 1 && pr.step < 4) this.persesCaptive(s, at(L.hearth)); }
+      { const pr = G.data.perses; if (heart && pr && pr.b?.name === s.name && pr.step >= 1 && pr.step < 4 && (!pr.trail || pr.step >= 2)) this.persesCaptive(s, at(L.hearth)); }
       // What holds the citadel now.
       if (heart && !s.cleared) {
         if (s.fate === "brigands") { const g = this.spawnWay(this.wayDefs.find((w) => w.id === "brigands")!, false); if (g) g.fortress = true; }
@@ -10100,6 +10181,11 @@ class WildScene extends PlayScene {
       G.data.silver -= fee; s.marks!.oracle = month;
       this.oracle(`You pay for the sacred cake, and a goat is sprinkled with water; it shivers, and that means the god is willing. Down in the inner room the Pythia sits on her tripod over the cleft, laurel in her hand, and the sweet vapour rises. She speaks, and the priest gives you her words:\n\n${q()}\n\n(−${fee} silver)`);
     };
+    const pr = G.data.perses;
+    if (persesLead(pr)?.kind === "delphi") opts.push({ label: "Ask the priests about your brother Perses", fn: () => {
+      const next = persesOn(pr!);
+      this.oracle(`An old priest of the god hears you out, and nods. "A man with your look about the eyes, and a laugh you could hear across the sanctuary? He was here. He washed in Castalia and paid for the cake like everyone, and asked the god whether his luck would ever turn. The Pythia told him: 'The luck you seek is the debt you flee.' He didn't like that." The priest shrugs. "${persesTold("delphi", next)}."\n\n(Your map and your quests mark the way.)`);
+    } });
     if (!asked) {
       opts.push({ label: "Ask where you should go", fn: ask(() => this.prophecyPlace()) });
       opts.push({ label: "Ask how the gods regard you", fn: ask(() => this.prophecyGods()) });
@@ -12678,7 +12764,11 @@ class WildScene extends PlayScene {
     } });
     const pr = G.data.perses;
     if (pr && pr.a?.name === s.name) {
-      if (pr.step >= 1 && !pr.kingTold && !pr.end) opts.push({ label: "Ask about your brother Perses", fn: () => {
+      if (persesLead(pr)?.kind === "king") opts.push({ label: "Ask about your brother Perses", fn: () => {
+        pr.kingTold = true; const next = persesOn(pr);
+        say(`The king's face closes like a door. "Perses. Your brother? Yes, I see it now, about the eyes." He is quiet a while. "He came to my gate as you did, and I gave him guest-right as I gave it to you. He sat at my table for a month. He was good company: he can make a whole hall laugh. And the night he left, my gold cup went with him, the one with the doves on its handles that my grandfather had from the gods."\n\n"Where did he go? He told my steward ${persesTold("king", next)}. If you find him, bring him here to answer for the cup. Or bring me the cup, and I will call it settled between your house and mine."\n\n(Your map, M, and your quests, O, mark the way.)`);
+      } });
+      else if (!pr.trail && pr.step >= 1 && !pr.kingTold && !pr.end) opts.push({ label: "Ask about your brother Perses", fn: () => {
         pr.kingTold = true;
         say(`The king's face closes like a door. "Perses. Your brother? Yes, I see it now, about the eyes." He is quiet a while. "He came to my gate as you did, and I gave him guest-right as I gave it to you. He sat at my table for a month. He was good company: he can make a whole hall laugh. And the night he left, my gold cup went with him, the one with the doves on its handles that my grandfather had from the gods."\n\n"The men who hold ${pr.b?.name ?? "the old citadel"} have him now, I hear. Perhaps that's justice, and perhaps it isn't mine. If you find him, bring him here to answer for it. Or bring me the cup, and I will call it settled between your house and mine."`);
       } });
@@ -12775,6 +12865,11 @@ class WildScene extends PlayScene {
       u.choose(`Sleep at the wine-shop of ${hm.name} until dawn, for ${money(bed)}? You'll wake here.`, () => { G.data.silver -= bed; ui(this).sleep(this, false, undefined, "tent"); });
     } });
     if (G.untoldWhole) opts.push({ label: "Tell of your deeds to the drinkers", fn: () => this.tellDeeds(G.isDay ? 3 : 4, `in the wine-shop of ${hm.name}`) });
+    { const pr = G.data.perses, L = persesLead(pr);
+      if (L?.kind === "hamlet" && L.name === hm.name) opts.push({ label: "Ask after your brother Perses", fn: () => {
+        const next = persesOn(pr!);
+        u.showTalk(name, sub, `${name} laughs, not kindly. "Perses! Owes me for ten nights of wine. Sat right there and diced with anyone who'd sit, and won, and won, and then lost the lot to a carter in one throw." ${name} spits. "${persesTold("hamlet", next)}. Good luck to you. If you find him, he owes me."\n\n(Your map and your quests mark the way.)`, [{ label: "Back", fn: back }]);
+      } }); }
     u.showTalk(name, sub, `${name} wipes the board. "${G.isDay ? "Sit, traveler. What'll it be?" : "Late for the road. There's a bed, if you want it."}"`, opts);
   }
   // ---------------------------------------------------------------- the far lairs of the myths (MYTH_LAIRS)
@@ -12793,7 +12888,12 @@ class WildScene extends PlayScene {
     else if (k === "nemea") this.setupNemea(); else if (k === "stymphalos") this.setupStym(); else if (k === "chimaera") this.setupChimaera();
     else if (k === "fleece") this.setupFleece(); else if (k === "hesperides") this.setupHesperides();
     const pr = G.data.perses;
-    if (k && pr && pr.lair === k && pr.step >= 1 && !pr.lairSeen) { pr.lairSeen = true; this.time.delayedCall(3200, () => G.say(`On a flat rock at the edge of this place someone has scratched, with a knife point: PERSES SON OF DIOS WAS HERE. And under it, in a shakier hand: AND RAN.`)); }
+    const onTrail = !!pr && persesLead(pr)?.kind === "lair" && persesLead(pr)?.lair === k;
+    if (k && pr && pr.lair === k && pr.step >= 1 && !pr.lairSeen && (!pr.trail || onTrail)) {
+      pr.lairSeen = true;
+      const next = onTrail ? persesOn(pr) : undefined;
+      this.time.delayedCall(3200, () => G.say(`On a flat rock at the edge of this place someone has scratched, with a knife point: PERSES SON OF DIOS WAS HERE. And under it, in a shakier hand: AND RAN.${next ? ` And under that, smaller, an arrow and a name: ${next.name.toUpperCase()}. (${next.name}, ${next.where}: your map and quests mark it.)` : ""}`));
+    }
   }
   mythTick(dt: number) { if (this.cityFolk.length) this.folkTick(this.cityFolk, dt); this.serpentTick(); this.graiaiTick(dt); this.chimTick(dt); if (this.hamletFolk.length) this.hamletTick(dt); }
   /** Clear a stretch of the screen of trees, bushes and rocks (not water), and of cliffs. */
@@ -12830,6 +12930,10 @@ class WildScene extends PlayScene {
     const text = first ? `"Sit, sit. I am Chiron. Kronos was my father and the nymph Philyra my mother, and I am not like the other centaurs, who drink and fight and carry off brides. I taught Asclepius to heal, and Jason to sail, and Achilles to run down a deer. Perhaps I will teach you something, if you come back."`
       : rel >= 6 ? `"My friend." He sets the lyre aside and makes room for you by the fire.` : rel >= 3 ? `"Ah, you again. Good." He goes on playing, and nods you to a seat.` : `The old centaur looks up from his lyre. "Welcome, traveler."`;
     const opts: { label: string; fn: () => void }[] = [];
+    { const pr = G.data.perses; if (persesLead(pr)?.kind === "chiron") opts.push({ label: "Ask him about your brother Perses", fn: () => {
+      const next = persesOn(pr!);
+      say(`"Perses." Chiron smiles, and it is a sad smile. "He came here wanting me to teach him to be a hero in a day. I told him heroes are made of years, and most of them are dull. He stayed three days, and split my firewood badly, and listened better than he thinks he did." The old centaur looks into the fire. "${persesTold("chiron", next)}. I hope you get to him first."\n\n(Your map and your quests mark the way.)`);
+    } }); }
     if (rec.talked !== today) opts.push({ label: "Sit with him and listen", fn: () => {
       rec.talked = today;
       const need = Math.max(G.data.aretai.Phoenix ?? 3, G.data.aretai.Gnosis ?? 3) + 2 - wk(), roll = d12(), ok = roll <= need;
@@ -19299,7 +19403,18 @@ class UIScene extends Phaser.Scene {
     const ts = G.data.tir, st = TIRESIAS[ts.step];
     add(G.data.family?.elder ? "FAMILY" : "AT HOME", familyLines());
     { const p = G.data.perses, lines: string[] = [];
-      if (p && p.step >= 1 && !p.end) {
+      const L = persesLead(p);
+      if (p && p.trail && L && p.step < 3) {
+        const where = L.x !== undefined ? `, ${directions(L.x, L.y!)}` : "";
+        lines.push(L.kind === "king" ? `• His letter names ${L.name}${where}, where King ${persesKing(p)} took him in. Ask the king which way he went.`
+          : L.kind === "delphi" ? `• He went to Delphi${where}, to ask Apollo's oracle about his luck. Ask the priests there.`
+          : L.kind === "hamlet" ? `• He went to the village of ${L.name}${where}, to its wine-shop and its dice. Ask there.`
+          : L.kind === "lair" ? `• He set out for ${L.name}. Look for a sign of him there.`
+          : L.kind === "chiron" ? `• He went to find Chiron, the wise centaur. Ask him.`
+          : `• Brigands hold him at ${L.name}${where}. They want ${PERSES_RANSOM} silver, or they'll sell him over the sea.${p.kingTold ? "" : ` King ${persesKing(p)} of ${p.a?.name ?? "a citadel"} has a grudge against him too.`}`);
+      }
+      if (p && p.step >= 3 && p.step < 4 && p.trail) lines.push(`• You freed him at ${p.b?.name ?? "the citadel"}. He's waiting to hear what you'll do with him.`);
+      if (p && !p.trail && p.step >= 1 && !p.end) {
         if (p.step === 1) lines.push(`• His letter names ${p.a?.name ?? "a citadel"} (${persesWhere(p.a)}), where King ${persesKing(p)} took him in${p.kingTold ? ": you've heard the king's side" : ""}; ${p.lair ? LAIR_NAME[p.lair as HintKind] : "a lair"}${p.lairSeen ? " (you found his name scratched there)" : ""}; and ${p.b?.name ?? "a citadel"} (${persesWhere(p.b)}), where he was going.`);
         if (p.step === 2) lines.push(`• Brigands hold him at ${p.b?.name ?? "a citadel"}, ${persesWhere(p.b)}. They want ${PERSES_RANSOM} silver, or they'll sell him over the sea.${p.kingTold ? "" : ` King ${persesKing(p)} of ${p.a?.name ?? "a citadel"} has a grudge against him too.`}`);
         if (p.step === 3) lines.push(`• You freed him at ${p.b?.name ?? "the citadel"}. He's waiting to hear what you'll do with him.`);
@@ -21104,7 +21219,7 @@ class UIScene extends Phaser.Scene {
     // Places you've been told of (the lairs, the citadels in Perses' letters) count too, so their marks fall on the cloth.
     const extra: [number, number][] = [];
     for (const k of HINT_KINDS) { const a = an[k]; if (a && (G.data.told?.[k] || G.data.screens[a])) extra.push(a.split(",").map(Number) as [number, number]); }
-    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q) extra.push([q.x, q.y]); }
+    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) extra.push([q.x, q.y]); }
     const ex = extra.map((e) => e[0]), ey = extra.map((e) => e[1]);
     const minX = Math.min(...xs, ...ex, here[0]), maxX = Math.max(...xs, ...ex, here[0]), minY = Math.min(...ys, ...ey, here[1]), maxY = Math.max(...ys, ...ey, here[1]);
     // The cloth shows the whole of what you know, down to a smallest scale (MAP_MIN_CELL); past that it scrolls.
@@ -21169,7 +21284,7 @@ class UIScene extends Phaser.Scene {
       const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
     }
-    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of [p.a, p.b]) if (q && !G.data.sites[q.id]) { icon("fortress", q.x, q.y); const [px, py] = at(q.x, q.y); layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
+    { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) if (!q.id || !G.data.sites[q.id]) { icon(q.icon, q.x, q.y); const [px, py] = at(q.x, q.y); layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
     const seen = (key?: string) => !!key && !!G.data.screens[key];
     for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["cave", an.cave], ["spring", an.spring]] as [string, string | undefined][])
       if (seen(key) || (key && G.data.told?.[kind])) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
@@ -21760,5 +21875,6 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
+(window as unknown as { PERSES_FN: object }).PERSES_FN = { persesPlan, persesOn, persesLead, persesMarks, persesLetter1, persesTold };
 (window as unknown as { HEROES: typeof HEROES; HERO_ARETAI: typeof HERO_ARETAI }).HEROES = HEROES; (window as unknown as { HERO_ITEMS: typeof ITEMS }).HERO_ITEMS = ITEMS; (window as unknown as { HERO_ARETAI: typeof HERO_ARETAI }).HERO_ARETAI = HERO_ARETAI;
 (window as unknown as { Animal: typeof Animal }).Animal = Animal; // for testing from the console

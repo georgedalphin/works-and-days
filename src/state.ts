@@ -33,6 +33,7 @@ import {
 } from "./data";
 
 /** Perses' thread (main.ts persesTick and the rest). */
+export interface PersesLeg { kind: "king" | "delphi" | "hamlet" | "lair" | "chiron" | "captive"; name: string; x?: number; y?: number; lair?: string }
 export interface PersesRec {
   /** 0 no stranger yet; 1 the first letter read; 2 the second letter (he's held); 3 found and freed; 4 settled. */
   step: number;
@@ -40,6 +41,13 @@ export interface PersesRec {
   /** The living citadel (site id, name, centre screen), the lair (kind) and the brigands' citadel. */
   a?: { id: string; name: string; x: number; y: number }; lair?: string; b?: { id: string; name: string; x: number; y: number };
   letters: string[]; kingTold?: boolean; lairSeen?: boolean;
+  /**
+   * The search, place by place (lives begun after Dec 12; older ones keep the three places of the old letters): the
+   * king's citadel his letter names, then Delphi, then a road different in each world (a village's wine-shop, a lair,
+   * Chiron), and at the end the brigands' citadel where he's held. `at` is the place you're looking for now; each one
+   * tells you of the next.
+   */
+  trail?: PersesLeg[]; at?: number;
   /** How it ended: brought home, given up to the king's judgment, or sent off on his own. */
   end?: "home" | "judged" | "gone";
 }
