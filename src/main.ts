@@ -17473,6 +17473,8 @@ function theaterCrowd(): number {
 }
 /** The stadion track runs east-west on rows 8–11, from the start sills to the finish post: about a stade, scaled down. */
 const TRACK = { y0: 5, y1: 8, start: 5, finish: 35 };
+/** Who at the gymnasion has passed the time, trained, or been asked something today (by name). */
+const GYM_TALKED = { day: -1, chat: new Set<string>(), trained: new Set<string>(), asked: new Set<string>() };
 class GymScene extends PlayScene {
   objects!: Phaser.Tilemaps.TilemapLayer;
   youths: Walker[] = [];
@@ -17582,12 +17584,15 @@ class GymScene extends PlayScene {
     this.animals = [];
     // Young men at the track by day, stretching and running their laps.
     this.youths = [];
-    const used = new Set<string>();
+    const used = aUsed; // one pool of names with the audience, so no two people here share one
     for (let i = 0; i < 4; i++) {
       const f = makeFolk(rng((G.data.seed ^ (0x9a + i * 77)) >>> 0), `gym${i}`, "adult", false, used);
       const w = new Walker(this, f, (8 + i * 3) * TILE, (TRACK.y1 + 2) * TILE + 6, [(8 + i * 3) * TILE, (TRACK.y1 + 2) * TILE + 6]);
       w.sprite.setVisible(G.isDay); this.youths.push(w);
     }
+    // Everyone here can be talked to: the young men at the track, and the people on the theater's benches.
+    for (const w of this.youths) this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y; }, get label() { return G.isDay && w.sprite.visible && !sc.race ? `Talk to ${w.folk.name}` : ""; }, act: () => sc.gymTalk(w, "athlete") });
+    for (const w of this.audience) this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y; }, get label() { return `Talk to ${w.folk.name}`; }, act: () => sc.gymTalk(w, "crowd") });
     this.cameras.main.fadeIn(250);
     G.say(G.isDay ? `The gymnasion: a track of beaten earth under the plane trees, the palaestra's colonnade, and below, the theater cut into the slope${n ? `, ${n >= 5 ? "its benches filling" : "a few people sitting on its benches"}` : ""}. Young men are training, oiled and dusty.` : "The gymnasion is empty under the stars, and the theater's benches are cold.");
     // A festival footrace waiting to be run.
@@ -17595,6 +17600,51 @@ class GymScene extends PlayScene {
     if (fid) { G.data.raceFor = undefined; const f = festival(fid); this.time.delayedCall(900, () => this.startRace((place, n) => ui(this).awardAgon(f, place, `${f.agon!.name[0].toUpperCase() + f.agon!.name.slice(1)} at the ${f.name}: you finished ${["", "first", "second", "third", "fourth", "fifth"][place]} of ${n}.`))); }
   }
   audience: Walker[] = [];
+  /**
+   * A word with someone at the gymnasion. The young men talk of running, wrestling and the great games, train with
+   * you (Sprint), and tell you what they've heard; the theater's crowd talk of the plays and the poets, and of you.
+   * Each will pass the time with you once a day (GYM_TALKED).
+   */
+  gymTalk(w: Walker, who: "athlete" | "crowd", said?: string) {
+    const f = w.folk, u = ui(this), today = G.dayNumber, he = f.female ? "she" : "he", He = f.female ? "She" : "He", him = f.female ? "her" : "him";
+    if (!said) { TALKING.name = f.name; TALKING.rel = undefined; if (this.maybeChallenge(`gym:${f.name}`, f.name)) return; }
+    if (GYM_TALKED.day !== today) { GYM_TALKED.day = today; GYM_TALKED.chat.clear(); GYM_TALKED.trained.clear(); GYM_TALKED.asked.clear(); }
+    const again = (t: string) => this.gymTalk(w, who, t), opts: { label: string; fn: () => void }[] = [];
+    const k = G.data.currencies.Kleos ?? 0, name = G.data.name || "you";
+    if (!GYM_TALKED.chat.has(f.name)) opts.push({ label: "Pass the time", fn: () => {
+      GYM_TALKED.chat.add(f.name);
+      const talk = who === "athlete"
+        ? pick([`${f.name} oils ${him}self from a little flask and talks about ${f.female ? "her" : "his"} times: down the stadion and back, and how the plane trees' shade is worth a stride in summer.`, `"My trainer says I start like a hare and finish like a tortoise." ${He} laughs. "He isn't wrong."`, `${He} shows you the bruise a fall in the palaestra left on ${f.female ? "her" : "his"} hip, proudly, like a wound from a war.`])
+        : pick([`"I come for the shade and the gossip," ${f.name} admits. "The plays are a bonus."`, `${f.name} talks about a rhapsode who came through in spring and sang the whole of Achilles' anger in three afternoons. "My back still aches from the benches."`, `"My grandfather saw a chorus here once, fifty voices. Now it's whoever's passing through." ${He} shrugs. "Still better than mending nets."`]);
+      again(`${talk}${talkLearn({ who: f.name, mod: who === "athlete" ? -1 : -2, pron: he, noFood: who === "athlete" })}`);
+    } });
+    if (who === "athlete") {
+      if (G.isDay && !GYM_TALKED.trained.has(f.name)) opts.push({ label: `Train with ${him} (an hour)`, fn: () => {
+        if (G.data.fatigue > 80) { again(`"You'll fall over. Rest, then come back."`); return; }
+        GYM_TALKED.trained.add(f.name); G.addFatigue(15); G.data.clock = Math.min(G.data.clock + 1, G.daylight - 0.25); G.practice("sprint", 8, true);
+        again(`${pick([`You run starts with ${him} until your legs shake: crouch, spring, three strides, again. "Lower. Push the ground away."`, `${He} has you run the stadion behind ${him}, matching ${f.female ? "her" : "his"} stride, then in front of ${him} while ${he} shouts at your arms.`, `Sprints up the bank of the theater and back down, until the crowd on the benches starts counting them aloud.`])} (An hour passes; Energy −15; Sprint practice)`);
+      } });
+      if (!GYM_TALKED.asked.has(f.name)) opts.push({ label: "Ask about the games", fn: () => {
+        GYM_TALKED.asked.add(f.name);
+        const next = festUpcoming(4).find((x) => x.f.agon);
+        const games = pick([`"Olympia is the one. A wreath of wild olive, and they put up your statue at home. My cousin's friend ran there once. Came last. Still talks about it."`, `"At Delphi they run for laurel, at the Isthmus for pine, at Nemea for wild celery. Celery! For the best runners in Hellas!"`, `"The funeral games are the hardest. Men run as if the dead man were watching. Maybe he is."`]);
+        again(`${games}${next ? `\n\n"Closer to home: the ${next.f.name}${next.d === 0 ? " is today" : next.d === 1 ? " is tomorrow" : `, in ${next.d} days`}. There's ${next.f.agon!.name} for ${next.f.god}. You should enter."` : ""}\n\n"And any day you like, there's a race here for a few silver, and a bout in the palaestra."`);
+      } });
+    } else {
+      if (!GYM_TALKED.asked.has(f.name)) opts.push({ label: "Ask if they've heard of you", fn: () => {
+        GYM_TALKED.asked.add(f.name);
+        const untold = G.untoldWhole;
+        const words = k >= 20 ? `${f.name} stares. "Heard of you? There's a song about you. Not a good one, but a song."` : k >= 8 ? `"${name}? Yes! You're the one who ... well, they tell it different ways. Is it true?"` : k >= 3 ? `${f.name} frowns. "The name's familiar. Something about a beast? Or was that someone else?"` : `${f.name} looks you over kindly. "Should I have? Do something worth singing about, and stand down there and tell us."`;
+        again(`${words}${untold ? `\n\n(You have deeds no one has heard yet. Stand in the orchestra and tell them.)` : ""}`);
+      } });
+      if (!GYM_TALKED.trained.has(f.name)) opts.push({ label: "Ask what the players put on here", fn: () => {
+        GYM_TALKED.trained.add(f.name);
+        again(pick([`"Nothing fixed. A rhapsode when one comes through; a hero's tale when someone has one to tell. Last month a man told how he'd killed a wolf with his bare hands. We didn't believe him, but we clapped."`, `"Hymns at the festivals, the boys' chorus at Apollo's. Other days, anyone with a story. The benches are kind, mostly."`, `"Old Ainias used to sing the sack of Troy here, all of it, if you brought him wine. He died. Now we wait for someone new."`]));
+      } });
+    }
+    const title = who === "athlete" ? "Young man at the track" : f.age === "child" ? "A child on the benches" : "On the theater's benches";
+    u.showTalk(f.name, title, said ?? (who === "athlete" ? pick([`${f.name} straightens from a stretch. "Come to run?"`, `"Watch the third stride, it's where everyone stumbles." ${f.name} grins. "Hello."`, `${f.name} wipes the dust off ${f.female ? "her" : "his"} face. "You look like you could run, a little."`]) : pick([`${f.name} shifts along the bench to make room. "Sit, if you like."`, `"Are you going to say something from down there, or just stand about?" ${f.name} asks, not unkindly.`, `${f.name} nods to you. "Fine day for it."`])), opts);
+  }
   /** Telling your deeds from the orchestra: like the inn, but the more who listen, the farther it goes. */
   tellTales() {
     if (!G.isDay) { G.say("No one sits in the theater at night."); return; }
