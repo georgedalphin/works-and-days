@@ -11,7 +11,7 @@ import type { SiteRec } from "./sites";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
 import { SOUND } from "./audio";
-import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, TRADES, type Household, type Folk } from "./folk";
+import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, folkTexKey, TRADES, type Household, type Folk } from "./folk";
 import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station, HOME_VILLAGE } from "./data";
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
@@ -7146,7 +7146,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { villageCallers, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -10362,8 +10362,8 @@ class WildScene extends PlayScene {
     const at = ([x, y]: [number, number]): [number, number] => [(x - ox) * TILE + 8, (y - oy) * TILE + 8];
     const prop = (key: string, p: [number, number], solid = true, dy = 6) => { const [x, y] = at(p); const img = this.add.image(x, y + dy, key).setOrigin(0.5, 1).setDepth(footDepth(y + dy)); if (solid) this.solidAt(x, y + dy - 4, Math.min(img.width - 4, 30), 8); return img; };
     const figure = (p: [number, number], id: string, female: boolean, tunic: string, veil?: string) => {
-      const key = `folk_${id}`;
-      if (!this.textures.exists(key)) makeFigureTexture(this, key, { tunic, hair: "#2a1a12", skin: female ? "#d8a47a" : "#b07850" }, { veil, long: female });
+      const look = { tunic, hair: "#2a1a12", skin: female ? "#d8a47a" : "#b07850" }, ex = { veil, long: female }, key = folkTexKey(id, look, ex);
+      if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
       const [x, y] = at(p); return this.add.sprite(x, y, key, 0).setDepth(y + 8);
     };
     const pure = () => s.marks!.pure === G.dayNumber;
@@ -14387,7 +14387,7 @@ class WildScene extends PlayScene {
     // The people: brigands fight like beasts, so they are made as creatures; everyone else walks.
     if (def.hostile) {
       folk.forEach((f, i) => {
-        const key = `folk_${f.id}`; makeFigureTexture(this, key, f.look, f.extras);
+        const key = folkTexKey(f.id, f.look, f.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras);
         if (!this.textures.exists("brigand")) makeFigureTexture(this, "brigand", f.look, f.extras);
         const [x, y] = spots[i];
         const a = new FigureFoe(this, "brigand", x, y, new Phaser.Geom.Rectangle(x - 12, y - 10, 24, 20), (px, py) => this.free(px, py));
@@ -17353,7 +17353,7 @@ class VillageScene extends PlayScene {
     for (const [id, key, x, y] of STALL_AT) {
       const f = makeFolk(fr, `stall${this.stalls.length}`, fr() < 0.3 ? "elder" : "adult", fr() < 0.5, used); // drawn for every stall, so names stay the same
       if (STALLS[id].marketDayOnly && !mkt) continue;
-      const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8), tk = `folk_${f.id}`;
+      const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8), tk = folkTexKey(f.id, f.look, f.extras);
       if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
       const keeper = this.add.image(x + 6, y - 13, tk, 0).setOrigin(0.5, 1).setDepth(footDepth(y - 13));
       this.stalls.push({ img: im, day: key, keeper, cries: STALLS[id].cries, t: 4 + fr() * 10 });
@@ -17364,7 +17364,7 @@ class VillageScene extends PlayScene {
       // Strangers in for market day: hill farmers, a shepherd or two, wives with baskets.
       const cr = rng(G.data.seed ^ G.dayNumber ^ 0xa60a);
       for (let i = 0; i < 6; i++) {
-        const f = makeFolk(cr, `crowd${i}`, cr() < 0.2 ? "elder" : cr() < 0.15 ? "child" : "adult", cr() < 0.5, used), tk = `folk_${f.id}`;
+        const f = makeFolk(cr, `crowd${i}`, cr() < 0.2 ? "elder" : cr() < 0.15 ? "child" : "adult", cr() < 0.5, used), tk = folkTexKey(f.id, f.look, f.extras);
         if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
         const x = 236 + Math.floor(cr() * 190), y = 236 + Math.floor(cr() * 40);
         const img = this.add.image(x, y, tk, 0).setOrigin(0.5, 1).setDepth(footDepth(y)).setFlipX(cr() < 0.5);

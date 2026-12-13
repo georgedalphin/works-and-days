@@ -11,7 +11,20 @@ const FONT = "Georgia, 'Times New Roman', serif";
 // ------------------------------------------------------------------ names and trades
 export const MEN = ["Alkimos", "Bion", "Chremes", "Demeas", "Euphron", "Glaukos", "Hippias", "Ktesias", "Laches", "Mnason", "Nikon", "Polemon", "Simon", "Timon", "Xanthos", "Zopyros", "Ariston", "Kimon"];
 export const WOMEN = ["Agariste", "Chloe", "Daphne", "Eudoxia", "Gorgo", "Harmonia", "Iole", "Kallirhoe", "Lysandra", "Melitta", "Nausikaa", "Phile", "Rhode", "Sostrate", "Thaleia", "Xene", "Arete", "Korinna"];
-export const CHILDREN = ["little Bion", "Pais", "Nikoleos", "Melissa", "Kore", "Teukros", "Ione", "Philinna"];
+/** Children's names, boys' and girls' apart (a boy is never Melissa, a girl never Teukros). */
+export const BOYS = ["little Bion", "Pais", "Nikoleos", "Teukros", "Mikkos", "Hermon", "Kallippos", "Lykinos"];
+export const GIRLS = ["Melissa", "Kore", "Ione", "Philinna", "Glykera", "Nannion", "Krisilla", "Timarete"];
+export const CHILDREN = [...BOYS, ...GIRLS];
+/**
+ * The texture a person is drawn from: keyed by their look as well as their id, since many ids come round again (the
+ * first villager of a household in every world, the market crowd, the theater's benches each day), and a new person must
+ * never be drawn as whoever had the id before them (a bearded Gorgo).
+ */
+export function folkTexKey(id: string, look: object, extras: object): string {
+  const t = JSON.stringify([look, extras]);
+  let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `folk_${id}_${(h >>> 0).toString(36)}`;
+}
 
 export interface Trade { id: string; name: string; patron: string; lines: string[]; tip: string }
 export const TRADES: Trade[] = [
@@ -48,7 +61,7 @@ const VEIL = ["#d8d0c0", "#8a5a7a", "#5a6a8a", "#c8b890"];
 export const HOUSE_SPOTS: [number, number][] = [[13, 3], [23, 3], [2, 10], [35, 10], [12, 21], [24, 22]];
 
 export function makeFolk(r: () => number, id: string, age: Folk["age"], female: boolean, used: Set<string>): Folk {
-  const pool = age === "child" ? CHILDREN : female ? WOMEN : MEN;
+  const pool = age === "child" ? (female ? GIRLS : BOYS) : female ? WOMEN : MEN;
   let name = pool[Math.floor(r() * pool.length)];
   for (let i = 0; i < 6 && used.has(name); i++) name = pool[Math.floor(r() * pool.length)];
   used.add(name);
@@ -99,7 +112,7 @@ export class Walker {
   doing: "idle" | "walk" | "talk" | "home" = "idle";
   talkWith?: Walker; bubbleT = 0; talkLeft = 0; line = 0; pair?: [string, string];
   constructor(public scene: Phaser.Scene, public folk: Folk, x: number, y: number, public home: [number, number]) {
-    const key = `folk_${folk.id}`;
+    const key = folkTexKey(folk.id, folk.look, folk.extras);
     if (!scene.textures.exists(key)) makeFigureTexture(scene, key, folk.look, folk.extras);
     this.sprite = scene.physics.add.sprite(x, y, key, 0);
     this.sprite.setSize(8, 5).setOffset(4, 10);

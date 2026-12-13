@@ -48,7 +48,7 @@ export interface NymphKindDef {
 export const NYMPHS: Record<NymphKind, NymphKindDef> = {
   dryad: {
     kind: "dryad", title: "Dryad", god: "Artemis", lore: "dryad", home: "her great oak", terrains: [1, 2], element: "Earth",
-    names: ["Hamadryas", "Balanos", "Karya", "Morea", "Ptelea", "Aigeiros", "Syke", "Daphnis"],
+    names: ["Hamadryas", "Kraneia", "Karya", "Morea", "Ptelea", "Aigeiros", "Syke", "Daphne"],
     lovePool: ["Honey", "Violets", "Hyacinth", "WildRose", "Myrtle", "Amber", "OwlFeather", "Cyclamen"],
     likePool: ["Flowers", "Milk", "Figs", "Plum", "Cornel", "Ivy", "Garland", "Thyme", "Anemone", "Iris"],
     hatePool: ["Wood", "Torch", "Meat"],

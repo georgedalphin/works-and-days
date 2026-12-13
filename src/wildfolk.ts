@@ -153,7 +153,7 @@ export const SEA_GIFTS: [string, number][] = [["Coral", 1], ["Murex", 3], ["Pear
 export const NYMPH_GIFTS: [string, number][] = [["Flowers", 3], ["Honey", 1], ["Ivy", 3], ["Thyme", 2], ["Garland", 1]];
 export const SATYR_GIFTS: [string, number][] = [["Wine", 1], ["WildGrapes", 4], ["Honey", 1], ["Ivy", 3]];
 export const NAMES: Record<string, string[]> = {
-  dryad: ["Hamadryas", "Balanos", "Karya", "Morea", "Ptelea"],
+  dryad: ["Hamadryas", "Kraneia", "Karya", "Morea", "Ptelea"],
   oread: ["Echo", "Oreias", "Kyllene", "Ide", "Pitys"],
   satyr: ["Lenaios", "Phlegraios", "Hybris", "Pherespondos", "Simos", "Kissos"],
   nereid: ["Galene", "Thetis", "Kymo", "Glauke", "Speio", "Halie"],
