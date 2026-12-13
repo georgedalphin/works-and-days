@@ -36,7 +36,7 @@ import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLE
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
-import type { CropRec, HintRec, PersesRec, PersesLeg, HollowRec } from "./state";
+import type { CropRec, HintRec, PersesRec, PersesLeg, HollowRec, GhostPlea } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
 import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
@@ -804,6 +804,22 @@ function shadeRec(key: string) {
   if (!all[key]) { const r = rng(hashStr(key) ^ G.data.seed), names = [...SHADE_NAMES].sort(() => r() - 0.5).slice(0, 4); all[key] = { names, friend: {} }; }
   return all[key];
 }
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** The ways of the dead (PlayScene.ghostTick): the share that rise wrathful, restless (flitting to spook) or grieving. */
+const GHOST_WRATH = 0.45, GHOST_FLIT = 0.3;
+/** A wrathful shade blinks every few seconds: fades for GHOST_BLINK s, comes again close by, strikes after GHOST_STRIKE s. */
+const GHOST_BLINK_EVERY: [number, number] = [2.2, 4], GHOST_BLINK = 0.75, GHOST_STRIKE = 0.3;
+/** A restless shade swoops through you every few seconds: Energy lost to the fright, no wound. */
+const GHOST_SWOOP_EVERY: [number, number] = [5, 9], GHOST_FRIGHT = 3;
+/** Nights to do what a grieving shade asks; the chance a wronged one comes for you on a given night. */
+const PLEA_NIGHTS = 3, GHOST_VENGE = 0.45;
+const GHOST_MOAN: Record<GhostPlea["kind"] | "none", string[]> = {
+  none: ["Who will say my name...", "So cold. So cold.", "I had a door, once...", "Ohhh...", "No one poured for me...", "Is it morning? It is never morning."],
+  pour: ["So thirsty...", "Pour for me...", "Say my name over the cup..."],
+  bones: ["My bones, in the rain...", "No earth over me...", "The beasts took me..."],
+  ring: ["Give it to them...", "My ring... home...", "Do they remember me?"],
+};
+const ghostPlea = (key: string, name: string) => (G.data.ghostPleas ?? []).find((pl) => pl.key === key && pl.name === name && pl.state !== "atrest" && pl.state !== "slain");
 const hashStr = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 /** How a shade's death is told (the same each time for the same name). */
 const shadeDeath = (name: string) => SHADE_DEATHS[hashStr(name) % SHADE_DEATHS.length];
@@ -3999,7 +4015,9 @@ abstract class PlayScene extends Phaser.Scene {
     for (const a of this.animals) {
       if (!isShade(a.kind) || a.shade || a.state === "dead" || a.state === "gone") continue;
       const rec = shadeRec(this.groundKey()), taken = new Set(this.animals.map((b) => b.shade));
-      a.shade = rec.names.find((n) => !taken.has(n)) ?? rec.names[0];
+      const free = rec.names.filter((n) => !(rec.rest ?? []).includes(n)); // (those laid to rest walk no more)
+      if (!free.length) { a.state = "gone"; a.sprite.setVisible(false); continue; }
+      a.shade = free.find((n) => !taken.has(n)) ?? free[0];
       if ((rec.friend[a.shade] ?? 0) >= 1) { a.appeased = true; if (a.state === "charge") { a.state = "idle"; a.sprite.setVelocity(0, 0); } }
     }
   }
@@ -4007,6 +4025,144 @@ abstract class PlayScene extends Phaser.Scene {
   addShadeFriend(a: Animal, n: number) { if (!a.shade) return 0; const r = shadeRec(this.groundKey()); r.friend[a.shade] = Math.max(0, Math.min(5, (r.friend[a.shade] ?? 0) + n)); if (r.friend[a.shade] >= 1) a.appeased = true; return r.friend[a.shade]; }
   /** The shade (or marsh-light) nearest you, for the Chthonic Arts. */
   nearShade(r = 90) { return this.animals.filter((a) => isShade(a.kind) && a.state !== "dead" && a.state !== "gone" && a.sprite.visible && !a.bound).sort((x, y) => Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) - Math.hypot(y.sprite.x - this.player.x, y.sprite.y - this.player.y)).find((a) => Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < r); }
+  // ---------------------------------------------------------------- the ways of the dead
+  /**
+   * Each shade, when it rises, is one of three: the wrathful (it fights, and blinks: fades out where it is and comes
+   * again close by, often behind you, to strike at once), the restless (it flits about you to spook you, swooping
+   * through you for a cold fright, and drifts off), or the grieving (it keeps one place and laments, and will tell you
+   * what keeps it from rest). A shade that asked something of you and was failed comes back for you, wrathful.
+   */
+  ghosts = new Map<Animal, { way: "wrath" | "flit" | "mourn" | "calm"; t: number; blinkT: number; blink: number; moved: boolean; ang: number; dir: number; r: number; swoop: number; swoopT: number; hitAt: number; sayT: number; life: number; venge?: GhostPlea; blinks?: number }>();
+  frightSaid = -1e9;
+  ghostTick(dt: number) {
+    const p = this.player, now = this.time.now;
+    for (const [a] of this.ghosts) if (a.state === "dead" || a.state === "gone" || !a.sprite.active) this.ghosts.delete(a);
+    for (const a of this.animals) {
+      if (a.kind !== "eidolon" || a.bound || a.state === "dead" || a.state === "gone" || !a.sprite.active) continue;
+      let g = this.ghosts.get(a);
+      if (!g) {
+        const plea = a.shade ? ghostPlea(this.groundKey(), a.shade) : undefined;
+        const venge = (a as Animal & { venge?: GhostPlea }).venge;
+        const forced = (window as unknown as { GHOST_WAY?: "wrath" | "flit" | "mourn" }).GHOST_WAY;
+        const way = forced ?? (venge || a.state === "charge") ? forced ?? "wrath" : plea?.state === "asked" ? "mourn" : a.appeased ? "calm" : (() => { const r = Math.random(); return r < GHOST_WRATH ? "wrath" : r < GHOST_WRATH + GHOST_FLIT ? "flit" : "mourn"; })();
+        g = { way, t: 0, blinkT: rand(2, 4), blink: 0, moved: false, ang: Math.random() * Math.PI * 2, dir: Math.random() < 0.5 ? 1 : -1, r: rand(55, 90), swoop: 0, swoopT: rand(4, 8), hitAt: -1e9, sayT: rand(1, 3), life: rand(35, 60), venge };
+        if (way === "flit" || way === "mourn") { a.appeased = true; a.state = "idle"; a.sprite.setVelocity(0, 0); }
+        this.ghosts.set(a, g);
+      }
+      g.t += dt;
+      const dx = p.x - a.sprite.x, dy = p.y - a.sprite.y, d = Math.hypot(dx, dy);
+      if (g.way === "wrath") {
+        if (g.blink > 0) { // fading out, gone, coming again
+          g.blink -= dt; a.state = "recoil"; a.timer = 1; a.sprite.setVelocity(0, 0);
+          if (!g.moved && g.blink < GHOST_BLINK - 0.3) {
+            g.moved = true;
+            const facing = [0, Math.PI / 2, Math.PI, -Math.PI / 2][(this as unknown as { facing?: number }).facing ?? 0] ?? 0;
+            for (let i = 0; i < 8; i++) { // behind you, mostly; never into a wall or water
+              const ang = (Math.random() < 0.65 ? facing + Math.PI : Math.random() * Math.PI * 2) + rand(-0.7, 0.7), r = rand(30, 48);
+              const x = p.x + Math.cos(ang) * r, y = p.y + Math.sin(ang) * r;
+              if (this.depthAt(x, y) === 0 && !this.blockedAt(x, y)) { a.sprite.setPosition(x, y); break; }
+            }
+            this.tweens.add({ targets: a.sprite, alpha: 0.85, duration: 180 });
+          }
+          if (g.blink <= 0) { // and strike, at once
+            a.state = "charge"; a.chaseT = Math.max(a.chaseT ?? 0, 6); a.fightPhase = "windup"; a.fightT = GHOST_STRIKE; a.telegraph?.(a);
+          }
+        } else if (a.state === "charge" && !a.reeling && a.fightPhase !== "lunge" && a.fightPhase !== "windup" && d < 170 && (g.blinkT -= dt) <= 0) {
+          g.blinkT = rand(...GHOST_BLINK_EVERY); g.blink = GHOST_BLINK; g.moved = false; g.blinks = (g.blinks ?? 0) + 1;
+          this.tweens.killTweensOf(a.sprite); this.tweens.add({ targets: a.sprite, alpha: 0, duration: 260 });
+        }
+      } else if (g.way === "flit") {
+        if (g.t > g.life || G.isDay && this.scene.key !== "Cave") { // it has had its fun: gone like breath on a cold morning
+          g.way = "calm"; this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1200, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } }); continue;
+        }
+        a.sprite.setAlpha(0.3 + 0.5 * Math.abs(Math.sin(g.t * 2.6 + g.r)));
+        if (g.swoop > 0) { // straight through you, and on out the other side
+          g.swoop -= dt; a.sprite.setVelocity(Math.cos(g.ang) * 170, Math.sin(g.ang) * 170);
+          if (d < 12 && now - g.hitAt > 1500) {
+            g.hitAt = now; G.addFatigue(GHOST_FRIGHT); this.cameras.main.shake(140, 0.003);
+            if (now - this.frightSaid > 6000) { this.frightSaid = now; G.say(pick(["Something cold rushes straight through you, and every hair on your body stands up. (Energy −" + GHOST_FRIGHT + ")", "A shade swoops through you like a winter wind through a doorway. Your heart hammers. (Energy −" + GHOST_FRIGHT + ")", "The dead thing passes through you, laughing without a sound. (Energy −" + GHOST_FRIGHT + ")"])); }
+          }
+          if (g.swoop <= 0) g.ang = Math.atan2(a.sprite.y - p.y, a.sprite.x - p.x); // (back to circling from where it came out)
+        } else {
+          g.ang += dt * 1.1 * g.dir; if (Math.random() < dt * 0.3) g.dir = -g.dir;
+          const r = g.r + Math.sin(g.t * 1.7) * 20, tx = p.x + Math.cos(g.ang) * r, ty = p.y + Math.sin(g.ang) * r;
+          const vx = tx - a.sprite.x, vy = ty - a.sprite.y, vl = Math.hypot(vx, vy) || 1, sp = Math.min(75, vl * 2.5);
+          a.sprite.setVelocity(vx / vl * sp, vy / vl * sp);
+          if ((g.swoopT -= dt) <= 0 && d < 140) { g.swoopT = rand(...GHOST_SWOOP_EVERY); g.swoop = Math.min(1.2, (d + 50) / 170); g.ang = Math.atan2(dy, dx); }
+        }
+        a.state = "walk"; a.timer = 1;
+      } else if (g.way === "mourn") {
+        a.sprite.setVelocity(0, Math.sin(g.t * 1.3) * 3); a.state = "idle"; a.timer = 2;
+        if ((g.sayT -= dt) <= 0 && d < 220) {
+          g.sayT = rand(6, 11);
+          const plea = a.shade ? ghostPlea(this.groundKey(), a.shade) : undefined;
+          this.floatWords(a.sprite.x, a.sprite.y - 14, pick(plea ? GHOST_MOAN[plea.kind] : GHOST_MOAN.none), "#c8d8e8");
+        }
+      }
+    }
+    for (const pl of G.data.ghostPleas ?? []) if (pl.kind === "bones" && pl.state === "asked" && pl.key === this.groundKey()) this.placeBones(pl);
+    // A plea left too long turns to wrath; and the wronged dead come looking for you, now and then, after dark.
+    for (const pl of G.data.ghostPleas ?? []) if (pl.state === "asked" && G.dayNumber > pl.due) {
+      pl.state = "failed"; G.say(`A cold eye opens on you out of nowhere, and closes. The shade of ${pl.name} waited, and you did not come.`);
+    }
+    const wronged = (G.data.ghostPleas ?? []).filter((pl) => pl.state === "failed");
+    const night = G.dayNumber * 2 + (G.data.clock < 6 ? -1 : 0); // (a night runs over midnight: count it once)
+    if (wronged.length && !G.isDay && !this.paused && G.data.vengeNight !== night && ["Wild", "Farm", "Village", "Gym"].includes(this.scene.key) && this.ghostRollT++ > 240) {
+      this.ghostRollT = 0; G.data.vengeNight = night;
+      if (Math.random() < GHOST_VENGE || (window as unknown as { VENGE_SURE?: boolean }).VENGE_SURE) {
+        const pl = wronged[Math.floor(Math.random() * wronged.length)];
+        this.summon("eidolon"); const a = this.animals[this.animals.length - 1];
+        if (a?.kind === "eidolon") {
+          (a as Animal & { venge?: GhostPlea }).venge = pl; a.shade = pl.name; a.appeased = false; a.hp = Math.round(QUARRY.eidolon.hp * 1.5); a.charge(12); // (stronger than the common dead)
+          G.say(`The air goes cold and still. The shade of ${pl.name} stands up out of the dark, and its face is terrible. "You promised."`);
+        }
+      }
+    }
+  }
+  ghostRollT = 0;
+  /** The bones lying on this stretch of ground, by shade (laid again on each visit until gathered). */
+  boneImgs = new Map<string, Phaser.GameObjects.Image>();
+  /** Words that rise from someone and fade (a shade's lament). */
+  floatWords(x: number, y: number, text: string, color = "#ffffff") {
+    const t = this.add.text(x, y, text, { fontFamily: FONT, fontSize: "8px", color, stroke: "#1f1712", strokeThickness: 2, align: "center", wordWrap: { width: 140 } }).setOrigin(0.5, 1).setResolution(3).setDepth(99990).setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 1, y: y - 4, duration: 500, yoyo: true, hold: 2600, onComplete: () => t.destroy() });
+  }
+  /** The plea of a grieving shade: what it asks, said once; the bones laid somewhere on this stretch of ground. */
+  makePlea(a: Animal): GhostPlea {
+    const kinds: GhostPlea["kind"][] = ["pour", "bones", "ring"], kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const pl: GhostPlea = { key: this.groundKey(), name: a.shade!, kind, due: G.dayNumber + PLEA_NIGHTS, state: "asked" };
+    if (kind === "pour") pl.item = pick(["Wine", "Milk", "Honey"]);
+    if (kind === "bones") for (let i = 0; i < 30; i++) { // where the beasts left them, a little way off
+      const ang = Math.random() * Math.PI * 2, r = rand(70, 170), x = a.sprite.x + Math.cos(ang) * r, y = a.sprite.y + Math.sin(ang) * r;
+      if (x > 32 && y > 32 && x < this.physics.world.bounds.width - 32 && y < this.physics.world.bounds.height - 32 && this.depthAt(x, y) === 0 && !this.blockedAt(x, y)) { pl.bones = [Math.round(x), Math.round(y)]; break; }
+    }
+    if (kind === "bones" && !pl.bones) { pl.kind = "pour"; pl.item = "Wine"; }
+    if (kind === "ring") G.addOrDrop("ShadeRing", 1);
+    (G.data.ghostPleas ??= []).push(pl);
+    if (pl.bones) this.placeBones(pl);
+    return pl;
+  }
+  /** The bones of a shade who asked for burial: a heap you can gather, on its own stretch of ground. */
+  placeBones(pl: GhostPlea) {
+    if (!pl.bones || G.count("ShadeBones") || pl.state !== "asked" || pl.key !== this.groundKey()) return;
+    if (this.boneImgs.get(pl.name)?.active) return;
+    const [x, y] = pl.bones, img = this.add.image(x, y, "items", "ShadeBones").setDepth(2).setAlpha(0.9); this.boneImgs.set(pl.name, img);
+    const t: Target = { x, y, get label() { return img.active ? "Gather the bones" : ""; }, act: () => {
+      if (!img.active) return;
+      img.destroy(); G.addOrDrop("ShadeBones", 1); G.note("dead");
+      G.say(`Bones, gnawed and scattered, half sunk in the grass: all that's left of ${pl.name}. You gather them into a cloth. (Lay them in the earth where the shade walks.)`);
+    } };
+    this.targets.push(t);
+  }
+  /** A shade laid to rest by what you did for it: gone for good, and grateful. */
+  laidToRest(a: Animal | undefined, pl: GhostPlea, how: string) {
+    pl.state = "atrest";
+    const rec = shadeRec(pl.key); (rec.rest ??= []).includes(pl.name) || rec.rest.push(pl.name);
+    const v = G.addFavor("Hades", 1, 4), silver = a ? 6 + Math.floor(Math.random() * 15) : 0; G.data.silver += silver; G.moved(0.5, `the shade of ${pl.name} at rest`); G.note("dead");
+    if (!a) { const r = G.addRel("myrrhine", 1); return `${how}\n\nSomewhere out in the dark, the shade of ${pl.name} is at rest. (Hades ${v >= 0 ? "+" : ""}${v}; Myrrhine ${r})`; }
+    if (a) { a.appeased = true; this.tweens.add({ targets: a.sprite, alpha: 0, y: a.sprite.y - 10, duration: 2200, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } }); }
+    return `${how} The shade of ${pl.name} lets out a long breath, the first in a long time, and is not there any more. On the ground where it stood, a few old coins, as if left for you. (+${silver} silver; Hades ${v >= 0 ? "+" : ""}${v})`;
+  }
   /** Speak to a shade that lets you near: who it was, an offering, and the Arts you know. */
   shadeTalk(a: Animal, said?: string) {
     if (!said) G.note("dead");
@@ -4019,11 +4175,31 @@ abstract class PlayScene extends Phaser.Scene {
       const n = this.addShadeFriend(a, held === "dish_melikraton" ? 2 : 1); G.moved(0.15, "the dead you feed", false, "shadeFed");
       this.shadeTalk(a, `${wisp ? "The light drinks it in and burns steadier." : `${name} bends over the ${ITEMS[held].name.toLowerCase()} and drinks the scent of it, and for a moment looks almost alive.`} (${wisp ? "the light" : name} knows you ${["not at all", "a little", "better", "well", "as a friend", "as its dearest friend"][n]})`);
     } });
+    // What keeps it from rest: ask, and do it, before the nights run out; a wronged shade can still be made amends to.
+    const plea = a.kind === "eidolon" && a.shade ? ghostPlea(this.groundKey(), a.shade) : undefined, gw = this.ghosts.get(a);
+    const venge = (a as Animal & { venge?: GhostPlea }).venge;
+    if (a.kind === "eidolon" && a.shade && !plea && !venge && gw?.way === "mourn") opts.push({ label: "Ask what keeps it from rest", fn: () => {
+      const pl = this.makePlea(a), left = PLEA_NIGHTS;
+      this.shadeTalk(a, pl.kind === "pour" ? `"When I died, no one poured for me. No ${ITEMS[pl.item!].name.toLowerCase()} on the earth, no name said. I am so thirsty." The shade's eyes find yours. "Pour ${ITEMS[pl.item!].name.toLowerCase()} for me, here, where I walk. Before ${left} nights are out. Promise me." (Bring ${ITEMS[pl.item!].name.toLowerCase()}, and speak to ${a.shade} again.)`
+        : pl.kind === "bones" ? `"The beasts dragged me off and left my bones in the open, ${compass(pl.bones![0] - a.sprite.x, pl.bones![1] - a.sprite.y)} of here. The rain falls on them. I can't rest with no earth over me." It points, and its hand is smoke. "Gather them, and lay them in the earth where I walk. Before ${left} nights are out."`
+        : `"There was someone. In ${HOME_VILLAGE}, or near it; I can't hold the name any more." The shade presses something cold into your hand: a ring. "Give it to the priestess. She'll know whose it was, and see it home. Before ${left} nights are out. Then I can go." (Shade's ring +1)`);
+    } });
+    if (plea?.state === "asked" && plea.kind === "pour" && G.count(plea.item!)) opts.push({ label: `Pour the ${ITEMS[plea.item!].name.toLowerCase()} for ${a.shade}`, fn: () => {
+      G.removeItem(plea.item!, 1); u.closeTalk(); G.say(this.laidToRest(a, plea, `You pour the ${ITEMS[plea.item!].name.toLowerCase()} on the earth, and say the name aloud: ${a.shade}.`));
+    } });
+    if (plea?.state === "asked" && plea.kind === "bones" && G.count("ShadeBones")) opts.push({ label: "Lay the bones in the earth", fn: () => {
+      if (G.data.fatigue > 85) { this.shadeTalk(a, "You're too tired to dig. Rest a little, and come back before the nights run out."); return; }
+      G.removeItem("ShadeBones", 1); G.addFatigue(10); u.closeTalk(); G.say(this.laidToRest(a, plea, `You scrape out a grave with your hands where the shade stands, lay the bones in it, cover them, and say the name: ${a.shade}. (Energy −10)`));
+    } });
+    if (venge && a.appeased) { const it = venge.item ?? "Wine"; if (G.count(it) >= 2) opts.push({ label: `Make amends: pour two ${ITEMS[it].name.toLowerCase()} for ${a.shade}`, fn: () => {
+      G.removeItem(it, 2); u.closeTalk(); G.say(this.laidToRest(a, venge, `You pour out twice what was asked, and beg ${a.shade}'s pardon for the nights it waited.`));
+    } }); }
     for (const id of ["speak", "guide", "binding"]) if (G.data.arts.includes(id) && ARTS[id]) opts.push({ label: `${ARTS[id].name} (a rite)`, fn: () => u.planRitual(ARTS[id]) });
     const lines = wisp
       ? ["The light hangs in the air before you, wavering. It seems to wait.", "The light dips toward the dark water, and back to you, as if it wanted to show you something.", "The light hums, almost. Where it has been, the reeds bow down."]
       : [`A whisper, from very near: "I am ${name}. I ${shadeDeath(name)}. No one poured for me."`, `"${name}," it says, as if to remind itself. "I was someone. I had a house, and a door, and a name on it."`, `"You came back," ${name} says. "The living forget. You don't."`, `"I would stay by you, if you asked it," ${name} says. "It is cold, being no one's."`];
-    const line = said ?? (wisp ? lines[Math.min(2, f)] : lines[Math.min(3, f)]);
+    const waiting = plea?.state === "asked" ? `"${pick(GHOST_MOAN[plea.kind])}" ${plea.due - G.dayNumber > 0 ? `(${plea.due - G.dayNumber + 1} nights left to do what it asked: ${plea.kind === "pour" ? `pour ${ITEMS[plea.item!].name.toLowerCase()} for it` : plea.kind === "bones" ? "lay its bones in the earth" : `take its ring to Myrrhine in ${HOME_VILLAGE}`}.)` : "(This is the last night.)"}` : "";
+    const line = said ?? (waiting || (wisp ? lines[Math.min(2, f)] : lines[Math.min(3, f)]));
     u.showTalk(wisp ? "A pale light over the marsh" : `The shade of ${name}`, `${wisp ? "the drowned dead's light" : `who ${shadeDeath(name)}`} · ${["a stranger to you", "knows you a little", "knows you", "would be bound by you, willingly", "a friend among the dead", "your dearest friend among the dead"][f]}`, line, opts);
   }
   appease(a: Animal) {
@@ -6351,6 +6527,8 @@ abstract class PlayScene extends Phaser.Scene {
 
   kill(a: Animal) {
     if (this.overcome(a)) return;
+    const venge = (a as Animal & { venge?: GhostPlea }).venge;
+    if (venge) { venge.state = "slain"; this.time.delayedCall(400, () => G.say(`The shade of ${venge.name} tears apart like mist in a wind. It will not come for you again; nor will it ever rest.`)); }
     if (!isDead(a.kind) && !isShade(a.kind) && a.kind !== "lampad" && !a.bound) this.bodies.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, at: G.absHour });
     const known = G.lore(a.kind) >= 1;
     G.note("kill"); G.note(`kill:${a.kind}`);
@@ -6614,6 +6792,7 @@ abstract class PlayScene extends Phaser.Scene {
       this.footing(a, dt);
     }
     else for (const a of this.animals) a.sprite.setVelocity(0, 0);
+    if (!this.paused) this.ghostTick(dt); // (after the rest, so the dead have the last word on where they go)
   }
 }
 
@@ -18916,6 +19095,12 @@ class UIScene extends Phaser.Scene {
     if (sv) opts.push({ label: sv[0], fn: () => this.openTrader(v.id, v.name, sv[1], sv[2], v.id) });
     if (v.id === "theron") opts.push({ label: "Ask about livestock", fn: () => this.livestock(v) });
     if (v.id === "lykos") this.smithOptions(v, opts);
+    const ringPlea = v.id === "myrrhine" && G.count("ShadeRing") ? (G.data.ghostPleas ?? []).find((pl) => pl.kind === "ring" && (pl.state === "asked" || pl.state === "failed")) : undefined;
+    if (ringPlea) opts.push({ label: `Give her the ring of the shade of ${ringPlea.name}`, fn: () => {
+      G.removeItem("ShadeRing", 1); const late = ringPlea.state === "failed";
+      const words = this.play()?.laidToRest(undefined, ringPlea, `Myrrhine turns the ring over, and her face changes. "I know whose this was. There's a family in the lane by the mill who have waited a long time for word." She closes her hand on it. "I'll take it to them tonight, and we'll pour for ${ringPlea.name} together.${late ? " Late, but not too late, I hope." : ""}"`) ?? "";
+      this.talkTo(v, words);
+    } });
     if (v.id === "myrrhine" && !G.data.arts.includes("hospitality") && teachNear(rec.rel, ARTS.hospitality.teachAt)) opts.push({ label: "Ask her to teach you an Art", fn: () => {
       if (rec.rel < ARTS.hospitality.teachAt) { this.talkTo(v, `"The Arts are not for strangers. Come to know me better first." (Friendship +${ARTS.hospitality.teachAt} needed)`); return; }
       G.data.arts.push("hospitality"); G.practice("ritual", 10, true);

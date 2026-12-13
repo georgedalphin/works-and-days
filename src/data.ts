@@ -591,3 +591,7 @@ export const CAVE_LEVELS = 2;
 
 /** Your own village, just below the farm: Hesiod's Askra, under Helicon ("bad in winter, hard in summer, good at no time", he says). */
 export const HOME_VILLAGE = "Askra";
+
+// The grieving dead's errands: a shade's ring for the priestess to see home, and bones to lay in the earth.
+ITEMS.ShadeRing = { id: "ShadeRing", name: "Shade's ring", greek: "daktylios", value: 0, kind: "find", desc: "A dead soul's ring, cold to the touch. Take it to Myrrhine, the priestess at Askra, and she will see it given to the dead one's kin." };
+ITEMS.ShadeBones = { id: "ShadeBones", name: "Unburied bones", greek: "ostea", value: 0, kind: "find", desc: "Bones the beasts left in the open, wrapped in a cloth. Lay them in the earth where their shade walks." };

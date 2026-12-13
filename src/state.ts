@@ -121,6 +121,8 @@ export const STORAGE = new Set(["Chest", "Shelves"]);
 /** Something you set down and left lying (PlayScene.dropFromPack). */
 export interface DroppedThing { id: string; qty: number; q?: number; x: number; y: number }
 
+/** A shade's plea: where it walks (screen key) and its name, what it asked, by when (day number), and how it stands. */
+export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" | "ring"; item?: string; bones?: [number, number]; due: number; state: "asked" | "atrest" | "failed" | "slain" }
 export interface SaveData {
   seed: number;
   year: number;
@@ -245,6 +247,10 @@ export interface SaveData {
   farmPicked: Record<string, number>;
   npc: Record<string, { rel: number; talked: number; gifted: number; wary?: number; hugged?: number; played?: number; treat?: number; secret?: boolean; relPts?: number; close?: boolean; named?: number; opened?: number; visited?: number; visits?: number }>;
   /** Today's plan of who in the village means to come up to the farm, and when (built the first time you're on the farm each day). */
+  /** What the grieving dead asked of you: pour for them, bury their bones, take their ring to the priestess; and whether you did. */
+  ghostPleas?: GhostPlea[];
+  /** The night (day number) a vengeful shade was last rolled for, so it comes at most once a night. */
+  vengeNight?: number;
   visitPlan?: { day: number; due: { id: string; hour: number; state: "due" | "came" | "missed" }[] };
   stranger: { kind: number; god: string; arrived: number; hosted: boolean; sensed: boolean } | null;
   tools: Record<string, number>; // tool levels from the smith (1 = as you started)
@@ -375,7 +381,7 @@ export interface SaveData {
   /** Recipes you've heard part of: recipe key → which of its needs you were told. */
   heard?: Record<string, number[]>;
   /** The dead of each place: their names, how well each knows you, and when they were last laid to rest there. */
-  shades?: Record<string, { names: string[]; friend: Record<string, number>; laid?: number; gifted?: Record<string, number> }>;
+  shades?: Record<string, { names: string[]; friend: Record<string, number>; laid?: number; gifted?: Record<string, number>; rest?: string[] }>;
   /** A shade bound to you (it follows you by night) or to your homestead (it guards it by night); willing or enthralled. */
   boundShade?: { name: string; willing: boolean; to: "self" | "farm"; since: number } | null;
   /** A carcass raised by the forbidden art: it serves until the hour it falls to dust. */
