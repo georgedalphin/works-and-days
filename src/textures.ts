@@ -1664,7 +1664,7 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   for (let k = 0; k < 8; k++) hm.add(k, 0, k * 16, 0, 16, 12);
   // The Mormolyke: a gaunt grey shape, too-long arms, a wild mane, pale eyes; frame 1 reaching.
-  canvasTex(scene, "mormolyke", 32, 16, (c) => {
+  const mor = canvasTex(scene, "mormolyke", 32, 16, (c) => {
     for (const o of [0, 16]) { const f = o ? 1 : 0, D = "#2e2a30", M = "#4a4450", E = "#e8f0c8";
       px(c, o + 4, 14, 8, 2, "rgba(0,0,0,0.3)");
       px(c, o + 5, 0, 6, 3, "#1a1618"); px(c, o + 4, 1, 1, 4, "#1a1618"); px(c, o + 11, 1, 1, 4, "#1a1618"); // the mane
@@ -1674,8 +1674,9 @@ export function makeTextures(scene: Phaser.Scene) {
       px(c, o + 6, 11, 1, 4, D); px(c, o + 9, 11, 1, 4, D);
     }
   });
+  mor.add(0, 0, 0, 0, 16, 16); mor.add(1, 0, 16, 0, 16, 16);
   // A sown man: bronze helm and breastplate, round shield, spear; frame 1 stepping.
-  canvasTex(scene, "spartos", 32, 16, (c) => {
+  const spa = canvasTex(scene, "spartos", 32, 16, (c) => {
     for (const o of [0, 16]) { const f = o ? 1 : 0, Br = "#c8a050", Bd = "#8a6a2a", Sk = "#b07850";
       px(c, o + 4, 14, 8, 2, "rgba(0,0,0,0.25)");
       px(c, o + 6, 0, 4, 1, "#b0412f"); px(c, o + 6, 1, 4, 3, Br); px(c, o + 7, 2, 1, 1, "#1a1210"); px(c, o + 6, 3, 1, 1, Bd); // crest, helm
@@ -1685,8 +1686,9 @@ export function makeTextures(scene: Phaser.Scene) {
       px(c, o + 12, 0, 1, 14, "#6a4a2a"); px(c, o + 11, 0, 3, 1, "#c8c8c0"); px(c, o + 10, 6, 2, 1, Sk); // spear
     }
   });
+  spa.add(0, 0, 0, 0, 16, 16); spa.add(1, 0, 16, 0, 16, 16);
   // An Erinys: black wings, a dark robe, red eyes, serpents in her hair, a scourge; frame 1 wings up.
-  canvasTex(scene, "erinys", 32, 16, (c) => {
+  const eri = canvasTex(scene, "erinys", 32, 16, (c) => {
     for (const o of [0, 16]) { const f = o ? 1 : 0, W = "#1a1418", R = "#3a1e2a", Sk = "#8a8a7a";
       px(c, o + 4, 15, 8, 1, "rgba(0,0,0,0.25)");
       if (f) { px(c, o + 0, 1, 5, 4, W); px(c, o + 11, 1, 5, 4, W); px(c, o + 1, 0, 2, 1, W); px(c, o + 13, 0, 2, 1, W); }
@@ -1697,6 +1699,7 @@ export function makeTextures(scene: Phaser.Scene) {
       px(c, o + 11, 6, 1, 1, Sk); px(c, o + 12, 7, 1, 1, "#6a4a2a"); px(c, o + 13, 8 - f, 1, 3, "#6a4a2a"); // the scourge
     }
   });
+  eri.add(0, 0, 0, 0, 16, 16); eri.add(1, 0, 16, 0, 16, 16);
   // A felled skeleton: a heap of bones, the skull on top.
   canvasTex(scene, "boneheap", 16, 10, (c) => {
     const B = "#e4dcc4", S = "#9c947c";
