@@ -4,7 +4,7 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake";
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -52,6 +52,12 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   lampad: { name: "lampad", walk: 6, flee: 0, scare: 0, idle: [2, 5], body: [8, 6, 4, 9], frameRate: 3, aggression: 1, charge: 50, damage: 5, notice: 70, temper: "defender" },
   // Wandering monsters (AEGIS Terata). The centaur gallops; the dead march and never tire.
   centaur: { name: "centaur", walk: 26, flee: 0, scare: 0, idle: [1, 3], body: [14, 6, 5, 16], frameRate: 8, aggression: 5, charge: 118, damage: 13, notice: 120, giveUp: 320, temper: "hunter" },
+  // The bogey of the dark (main.ts mormoTick): comes wearing a trusted face, then fills you with a terror that roots you.
+  mormolyke: { name: "mormolyke", walk: 14, flee: 0, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 11], frameRate: 5, aggression: 9, charge: 70, damage: 9, notice: 110, giveUp: 600, temper: "hunter" },
+  // A sown man risen hostile from a drakon's tooth: a soldier's skill and a newborn's frenzy.
+  spartos: { name: "sown man", walk: 22, flee: 0, scare: 0, idle: [1, 3], body: [8, 5, 4, 11], frameRate: 6, aggression: 12, charge: 82, damage: 9, notice: 200, giveUp: 900, temper: "hunter" },
+  // The Erinyes (main.ts furyTick): three winged hunters of the proud, relentless.
+  erinys: { name: "Erinys", walk: 30, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 5, 4, 10], frameRate: 8, aggression: 12, charge: 112, damage: 8, notice: 400, giveUp: 5000, temper: "hunter" },
   skeleton: { name: "skeleton", walk: 12, flee: 0, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 11], frameRate: 5, aggression: 6, charge: 36, damage: 10, notice: 96, giveUp: 600, temper: "hunter" },
   empousa: { name: "empousa", walk: 18, flee: 0, scare: 0, idle: [1, 3], body: [8, 5, 4, 11], frameRate: 4, aggression: 6, charge: 74, damage: 12, notice: 110, giveUp: 300, temper: "hunter" },
   bird: { name: "bird", walk: 0, flee: 85, scare: 40, idle: [0.6, 2], body: [4, 3, 6, 10], frameRate: 12, aggression: 0, charge: 0, damage: 0, flies: true },
@@ -136,7 +142,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
+export const SURE_FOOTED = new Set<string>(["erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 
@@ -155,7 +161,7 @@ const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: num
  */
 const FLURRY: Record<string, [number, number]> = {
   wolf: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
-  strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
+  erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
 };
 const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
 /** A quick follow-up's wind-up: this much of the first's, never under a fifth of a second. */
@@ -168,6 +174,7 @@ export const FIGHT: Record<string, FightStyle> = {
   bear: STYLE([1, 2], ["display", "circle"], 0.6, 1.25, 40), // rears up, swipes the air
   lion: STYLE([1, 2], ["circle", "display"], 0.45, 1.5, 46), // low and circling, then the pounce
   deer: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ibex: STYLE([1, 2], ["display", "dart"], 0.5, 1.4, 40), ram: STYLE([1, 2], ["display", "dart"], 0.5, 1.45, 44), // head down, stamping
+  mormolyke: STYLE([1, 2], ["circle", "display"], 0.5, 1.3, 40), spartos: STYLE([1, 1], ["circle", "dart"], 0.45, 1.3, 36), erinys: STYLE([1, 2], ["circle", "dart"], 0.35, 1.5, 46),
   skeleton: STYLE([1, 2], ["circle", "display"], 0.5, 1.2, 34), eidolon: STYLE([2, 3], ["circle", "dart"], 0.4, 1.3, 36), // lurching; drifting in and out
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
   nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), gcrab: STYLE([1, 2], ["circle", "display"], 0.6, 1.3, 40), gscorpion: STYLE([1, 2], ["circle", "display"], 0.55, 1.4, 42), gsnake: STYLE([0, 1], ["display", "circle"], 0.45, 1.6, 40), drakon: STYLE([1, 2], ["display", "circle"], 0.55, 1.6, 40), ladon: STYLE([1, 2], ["display", "circle"], 0.5, 1.6, 40), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
@@ -277,9 +284,9 @@ export class Animal {
   update(dt: number, player: { x: number; y: number }, scareMult: number) {
     const s = this.sprite, d = this.def;
     if (this.state === "dead") return;
-    if (this.state === "gone") {
+    if (this.state === "gone") { // (a bird flown off settles again somewhere in its range; anything else sent away stays away)
       this.timer -= dt;
-      if (this.timer <= 0) this.settle();
+      if (this.timer <= 0 && SPECIES[this.kind].flies) this.settle();
       return;
     }
     if (this.sleepT > 0) { this.sleepT -= dt; s.setVelocity(0, 0); this.state = "idle"; this.timer = 1; if (this.sleepT <= 0) { this.rolled = false; s.clearTint(); } return; }

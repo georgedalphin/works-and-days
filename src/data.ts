@@ -442,6 +442,7 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   chimaera: { hp: 72, size: 13, drops: [["ChimaeraGland", 1], ["LionPelt", 1], ["Horn", 2], ["SnakeSkin", 1]] },
   stymphalian: { hp: 8, size: 6, drops: [["Copper", 1], ["StymphalianFeather", 1], ["Feather", 1]] },
   strix: { hp: 8, size: 6, drops: [["Feather", 2]] },
+  mormolyke: { hp: 12, size: 7, drops: [] }, spartos: { hp: 12, size: 7, drops: [["Arrowhead", 1]] }, erinys: { hp: 14, size: 7, drops: [] },
   skiophos: { hp: 2, size: 5, drops: [] },
   melankyos: { hp: 20, size: 7, drops: [] },
   skeleton: { hp: 14, size: 7, drops: [] },
@@ -595,3 +596,6 @@ export const HOME_VILLAGE = "Askra";
 // The grieving dead's errands: a shade's ring for the priestess to see home, and bones to lay in the earth.
 ITEMS.ShadeRing = { id: "ShadeRing", name: "Shade's ring", greek: "daktylios", value: 0, kind: "find", desc: "A dead soul's ring, cold to the touch. Take it to Myrrhine, the priestess at Askra, and she will see it given to the dead one's kin." };
 ITEMS.ShadeBones = { id: "ShadeBones", name: "Unburied bones", greek: "ostea", value: 0, kind: "find", desc: "Bones the beasts left in the open, wrapped in a cloth. Lay them in the earth where their shade walks." };
+
+// Teeth from the slain drakon of Ares' grove: sown in a furrow and watered, armed men rise (main.ts FarmScene.riseSpartos).
+ITEMS.DrakonTeeth = { id: "DrakonTeeth", name: "Drakon's teeth", greek: "odontes drakontos", value: 0, kind: "find", desc: "Long curved fangs from the drakon of Ares. Sow one in a tilled furrow at home and water it, and an armed man will rise from the earth: most will serve you; some will not." };

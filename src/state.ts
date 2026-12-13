@@ -251,6 +251,12 @@ export interface SaveData {
   ghostPleas?: GhostPlea[];
   /** The night (day number) a vengeful shade was last rolled for, so it comes at most once a night. */
   vengeNight?: number;
+  /** The nights the Mormolyke and the Furies were last rolled for (once a night each). */
+  mormoNight?: number; furyNight?: number;
+  /** The night the Furies are out after you (they follow from place to place until driven off or dawn). */
+  furyHunt?: number;
+  /** Drakon's teeth sown in the farm's furrows, waiting for water. */
+  sownTeeth?: [number, number][];
   visitPlan?: { day: number; due: { id: string; hour: number; state: "due" | "came" | "missed" }[] };
   stranger: { kind: number; god: string; arrived: number; hosted: boolean; sensed: boolean } | null;
   tools: Record<string, number>; // tool levels from the smith (1 = as you started)
