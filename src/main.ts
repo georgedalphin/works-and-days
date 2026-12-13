@@ -813,6 +813,8 @@ const GHOST_BLINK_EVERY: [number, number] = [2.2, 4], GHOST_BLINK = 0.75, GHOST_
 const GHOST_SWOOP_EVERY: [number, number] = [5, 9], GHOST_FRIGHT = 3;
 /** Nights to do what a grieving shade asks; the chance a wronged one comes for you on a given night. */
 const PLEA_NIGHTS = 3, GHOST_VENGE = 0.45;
+/** A grieving shade drifts about the place it rose: this far at most, this slowly (px, px/s). */
+const GHOST_DRIFT = 56, GHOST_DRIFT_PACE = 9;
 const GHOST_MOAN: Record<GhostPlea["kind"] | "none", string[]> = {
   none: ["Who will say my name...", "So cold. So cold.", "I had a door, once...", "Ohhh...", "No one poured for me...", "Is it morning? It is never morning."],
   pour: ["So thirsty...", "Pour for me...", "Say my name over the cup..."],
@@ -4032,7 +4034,7 @@ abstract class PlayScene extends Phaser.Scene {
    * through you for a cold fright, and drifts off), or the grieving (it keeps one place and laments, and will tell you
    * what keeps it from rest). A shade that asked something of you and was failed comes back for you, wrathful.
    */
-  ghosts = new Map<Animal, { way: "wrath" | "flit" | "mourn" | "calm"; t: number; blinkT: number; blink: number; moved: boolean; ang: number; dir: number; r: number; swoop: number; swoopT: number; hitAt: number; sayT: number; life: number; venge?: GhostPlea; blinks?: number }>();
+  ghosts = new Map<Animal, { way: "wrath" | "flit" | "mourn" | "calm"; t: number; blinkT: number; blink: number; moved: boolean; ang: number; dir: number; r: number; swoop: number; swoopT: number; hitAt: number; sayT: number; life: number; venge?: GhostPlea; blinks?: number; ax?: number; ay?: number; wx?: number; wy?: number; wanderT?: number }>();
   frightSaid = -1e9;
   ghostTick(dt: number) {
     const p = this.player, now = this.time.now;
@@ -4092,7 +4094,17 @@ abstract class PlayScene extends Phaser.Scene {
         }
         a.state = "walk"; a.timer = 1;
       } else if (g.way === "mourn") {
-        a.sprite.setVelocity(0, Math.sin(g.t * 1.3) * 3); a.state = "idle"; a.timer = 2;
+        // It drifts: slowly, aimlessly, round the place where it rose, bobbing as it goes, never far.
+        g.ax ??= a.sprite.x; g.ay ??= a.sprite.y;
+        if ((g.wanderT = (g.wanderT ?? 0) - dt) <= 0 || g.wx === undefined) {
+          g.wanderT = rand(3.5, 7); const ang = Math.random() * Math.PI * 2, r = rand(8, GHOST_DRIFT);
+          let wx = g.ax + Math.cos(ang) * r, wy = g.ay + Math.sin(ang) * r * 0.7;
+          if (this.depthAt(wx, wy) > 0 || this.blockedAt(wx, wy)) { wx = g.ax; wy = g.ay; }
+          g.wx = wx; g.wy = wy;
+        }
+        const mx = g.wx! - a.sprite.x, my = g.wy! - a.sprite.y, md = Math.hypot(mx, my), sp = md < 2 ? 0 : Math.min(GHOST_DRIFT_PACE, md * 0.8);
+        a.sprite.setVelocity(md ? mx / md * sp : 0, (md ? my / md * sp : 0) + Math.sin(g.t * 1.3) * 3);
+        a.state = "idle"; a.timer = 2;
         if ((g.sayT -= dt) <= 0 && d < 220) {
           g.sayT = rand(6, 11);
           const plea = a.shade ? ghostPlea(this.groundKey(), a.shade) : undefined;
