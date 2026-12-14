@@ -731,6 +731,27 @@ export function makeTextures(scene: Phaser.Scene) {
     if (f === 0) { px(c, o + 6, 15, 5, 1, "rgba(0,0,0,0.2)"); px(c, o + 7, 10, 1, 5, "#6b6050"); px(c, o + 9, 10, 1, 5, "#6b6050"); px(c, o + 5, 5, 6, 5, "#a8b0b8"); px(c, o + 10, 1, 1, 5, "#c8ccd0"); px(c, o + 10, 0, 3, 2, "#d8dce0"); px(c, o + 13, 1, 3, 1, "#d8a030"); px(c, o + 11, 0, 1, 1, "#1a1a1a"); }
     else { px(c, o + 4, 7, 7, 2, "#a8b0b8"); px(c, o + 0, 4, 6, 2, "#8a929a"); px(c, o + 10, 4, 6, 2, "#8a929a"); px(c, o + 11, 6, 3, 1, "#c8ccd0"); px(c, o + 14, 6, 2, 1, "#d8a030"); }
   });
+  // ---- blood on the ground (Dec 14): small splashes where blows land, and pools spreading where the fallen lie ----
+  canvasTex(scene, "blood", 24, 8, (c) => { // three splashes, 8×8 frames
+    const D = "#6a1010", R = "#8a1a14";
+    const sp: [number, number, number, number, string][][] = [
+      [[3, 3, 2, 2, R], [1, 4, 1, 1, D], [6, 2, 1, 1, D], [5, 5, 1, 1, R]],
+      [[2, 3, 3, 1, R], [3, 2, 1, 3, D], [6, 4, 1, 1, R], [0, 2, 1, 1, D], [4, 6, 1, 1, D]],
+      [[3, 3, 1, 2, D], [4, 4, 2, 1, R], [1, 1, 1, 1, R], [6, 6, 1, 1, D], [6, 1, 1, 1, D]],
+    ];
+    sp.forEach((f, i) => { for (const [x, y, w, h, col] of f) px(c, i * 8 + x, y, w, h, col); });
+  });
+  scene.textures.get("blood").add(0, 0, 0, 0, 8, 8); scene.textures.get("blood").add(1, 0, 8, 0, 8, 8); scene.textures.get("blood").add(2, 0, 16, 0, 8, 8);
+  canvasTex(scene, "bloodpool", 54, 10, (c) => { // a pool spreading, in three steps, 18×10 frames
+    const rows = [[[4, 6], [3, 8], [4, 7]], [[3, 10], [1, 14], [2, 13], [4, 9]], [[3, 12], [1, 15], [0, 17], [1, 16], [3, 12], [6, 5]]];
+    rows.forEach((rr, i) => {
+      const y0 = 5 - Math.ceil(rr.length / 2);
+      rr.forEach(([x, w], j) => { px(c, i * 18 + x, y0 + j, w, 1, "#5e0e0e"); if (w > 4) px(c, i * 18 + x + 1, y0 + j, Math.max(1, w - 3), 1, "#721414"); });
+      px(c, i * 18 + 6 + i, y0 + 1, 2, 1, "#8a2a22"); // a glint on it
+      if (i) { px(c, i * 18 + (i === 1 ? 16 : 17), y0 + 2, 1, 1, "#5e0e0e"); px(c, i * 18 + 1, y0 + rr.length, 1, 1, "#5e0e0e"); }
+    });
+  });
+  for (let i = 0; i < 3; i++) scene.textures.get("bloodpool").add(i, 0, i * 18, 0, 18, 10);
   // ---- the beasts of the myths (Dec 14) ----
   // A swan on the water (frame 0: afloat, the neck curved; frame 1: in flight, long-necked, great white wings).
   strip("swan", (c, o, f) => {

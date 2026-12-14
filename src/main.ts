@@ -107,6 +107,9 @@ const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
+/** What has no blood to spill: the dead, spirits, bronze, and things with shells (bloodSplash, bloodPool). */
+const BLOODLESS = new Set<string>(["skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
+const bleeds = (k: string) => !BLOODLESS.has(k);
 /** What a brigand fights with, as an item (rout, brigandLoot). */
 const BRIGAND_WEAPON: Record<string, string> = { club: "Club", spear: "spear", bow: "bow", sword: "sword" };
 /** Cheap armour and clothes a brigand might have on (brigandLoot), with their weights. */
@@ -3342,6 +3345,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.warded("Ares") && dmg > 0) dmg = Math.max(1, Math.floor(dmg / 2)); // Ares turns the blow
     if (hit.turned) SOUND.sfx("chop");
     G.heal(-dmg); G.addFatigue(2);
+    if (dmg > 0 && harmOf(a.kind) !== "uncanny" && Math.random() < 0.45) this.bloodSplash(this.player.x + (Math.random() - 0.5) * 8, this.player.y + 8);
     if (a.kind === "erinys" && dmg > 0) G.moved(FURY_LASH, "the Furies' scourge"); // their lash drives you toward madness
     if (G.warded("Ares")) G.data.vitality = Math.max(1, G.data.vitality);
     this.invuln = a.flurryLeft > 0 ? 0.45 : 1; this.knock = 0.22; // (in a flurry the next bite comes quick, and can land)
@@ -3979,6 +3983,7 @@ abstract class PlayScene extends Phaser.Scene {
   stopUntil = 0;
   hitFx(a: Animal, heavy: boolean) {
     const s = a.sprite;
+    if (bleeds(a.kind) && Math.random() < (heavy ? 0.8 : 0.45)) this.bloodSplash(s.x + (Math.random() - 0.5) * 8, s.y + 4 + Math.random() * 4);
     s.setTintFill(0xffffff); this.time.delayedCall(60, () => { if (s.active && a.state !== "dead") { s.setTint(0xff8080); this.time.delayedCall(140, () => s.active && a.state !== "dead" && s.clearTint()); } });
     const ms = heavy ? 85 : 45, now = performance.now();
     if (now > this.stopUntil) { this.stopUntil = now + ms; this.physics.world.pause(); this.time.delayedCall(ms, () => { if (this.physics?.world) this.physics.world.resume(); }); }
@@ -6629,7 +6634,30 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   /** Bring a creature down, and tell the scene it was slain (unless it only fell apart for now: see collapse). */
-  slay(a: Animal) { this.kill(a); if (!this.heaps.has(a)) this.creatureEvent(a, "slain"); }
+  slay(a: Animal) {
+    const x = a.sprite.x, y = a.sprite.y, size = QUARRY[a.kind]?.size ?? 5;
+    this.kill(a); if (!this.heaps.has(a)) this.creatureEvent(a, "slain");
+    if (bleeds(a.kind) && size >= 5 && Math.random() < 0.75) this.bloodPool(x, y + 5, size); // where it fell
+  }
+
+  // ---------------------------------------------------------------- blood on the ground (Dec 14)
+  /** A few drops where a blow lands: flat on the ground, gone in half a minute. Not on water. */
+  bloodSplash(x: number, y: number) {
+    if (this.depthAt(x, y) > 0) return;
+    const b = this.add.image(Math.round(x), Math.round(y), "blood", Math.floor(Math.random() * 3)).setDepth(y - 14).setAlpha(0.7).setFlipX(Math.random() < 0.5);
+    this.bloodFade(b, 26 + Math.random() * 8);
+  }
+  /** A pool where someone fell, spreading a little over a second or so; bigger for a bigger beast. Not on water. */
+  bloodPool(x: number, y: number, size = 7) {
+    if (this.depthAt(x, y) > 0) return;
+    const b = this.add.image(Math.round(x), Math.round(y), "bloodpool", 0).setDepth(y - 14).setAlpha(0.62).setFlipX(Math.random() < 0.5).setScale(size >= 10 ? 1.3 : 1);
+    this.time.delayedCall(450, () => b.active && b.setFrame(1)); this.time.delayedCall(1100, () => b.active && b.setFrame(2));
+    this.bloodFade(b, 30 + Math.random() * 6);
+  }
+  /** Soaks away: after a while it fades out over a few seconds. */
+  bloodFade(b: Phaser.GameObjects.Image, secs: number) {
+    this.time.delayedCall(secs * 1000, () => { if (b.active) this.tweens.add({ targets: b, alpha: 0, duration: 3500, onComplete: () => b.destroy() }); });
+  }
   // ---------------------------------------------------------------- the bogey, and the Furies
   frozenT = 0;
   /** The night (counted like vengeNight) the Mormolyke and the Furies were last rolled for here. */
