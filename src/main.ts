@@ -12294,6 +12294,16 @@ class WildScene extends PlayScene {
    * Who depends on the land: shepherds on the plains, a root-cutter in the marsh, a hermit in the badlands.
    * The hut is rolled once, when the screen is first made, and stays.
    */
+  /**
+   * Whether a box of tiles (inclusive) falls on this screen's landmark: its ground and anything built there, with a
+   * margin. A farm or a hut is laid out clear of it (a barn once stood on a farm's fold).
+   */
+  landmarkClash(x0: number, y0: number, x1: number, y1: number) {
+    const lm = this.lm; if (!lm) return false;
+    const k = { x0: lm.x - lm.def.r - 2, y0: lm.y - lm.def.r - 2, x1: lm.x + lm.def.r + 2, y1: lm.y + lm.def.r + 2 };
+    for (const b of lm.def.build ?? []) { const bx = lm.x + (b.dx ?? 0), by = lm.y + (b.dy ?? 0); k.x0 = Math.min(k.x0, bx - 5); k.x1 = Math.max(k.x1, bx + 5); k.y0 = Math.min(k.y0, by - 5); k.y1 = Math.max(k.y1, by + 4); }
+    return x0 <= k.x1 && x1 >= k.x0 && y0 <= k.y1 && y1 >= k.y0;
+  }
   setupHut() {
     this.hutFolk = [];
     if (this.rec.hut === undefined) {
@@ -12305,7 +12315,7 @@ class WildScene extends PlayScene {
         let at: [number, number] | null = null;
         for (let i = 0; i < 80 && !at; i++) {
           const tx = 5 + Math.floor(Math.random() * (WW - 12)), ty = 4 + Math.floor(Math.random() * (WH - 10));
-          if (Math.hypot(tx * TILE - this.player.x, ty * TILE - this.player.y) > 120 && this.objects.getTileAt(tx + 1, ty + 2)?.index !== T.WATER) at = [tx, ty];
+          if (Math.hypot(tx * TILE - this.player.x, ty * TILE - this.player.y) > 120 && this.objects.getTileAt(tx + 1, ty + 2)?.index !== T.WATER && (want || !this.landmarkClash(tx - 2, ty - 1, tx + 4, ty + 5))) at = [tx, ty];
         }
         if (at) this.rec.hut = { tx: at[0], ty: at[1], kind: kind.id, seed: Math.floor(Math.random() * 1e9), god: 1 + Math.floor(Math.random() * 12) <= GOD_CHANCE ? (kind.patron === "Hecate" ? "Hecate" : kind.patron) : "" };
       }
@@ -12313,6 +12323,9 @@ class WildScene extends PlayScene {
     const hut = this.rec.hut;
     if (!hut) return;
     const kind = HUT_KINDS.find((k) => k.id === hut.kind)!;
+    if (LANDMARKS[this.rec.feature]?.hut !== hut.kind && this.landmarkClash(hut.tx - 2, hut.ty - 1, hut.tx + 4, hut.ty + 5)) { // (an older save's hut, built over a landmark: moved clear)
+      for (let i = 0; i < 120; i++) { const tx = 5 + Math.floor(Math.random() * (WW - 12)), ty = 4 + Math.floor(Math.random() * (WH - 10)); if (this.objects.getTileAt(tx + 1, ty + 2)?.index !== T.WATER && !this.landmarkClash(tx - 2, ty - 1, tx + 4, ty + 5)) { hut.tx = tx; hut.ty = ty; break; } }
+    }
     // A clearing around the hut, kept clear.
     for (let y = hut.ty - 1; y <= hut.ty + 5; y++) for (let x = hut.tx - 2; x <= hut.tx + 4; x++) {
       const t = this.objects.getTileAt(x, y)?.index ?? -1;
@@ -12354,25 +12367,33 @@ class WildScene extends PlayScene {
    */
   setupFarmstead() {
     this.farmFolk = []; this.farmGoats = [];
+    // A landmark here keeps its ground (landmarkClash). A Farmhouse landmark is the farm itself, so the farm is laid out on it.
+    const lm = this.lm, clashes = (ox: number, oy: number, w: number, h: number) => !lm?.def.farm && this.landmarkClash(ox - 2, oy - 2, ox + w + 1, oy + h + 1);
+    const spotFor = (w: number, h: number): [number, number] | null => {
+      const ok = (ox: number, oy: number, near = true) => {
+        if (ox < 3 || oy < 3 || ox + w > WW - 3 || oy + h > WH - 3 || clashes(ox, oy, w, h)) return false;
+        if (near && Math.hypot((ox + w / 2) * TILE - this.player.x, (oy + h / 2) * TILE - this.player.y) < 110) return false;
+        for (let y = oy; y < oy + h; y++) for (let x = ox; x < ox + w; x++) {
+          const g = this.groundLayer?.getTileAt(x, y)?.index, o = this.objects.getTileAt(x, y)?.index ?? -1;
+          if (g === T.PATH || g === T.WATER || g === T.SHALLOW || o === T.WATER || o === T.SHALLOW || o === T.EDGE) return false;
+        }
+        return true;
+      };
+      if (lm?.def.farm) { const ox = Math.max(3, Math.min(WW - w - 3, lm.x - Math.floor(w / 2))), oy = Math.max(3, Math.min(WH - h - 3, lm.y - Math.floor(h / 2))); if (ok(ox, oy, false)) return [ox, oy]; }
+      for (let i = 0; i < 160; i++) { const ox = 3 + Math.floor(Math.random() * (WW - w - 6)), oy = 3 + Math.floor(Math.random() * (WH - h - 6)); if (ok(ox, oy)) return [ox, oy]; }
+      return null;
+    };
     if (this.rec.farm === undefined) {
       this.rec.farm = null;
-      if (this.rec.terrain === FARMLANDS && !this.rec.hut && !this.site && (G.data.wx || G.data.wy) && (Math.random() < FARM_CHANCE || LANDMARKS[this.rec.feature]?.farm)) {
+      if (this.rec.terrain === FARMLANDS && !this.rec.hut && !this.site && (G.data.wx || G.data.wy) && (Math.random() < FARM_CHANCE || LANDMARKS[this.rec.feature]?.farm || (globalThis as { FARM_SURE?: boolean }).FARM_SURE)) {
         const medium = Math.random() < MEDIUM_CHANCE, w = medium ? 19 : 13, h = medium ? 11 : 9;
         const kind = FARM_KIND_IDS[Math.floor(Math.random() * FARM_KIND_IDS.length)];
-        const ok = (ox: number, oy: number) => {
-          if (Math.hypot((ox + w / 2) * TILE - this.player.x, (oy + h / 2) * TILE - this.player.y) < 110) return false;
-          for (let y = oy; y < oy + h; y++) for (let x = ox; x < ox + w; x++) {
-            const g = this.groundLayer?.getTileAt(x, y)?.index, o = this.objects.getTileAt(x, y)?.index ?? -1;
-            if (g === T.PATH || g === T.WATER || g === T.SHALLOW || o === T.WATER || o === T.SHALLOW || o === T.EDGE) return false;
-          }
-          return true;
-        };
-        let at: [number, number] | null = null;
-        for (let i = 0; i < 120 && !at; i++) { const ox = 3 + Math.floor(Math.random() * (WW - w - 6)), oy = 3 + Math.floor(Math.random() * (WH - h - 6)); if (ok(ox, oy)) at = [ox, oy]; }
+        const at = spotFor(w, h);
         if (at) this.rec.farm = { tx: at[0], ty: at[1], w, h, kind, size: medium ? "medium" : "small", second: medium ? pick(SECONDS[kind]) : undefined, seed: Math.floor(Math.random() * 1e9), rel: 0 };
       }
     }
     const f = this.rec.farm; if (!f) return;
+    if (clashes(f.tx, f.ty, f.w, f.h)) { const at = spotFor(f.w, f.h); if (at) [f.tx, f.ty] = at; } // (an older save's farm, laid over a landmark: moved clear)
     makeVillageProps(this);
     const r = rng(f.seed >>> 0), def = FARM_KINDS[f.kind], o = this.objects, gl = this.groundLayer!;
     // Clear the ground for it.
