@@ -107,6 +107,12 @@ const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
+/** What a brigand fights with, as an item (rout, brigandLoot). */
+const BRIGAND_WEAPON: Record<string, string> = { club: "Club", spear: "spear", bow: "bow", sword: "sword" };
+/** Cheap armour and clothes a brigand might have on (brigandLoot), with their weights. */
+const BRIGAND_WEAR: [string, number][] = [["Kynee", 3], ["Sandals", 3], ["Exomis", 2], ["Pelte", 2], ["Petasos", 1], ["LeatherShirt", 1]];
+/** The oddments of the road a brigand might carry (brigandLoot), with their weights. */
+const BRIGAND_ODDS: [string, number][] = [["Knife", 3], ["Waterskin", 2], ["Sling", 2], ["Torch", 2], ["Figs", 2], ["Olives", 1], ["Fibula", 2], ["Arrowhead", 2], ["Figurine", 1], ["Amber", 1], ["Cestus", 1], ["OldCoin", 1]];
 /** The gods' own creatures: to kill one angers its god (kill). */
 const HOLY_BEASTS: Record<string, { gods: [string, number][]; said: string; hubris?: number; why?: string }> = {
   swan: { gods: [["Apollo", -1]], said: "A swan, Apollo's bird. The god will not love you for it." },
@@ -16362,10 +16368,33 @@ class WildScene extends PlayScene {
     g.phase = "paid"; if (msg) G.say(msg);
     for (const a of g.foes) if (a.sprite.active && a.state !== "dead") { a.appeased = true; a.state = "idle"; this.runOff(a, 40); }
   }
+  /**
+   * What a dead brigand had on him: one thing, left where he fell. His weapon (unless he'd already thrown it down
+   * running), a few coins in his belt, a bit of cheap armour, or some oddment of the road.
+   */
+  brigandLoot(a: FigureFoe) {
+    const x = a.sprite.x + 4, y = a.sprite.y + 8, pole = a.routed ? undefined : a.folk?.extras?.pole, r = Math.random();
+    const weapon = pole === "bow" ? (Math.random() < 0.35 ? "bow" : "Arrow") : BRIGAND_WEAPON[pole ?? ""];
+    const pickW = (t: [string, number][]) => { let n = Math.random() * t.reduce((m, [, w]) => m + w, 0); for (const [id, w] of t) if ((n -= w) <= 0) return id; return t[0][0]; };
+    if (weapon && r < 0.35) { this.dropItem(weapon, weapon === "Arrow" ? 3 + Math.floor(Math.random() * 4) : 1, x, y); return; }
+    if (r < 0.6) { this.dropCoins(2 + Math.floor(Math.random() * 9), x, y); return; }
+    const id = r < 0.75 ? pickW(BRIGAND_WEAR) : pickW(BRIGAND_ODDS);
+    this.dropItem(id, id === "Arrowhead" || id === "Figs" || id === "Olives" ? 2 + Math.floor(Math.random() * 3) : 1, x, y);
+  }
+  /** A few silver coins lying on the ground (a dead man's belt pouch): walk over them and they're yours. */
+  dropCoins(n: number, x: number, y: number) {
+    const g = this.add.image(x, y, "glint").setScale(0.6).setDepth(y - 10);
+    this.tweens.add({ targets: g, alpha: 0.45, duration: 500, yoyo: true, repeat: -1 });
+    const ev = this.time.addEvent({ delay: 150, loop: true, callback: () => {
+      if (!g.active) { ev.remove(); return; }
+      if (Math.hypot(this.player.x - x, this.player.y + 6 - y) < 12) { g.destroy(); ev.remove(); G.data.silver += n; G.say(`A little belt pouch: ${n} silver.`); SOUND.sfx("grab"); }
+    } });
+  }
   rout(g: WayGroup, a: FigureFoe) {
     a.routed = true; a.appeased = true; a.state = "idle"; a.sprite.setVelocity(0, 0);
     const what = a.folk.extras.pole === "bow" ? "bow" : a.folk.extras.pole ?? "knife";
     G.say(`${a.folk.name} throws down his ${what} and runs for it!`);
+    const thrown = BRIGAND_WEAPON[a.folk.extras.pole ?? ""]; if (thrown) this.dropItem(thrown, 1, a.sprite.x + 6, a.sprite.y + 6); // (there it lies: yours, if you want it)
     this.runOff(a, 95);
   }
   /** Yielding in the fight: your purse thrown down in the road. */
@@ -16439,6 +16468,7 @@ class WildScene extends PlayScene {
     { const g0 = this.ways.find((x) => x.foes.includes(a as FigureFoe)); if ((a as FigureFoe).routed || g0?.phase === "paid" || g0?.phase === "quarter" || g0?.phase === "gaveup") G.earn("Hubris", 1, "you killed a man who had yielded", "Zeus"); }
     a.state = "dead"; a.sprite.setVelocity(0, 0).setAngle(90).setTint(0xc8b8a8); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false; this.chase.delete(a);
     G.say("The brigand goes down, and does not get up.");
+    this.brigandLoot(a as FigureFoe);
     const g = this.ways.find((x) => x.foes.includes(a as FigureFoe));
     if (g) for (const b of g.foes) if (b !== a && b.sprite.active && b.state !== "dead" && !b.routed && Math.random() < 0.5) this.rout(g, b);
     this.time.delayedCall(3500, () => this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1200, onComplete: () => { a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); } }));
