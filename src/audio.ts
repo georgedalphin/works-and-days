@@ -442,6 +442,12 @@ export class SoundScape {
       case "bird": this.call(t, 3200 * k + 1800, 4200, 0.07, g(0.025), "sine", 0, 0, 6000); this.call(t + 0.1, 4000, 3000, 0.08, g(0.025), "sine", 0, 0, 6000); break;
       case "pigeon": this.call(t, 520, 420, 0.35, g(0.025), "sine", 0.04, 8); this.call(t + 0.45, 480, 400, 0.4, g(0.02), "sine", 0.04, 8); break;
       case "duck": for (let i = 0; i < 2; i++) this.call(t + i * 0.18, 600, 450, 0.12, g(0.03), "square", 0.1, 40, 1400); break;
+      case "swan": this.call(t, 620, 540, 0.35, g(0.022), "triangle", 0.05, 6, 2200); this.call(t + 0.4, 700, 600, 0.4, g(0.02), "triangle", 0.05, 6, 2200); break; // a soft, whooping note
+      case "owl": this.call(t, 430, 390, 0.25, g(0.03), "sine"); this.call(t + 0.5, 410, 380, 0.5, g(0.03), "sine", 0.02, 6); break; // kee-oo
+      case "crow": for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.call(t + i * 0.32, 720, 520, 0.22, g(0.03), "sawtooth", 0.05, 30, 1800); break; // caw, caw
+      case "frog": for (let i = 0; i < 2; i++) this.call(t + i * 0.12, 260, 220, 0.08, g(0.03), "square", 0, 0, 900); break; // a croak
+      case "peacock": this.call(t, 900, 1500, 0.5, g(0.04), "sawtooth", 0.08, 14, 3200); this.call(t + 0.6, 950, 1500, 0.5, g(0.035), "sawtooth", 0.08, 14, 3200); break; // the scream
+      case "dolphin": for (let i = 0; i < 3; i++) this.call(t + i * 0.1, 2400 + i * 400, 3400, 0.08, g(0.015), "sine", 0, 0, 6000); break; // whistles
       case "heron": this.call(t, 300, 200, 0.25, g(0.03), "sawtooth", 0.2, 30, 900); break; // a harsh croak
       case "gull": this.call(t, 1600, 900, 0.4, g(0.025), "sawtooth", 0.03, 12, 3000); break;
       case "eagle": this.call(t, 2600, 1800, 0.45, g(0.03), "sawtooth", 0.05, 30, 3500); break;

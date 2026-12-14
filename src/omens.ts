@@ -60,6 +60,12 @@ export const OMENS: OmenDef[] = [
   { id: "cuckoo", god: "Hera", when: "day", visual: "voice", bird: "a cuckoo", plain: "A cuckoo calls from the oaks.", good: "A cuckoo calls from the oaks on your right.", bad: "A cuckoo calls from the oaks on your left." },
   { id: "hind", god: "Artemis", when: "day", visual: "hind", bird: "a hind", plain: "A hind crosses ahead of you.", good: "A hind stops on the path, looks back at you calmly, and goes to the right.", bad: "A hind starts at the sight of you and bolts to the left." },
 ];
+/**
+ * Crows on the ground (main.ts crowFlight): when they go up before you, where they fly is the omen. Once white, the crow
+ * was Apollo's messenger, until it told him of Koronis. Not drawn with the rest: the crows themselves are the sight.
+ */
+export const CROW_OMEN: OmenDef = { id: "crow", god: "Apollo", when: "day", visual: "raven", bird: "the crows", plain: "The crows go up from the ground, cawing.",
+  good: "The crows go up from the ground, cawing, and wheel away to your right.", bad: "The crows go up from the ground, cawing, and flap off to your left." };
 /** What a reading of each god's omen means for the day. */
 export const OMEN_MEANING: Record<string, [string, string]> = {
   Zeus: ["Zeus is with you today.", "Zeus warns you today. Go carefully."],

@@ -32,7 +32,7 @@ import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festi
 import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_SONGS, type Melody } from "./music";
 import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
-import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
+import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, CROW_OMEN, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
@@ -107,6 +107,15 @@ const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
+/** The gods' own creatures: to kill one angers its god (kill). */
+const HOLY_BEASTS: Record<string, { gods: [string, number][]; said: string; hubris?: number; why?: string }> = {
+  swan: { gods: [["Apollo", -1]], said: "A swan, Apollo's bird. The god will not love you for it." },
+  owl: { gods: [["Athena", -2]], said: "Athena's own bird, dead by your hand. The grey-eyed goddess will remember." },
+  peacock: { gods: [["Hera", -2]], said: "Hera's bird, the eyes of Argos in its tail, dead in the grass. Hera is not a goddess who forgives." },
+  dolphin: { gods: [["Poseidon", -3], ["Apollo", -1]], hubris: 1, why: "you killed a dolphin", said: "No sailor harms a dolphin, and now you know why the sea has gone so quiet. Poseidon is angered, and Apollo Delphinios with him." },
+};
+/** The trees an owl sits out the dusk in. */
+const OWL_TREES = new Set<number>([T.TREE, T.OLIVE, T.PINE, T.HOLM, T.PLANE]);
 const SOLID = BLOCKING.filter((t) => !(t in BUSHES) && !(t in TRUNKS) && !(t in ROCKS) && t !== T.WATER && t !== T.SHALLOW); // water is waded, swum or rowed
 const TREE_HITS = 3;
 /** Boulders and ore take several blows too, like a great tree: three with bronze (two with better). */
@@ -5186,7 +5195,7 @@ abstract class PlayScene extends Phaser.Scene {
     let spot: [number, number] | null = null;
     for (let r = 2; r <= 7 && !spot; r++) for (let y = ty0 - r; y <= ty0 + r && !spot; y++) for (let x = tx0 - r; x <= tx0 + r && !spot; x++) { const i = L?.getTileAt(x, y)?.index; if (i === T.TREE || i === T.OLIVE || i === T.PINE) spot = [x * TILE + 8, y * TILE + 1]; }
     if (!spot) return;
-    const o = this.add.image(spot[0], spot[1], "owl", 0).setDepth(spot[1] + 30);
+    const o = this.add.image(spot[0], spot[1], "owlsign", 0).setDepth(spot[1] + 30);
     if (kind) { this.time.delayedCall(90000, () => o.active && this.tweens.add({ targets: o, alpha: 0, duration: 1500, onComplete: () => o.destroy() })); return; }
     this.time.delayedCall(1500, () => { if (!o.active) return; this.signVoice("hoo", spot![0], spot![1] - 6); this.time.delayedCall(800, () => o.active && this.tweens.add({ targets: o, x: o.x + 160, y: o.y - 120, alpha: 0, duration: 1800, onComplete: () => o.destroy() })); });
   }
@@ -5274,7 +5283,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (dx || dy) { this.strokeT = (this.strokeT + dt) % 0.8; if (this.strokeT < dt) SOUND.sfx("loose"); } else this.strokeT = 0;
     const surge = this.strokeT < 0.3 ? 1.45 : 0.5; // average ≈ 0.85 of 70 × 2/3
     const wind = G.data.weather === "wind" ? 1.15 : 1; // a wind to row with, and the skill to use it (Aiolos)
-    const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master
+    const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * (this.dolphinsWith ? 1.2 : 1) * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master; dolphins alongside
     let vx = dx * speed, vy = dy * speed;
     const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(x, y)?.index) > 0;
     const look = 8;
@@ -5433,14 +5442,14 @@ abstract class PlayScene extends Phaser.Scene {
    * (d12 at or under Pneuma + Dionysus' boon); Gnosis whether you read it rightly (d12 at or under Gnosis + 2 + your augury).
    * What you see is the truth; what you are told is your reading of it.
    */
-  fireOmen(d: OmenDef) {
-    const good = Math.random() < Phaser.Math.Clamp(0.55 + 0.07 * G.boon(d.god), 0.15, 0.85);
+  fireOmen(d: OmenDef, given?: boolean, show = true) {
+    const good = given ?? this.omenTruth(d.god);
     const pneuma = (G.data.aretai.Pneuma ?? 3) + G.boon("Dionysus"), nRoll = 1 + Math.floor(Math.random() * 12);
     const sung = G.songOn("augury"); if (sung) G.data.songBuff.augury = -1; // Tiresias' bird-call
     const noticed = sung || nRoll <= pneuma;
     G.data.omen = { day: G.dayNumber, god: d.god, good, noticed };
     if (noticed) G.note("omen");
-    this.omenVisual(d, good);
+    if (show) this.omenVisual(d, good);
     if (!noticed) { G.say(d.plain); return; }
     const gnosis = (G.data.aretai.Gnosis ?? 3) + 2 + G.lore("augury"), rRoll = 1 + Math.floor(Math.random() * 12);
     const right = sung || rRoll <= gnosis || G.warded("Athena"), belief = right ? good : !good;
@@ -5449,6 +5458,9 @@ abstract class PlayScene extends Phaser.Scene {
     this.skySubject = { id: "augury", until: this.time.now + 12000 };
     G.say(`${belief ? d.good : d.bad} An omen. ${OMEN_MEANING[d.god][belief ? 0 : 1]}`);
   }
+
+  /** Whether the god's omen is truly fair: a god who favors you leans fair. */
+  omenTruth(god: string) { return Math.random() < Phaser.Math.Clamp(0.55 + 0.07 * G.boon(god), 0.15, 0.85); }
 
   /** The bird, beast or sound itself, on the side it truly came. */
   omenVisual(d: OmenDef, good: boolean) {
@@ -5464,7 +5476,7 @@ abstract class PlayScene extends Phaser.Scene {
       this.tweens.add({ targets: img, x: img.x + side * 120, alpha: 0, delay: good ? 900 : 100, duration: good ? 2200 : 900, onComplete: () => img.destroy() });
       return;
     }
-    const key = d.visual === "owl" ? "owl" : "eagle";
+    const key = d.visual === "owl" ? "owlsign" : "eagle";
     const img = this.add.image(x, v.y - 10, key, 0).setDepth(99070).setScale(d.visual === "hawk" ? 0.8 : 1);
     if (d.visual === "raven") img.setTint(0x26262e);
     if (d.visual === "hawk") img.setTint(0xb08050);
@@ -6767,6 +6779,8 @@ abstract class PlayScene extends Phaser.Scene {
     const name = beast(a.kind);
     G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: offer her a share (antler or meat) at an altar before you sleep." : ""}`);
     if (a.kind === "deer") G.data.deerDebt++;
+    const holy = HOLY_BEASTS[a.kind];
+    if (holy) { for (const [god, n] of holy.gods) G.addFavor(god, n); if (holy.hubris) G.earn("Hubris", holy.hubris, holy.why, holy.gods[0][0]); this.time.delayedCall(700, () => G.say(holy.said)); }
     if (a.kind === "pegasus") {
       (G.data.pegasus ??= { state: "wild" }).state = "slain";
       const p = G.addFavor("Poseidon", -4), at = G.addFavor("Athena", -3); G.earn("Hubris", 3, "you killed Pegasus", "Poseidon");
@@ -7023,7 +7037,141 @@ abstract class PlayScene extends Phaser.Scene {
     }
     else for (const a of this.animals) a.sprite.setVelocity(0, 0);
     if (!this.paused) { this.heapTick(dt); this.mormoTick(dt); this.furyTick(dt); }
+    if (!this.paused) this.wildlifeTick(dt);
     if (!this.paused) this.ghostTick(dt); // (after the rest, so the dead have the last word on where they go)
+  }
+
+  // ---------------------------------------------------------------- the beasts of the myths (Dec 14)
+  /** When each peacock last spread its tail (scene ms), and the fan it spread. */
+  peacockShown = new Map<Animal, number>(); peacockFans = new Map<Animal, Phaser.GameObjects.Image>();
+  /** When each flock of crows last gave an omen (scene ms). */
+  crowOmenAt = new Map<Animal, { at: number; side: number }>();
+  /** Dolphins running beside the boat: their place beside you, their time left, their next leap. */
+  dolphins = new Map<Animal, { slot: [number, number]; life: number; leapT: number; up: number; away: number }>();
+  dolphinT = 6; dolphinsWith = false;
+  /**
+   * Each frame: crows learn to make omens; an owl goes to roost when the sun is well up; a peacock spreads its tail
+   * when you come near; swans sing at dusk; and out on the deep in a boat, dolphins may come and run beside you.
+   */
+  wildlifeTick(dt: number) {
+    const p = this.player, today = G.dayNumber, day = G.data.divine.day; let running = false;
+    for (const a of [...this.animals]) {
+      if (a.state === "dead" || !a.sprite.active) continue;
+      if (a.kind === "crow") a.bolted ??= (c) => this.crowFlight(c);
+      if (a.state === "gone") continue;
+      const d = Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y);
+      if (a.kind === "owl") {
+        if (a.state === "idle") a.sprite.setDepth(a.sprite.y + 40); // (on its branch, in front of the leaves)
+        if (G.isDay && G.data.clock < G.daylight - 1.5 && a.state !== "flee") { a.stayGone = true; a.bolt({ x: a.sprite.x - 1, y: a.sprite.y + 10 }); } // the sun is up: gone to roost
+      }
+      if (a.kind === "peacock") {
+        const fan = this.peacockFans.get(a);
+        if (fan && (a.state !== "idle" || this.time.now - (this.peacockShown.get(a) ?? 0) > 4500)) { fan.destroy(); this.peacockFans.delete(a); }
+        else if (fan) fan.setPosition(a.sprite.x + (a.sprite.flipX ? 2 : -2), a.sprite.y + 1).setDepth(a.sprite.y - 2);
+        if (!fan && a.state !== "flee" && d < 76 && d > 20 && this.time.now - (this.peacockShown.get(a) ?? -1e9) > 25000) this.peacockDisplay(a);
+      }
+      if (a.kind === "dolphin") { if (this.dolphins.has(a)) running = this.dolphinTick(a, dt, d) || running; else { a.state = "gone"; a.stayGone = true; a.sprite.setVisible(false); } }
+      if (a.kind === "swan" && a.state === "idle" && d < 220 && G.data.clock >= G.daylight - 1.2 && G.data.clock < G.daylight && day.swanSong !== today && Math.random() < dt / 12) {
+        day.swanSong = today; this.signVoice("♪", a.sprite.x, a.sprite.y - 12); G.learnTo("swan", 1);
+        G.say("Across the water the swans lift their voices in the dusk: Apollo's birds, who flew seven times round Delos singing when he was born.");
+      }
+    }
+    this.dolphinsWith = running && !!this.boat;
+    if (this.boat) this.maybeDolphins(dt);
+  }
+
+  /** Crows go up before you: where they fly is Apollo's omen (once a day, the day's omen if none has come yet). Tests: window.CROW_OMEN. */
+  crowFlight(a: Animal) {
+    const flock = a.flock.length ? a.flock : [a], lead = flock[0], now = this.time.now, was = this.crowOmenAt.get(lead);
+    const go = (c: Animal, side: number) => c.sprite.setVelocity(side * c.def.flee, -c.def.flee * 0.4);
+    if (was && now - was.at < 30000) { if (was.side) go(a, was.side); return; } // (the rest of the flock follows the first)
+    const rec = { at: now, side: 0 }; this.crowOmenAt.set(lead, rec);
+    SOUND.creature("crow", 1);
+    const o = G.data.omen;
+    if (!G.isDay || (o && o.day === G.dayNumber) || Math.random() >= ((globalThis as { CROW_OMEN?: number }).CROW_OMEN ?? 0.5)) return;
+    const good = this.omenTruth(CROW_OMEN.god); rec.side = good ? 1 : -1; go(a, rec.side); // (they all go the one way)
+    G.learnTo("crow", 1);
+    this.fireOmen(CROW_OMEN, good, false);
+  }
+
+  /** The owl on its branch: stand still and watch it, and Athena's bird watches you back. */
+  owlWatch(a: Animal) {
+    const today = G.dayNumber, day = G.data.divine.day;
+    if (day.owlWatch === today) { G.say("The owl has had its look at you today. It blinks, slowly, and looks away."); return; }
+    day.owlWatch = today; G.learnTo("owl", 1);
+    const fav = (day.owlFavor ?? -99) <= today - 3; if (fav) { day.owlFavor = today; G.addFavor("Athena", 1); }
+    G.say(`You stand very still, and the owl looks back at you with round gold eyes, unblinking: the glaux, Athena's own bird.${fav ? " For a moment you feel clearly seen, and somehow clearer for it. Athena is pleased with a patient watcher." : " Then it turns its head right round, and is busy with the dusk."}`);
+    if (Math.random() < 0.3) { this.dropItem("OwlFeather", 1, a.sprite.x, a.sprite.y + 14); this.time.delayedCall(600, () => G.say("A soft grey feather drifts down from the branch.")); }
+  }
+
+  /** Hera's bird spreads its tail at you: the hundred eyes of Argos, and a scream. */
+  peacockDisplay(a: Animal) {
+    const today = G.dayNumber, day = G.data.divine.day;
+    this.peacockShown.set(a, this.time.now);
+    a.state = "idle"; a.timer = 4.5; a.sprite.setVelocity(0, 0).setFlipX(this.player.x < a.sprite.x);
+    const fan = this.add.image(a.sprite.x + (a.sprite.flipX ? 2 : -2), a.sprite.y + 1, "peacockfan").setOrigin(0.5, 1).setDepth(a.sprite.y - 2);
+    const h = fan.height; let step = 0; fan.setCrop(0, h, fan.width, 0);
+    this.time.addEvent({ delay: 60, repeat: 6, callback: () => { step++; const v = Math.round(h * step / 7); if (fan.active) fan.setCrop(0, h - v, fan.width, v); } });
+    this.peacockFans.set(a, fan);
+    SOUND.creature("peacock", 1); G.learnTo("peacock", 1);
+    const fav = (day.peacock ?? -99) <= today - 3; if (fav) { day.peacock = today; G.addFavor("Hera", 1); }
+    G.say(`The peacock turns and throws up its tail with a rattle of quills: a hundred eyes of green and bronze, the eyes of Argos that Hera set there. Then it screams.${fav ? " Hera's bird, and Hera, are pleased to be admired." : ""}`);
+    if (day.peacockFeather !== today && Math.random() < 0.25) { day.peacockFeather = today; this.time.delayedCall(4600, () => { if (a.sprite.active) this.dropItem("PeacockFeather", 1, a.sprite.x + (a.sprite.flipX ? 8 : -8), a.sprite.y + 4); }); }
+  }
+
+  /** Pick up a tortoise: set it down again, or take its shell for a lyre, as Hermes did. */
+  tortoiseTalk(a: Animal) {
+    if (a.state === "dead" || a.state === "gone") return;
+    const u = ui(this); TALKING.name = "tortoise"; TALKING.rel = undefined;
+    a.state = "idle"; a.timer = 8; a.sprite.setVelocity(0, 0); G.learnTo("tortoise", 1);
+    u.showTalk("Tortoise", "chelys", "You pick up the tortoise. It draws in its head and regards you from inside its shell, unimpressed. Hermes, a day old, met one at the door of his mother's cave, laughed at it, and made the first lyre of its shell.", [
+      { label: "Set it down gently", fn: () => { u.closeTalk(); G.say("You set it down facing the way it was going. After a long while a head comes out, and it goes on, unhurried."); } },
+      { label: "Take its shell, as Hermes did", fn: () => {
+        u.closeTalk(); a.state = "dead"; const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); a.sprite.destroy();
+        G.addOrDrop("TortoiseShell", 1); G.note("kill"); G.note("kill:tortoise");
+        const day = G.data.divine.day, herm = (day.tortoise ?? -99) <= G.dayNumber - 7; if (herm) { day.tortoise = G.dayNumber; G.addFavor("Hermes", 1); }
+        G.say(`It is quickly done, and you are a little sorry, as Hermes was not. You scrape the shell clean: with horns, a hide and gut strings it will make a lyre at a workbench.${herm ? " Somewhere a god laughs, delighted: Hermes knows a good idea when he sees his own." : ""}`);
+      } },
+    ]);
+  }
+
+  /** Out on the deep in a boat, now and then a few dolphins come and run with you. Tests: window.DOLPHIN_PCT. */
+  maybeDolphins(dt: number) {
+    if ([...this.dolphins.keys()].some((a) => a.state !== "gone")) return;
+    if ((this.dolphinT -= dt) > 0) return;
+    this.dolphinT = 18;
+    const p = this.player; if (this.depthAt(p.x, p.y + 4) < 2) return;
+    let deep = 0; for (let dy = -5; dy <= 5; dy++) for (let dx = -6; dx <= 6; dx++) if (this.depthAt(p.x + dx * TILE, p.y + dy * TILE) === 2) deep++;
+    if (deep < 90 || Math.random() >= ((globalThis as { DOLPHIN_PCT?: number }).DOLPHIN_PCT ?? 0.2)) return; // (open water only: not a river)
+    const side = Math.random() < 0.5 ? -1 : 1, n = 2 + Math.floor(Math.random() * 3), deepAt = (x: number, y: number) => this.depthAt(x, y) === 2;
+    for (let i = 0; i < n; i++) {
+      const slot: [number, number] = [side * (26 + i * 14), (i - n / 2) * 14], x = p.x + slot[0] * 3, y = p.y + slot[1] * 2;
+      const a = new Animal(this, "dolphin", deepAt(x, y) ? x : p.x + slot[0], deepAt(x, y) ? y : p.y + slot[1], new Phaser.Geom.Rectangle(p.x - 200, p.y - 200, 400, 400), deepAt);
+      a.state = "stalk"; a.appeased = true; a.rolled = true; a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 1, duration: 700 });
+      this.animals.push(a); this.dolphins.set(a, { slot, life: 26 + Math.random() * 16, leapT: 0.6 + i * 0.5 + Math.random(), up: 0, away: Math.random() * Math.PI * 2 });
+    }
+    G.learnTo("dolphin", 1);
+    const day = G.data.divine.day, today = G.dayNumber, fav = (day.dolphins ?? -99) <= today - 3; if (fav) { day.dolphins = today; G.addFavor("Poseidon", 1); }
+    if (day.dolphinSaid !== today) { day.dolphinSaid = today; G.say(`Dolphins! ${n === 2 ? "Two" : n === 3 ? "Three" : "Four"} of them come up beside the boat, blowing and leaping, and run with you for the joy of it. While they keep you company, the oars pull easier.${fav ? " A good sign: Poseidon's sea is kind today." : ""}`); }
+  }
+  /** One dolphin of a running pod: it keeps its place beside the boat, leaping now and then; when its time is up it turns away and goes under. */
+  dolphinTick(a: Animal, dt: number, d: number): boolean {
+    const r = this.dolphins.get(a)!, s = a.sprite, p = this.player, v = (p.body as Phaser.Physics.Arcade.Body).velocity;
+    r.life -= dt; a.state = "stalk";
+    const leaving = r.life <= 0 || !this.boat;
+    const tx = leaving ? s.x + Math.cos(r.away) * 80 : p.x + r.slot[0] + v.x * 0.5, ty = leaving ? s.y + Math.sin(r.away) * 80 : p.y + r.slot[1] + v.y * 0.5;
+    const dx = tx - s.x, dy = ty - s.y, dd = Math.hypot(dx, dy) || 1, sp = leaving ? 70 : Math.min(140, dd * 2.4 + 10);
+    const nx = s.x + (dx / dd) * 10, ny = s.y + (dy / dd) * 10;
+    if (this.depthAt(nx, ny) === 2) s.setVelocity((dx / dd) * sp, (dy / dd) * sp); else { s.setVelocity(0, 0); r.away += 1.3; }
+    // A leap now and then: up out of the water, and down with a splash.
+    if (r.up > 0) { r.up -= dt; s.setFrame(1); if (r.up <= 0) { s.setFrame(0); this.splash(s.x, s.y + 5); } }
+    else { s.setFrame(0); if ((r.leapT -= dt) <= 0) { r.leapT = 1.6 + Math.random() * 2.6; r.up = 0.55; } }
+    if (leaving && r.life < -2.5) { s.setAlpha(Math.max(0, 1 + (r.life + 2.5))); if (r.life < -3.5) { a.state = "gone"; a.stayGone = true; s.setVisible(false).setVelocity(0, 0); this.dolphins.delete(a); } }
+    return !leaving && d < 110;
+  }
+  /** A little white splash on the water. */
+  splash(x: number, y: number) {
+    for (let i = 0; i < 3; i++) { const q = this.add.image(x + (i - 1) * 4, y, "puff").setDepth(y + 2).setAlpha(0.7).setScale(0.4); this.tweens.add({ targets: q, y: q.y - 5, alpha: 0, duration: 380 + i * 60, onComplete: () => q.destroy() }); }
   }
 }
 
@@ -11558,6 +11706,65 @@ class WildScene extends PlayScene {
         }
       }
     }
+    this.spawnMythAnimals(gen);
+  }
+
+  /** Where a creature may be (and come down again): swans and dolphins on the water, frogs at its edge, an owl in a tree. */
+  freeFor(kind: Species): (x: number, y: number) => boolean {
+    if (kind === "swan") return (x, y) => this.depthAt(x, y) >= 1 && this.depthAt(x, y + 6) >= 1;
+    if (kind === "dolphin") return (x, y) => this.depthAt(x, y) === 2;
+    if (kind === "frog") return (x, y) => this.depthAt(x, y) === 1 || (this.free(x, y) && [[16, 0], [-16, 0], [0, 16], [0, -16]].some(([dx, dy]) => this.depthAt(x + dx, y + dy) > 0));
+    if (kind === "owl") return (x, y) => OWL_TREES.has(this.objLayer()?.getTileAtWorldXY(x, y)?.index ?? -1);
+    return (x, y) => this.free(x, y);
+  }
+  /**
+   * The beasts of the myths, now and then (Dec 14): a pair of swans on still water; an owl in a tree at dusk; crows on
+   * open ground (where they fly is an omen: crowFlight); a tortoise; frogs at the water's edge and grass snakes in the
+   * grass, gone at a step; and, very rarely, Hera's peacock. None of them wanders in later (they aren't this land's fauna).
+   * Tests: window.MYTHBEASTS = { swan: 1, ... } forces the odds.
+   */
+  spawnMythAnimals(gen: () => number) {
+    const L = this.objLayer(); if (!L) return;
+    const force = (globalThis as { MYTHBEASTS?: Record<string, number> }).MYTHBEASTS ?? {}, odds = (k: string, p: number) => gen() < (force[k] ?? p);
+    const t = this.rec.terrain, winter = G.month.season === "Winter", W0 = L.tilemap.width, H0 = L.tilemap.height;
+    const water: [number, number][] = [], edge: [number, number][] = [], trees: [number, number][] = [], open: [number, number][] = [];
+    const wk = (x: number, y: number) => waterKind(L.getTileAt(x, y)?.index);
+    for (let y = 2; y < H0 - 2; y++) for (let x = 2; x < W0 - 2; x++) {
+      const i = L.getTileAt(x, y)?.index ?? -1, k = wk(x, y), px = x * TILE + 8, py = y * TILE + 8;
+      if (k) { if (k && wk(x, y + 1)) water.push([px, py]); continue; }
+      if (OWL_TREES.has(i)) { trees.push([x * TILE + 8, y * TILE + 2]); continue; }
+      if (!this.free(px, py)) continue;
+      if (wk(x + 1, y) || wk(x - 1, y) || wk(x, y + 1) || wk(x, y - 1)) edge.push([px, py]); else open.push([px, py]);
+    }
+    const far = ([x, y]: [number, number]) => Math.hypot(x - this.player.x, y - this.player.y) > 90;
+    const pickOf = (list: [number, number][]) => { const l = list.filter(far); if (!l.length) return undefined; const at = l[Math.floor(gen() * l.length)]; list.splice(list.indexOf(at), 1); return at; }; // (each spot once)
+    const flockOf = (kind: Species, n: number, at: [number, number]) => {
+      const free = this.freeFor(kind), flock: Animal[] = [];
+      for (let j = 0; j < n; j++) {
+        const x = at[0] + (j ? (j % 2 ? 9 : -9) * Math.ceil(j / 2) : 0), y = at[1] + (j % 2) * 4;
+        const a = new Animal(this, kind, free(x, y) ? x : at[0], free(x, y) ? y : at[1], new Phaser.Geom.Rectangle(at[0] - 120, at[1] - 90, 240, 180), free); flock.push(a); this.animals.push(a);
+      }
+      flock.forEach((a) => (a.flock = flock));
+      return flock;
+    };
+    // Swans: a pair (they mate for life), now and then a lone one, on still water: not the open sea.
+    if (water.length >= 30 && t !== 7 && odds("swan", t === 5 ? 0.3 : 0.12)) { const at = pickOf(water); if (at) flockOf("swan", gen() < 0.3 ? 1 : 2, at); }
+    // An owl on a branch, from dusk till the sun is up.
+    const dusk = G.data.clock >= G.daylight - 1.2 || !G.isDay;
+    if (dusk && trees.length >= 3 && [1, 2, 3, 9, 12].includes(t) && odds("owl", t === 2 ? 0.45 : 0.25)) { const at = pickOf(trees); if (at) { const a = new Animal(this, "owl", at[0], at[1], new Phaser.Geom.Rectangle(at[0] - 160, at[1] - 120, 320, 240), this.freeFor("owl")); this.animals.push(a);
+      const sc = this; this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 24; }, get label() { return a.state === "idle" && a.sprite.visible && a.sprite.active ? "Watch the owl" : ""; }, act: () => sc.owlWatch(a) }); } }
+    // Crows on open ground by day, two to four; more often on an old battlefield.
+    if (G.isDay && [1, 3, 4, 10, 11, 12].includes(t) && odds("crow", /battlefield|bones|mound/i.test(this.rec.feature ?? "") ? 0.8 : 0.28)) { const at = pickOf(open); if (at) flockOf("crow", 2 + Math.floor(gen() * 3), at); }
+    if (winter) return; // (the cold-blooded sleep the winter through, below)
+    // A tortoise, plodding through the scrub.
+    if ([1, 3, 4, 8, 10, 12].includes(t) && odds("tortoise", 0.12)) { const at = pickOf(open); if (at) this.makeCreature("tortoise", at[0], at[1]); }
+    // Frogs at the water's edge: plop, and gone.
+    if (edge.length >= 6) { const n = t === 5 ? 3 + Math.floor(gen() * 4) : odds("frog", 0.6) ? 1 + Math.floor(gen() * 3) : 0; for (let i = 0; i < n; i++) { const at = pickOf(edge); if (at) this.makeCreature("frog", at[0], at[1]); } }
+    // A grass snake or two, slipping off into the grass.
+    if ([1, 2, 3, 5, 12].includes(t) && odds("grasssnake", t === 5 ? 0.5 : 0.3)) for (let i = 0; i < (t === 5 && gen() < 0.5 ? 2 : 1); i++) { const at = pickOf(open); if (at) this.makeCreature("grasssnake", at[0], at[1]); }
+    // Hera's peacock: very rare in the wild, but at home in the court of a citadel that keeps her feasts.
+    const heras = this.site?.fate === "thriving" && this.site.god === "Hera";
+    if ((heras || [1, 2, 3].includes(t)) && odds("peacock", heras ? 0.6 : this.depth >= 3 ? 0.03 : 0)) { const at = pickOf(open); if (at) this.makeCreature("peacock", at[0], at[1]); }
   }
 
   /** One creature of this land, at home around (x, y). */
@@ -11622,10 +11829,11 @@ class WildScene extends PlayScene {
   }
 
   makeCreature(kind: Species, x: number, y: number) {
-    const range = kind === "deer" ? 110 : 70;
-    const a = new Animal(this, kind, x, y, new Phaser.Geom.Rectangle(x - range, y - range, range * 2, range * 2), (px, py) => this.free(px, py));
+    const range = kind === "deer" ? 110 : kind === "frog" || kind === "tortoise" ? 50 : 70;
+    const a = new Animal(this, kind, x, y, new Phaser.Geom.Rectangle(x - range, y - range, range * 2, range * 2), this.freeFor(kind));
     this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
     this.animals.push(a);
+    if (kind === "tortoise") { const sc = this; this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 2; }, get label() { return a.state === "dead" || a.state === "gone" || !a.sprite.active ? "" : "Pick up the tortoise"; }, act: () => sc.tortoiseTalk(a) }); }
     return a;
   }
 

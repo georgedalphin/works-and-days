@@ -4,7 +4,8 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys";
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
+  | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -12,7 +13,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
  */
 export const STEALTH: Partial<Record<Species, number>> = {
   hare: 4, fox: 5, wolf: 4, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
-  snake: 7, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
+  snake: 7, tortoise: 4, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
@@ -31,6 +32,7 @@ interface SpeciesDef {
   notice?: number; // how far off it notices you (default: its scare distance, at least 40)
   giveUp?: number; // how far you must get before a charge is abandoned (default 230)
   flies?: boolean; // hops in place, flies up and away when scared
+  hides?: boolean; // a small thing underfoot: scared, it hops or slithers off and is gone (into the water, the grass), and turns up again later
   /**
    * How it fights. A defender attacks only until you back off, then breaks off and goes its way;
    * a hunter means to kill, and keeps after you until you are far out of its reach. (Unset: brigands and the
@@ -60,6 +62,15 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   erinys: { name: "Erinys", walk: 30, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 5, 4, 10], frameRate: 8, aggression: 12, charge: 112, damage: 8, notice: 400, giveUp: 5000, temper: "hunter" },
   skeleton: { name: "skeleton", walk: 12, flee: 0, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 11], frameRate: 5, aggression: 6, charge: 36, damage: 10, notice: 96, giveUp: 600, temper: "hunter" },
   empousa: { name: "empousa", walk: 18, flee: 0, scare: 0, idle: [1, 3], body: [8, 5, 4, 11], frameRate: 4, aggression: 6, charge: 74, damage: 12, notice: 110, giveUp: 300, temper: "hunter" },
+  // The beasts of the myths, now and then (main.ts spawnMythAnimals, wildlifeTick).
+  swan: { name: "swan", walk: 0, flee: 70, scare: 54, idle: [2, 5], body: [8, 4, 4, 10], frameRate: 6, aggression: 0, charge: 0, damage: 0, flies: true }, // Apollo's: rare, on still water
+  owl: { name: "owl", walk: 0, flee: 70, scare: 24, idle: [3, 8], body: [5, 4, 5, 8], frameRate: 8, aggression: 0, charge: 0, damage: 0, flies: true }, // Athena's, on a branch at dusk
+  dolphin: { name: "dolphin", walk: 0, flee: 0, scare: 0, idle: [9, 9], body: [10, 4, 3, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0 }, // runs beside a boat (wildlifeTick moves it)
+  crow: { name: "crow", walk: 0, flee: 85, scare: 46, idle: [0.6, 2], body: [5, 3, 5, 10], frameRate: 12, aggression: 0, charge: 0, damage: 0, flies: true }, // where they fly, an omen
+  tortoise: { name: "tortoise", walk: 4, flee: 5, scare: 20, idle: [3, 9], body: [8, 4, 4, 11], frameRate: 3, aggression: 0, charge: 0, damage: 0 },
+  frog: { name: "frog", walk: 0, flee: 70, scare: 30, idle: [1, 4], body: [5, 3, 5, 12], frameRate: 10, aggression: 0, charge: 0, damage: 0, hides: true },
+  grasssnake: { name: "grass snake", walk: 5, flee: 55, scare: 36, idle: [2, 6], body: [9, 3, 3, 12], frameRate: 6, aggression: 0, charge: 0, damage: 0, hides: true },
+  peacock: { name: "peacock", walk: 10, flee: 60, scare: 40, idle: [1.5, 4], body: [8, 4, 4, 11], frameRate: 6, aggression: 0, charge: 0, damage: 0 }, // Hera's, very rare
   bird: { name: "bird", walk: 0, flee: 85, scare: 40, idle: [0.6, 2], body: [4, 3, 6, 10], frameRate: 12, aggression: 0, charge: 0, damage: 0, flies: true },
   // The far lands (Flora & Fauna).
   duck: { name: "duck", walk: 0, flee: 80, scare: 46, idle: [0.8, 2.5], body: [6, 3, 5, 10], frameRate: 10, aggression: 0, charge: 0, damage: 0, flies: true },
@@ -142,7 +153,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
+export const SURE_FOOTED = new Set<string>(["swan", "dolphin", "frog", "erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 
@@ -262,6 +273,10 @@ export class Animal {
   tx = 0; ty = 0;
   animT = 0;
   flock: Animal[] = [];
+  /** Sent away for good: a bird or a small thing that won't come back (an owl at sunrise). */
+  stayGone?: boolean;
+  /** Called as it bolts (crows: the omen of where they fly). */
+  bolted?: (a: Animal) => void;
   /** Wolves and jackals that hunt together: they share a quarry, fan out round it, and come at you together. */
   pack?: Animal[];
 
@@ -286,7 +301,7 @@ export class Animal {
     if (this.state === "dead") return;
     if (this.state === "gone") { // (a bird flown off settles again somewhere in its range; anything else sent away stays away)
       this.timer -= dt;
-      if (this.timer <= 0 && SPECIES[this.kind].flies) this.settle();
+      if (this.timer <= 0 && (SPECIES[this.kind].flies || SPECIES[this.kind].hides) && !this.stayGone) this.settle();
       return;
     }
     if (this.sleepT > 0) { this.sleepT -= dt; s.setVelocity(0, 0); this.state = "idle"; this.timer = 1; if (this.sleepT <= 0) { this.rolled = false; s.clearTint(); } return; }
@@ -320,7 +335,7 @@ export class Animal {
       case "idle":
         s.setVelocity(0, 0);
         if (this.timer <= 0) {
-          if (SPECIES[this.kind].flies) { // birds hop and peck in place
+          if (SPECIES[this.kind].flies || d.walk === 0) { // birds hop and peck in place (and a frog sits, and turns)
             s.setFlipX(!s.flipX);
             this.timer = rand(...d.idle);
           } else {
@@ -341,6 +356,9 @@ export class Animal {
         if (SPECIES[this.kind].flies) {
           s.setAlpha(Math.max(0, s.alpha - dt * 0.8));
           if (this.timer <= 0) { this.state = "gone"; this.timer = rand(18, 40); s.setVisible(false); s.setVelocity(0, 0); }
+        } else if (d.hides) { // into the water, into the grass: a moment, and gone
+          if (this.timer < 0.3) s.setAlpha(Math.max(0, this.timer / 0.3));
+          if (this.timer <= 0) { this.state = "gone"; this.timer = rand(20, 45); s.setVisible(false).setAlpha(1); s.setVelocity(0, 0); }
         } else if (this.timer <= 0) { this.state = "idle"; this.timer = rand(...d.idle); }
         else if (DASHERS.has(this.kind) && (this.jinkT -= dt) <= 0) { // a jink: off at a new slant, still away from you
           this.jinkT = rand(...JINK);
@@ -500,7 +518,8 @@ export class Animal {
     const dash = DASHERS.has(this.kind) && !SPECIES[this.kind].flies;
     s.setVelocity(Math.cos(ang) * d.flee * (dash ? DASH_BURST : 1), Math.sin(ang) * d.flee * (dash ? DASH_BURST : 1));
     this.state = "flee"; this.fleeFrom = { x: from.x, y: from.y }; this.jinkT = rand(...JINK);
-    this.timer = SPECIES[this.kind].flies ? 1.4 : dash ? rand(...DASH_TIME) : rand(0.9, 1.4);
+    this.timer = SPECIES[this.kind].flies ? 1.4 : d.hides ? rand(0.45, 0.8) : dash ? rand(...DASH_TIME) : rand(0.9, 1.4);
+    this.bolted?.(this);
   }
 
   /** A bird comes down again somewhere in its home range. */

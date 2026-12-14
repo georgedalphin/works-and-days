@@ -414,6 +414,15 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   heron: { hp: 2, size: 6, drops: [["Feather", 3]] },
   eagle: { hp: 4, size: 6, drops: [["EagleFeather", 2], ["Feather", 1]] },
   crab: { hp: 2, size: 5, drops: [["Meat", 1]] },
+  // The beasts of the myths (Dec 14). To kill one of the gods' own creatures angers its god (main.ts kill).
+  swan: { hp: 3, size: 7, drops: [["Feather", 4], ["Meat", 1]] },
+  owl: { hp: 2, size: 5, drops: [["OwlFeather", 1]] },
+  dolphin: { hp: 10, size: 9, drops: [] },
+  crow: { hp: 2, size: 4, drops: [["Feather", 1]] },
+  tortoise: { hp: 6, size: 5, drops: [["TortoiseShell", 1]] },
+  frog: { hp: 1, size: 3, drops: [] },
+  grasssnake: { hp: 2, size: 4, drops: [] },
+  peacock: { hp: 3, size: 7, drops: [["PeacockFeather", 2], ["Meat", 1]] },
   cyclops: { hp: 96, size: 16, drops: [] }, // Polyphemus: two dozen thrusts
   minotaur: { hp: 64, size: 9, drops: [] }, // Asterion, the bull of Minos: a hero's work
   brigand: { hp: 14, size: 7, drops: [] }, // a man: three or four blows, and near the end he runs
@@ -598,4 +607,6 @@ ITEMS.ShadeRing = { id: "ShadeRing", name: "Shade's ring", greek: "daktylios", v
 ITEMS.ShadeBones = { id: "ShadeBones", name: "Unburied bones", greek: "ostea", value: 0, kind: "find", desc: "Bones the beasts left in the open, wrapped in a cloth. Lay them in the earth where their shade walks." };
 
 // Teeth from the slain drakon of Ares' grove: sown in a furrow and watered, armed men rise (main.ts FarmScene.riseSpartos).
+ITEMS.TortoiseShell = { id: "TortoiseShell", name: "Tortoise shell", greek: "chelys", value: 8, kind: "find", desc: "The domed shell of a tortoise. Hermes, the day he was born, made the first lyre from one: with horns (antler), a hide and gut strings, so can you, at a workbench." };
+ITEMS.PeacockFeather = { id: "PeacockFeather", name: "Peacock feather", greek: "pteron taō", value: 12, kind: "find", desc: "Green and bronze, with an eye at the end of it: Hera set the hundred eyes of Argos in her bird's tail." };
 ITEMS.DrakonTeeth = { id: "DrakonTeeth", name: "Drakon's teeth", greek: "odontes drakontos", value: 0, kind: "find", desc: "Long curved fangs from the drakon of Ares. Sow one in a tilled furrow at home and water it, and an armed man will rise from the earth: most will serve you; some will not." };

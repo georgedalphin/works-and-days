@@ -731,6 +731,70 @@ export function makeTextures(scene: Phaser.Scene) {
     if (f === 0) { px(c, o + 6, 15, 5, 1, "rgba(0,0,0,0.2)"); px(c, o + 7, 10, 1, 5, "#6b6050"); px(c, o + 9, 10, 1, 5, "#6b6050"); px(c, o + 5, 5, 6, 5, "#a8b0b8"); px(c, o + 10, 1, 1, 5, "#c8ccd0"); px(c, o + 10, 0, 3, 2, "#d8dce0"); px(c, o + 13, 1, 3, 1, "#d8a030"); px(c, o + 11, 0, 1, 1, "#1a1a1a"); }
     else { px(c, o + 4, 7, 7, 2, "#a8b0b8"); px(c, o + 0, 4, 6, 2, "#8a929a"); px(c, o + 10, 4, 6, 2, "#8a929a"); px(c, o + 11, 6, 3, 1, "#c8ccd0"); px(c, o + 14, 6, 2, 1, "#d8a030"); }
   });
+  // ---- the beasts of the myths (Dec 14) ----
+  // A swan on the water (frame 0: afloat, the neck curved; frame 1: in flight, long-necked, great white wings).
+  strip("swan", (c, o, f) => {
+    const W = "#f4f2ec", S = "#d8d6d0", B = "#e07a28", K = "#1a1a1a";
+    if (f === 0) { px(c, o + 2, 13, 12, 1, "rgba(200,225,240,0.55)"); px(c, o + 3, 9, 9, 4, W); px(c, o + 2, 10, 2, 2, W); px(c, o + 4, 9, 6, 1, S); px(c, o + 3, 12, 9, 1, S);
+      px(c, o + 11, 4, 2, 6, W); px(c, o + 12, 3, 2, 2, W); px(c, o + 14, 4, 2, 1, B); px(c, o + 13, 4, 1, 1, K); }
+    else { px(c, o + 3, 7, 8, 3, W); px(c, o + 0, 3, 6, 3, W); px(c, o + 8, 3, 6, 3, W); px(c, o + 1, 4, 4, 1, S); px(c, o + 9, 4, 4, 1, S);
+      px(c, o + 11, 7, 3, 1, W); px(c, o + 14, 7, 2, 1, B); px(c, o + 1, 8, 2, 1, W); }
+  });
+  // The little owl: round, brown, speckled, with gold eyes; on the branch, and in flight.
+  strip("owl", (c, o, f) => {
+    const B = "#8a7458", D = "#5e4c36", E = "#f2d040", L = "#c8b494";
+    if (f === 0) { px(c, o + 5, 4, 6, 8, B); px(c, o + 6, 3, 4, 1, B); px(c, o + 6, 5, 1, 1, E); px(c, o + 9, 5, 1, 1, E); px(c, o + 7, 6, 2, 1, "#c8a040");
+      px(c, o + 6, 8, 4, 3, L); px(c, o + 7, 9, 1, 1, D); px(c, o + 9, 10, 1, 1, D); px(c, o + 5, 7, 1, 4, D); px(c, o + 10, 7, 1, 4, D); px(c, o + 6, 12, 1, 1, "#c8a040"); px(c, o + 9, 12, 1, 1, "#c8a040"); }
+    else { px(c, o + 6, 6, 4, 4, B); px(c, o + 1, 5, 5, 2, D); px(c, o + 10, 5, 5, 2, D); px(c, o + 2, 7, 3, 1, B); px(c, o + 11, 7, 3, 1, B); px(c, o + 7, 6, 1, 1, E); px(c, o + 9, 6, 1, 1, E); }
+  });
+  // A dolphin: its back and fin breaking the water, then the leap.
+  strip("dolphin", (c, o, f) => {
+    const G1 = "#6a7a8a", D = "#3e4a58", P = "#c8d0d8", Wv = "rgba(220,240,250,0.75)";
+    if (f === 0) { px(c, o + 2, 12, 12, 1, Wv); px(c, o + 3, 10, 10, 2, G1); px(c, o + 5, 9, 6, 1, G1); px(c, o + 8, 7, 2, 2, D); px(c, o + 7, 8, 1, 1, D); px(c, o + 1, 13, 3, 1, Wv); px(c, o + 12, 13, 3, 1, Wv); }
+    else { px(c, o + 3, 6, 9, 3, G1); px(c, o + 2, 7, 1, 2, G1); px(c, o + 12, 5, 2, 2, G1); px(c, o + 14, 6, 1, 1, D); px(c, o + 4, 8, 7, 1, P); px(c, o + 7, 4, 2, 2, D);
+      px(c, o + 0, 8, 2, 1, D); px(c, o + 0, 5, 1, 3, D); px(c, o + 13, 6, 1, 1, "#1a1a1a"); px(c, o + 1, 13, 4, 1, Wv); px(c, o + 11, 13, 4, 1, Wv); px(c, o + 6, 12, 3, 1, Wv); }
+  });
+  flyer("crow", "#26262e", "#3a3a46", "#1a1a20", "#4a4a50");
+  // A tortoise: a high dome of a shell, plated; its head out and its feet going, frame to frame.
+  strip("tortoise", (c, o, f) => {
+    const S = "#6a5a32", P = "#a8904a", K = "#7a8a5a";
+    px(c, o + 3, 14, 10, 1, "rgba(0,0,0,0.2)");
+    px(c, o + 4 + (f ? 1 : 0), 12, 2, 2, K); px(c, o + 10 - (f ? 1 : 0), 12, 2, 2, K);
+    px(c, o + 3, 8, 10, 4, S); px(c, o + 4, 7, 8, 1, S); px(c, o + 5, 6, 6, 1, S); px(c, o + 3, 11, 10, 1, "#4a3e22");
+    for (const [x, y] of [[5, 8], [8, 7], [10, 9], [6, 10]]) px(c, o + x, y, 2, 1, P);
+    px(c, o + 13, 10, 2, 2, K); px(c, o + 14, 10, 1, 1, "#1a1a1a"); px(c, o + 2, 11, 1, 1, K);
+  });
+  // A frog: squat and green at the water's edge, and mid-hop.
+  strip("frog", (c, o, f) => {
+    const G1 = "#4a7a32", D = "#2e5420", Y = "#c8d070";
+    if (f === 0) { px(c, o + 5, 14, 6, 1, "rgba(0,0,0,0.2)"); px(c, o + 5, 11, 6, 3, G1); px(c, o + 6, 10, 4, 1, G1); px(c, o + 6, 9, 1, 1, D); px(c, o + 9, 9, 1, 1, D); px(c, o + 6, 13, 4, 1, Y); px(c, o + 4, 13, 1, 1, D); px(c, o + 11, 13, 1, 1, D); }
+    else { px(c, o + 5, 14, 5, 1, "rgba(0,0,0,0.15)"); px(c, o + 6, 7, 5, 3, G1); px(c, o + 10, 6, 2, 2, G1); px(c, o + 11, 6, 1, 1, D); px(c, o + 3, 9, 3, 1, D); px(c, o + 2, 10, 2, 1, D); px(c, o + 7, 9, 3, 1, Y); }
+  });
+  // A grass snake: slender and olive, with its yellow collar; an S, frame to frame.
+  strip("grasssnake", (c, o, f) => {
+    const G1 = "#5a6a3a", D = "#3a4426", Y = "#e0d060";
+    px(c, o + 2, 14, 12, 1, "rgba(0,0,0,0.15)");
+    const pts = f === 0 ? [[2, 12], [3, 12], [4, 11], [5, 11], [6, 12], [7, 12], [8, 12], [9, 11], [10, 11], [11, 12]] : [[2, 11], [3, 11], [4, 12], [5, 12], [6, 11], [7, 11], [8, 11], [9, 12], [10, 12], [11, 11]];
+    for (const [x, y] of pts) px(c, o + x, y, 1, 2, G1);
+    px(c, o + 12, 10, 3, 2, D); px(c, o + 12, 11, 1, 1, Y); px(c, o + 14, 10, 1, 1, "#1a1a1a"); px(c, o + 2, 12, 1, 1, D);
+  });
+  // A peacock: blue breast and neck, a little crest, and the long green train behind (the fan is its own image: peacockfan).
+  strip("peacock", (c, o, f) => {
+    const B = "#2a5aa8", G1 = "#2a7a4a", D = "#1a3a6a", L = "#6a5a3a";
+    px(c, o + 1, 14, 13, 1, "rgba(0,0,0,0.2)");
+    px(c, o + 7 + (f ? 1 : 0), 11, 1, 3, L); px(c, o + 9 - (f ? 1 : 0), 11, 1, 3, L);
+    px(c, o + 0, 10, 7, 2, G1); px(c, o + 1, 9, 5, 1, "#3a8a5a"); px(c, o + 2, 10, 1, 1, "#c8a040"); px(c, o + 5, 10, 1, 1, "#c8a040");
+    px(c, o + 6, 7, 5, 4, B); px(c, o + 10, 3, 2, 5, B); px(c, o + 11, 2, 2, 2, B); px(c, o + 13, 3, 1, 1, "#c8b890"); px(c, o + 12, 2, 1, 1, "#f0f0f0");
+    px(c, o + 11, 0, 1, 2, D); px(c, o + 12, 0, 1, 1, D); px(c, o + 6, 8, 3, 1, D);
+  });
+  // The peacock's spread tail: a fan of green, bronze and the eyes of Argos.
+  canvasTex(scene, "peacockfan", 22, 13, (c) => {
+    const rows = [10, 14, 16, 18, 20, 20, 22, 22, 22, 20, 18, 14, 8]; // a half-wheel of a tail, widest in the middle
+    rows.forEach((w, y) => { px(c, 11 - w / 2, y, w, 1, "#2a7a4a"); px(c, 11 - w / 2, y, 1, 1, "#1e5a36"); px(c, 10 + w / 2, y, 1, 1, "#1e5a36"); });
+    for (let y = 2; y < 12; y += 3) px(c, 6, y, 10, 1, "#3a8a5a"); // the shafts' sheen
+    const eye = (x: number, y: number) => { px(c, x - 1, y - 1, 3, 3, "#c8a040"); px(c, x, y, 1, 1, "#1a3a8a"); };
+    for (const [x, y] of [[4, 3], [8, 1], [13, 1], [17, 3], [2, 7], [6, 5], [11, 4], [15, 5], [19, 7], [5, 9], [11, 8], [17, 9]]) eye(x, y);
+  });
   strip("crab", (c, o, f) => {
     px(c, o + 3, 14, 10, 1, "rgba(0,0,0,0.2)"); const R = "#c8583a", D = "#8a3422";
     px(c, o + 4, 10, 8, 4, R); px(c, o + 5, 9, 6, 1, R); px(c, o + 6, 8, 1, 1, "#1a1a1a"); px(c, o + 9, 8, 1, 1, "#1a1a1a");
@@ -1890,7 +1954,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
   return false;
 }
 
-export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "ShadeRing", "ShadeBones", "DrakonTeeth", "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "GoldCup", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
+export const ITEM_ICON_ORDER = [...HERD_ICON_IDS, "TortoiseShell", "PeacockFeather", "ShadeRing", "ShadeBones", "DrakonTeeth", "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "GoldCup", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
   "Beehive", "BeeSwarm", "Workbench", "Kiln", "Loom", "Chest", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
@@ -2173,6 +2237,10 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "SeerCrystal": px(c, o + 4, 3, 8, 8, "#b0412f"); px(c, o + 5, 2, 6, 10, "#b0412f"); px(c, o + 5, 4, 6, 6, "#d8ecf8"); px(c, o + 6, 3, 4, 8, "#d8ecf8"); px(c, o + 6, 4, 2, 2, "#ffffff"); px(c, o + 9, 8, 1, 2, "#8ab0c8"); px(c, o + 7, 12, 2, 3, "#8a5a2a"); break;
     case "LeadShot": for (const [x, y] of [[3, 6], [8, 4], [6, 10], [11, 9]]) { px(c, o + x, y, 3, 2, "#6a7078"); px(c, o + x + 1, y - 1, 1, 1, "#6a7078"); px(c, o + x, y, 1, 1, "#a8b0b8"); px(c, o + x + 1, y + 2, 1, 1, "#4a5058"); } break;
     case "OliveStake": case "HardStake": for (let i = 0; i < 12; i++) px(c, o + 2 + i, 13 - i, 2, 2, "#8a7650"); px(c, o + 13, 1, 2, 2, id === "HardStake" ? "#2a1d14" : "#c8b88a"); if (id === "HardStake") px(c, o + 11, 3, 2, 2, "#4a3424"); break;
+    case "TortoiseShell": px(c, o + 3, 6, 10, 7, "#6a5a32"); px(c, o + 4, 5, 8, 1, "#6a5a32"); px(c, o + 2, 9, 12, 4, "#5a4a28"); px(c, o + 2, 13, 12, 1, "#3a2e1a");
+      for (const [x, y] of [[5, 7], [9, 7], [4, 10], [7, 10], [10, 10]]) px(c, o + x, y, 2, 2, "#a8904a"); px(c, o + 7, 6, 2, 1, "#a8904a"); break;
+    case "PeacockFeather": for (let i = 0; i < 11; i++) { px(c, o + 3 + i, 14 - i, 1, 1, "#c8b890"); if (i > 2 && i < 9) { px(c, o + 2 + i, 12 - i, 1, 1, "#3a8a5a"); px(c, o + 4 + i, 14 - i, 1, 1, "#3a8a5a"); } }
+      px(c, o + 10, 1, 4, 4, "#2a7a4a"); px(c, o + 11, 2, 2, 2, "#2a5aa8"); px(c, o + 11, 2, 1, 1, "#1a2a5a"); px(c, o + 13, 1, 1, 1, "#c8a040"); break;
     case "DrakonTeeth": for (const [x, h] of [[3, 9], [6, 11], [9, 10], [12, 8]]) { px(c, o + x, 14 - h, 2, h - 2, "#f0ead8"); px(c, o + x + 1, 12 - Math.floor(h / 3), 1, 3, "#c8c0a8"); px(c, o + x, 14 - h, 1, 1, "#fffcf0"); } px(c, o + 2, 13, 12, 1, "#8a6a4a"); break;
     case "ShadeRing": for (const [x, y] of [[6, 5], [7, 4], [8, 4], [9, 5], [10, 6], [10, 7], [9, 8], [8, 9], [7, 9], [6, 8], [5, 7], [5, 6]]) px(c, o + x, y + 1, 1, 1, "#9aa0a8"); px(c, o + 7, 3, 2, 2, "#c8d0d8"); px(c, o + 7, 2, 2, 1, "#e8f0f8"); break;
     case "ShadeBones": px(c, o + 2, 11, 12, 3, "#7a6a52"); px(c, o + 3, 6, 9, 2, "#e8e0cc"); px(c, o + 2, 5, 2, 4, "#f0ead8"); px(c, o + 11, 5, 2, 4, "#f0ead8"); px(c, o + 5, 9, 7, 1, "#d8d0bc"); px(c, o + 4, 8, 2, 3, "#e8e0cc"); px(c, o + 10, 8, 2, 3, "#e8e0cc"); break;
@@ -2534,7 +2602,7 @@ export function makeOmenTextures(scene: Phaser.Scene) {
     if (f) { px(c, o + 7, 5, 2, 3, "#d8d8d0"); px(c, o + 9, 5, 2, 2, "#3a3a3a"); } else { px(c, o + 7, 0, 2, 4, "#d8d8d0"); px(c, o + 9, 1, 2, 3, "#3a3a3a"); } });
   two("eagle", 16, 8, (c, o, f) => { px(c, o + 6, 3, 5, 2, "#5a3a20"); px(c, o + 11, 3, 2, 1, "#e8e0d0"); px(c, o + 13, 3, 1, 1, "#d8a020"); px(c, o + 3, 3, 3, 2, "#4a2e18");
     if (f) { px(c, o + 5, 5, 6, 3, "#4a2e18"); } else { px(c, o + 1, 1, 6, 2, "#4a2e18"); px(c, o + 8, 0, 6, 2, "#4a2e18"); } });
-  two("owl", 10, 8, (c, o, f) => { px(c, o + 3, 2, 4, 5, "#8a7a62"); px(c, o + 4, 3, 1, 1, "#f2d040"); px(c, o + 6, 3, 1, 1, "#f2d040");
+  two("owlsign", 10, 8, (c, o, f) => { px(c, o + 3, 2, 4, 5, "#8a7a62"); px(c, o + 4, 3, 1, 1, "#f2d040"); px(c, o + 6, 3, 1, 1, "#f2d040");
     if (f) { px(c, o + 0, 4, 3, 2, "#7a6a52"); px(c, o + 7, 4, 3, 2, "#7a6a52"); } else { px(c, o + 0, 1, 3, 2, "#7a6a52"); px(c, o + 7, 1, 3, 2, "#7a6a52"); } });
   canvasTex(scene, "snail", 8, 6, (c) => { px(c, 3, 0, 4, 4, "#a87a4a"); px(c, 4, 1, 2, 2, "#c8a070"); px(c, 0, 3, 6, 2, "#c8b890"); px(c, 0, 1, 1, 2, "#c8b890"); });
   // A fishing float: riding the water, then dipped under with a ring of ripples.

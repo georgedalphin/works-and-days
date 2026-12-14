@@ -73,5 +73,6 @@ export const HUT_SONGS: Record<string, string> = { shepherd: "shepherd", goather
 RECIPES.push(
   { out: "Syrinx", qty: 1, needs: [["Fiber", 6], ["Wax", 1]], desc: "Reeds of graded lengths, bound and sealed with wax: Pan's pipes." },
   { out: "Lyre", qty: 1, needs: [["Wood", 4], ["Hide", 1], ["Antler", 1], ["Fiber", 1]], desc: "A sounding box, horns of antler, hide stretched taut and strings of gut, as Hermes made the first.", at: "workbench" },
+  { out: "Lyre", qty: 1, needs: [["TortoiseShell", 1], ["Antler", 1], ["Hide", 1], ["Fiber", 1]], desc: "A tortoise's shell for the sounding box, as Hermes made the very first, the day he was born.", at: "workbench" },
   { out: "Aulos", qty: 1, needs: [["Wood", 3], ["Fiber", 2], ["Wax", 1]], desc: "Two bored pipes with reed mouthpieces, played together.", at: "workbench" },
 );
