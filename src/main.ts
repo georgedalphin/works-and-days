@@ -107,6 +107,10 @@ const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
+/** What strikes from far enough, or high enough, to reach over rock and down a drop (struck). */
+const LONG_REACH = new Set<string>(["hydrahead", "cyclops", "ladon", "drakon"]);
+/** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
+const ROCK_TILES = new Set<number>([T.STONE, T.BOULDER, T.CLIFF, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.CYCLO, T.COLUMN, T.WALL, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2]);
 /** What has no blood to spill: the dead, spirits, bronze, and things with shells (bloodSplash, bloodPool). */
 const BLOODLESS = new Set<string>(["skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
 const bleeds = (k: string) => !BLOODLESS.has(k);
@@ -3311,6 +3315,7 @@ abstract class PlayScene extends Phaser.Scene {
   guardSaid = -1e9;
   /** A creature lands a blow: Energy lost, a knock back, and if you were already spent, you fall. */
   struck(a: Animal) {
+    if (!a.def.flies && !LONG_REACH.has(a.kind) && this.blowBlock(a.sprite.x, a.sprite.y)) return; // (rock or a drop between: the blow can't land)
     if (thUse("reflex")) { this.invuln = 0.6; const left = G.data.thaum?.on.reflex?.n ?? 0; G.say(`You twist aside before the ${beast(a.kind)} can touch you.${left ? ` (Instantaneous Reflex: ${left} more)` : " (Instantaneous Reflex: spent)"}`); return; }
     // Aphrodite's Guard: no mortal raises a hand against a child and escapes the gods.
     if (a.kind === "brigand" && G.data.lifeStage === 0) {
@@ -3646,7 +3651,9 @@ abstract class PlayScene extends Phaser.Scene {
       if ((weapon || pw) && !(a && TAME.has(a.kind))) {
         if (labor(EFFORT.strike * (pw?.cost ?? 1), 0.5, "Thymos") === null) return true;
         recover(); SOUND.sfx("grunt"); SOUND.sfx("loose");
-        if (pw) G.say(`You swing ${pw.name} at the empty air.`);
+        const bl = this.blocked;
+        if (bl && !a) G.say(bl.why === "rock" ? `There's rock between you and the ${bl.a.kind === "brigand" ? "brigand" : beast(bl.a.kind)}: your blow can't reach it.` : `The ${bl.a.kind === "brigand" ? "brigand" : beast(bl.a.kind)} is ${this.levelAt(bl.a.sprite.x, bl.a.sprite.y + 4) > this.levelAt(this.player.x, this.player.y + 5) ? "up" : "down"} the cliff from you: you can't strike it from here.`);
+        else if (pw) G.say(`You swing ${pw.name} at the empty air.`);
         else if (a && !TAME.has(a.kind)) G.say(`Out of reach: the ${tool === "sword" || tool === "Kopis" || tool === "SilverDagger" ? `${ITEMS[tool].name.toLowerCase()} wants you close in` : `${ITEMS[tool!].name.toLowerCase()} reaches only so far`}.`);
         return true;
       } // a swing at the air
@@ -3657,7 +3664,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (!pw && tool === "Crook" && !isMonster(a.kind) && a.kind !== "brigand" && (a.state === "charge" || a.state === "recoil" || a.state === "stalk")) { this.hookAside(a); recover(); return true; }
     // Who the blow takes: the one before you, or (a sweep) all within its arc.
     const targets = pw?.all ? this.animals.filter((b) => b.state !== "gone" && b.state !== "dead" && b.sprite.visible && !b.bound && !TAME.has(b.kind) && !b.appeased
-      && Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) <= reach + 6 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(b.sprite.y - this.player.y, b.sprite.x - this.player.x) - aim)) <= (pw.arc ?? Math.PI)) : [a];
+      && Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) <= reach + 6 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(b.sprite.y - this.player.y, b.sprite.x - this.player.x) - aim)) <= (pw.arc ?? Math.PI) && !this.blowBlock(b.sprite.x, b.sprite.y)) : [a];
     if (!targets.includes(a) && targets.length === 0) targets.push(a);
     const b = labor((tool ? EFFORT.strike : EFFORT.shove) * (pw?.cost ?? 1), 1, "Thymos"); if (b === null) return true;
     recover();
@@ -6905,10 +6912,36 @@ abstract class PlayScene extends Phaser.Scene {
    * within reach (a weapon's MELEE_REACH, a square and a half for fists and tools), in a 110° arc; or anything
    * pressed right up against you. A creature clicked on directly still comes first. Hidden ones can be hit blind.
    */
+  /** Cliffs between two tiles (WildScene has the lie of the land; elsewhere there are none). */
+  cliffStep(_ax: number, _ay: number, _bx: number, _by: number): number { return 0; }
+  /** The step of the land under a point (WildScene; elsewhere all one level). */
+  levelAt(_x: number, _y: number): number { return 0; }
+  /**
+   * What keeps a blow from landing between you and (x, y), feet to feet: "rock" (a stone, a boulder, a cliff face, a
+   * wall: nothing strikes through it) or "cliff" (an edge between: nothing strikes up or down a drop), or null.
+   */
+  blowBlock(x: number, y: number): "rock" | "cliff" | null {
+    const L = this.objLayer(), px = this.player.x, py = this.player.y + 4, tx = x, ty = y + 4;
+    const n = Math.max(1, Math.ceil(Math.hypot(tx - px, ty - py) / 3));
+    let lx = Math.floor(px / TILE), ly = Math.floor(py / TILE);
+    const ex = Math.floor(tx / TILE), ey = Math.floor(ty / TILE);
+    for (let i = 1; i <= n; i++) {
+      const cx = Math.floor((px + ((tx - px) * i) / n) / TILE), cy = Math.floor((py + ((ty - py) * i) / n) / TILE);
+      if (cx === lx && cy === ly) continue;
+      if (this.cliffStep(lx, ly, cx, ly) || this.cliffStep(cx, ly, cx, cy)) return "cliff";
+      if (!(cx === ex && cy === ey) && ROCK_TILES.has(L?.getTileAt(cx, cy)?.index ?? -1)) return "rock";
+      lx = cx; ly = cy;
+    }
+    return null;
+  }
+  /** The last creature a blow couldn't reach, and why (meleeTarget): for the word when you swing anyway. */
+  blocked: { a: Animal; why: "rock" | "cliff" } | null = null;
   meleeTarget(reach: number, arc = 0.96): Animal | null {
     const px = this.player.x, py = this.player.y;
+    this.blocked = null;
     const direct = this.creatureAhead();
-    if (direct && Math.hypot(direct.sprite.x - px, direct.sprite.y - py) <= reach + 6) return direct;
+    const clear = (a: Animal) => { if (a.def.flies && a.state === "flee") return true; const why = this.blowBlock(a.sprite.x, a.sprite.y); if (why) { this.blocked ??= { a, why }; return false; } return true; };
+    if (direct && Math.hypot(direct.sprite.x - px, direct.sprite.y - py) <= reach + 6 && clear(direct)) return direct;
     const [lx, ly] = this.cursorMode ? this.lookPoint() : [px + [0, -1, 1, 0][this.facing] * 20, py + [1, 0, 0, -1][this.facing] * 20];
     const aim = Math.atan2(ly - py, lx - px);
     if (this.cursorMode) this.facing = Math.abs(Math.cos(aim)) > Math.abs(Math.sin(aim)) ? (Math.cos(aim) < 0 ? 1 : 2) : Math.sin(aim) < 0 ? 3 : 0; // turn to swing that way
@@ -6919,7 +6952,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (d > reach + 6) continue;
       const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim));
       if (d > 12 && off > arc) continue; // outside the swing (its half-width either side), unless right on top of you
-      if (d < bestD) { bestD = d; best = a; }
+      if (d < bestD && clear(a)) { bestD = d; best = a; }
     }
     return best;
   }
@@ -14599,7 +14632,7 @@ class WildScene extends PlayScene {
     const fm = this.folkMeet, thief = fm?.m.id === "thief" && !fm.run?.empty ? fm.imgs[0] : undefined; // (once he's let go empty-handed, he's no one to strike)
     const all: Phaser.GameObjects.Image[] = [...this.satyrs, ...(this.rec.lair?.id === "den" ? this.lairFolk : []), ...(fm && fm.m.kind === "satyr" && !fm.done ? fm.imgs : []), ...(thief ? [thief] : [])];
     const near = all.filter((i) => i.active && i.visible && !i.getData("down") && Math.hypot(i.x - this.player.x, i.y - this.player.y) <= reach + 4
-      && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(i.y - this.player.y, i.x - this.player.x) - aim)) <= 1.3)
+      && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(i.y - this.player.y, i.x - this.player.x) - aim)) <= 1.3 && !this.blowBlock(i.x, i.y))
       .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y));
     const img = near[0]; if (!img) return false;
     if (img === thief && (fm!.grab || !armed)) { this.catchThief(); return true; }
