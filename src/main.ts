@@ -107,6 +107,8 @@ const ROCKS: Record<number, [number, number, number]> = { [T.STONE]: [8, 5, 10.5
 /** How slow it is among the trees: in the thick of one, or between two, and brushing past one. */
 const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 /** What blocks a whole tile: stone, water, walls, fences. */
+/** Aiming down a cliff is truer, up one wilder: the spread multiplied by this, a step (heightAim). */
+const CLIFF_AIM_DOWN = 0.88, CLIFF_AIM_UP = 1.12;
 /** What strikes from far enough, or high enough, to reach over rock and down a drop (struck). */
 const LONG_REACH = new Set<string>(["hydrahead", "cyclops", "ladon", "drakon"]);
 /** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
@@ -4563,7 +4565,7 @@ abstract class PlayScene extends Phaser.Scene {
     const b = labor(EFFORT.throwSpear, 1, "Thymos"); if (b === null) return;
     const [tx, ty] = this.aimPoint();
     const sx = this.player.x, sy = this.player.y + 4;
-    const d = Math.hypot(tx - sx, ty - sy), r = this.spearSpread(d);
+    const d = Math.hypot(tx - sx, ty - sy), r = this.spearSpread(d) * this.heightAim(tx, ty);
     const a = Math.random() * Math.PI * 2, rr = this.trueShot() ? 0 : r * Math.sqrt(Math.random());
     const lx = tx + Math.cos(a) * rr, ly = ty + Math.sin(a) * rr;
     const jav = G.selectedItem?.id === "Javelin";
@@ -4652,7 +4654,7 @@ abstract class PlayScene extends Phaser.Scene {
     const d = Math.hypot(tx - sx, ty - sy), h = d * 0.22 + 6;
     g.fillStyle(0x2a1d14, 0.55);
     for (let i = 1; i < 12; i++) { const u = i / 12; g.fillRect(sx + (tx - sx) * u, sy + (ty - sy) * u - 4 * h * u * (1 - u), 1, 1); }
-    const r = this.holdingSpear ? this.spearSpread(d) : this.spread(d);
+    const r = (this.holdingSpear ? this.spearSpread(d) : this.spread(d) * (this.rangedHeld()?.sling ? 1.35 : 1)) * this.heightAim(tx, ty); // (as it will fly: see loose)
     // The ring of where it may land, in single pixels.
     g.fillStyle(this.cooldown > 0 ? 0x8d877b : 0xf2c14e, 0.9);
     const n = Math.max(12, Math.round(r * 4)), cx = Math.round(tx), cy = Math.round(ty);
@@ -15238,11 +15240,18 @@ class WildScene extends PlayScene {
     if (!this.relief?.any) return 1;
     return this.levelAt(this.player.x, this.player.y + 5) > this.levelAt(a.sprite.x, a.sprite.y + 4) ? 0.5 : 1;
   }
-  /** A shot downhill flies truer, one uphill wilder: by the height between you and where you aim. */
+  /**
+   * A shot downhill flies truer, one uphill wilder: by the height between you and where you aim, and more for each
+   * cliff between (CLIFF_AIM_DOWN, CLIFF_AIM_UP a step: from the top you see it all laid out below; from the foot you
+   * shoot blind over the lip). Multiplies the spread: below 1 is truer.
+   */
   heightAim(tx: number, ty: number): number {
     if (!this.relief) return 1;
     const d = (this.heightOf(this.player.x, this.player.y + 5) - this.heightOf(tx, ty)) / STEP;
-    return d > 0 ? Math.max(0.45, 1 - 0.2 * d) : Math.min(2, 1 - 0.3 * d);
+    const slope = d > 0 ? Math.max(0.45, 1 - 0.2 * d) : Math.min(2, 1 - 0.3 * d);
+    const steps = this.relief.any ? this.levelAt(this.player.x, this.player.y + 5) - this.levelAt(tx, ty) : 0;
+    const cliff = steps > 0 ? Math.pow(CLIFF_AIM_DOWN, Math.min(3, steps)) : steps < 0 ? Math.pow(CLIFF_AIM_UP, Math.min(3, -steps)) : 1;
+    return Phaser.Math.Clamp(slope * cliff, 0.4, 2.2);
   }
   /** The ground drawn in a few flat bands of light and shade by height, and the cliffs' lips and shadows. */
   drawRelief() {
