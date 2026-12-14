@@ -131,6 +131,10 @@ const ROCK_HITS = 3;
 }
 /** Who you're talking with just now (for Madness: whose goodwill a strange word costs). Set when a talk opens. */
 const TALKING: { name: string; rel?: string } = { name: "" };
+/** Who you've passed the time with, and asked, today (PlayScene.passerbyTalk). */
+const PASSER_TALKED = { day: -1, chat: new Set<string>(), asked: new Set<string>() };
+/** Who a passer-by is, and where: what they'll talk about (PlayScene.passerbyTalk). */
+interface PasserBy { kind: "townsfolk" | "guard" | "hamlet" | "market"; place: string; king?: string; god?: string; trade?: string }
 /** Test hook: window.AFFLICT_SURE makes every affliction roll come up. */
 const sure = () => !!(globalThis as { AFFLICT_SURE?: boolean }).AFFLICT_SURE;
 /** Madness: which talk options are you speaking (and which are just leaving or trading). */
@@ -3086,6 +3090,62 @@ abstract class PlayScene extends Phaser.Scene {
       } },
       { label: "Send them away", fn: () => { u.closeTalk(); fan.leaving = true; fan.w.say("Oh. Of course. Sorry."); } },
     ]);
+  }
+  /** Make a figure you pass someone to talk to (passerbyTalk): whenever they're out and about, or always, for a sentry. */
+  passerTarget(w: Walker, ctx: PasserBy, always = false) {
+    const sc = this, f = w.folk;
+    this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.active && (always || w.sprite.visible) ? (f.age === "child" ? `Say hello to ${f.name}` : `Talk to ${f.name}`) : ""; }, act: () => sc.passerbyTalk(f, ctx) });
+  }
+  /**
+   * A word with someone you pass: townsfolk in a citadel's lanes and court, its spearmen, the people of a hamlet, a
+   * stranger in for market day. Nothing deep: a greeting, the time passed (once a day each, with a chance to learn
+   * something: talkLearn), what they'll say of the place, and the way home. Children just say hello.
+   */
+  passerbyTalk(f: Folk, ctx: PasserBy, said?: string) {
+    const u = ui(this), today = G.dayNumber, he = f.female ? "she" : "he", He = f.female ? "She" : "He", his = f.female ? "her" : "his";
+    if (PASSER_TALKED.day !== today) { PASSER_TALKED.day = today; PASSER_TALKED.chat.clear(); PASSER_TALKED.asked.clear(); }
+    if (!said) { TALKING.name = f.name; TALKING.rel = undefined; if (f.age !== "child" && ctx.kind !== "guard" && this.maybeChallenge(`pass:${f.id}`, f.name)) return; }
+    const again = (t: string) => this.passerbyTalk(f, ctx, t), opts: { label: string; fn: () => void }[] = [], k = G.data.currencies.Kleos ?? 0, P = ctx.place;
+    const title = ctx.kind === "guard" ? `a spearman at the gate of ${P}` : f.age === "child" ? `a child of ${P}` : ctx.kind === "market" ? "in for market day" : ctx.kind === "hamlet" ? `of ${P}` : `of ${P}`;
+    if (f.age === "child") {
+      if (!PASSER_TALKED.chat.has(f.id)) opts.push({ label: "Ask what they're up to", fn: () => {
+        PASSER_TALKED.chat.add(f.id);
+        again(pick([`"Nothing." ${f.name} is holding something behind ${his} back. It is probably a frog.`, `"I'm guarding the lane. From monsters." ${He} looks you up and down. "Are you a monster?"`, `"My mother says I'm not to talk to strangers." ${f.name} goes on talking to you anyway, about a dog, at length.`, `"Racing beetles. Mine's winning. His name is Ajax."`, `${f.name} wants to know if you've ever seen a centaur, and whether they kick.`]));
+      } });
+      u.showTalk(f.name, title, said ?? pick([`${f.name} stares at you with great frankness. "Hello."`, `"Hello! Who are you?"`, `${f.name} hides behind the nearest grown-up, then peeks out and waves.`, `"Are you from far away? You look like you're from far away."`]), opts);
+      return;
+    }
+    if (ctx.kind === "guard") {
+      if (!PASSER_TALKED.asked.has(f.id)) opts.push({ label: "Ask about the king", fn: () => {
+        PASSER_TALKED.asked.add(f.id);
+        again(G.isDay ? `"King ${ctx.king ?? "of this place"} is in his hall at the heart of the citadel, under the eyes of ${ctx.god ?? "the gods"}. Strangers who come in peace are given guest-right. Strangers who don't" (${he} shifts the spear) "are given something else."` : `"The king is abed, and so should you be. Come back by daylight."`);
+      } });
+      u.showTalk(f.name, title, said ?? (k >= 8 ? pick([`The spearman straightens a little. "We've heard of you. Go in, and keep the peace."`, `"You're the one they sing about." ${He} doesn't quite smile. "Welcome to ${P}."`]) : pick([`The spearman looks you over, slowly, from your feet to your face. "Business?"`, `"Keep moving, stranger." Then, less sternly: "Or ask, if you've something to ask."`, `${f.name} leans on ${his} spear. "Another one from the back country. Go on, then."`])), opts);
+      return;
+    }
+    if (!PASSER_TALKED.chat.has(f.id)) opts.push({ label: "Pass the time", fn: () => {
+      PASSER_TALKED.chat.add(f.id);
+      const talk = ctx.kind === "townsfolk" ? pick([`${f.name} complains about the price of oil since the last ship came in short, and about the palace scribes, who count everything twice.`, `"You should see this place at the ${ctx.god ? `feast of ${ctx.god}` : "great feast"}. Bulls on the altar, and meat for everyone, even us."`, `${f.name} points out who lives where: the potter who drinks, the widow who doesn't, the smith whose daughter is going to marry above herself.`, `"I was born under these walls and I'll die under them. There are worse places." ${He} considers. "Not many better."`, `${f.name} tells you the walls were built by Cyclopes in the old days. "Look at the size of those stones. Men didn't lift those."`])
+        : ctx.kind === "hamlet" ? pick([`${f.name} talks about the weather, which has been either too wet or too dry for as long as anyone can remember.`, `"We don't get many through here. The last one sold my cousin a goat that turned out to be two goats' worth of trouble."`, `${f.name} tells you about the spring, and the nymph some say is in it, and the old woman who leaves her honey cakes.`, `"Quiet here. That's how we like it." ${He} says it as though daring you to make it otherwise.`])
+        : pick([`${f.name} has walked in from the hills with a basket of cheeses and means to walk home with an empty basket and a full purse.`, `"Market day's the only day I see anyone but goats." ${He} laughs. "The goats are better company, mind."`, `${f.name} haggles with you over nothing in particular, for practice, and seems pleased with the result.`, `${f.name} tells you what everything at the stalls ought to cost, and what it actually costs, and whom to blame.`]);
+      again(`${talk}${talkLearn({ who: f.name, mod: -2, pron: he, god: ctx.god })}`);
+    } });
+    if (!PASSER_TALKED.asked.has(f.id)) opts.push({ label: ctx.kind === "market" ? "Ask where they're from" : `Ask about ${P}`, fn: () => {
+      PASSER_TALKED.asked.add(f.id);
+      again(ctx.kind === "townsfolk" ? `"${P}? King ${ctx.king ?? "our king"} rules here, as his fathers did. We keep the feasts of ${ctx.god ?? "the gods"}, and the king keeps guest-right, so you've nothing to fear if you behave. The palace is at the heart of it, past the court."${ctx.trade ? ` ${He} jerks a thumb at ${his} own door: ${ctx.trade}. "Knock, if you want anything."` : ""}`
+        : ctx.kind === "hamlet" ? `"${P}'s a handful of houses, a shrine and a wine-shop. My family's been here since before there was a name for it."${ctx.trade ? ` ${He} nods to ${his} own door: ${ctx.trade}. "Knock, if you need anything."` : ""}`
+        : pick([`"Up the valley, a morning's walk. Not that you'd know it. No one knows it."`, `"A farm out past the hills. We come down at the new moon, when the market's on."`, `"From the coast. I came for the market and I'll go back with the sea smelling better for it."`]));
+    } });
+    if (ctx.kind !== "market") opts.push({ label: "Ask the way home", fn: () => {
+      const wx = G.data.wx, wy = G.data.wy, n = (v: number, a: string, b: string) => (v === 0 ? "" : `${Math.abs(v)} ${Math.abs(v) === 1 ? "stadion" : "stadia"} ${v > 0 ? a : b}`);
+      const way = [n(-wx, "east", "west"), n(-wy, "south", "north")].filter(Boolean).join(" and ");
+      again(!way ? `${f.name} gives you a strange look. "You're standing in it, aren't you?"` : `You tell ${f.name} you farm near ${HOME_VILLAGE}. ${He} thinks about it. "${HOME_VILLAGE}... that's ${way} of here, as the crow flies. The crow doesn't have to cross the rivers, mind."`);
+    } });
+    const greet = k >= 8 ? pick([`${f.name} looks at you twice. "Wait. Aren't you...? You are!"`, `"It's you! The one from the songs." ${f.name} doesn't seem sure whether to be pleased.`])
+      : ctx.kind === "townsfolk" ? pick([`${f.name} looks up from ${his} work. "A stranger in ${P}. Well met."`, `"Lost? Everyone's lost their first day in ${P}."`, `${f.name} nods to you. "Good day to you."`])
+      : ctx.kind === "hamlet" ? pick([`${f.name} straightens from ${his} work. "Well. Hello."`, `"Not from here, are you?" ${f.name} says. It isn't a question.`, `${f.name} gives you a nod and a long look. "Good day."`])
+      : pick([`${f.name} shifts ${his} basket to the other hip. "Hello there."`, `"Busy today!" ${f.name} says, to you or to no one.`]);
+    u.showTalk(f.name, title, said ?? greet, opts);
   }
   /**
    * Notoriety: instead of the talk you expected, they challenge you (once a day each, at most). Accept, and win or lose
@@ -13301,7 +13361,8 @@ class WildScene extends PlayScene {
       for (let k = 0; k < 1 + Math.floor(r() * 2); k++) {
         const f = makeFolk(rng((s.seed ^ (i * 131 + k * 7)) >>> 0), `${place.id}h${i}m${k}`, r() < 0.15 ? "elder" : r() < 0.2 ? "child" : "adult", r() < 0.5, used);
         const spot: [number, number] = [door[0] + (r() - 0.5) * 80, door[1] + 14 + r() * 30];
-        this.cityFolk.push({ w: new Walker(this, f, door[0], door[1] + 4, spot), door, spot }); people.push(f.name);
+        const w = new Walker(this, f, door[0], door[1] + 4, spot); this.cityFolk.push({ w, door, spot }); people.push(f.name);
+        this.passerTarget(w, { kind: "townsfolk", place: s.name, king: s.king, god: s.god, trade: trade.name });
       }
       void w;
       this.targets.push({ x: door[0], y: door[1] - 6, label: `Knock at ${poss(people[0])} door`, act: () => (G.isDay ? this.hamletHouse(people[0], trade, place) : G.say(`${poss(people[0])} door stays barred. It's night in ${s.name}.`)) });
@@ -13319,7 +13380,7 @@ class WildScene extends PlayScene {
     // The court: townsfolk about it by day, and a trader under an awning.
     if (here(L.altar)) {
       const [cx, cy] = at(L.altar);
-      for (let k = 0; k < 4; k++) { const f = makeFolk(rng((s.seed ^ (900 + k)) >>> 0), `${place.id}c${k}`, k === 3 ? "child" : "adult", r() < 0.5, used), spot: [number, number] = [cx + (r() - 0.5) * 140, cy - 30 + r() * 50]; this.cityFolk.push({ w: new Walker(this, f, spot[0], spot[1], spot), door: [cx + (k < 2 ? -110 : 110), cy - 40], spot }); }
+      for (let k = 0; k < 4; k++) { const f = makeFolk(rng((s.seed ^ (900 + k)) >>> 0), `${place.id}c${k}`, k === 3 ? "child" : "adult", r() < 0.5, used), spot: [number, number] = [cx + (r() - 0.5) * 140, cy - 30 + r() * 50]; const w = new Walker(this, f, spot[0], spot[1], spot); this.cityFolk.push({ w, door: [cx + (k < 2 ? -110 : 110), cy - 40], spot }); this.passerTarget(w, { kind: "townsfolk", place: s.name, king: s.king, god: s.god }); }
       const mx = cx + 70, my = cy - 20; this.add.image(mx, my, "v_stallMerch").setOrigin(0.5, 1).setDepth(footDepth(my)); this.solidAt(mx, my - 6, 36, 10);
       const mf = makeFolk(rng((s.seed ^ 0x3c1) >>> 0), `${place.id}m`, "adult", r() < 0.5, used), merchant = new Walker(this, mf, mx, my + 10, [mx, my + 10]); merchant.wait = 1e9;
       this.targets.push({ x: mx, y: my + 4, get label() { return G.isDay ? `Trade with ${mf.name}, a merchant in the court` : ""; }, act: () => ui(sc).openTrader("merchant", mf.name, "a merchant", `"Goods from over the sea, and silver for what you've brought. ${s.name} pays well."`) });
@@ -13357,7 +13418,7 @@ class WildScene extends PlayScene {
     if (here(L.tholos)) { prop("stele", L.tholos, true, 4); this.targets.push({ x: at(L.tholos)[0], y: at(L.tholos)[1] + 6, label: "The tomb of the old kings", act: () => G.say(`The beehive tomb of the kings of ${s.name}, its doorway hung with fresh garlands. Someone tends it every day. You leave it be.`) }); }
     if (here(L.gateAt)) for (const d of [-1, 1]) {
       const [gx, gy] = at(L.gateAt), f = makeFolk(rng((s.seed ^ (77 + d)) >>> 0), `${place.id}g${d}`, "adult", false, used); f.extras = { ...f.extras, pole: "spear", gear: { body: "Chiton", head: "TuskHelm" } };
-      const g = new Walker(this, f, gx + d * 30, gy, [gx + d * 30, gy]); g.wait = 1e9;
+      const g = new Walker(this, f, gx + d * 30, gy, [gx + d * 30, gy]); g.wait = 1e9; this.passerTarget(g, { kind: "guard", place: s.name, king: s.king, god: s.god }, true);
     }
     { const pr = G.data.perses; if (pr?.end === "judged" && pr.a?.name === s.name && here(L.altar)) { const [px, py] = at(L.altar), pw = this.persesFigure(px - 60, py - 30); this.targets.push({ x: px - 60, y: py - 36, label: "Speak with Perses", act: () => ui(sc).showTalk("Perses", "your brother, working off his debt", pick([`He sets down two buckets of water and wipes his face. "Don't. I know. I know." Then, despite himself, he grins. "The king's grooms are terrible at dice."`, `"It's not so bad. A roof, bread, and nobody owes anybody anything. When the year turns I'll come home, if you'll have me. I'll even plough."`, `"Tell Mother and Father... no. I'll tell them myself."`]), []) }); void pw; } }
     const first = !G.data.met[place.id]; G.data.met[place.id] = (G.data.met[place.id] ?? 0) + 1;
@@ -13494,6 +13555,7 @@ class WildScene extends PlayScene {
         const spot: [number, number] = [(16 + r() * 8) * TILE, (12 + r() * 4) * TILE + 8];
         const w = new Walker(this, f, door[0], door[1] + 4, [spot[0], spot[1]]);
         this.hamletFolk.push({ w, door, spot }); people.push(f.name);
+        this.passerTarget(w, { kind: "hamlet", place: hm.name, trade: shop ? undefined : trade.name });
       }
       const fam = people[0];
       this.targets.push({ x: door[0], y: door[1] - 2, label: shop ? `The wine-shop of ${fam}` : `Knock at ${poss(fam)} door`, act: () => (shop ? this.hamletShop(fam) : this.hamletHouse(fam, trade)) });
@@ -17789,6 +17851,7 @@ class VillageScene extends PlayScene {
         const x = 236 + Math.floor(cr() * 190), y = 236 + Math.floor(cr() * 40);
         const img = this.add.image(x, y, tk, 0).setOrigin(0.5, 1).setDepth(footDepth(y)).setFlipX(cr() < 0.5);
         this.crowd.push({ img, t: 2 + cr() * 6, hx: x, hy: y });
+        const sc = this; this.targets.push({ get x() { return img.x; }, get y() { return img.y + 2; }, get label() { return img.visible ? (f.age === "child" ? `Say hello to ${f.name}` : `Talk to ${f.name}`) : ""; }, act: () => sc.passerbyTalk(f, { kind: "market", place: HOME_VILLAGE }) });
       }
     }
     prop("herm", 440, 286, 6, 4);
