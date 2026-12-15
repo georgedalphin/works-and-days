@@ -47,7 +47,8 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
-import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, type Elem } from "./chronos";
+import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
+import { aionData, aionOpen, AION_WORKS, TEACH_VILLAGER, TEACH_TRADE, TEACH_REL, MARKET_KEEP, MARKET_RATE, SHRINE_CAP as AION_SHRINE_CAP, type AionWorkId } from "./aion";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
 import { CHTHONIC_TEACHERS, CHTHONIC_IDS } from "./chthonic";
@@ -10538,6 +10539,7 @@ class HouseScene extends PlayScene {
     const early = G.isDay && G.data.clock < G.daylight - 2 ? "\nIt is still day: the rest of today will pass, and only the night's sleep counts." : "";
     const u = ui(this), opts = [{ label: "Sleep until dawn", fn: () => { u.closeTalk(); u.sleep(this, false); } }];
     if (chronosOpen()) opts.push({ label: "Pass days in routine (Chronos)", fn: () => { u.closeTalk(); u.openChronos(this); } });
+    if (chronosOpen() && aionOpen(G)) opts.push({ label: "Let a month go by (Aion)", fn: () => { u.closeTalk(); u.openAion(this); } });
     opts.push({ label: "Not yet", fn: () => u.closeTalk() });
     u.showTalk("Your bed", G.isDay ? "the day still going" : "the night", `Sleep until dawn?${early}\n\nAbout ${hours.toFixed(1)} hours of real sleep, which would restore ${Math.round(rec)} Energy.${chronosOpen() ? "\n\nOr let days pass in routine: the work you know how to do, as much as your Essence allows each day." : "\n\n(Live here a week, and you can let days pass in routine.)"}`, opts);
   }
@@ -19499,7 +19501,7 @@ class UIScene extends Phaser.Scene {
   /** Only a work window is open (crafting and its kin, a chest, the pack, the lore book): time passes, and you rest. */
   get working(): boolean {
     return this.modal && !!(this.craft || this.chestPanel || this.inv || this.loreBook) && !this.talkPanel && !this.dialog && !this.market && !this.help.visible
-      && !this.devPanel && !this.sheetPanel && !this.ritual && !this.mapPanel && !this.chronosPanel && !this.reel && !settingsOpen();
+      && !this.devPanel && !this.sheetPanel && !this.ritual && !this.mapPanel && !this.chronosPanel && !this.aionPanel && !this.reel && !settingsOpen();
   }
   shade!: Phaser.GameObjects.Rectangle;
   helmView!: Phaser.GameObjects.Image;
@@ -23509,6 +23511,215 @@ class UIScene extends Phaser.Scene {
   }
 
   // ---- Chronos: days in routine ----
+  // ---------------------------------------------------------------- Aion: a month goes by (aion.ts)
+  aionPanel?: Phaser.GameObjects.Container;
+  aionSay = "";
+  /** Who will take you on for a month, and what you'd learn: [arg, label]. */
+  aionTeachers(): [string, string][] {
+    const out: [string, string][] = [];
+    for (const [id, ex] of Object.entries(TEACH_VILLAGER)) if (G.rel(id) >= TEACH_REL && VILLAGERS[id]) out.push([`v:${id}:${ex}`, `${VILLAGERS[id].name}: ${EX[ex].name}`]);
+    for (const h of villageHouseholds(G.data.seed)) { const ex = TEACH_TRADE[h.trade.id]; if (!ex) continue; for (const m of h.members) if (m.age !== "child" && G.rel(m.id) >= TEACH_REL) out.push([`h:${m.id}:${ex}`, `${m.name}, ${h.trade.name.replace(/^the /, "of the ")}: ${EX[ex].name}`]); }
+    return out;
+  }
+  /** Subjects with more to learn, the most first: [id, label]. */
+  aionSubjects(): [string, string][] {
+    return Object.keys(LORE).filter((id) => G.lore(id) >= 1 && nextFact(id, G.knownFacts(id)))
+      .map((id) => [id, factsOf(id).length - G.knownFacts(id).length] as const).sort((a, b) => b[1] - a[1]).slice(0, 40)
+      .map(([id, n]) => [id, `${LORE[id].name} (${n} more to learn)`]);
+  }
+  /** The choices for a long work (who, which god, what subject), or null if it takes none. */
+  aionArgs(w: AionWorkId): [string, string][] | null {
+    return w === "apprentice" ? this.aionTeachers() : w === "shrine" ? (TWELVE as string[]).map((g) => [g, g]) : w === "study" ? this.aionSubjects() : null;
+  }
+  /** Why a long work can't be taken up this month, or null. */
+  aionIdle(w: AionWorkId): string | null {
+    if (w === "apprentice" && !this.aionTeachers().length) return `No one knows you well enough yet to take you on (friendship ${TEACH_REL} with a villager, or with someone in a household that has a trade).`;
+    if (w === "study" && !this.aionSubjects().length) return "Nothing you've seen has more to learn.";
+    if (w === "wonder" && !G.data.wonders.work) return "You have no wonder begun at the forge.";
+    if (w === "wonder" && !G.data.placed.some((p) => p.id === "HolyForge")) return "Wonders are worked only at a consecrated forge of your own.";
+    return null;
+  }
+  /**
+   * The month's plan: your four Essences for a day; the routines that will run each day (as Chronos keeps them); the
+   * one long work for the month, and who or what it's given to.
+   */
+  openAion(from: PlayScene) {
+    this.aionPanel?.destroy(); this.modal = true;
+    const cd = chronosData(), ad = aionData(G), all = routines(), pools = G.essenceMax as Record<Elem, number>;
+    cd.on = cd.on.filter((id) => all.some((r) => r.id === id && r.known()));
+    if (ad.work && this.aionIdle(ad.work)) ad.work = "";
+    const args = ad.work ? this.aionArgs(ad.work) : null;
+    if (args && !args.some(([a]) => a === ad.arg)) ad.arg = args[0]?.[0] ?? "";
+    const workCost = (id: AionWorkId | "") => AION_WORKS.find((w) => w.id === id)?.cost ?? {};
+    const total = (ids: string[], wk: AionWorkId | "") => { const t = planCost(ids), c = workCost(wk); for (const e of ELEMS) t[e] += c[e] ?? 0; return t; };
+    while (!chronosFits(total(cd.on, ad.work), pools) && cd.on.length) cd.on.pop();
+    if (!chronosFits(total(cd.on, ad.work), pools)) ad.work = "";
+    const root = (this.aionPanel = this.add.container(0, 0).setDepth(24));
+    const font = { fontFamily: FONT, color: "#f2e6c9" };
+    const w = 780, h = 580, x0 = (W - w) / 2, y0 = (H - h) / 2 - 10;
+    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0x8a6ac4).setInteractive());
+    const next = MONTHS[(G.data.month + 1) % 12];
+    root.add(this.add.text(W / 2, y0 + 12, "A month goes by (Aion)", { ...font, fontSize: "22px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 42, `From ${G.month.name} ${G.data.day} to ${next.name} ${Math.min(G.data.day, next.days)}, ${G.month.days} days. Each day your routines run, and beside them the month's long work, as far as each day's Essence goes. The world goes on without you: what happens out there this month, you'll only hear about.`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: w - 60 }, align: "center" }).setOrigin(0.5, 0));
+    const cost = total(cd.on, ad.work), cols: Record<Elem, number> = { Earth: 0x8a6e3a, Water: 0x3e6a9a, Air: 0xd8bc48, Fire: 0xc4502e };
+    ELEMS.forEach((e, i) => {
+      const bx = x0 + 34 + i * 182, by = y0 + 94, bw = 150;
+      root.add(this.add.text(bx, by, `${e}  ${cost[e]} of ${pools[e]}`, { ...font, fontSize: "15px", color: cost[e] >= pools[e] ? "#f2c14e" : "#f2e6c9" }));
+      root.add(this.add.rectangle(bx, by + 22, bw, 8, 0x3a2e24).setOrigin(0, 0));
+      root.add(this.add.rectangle(bx, by + 22, Math.round(bw * Math.min(1, cost[e] / Math.max(1, pools[e]))), 8, cols[e]).setOrigin(0, 0));
+    });
+    const sc = this.makeScroll(root, x0 + 24, y0 + 134, w - 60, h - 134 - 90, 0, "aion:list");
+    let y = 0;
+    const head = (t: string) => { sc.content.add(this.add.text(0, y, t, { ...font, fontSize: "15px", color: "#fbe39a" })); y += 24; };
+    head("The month's long work (one)");
+    for (const wd of AION_WORKS) {
+      const on = ad.work === wd.id, idle = this.aionIdle(wd.id), afford = on || chronosFits(total(cd.on, wd.id), pools);
+      const costText = Object.entries(wd.cost).map(([k, v]) => `${k} ${v}`).join(" + ");
+      const t = this.add.text(0, y, `${on ? "◉" : "○"}  ${wd.name}  ·  ${costText} a day`, { ...font, fontSize: "16px", color: on ? "#f2c14e" : idle || !afford ? "#8d877b" : "#f2e6c9" }).setInteractive({ useHandCursor: true })
+        .on("pointerdown", () => {
+          if (on) ad.work = "";
+          else if (idle) this.aionSay = idle;
+          else if (!afford) { const short = ELEMS.filter((e) => total(cd.on, wd.id)[e] > pools[e]); this.aionSay = `Not enough ${short.join(" or ")} each day for that beside your routines. Drop a routine first.`; }
+          else { ad.work = wd.id; ad.arg = this.aionArgs(wd.id)?.[0]?.[0] ?? ""; }
+          this.openAion(from);
+        });
+      sc.content.add(t);
+      const sub = this.add.text(26, y + 21, `${wd.does}${idle ? `  (${idle})` : ""}`, { ...font, fontSize: "12px", color: idle ? "#a08060" : "#c9b48f", wordWrap: { width: w - 110 } });
+      sc.content.add(sub); y += 26 + sub.height;
+      if (on && args?.length) {
+        const i = Math.max(0, args.findIndex(([a]) => a === ad.arg)), lab = args[i][1];
+        const g = this.add.text(26, y - 2, `◀  ${wd.id === "apprentice" ? "with " : wd.id === "shrine" ? "for " : ""}${lab}  ▶`, { ...font, fontSize: "14px", color: "#f2e6c9" }).setInteractive({ useHandCursor: true })
+          .on("pointerdown", (p: Phaser.Input.Pointer) => { const left = p.x < g.getBounds().centerX; ad.arg = args[(i + (left ? args.length - 1 : 1)) % args.length][0]; this.openAion(from); });
+        sc.content.add(g); y += 22;
+      }
+      if (on && wd.id === "wonder" && G.data.wonders.work) { const k = G.data.wonders.work; sc.content.add(this.add.text(26, y - 2, `The ${WONDERS[k.wid].name} on your ${ITEMS[k.item].name.toLowerCase()}: ${k.done} of ${k.of} days done.`, { ...font, fontSize: "13px", color: "#c9b48f" })); y += 20; }
+      y += 6;
+    }
+    y += 6; head("Every day (your routines, as in Chronos)");
+    const known = all.filter((r) => r.known());
+    if (!known.length) { sc.content.add(this.add.text(0, y, "You haven't any routines yet: do the work yourself a few times, and it becomes one.", { ...font, fontSize: "12px", color: "#8d877b" })); y += 20; }
+    for (const r of known) {
+      const on = cd.on.includes(r.id), afford = on || chronosFits(total([...cd.on, r.id], ad.work), pools);
+      const costText = Object.entries(r.cost()).map(([k, v]) => `${k} ${v}`).join(" + ");
+      const t = this.add.text(0, y, `${on ? "☑" : "☐"}  ${r.name}  ·  ${costText}`, { ...font, fontSize: "15px", color: on ? "#f2c14e" : afford ? "#f2e6c9" : "#8d877b" }).setInteractive({ useHandCursor: true })
+        .on("pointerdown", () => {
+          if (on) cd.on = cd.on.filter((x) => x !== r.id);
+          else if (!afford) { const short = ELEMS.filter((e) => total([...cd.on, r.id], ad.work)[e] > pools[e]); this.aionSay = `Not enough ${short.join(" or ")} for that as well.`; }
+          else cd.on.push(r.id);
+          this.openAion(from);
+        });
+      sc.content.add(t); y += 24;
+    }
+    sc.done();
+    const by = y0 + h - 78;
+    if (this.aionSay) root.add(this.add.text(W / 2, by - 6, this.aionSay, { ...font, fontSize: "13px", color: "#e0905a", wordWrap: { width: w - 40 }, align: "center" }).setOrigin(0.5, 0));
+    this.aionSay = "";
+    const go = this.add.text(W / 2, by + 30, "Let the month go by", { ...font, fontSize: "19px", color: "#f2c14e" }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { this.aionPanel?.destroy(); this.aionPanel = undefined; this.runAion(from); });
+    const back = this.add.text(x0 + w - 70, by + 32, "Not now", { ...font, fontSize: "15px", color: "#c9b48f" }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { this.aionPanel?.destroy(); this.aionPanel = undefined; this.modal = false; });
+    root.add([go, back]);
+  }
+  /**
+   * The month goes by: each day (a festival day aside, kept in the village) the routines and the long work, then the
+   * night; the world's dawns as they come. At the end, the month's account: what the routines brought in, what the long
+   * work came to, what happened, what you heard.
+   */
+  runAion(from: PlayScene) {
+    const cd = chronosData(), ad = aionData(G), work = ad.work ? AION_WORKS.find((x) => x.id === ad.work) : undefined, days = G.month.days;
+    const goods = Object.keys(ITEMS), have0: Record<string, number> = {}; for (const id of goods) have0[id] = homeStock(id);
+    const silver0 = G.data.silver, from0 = G.dateLabel().split(" · ")[0];
+    const tally: Record<string, number> = {}, idleWhy: Record<string, string> = {}, fests: string[] = [], heard: string[] = [], seen = new Map<string, number>();
+    let foxes = 0, workDays = 0, workLine = "", sold = 0;
+    const exId = ad.work === "apprentice" ? ad.arg.split(":")[2] : "", ex0 = exId ? G.ex(exId) : 0, facts0 = ad.work === "study" ? G.knownFacts(ad.arg).length : 0;
+    const said: string[] = [], say0 = G.say.bind(G);
+    G.data.scene = "House";
+    const night = () => {
+      if (G.data.clock < G.daylight + 1) G.data.clock = G.daylight + 1;
+      for (const n of G.sleep(false, false).notes) seen.set(n, (seen.get(n) ?? 0) + 1);
+    };
+    if (!(G.isDay && G.data.clock < 2.5)) night();
+    for (let d = 0; d < days; d++) {
+      const ft = festToday();
+      if (ft) { fests.push(`${ft.name} (${ft.god})`); G.note("festival"); night(); continue; } // (a day in the village with everyone)
+      const pools = { ...(G.essenceMax as Record<Elem, number>) }; let spent = 0;
+      const pay = (c: Partial<Record<Elem, number>>) => { if (!ELEMS.every((e) => (c[e] ?? 0) <= pools[e])) return false; for (const e of ELEMS) { pools[e] -= c[e] ?? 0; spent += c[e] ?? 0; } return true; };
+      // The long work first: it's what the month is for.
+      if (work && !this.aionIdle(work.id) && pay(work.cost)) {
+        workDays++;
+        if (work.id === "apprentice") { const ar = EX[exId].arete; G.practice(exId, d12() <= (G.data.aretai[ar] ?? 3) + 2 ? 3 : 1, true); }
+        else if (work.id === "shrine") { G.practice("ritual", 1, true); G.data.devotion[ad.arg] = (G.data.devotion[ad.arg] ?? 0) + 1; }
+        else if (work.id === "study") { const nf = nextFact(ad.arg, G.knownFacts(ad.arg)); if (nf && d12() <= (G.data.aretai.Gnosis ?? 3) + 1 + G.ex(studyEx(LORE[ad.arg].category)) - (nf.group === 3 ? 2 : 0) - wk()) { G.learnFact(ad.arg, 3); G.practice(studyEx(LORE[ad.arg].category), 1, true); } }
+        else if (work.id === "market" && isMarketDay(G.dayNumber)) sold += this.aionMarket();
+        else if (work.id === "wonder" && G.data.wonders.work) {
+          const k = G.data.wonders.work; k.done = Math.min(k.of, k.done + (th("rapid") ? 2 : 1)); k.last = G.dayNumber;
+          if (k.done >= k.of) {
+            G.data.wonders.work = null; this.wonderAt = from.wonderCtx("home");
+            G.say = (t: string) => { said.push(t); }; try { this.finishWonder(k.wid, k.item, k.choice, "", !!k.stone); } finally { G.say = say0; }
+            workLine = `On ${G.month.name} ${G.data.day} the wonder was finished. ${said.join(" ")}`;
+          }
+        }
+      }
+      for (const id of cd.on) {
+        const r = routines().find((x) => x.id === id); if (!r || !r.known()) continue;
+        const why = r.idle(); if (why) { idleWhy[r.name] = why; continue; }
+        if (!pay(r.cost())) continue;
+        r.run({ mastery, homeCap }); tally[r.name] = (tally[r.name] ?? 0) + 1;
+      }
+      if (!spent) G.heal(G.vitalityMax / 4);
+      G.addFatigue(Math.min(70, spent * 2.5));
+      if ((G.data.goats ?? []).length && Math.random() < 0.06 && !(G.data.boundShade?.to === "farm")) foxes++; // driven off at dusk
+      night();
+    }
+    // What the work came to.
+    if (work?.id === "apprentice") {
+      const [, who] = ad.arg.split(":"), name = VILLAGERS[who]?.name ?? villageHouseholds(G.data.seed).flatMap((h) => h.members).find((m) => m.id === who)?.name ?? "them";
+      if (workDays) G.addRel(who, workDays >= 15 ? 2 : 1);
+      const ex1 = G.ex(exId);
+      workLine = `${workDays} days at ${poss(name)} side, learning ${EX[exId].name.toLowerCase()}. ${ex1 > ex0 ? `Your ${EX[exId].name} is ${ex1} now (it was ${ex0}).` : `Your ${EX[exId].name} has grown, though not yet to the next level${ex1 + 1 >= (G.data.aretai[EX[exId].arete] ?? 3) ? `: your ${EX[exId].arete} holds it back` : ""}.`} You know ${name} better for it.`;
+    } else if (work?.id === "shrine") {
+      const before = G.favor(ad.arg), f = workDays >= 10 && before < AION_SHRINE_CAP ? G.addFavor(ad.arg, workDays >= 20 ? 2 : 1, AION_SHRINE_CAP) : 0;
+      if (workDays >= 10) G.merit(Math.round(workDays / 8), `a month's service to ${ad.arg}`, ad.arg);
+      workLine = `${workDays} days in ${poss(ad.arg)} service at the village shrine: the lamps, the floor, the morning portions, the hymns. ${f ? `${ad.arg} noticed: favor +${f}.` : before >= AION_SHRINE_CAP ? `${ad.arg} already favors you as much as a village shrine's service can win.` : "Not long enough for the god to notice."}`;
+    } else if (work?.id === "study") {
+      const n = G.knownFacts(ad.arg).length - facts0;
+      workLine = `${workDays} days given to the ${LORE[ad.arg].name.toLowerCase()}: ${n ? `${n} new thing${n > 1 ? "s" : ""} learned (press K to read them)${nextFact(ad.arg, G.knownFacts(ad.arg)) ? "" : ", and now you know all there is to know of it"}.` : "but nothing new would come clear. (Gnosis)"}`;
+    } else if (work?.id === "market") workLine = sold ? `On the market days you sold your surplus at the stalls: ${money(sold)} in all.` : "On the market days you had nothing much to spare (you keep 5 of each).";
+    else if (work?.id === "wonder" && !workLine) { const k = G.data.wonders.work; workLine = k ? `${workDays} days at the forge on the ${WONDERS[k.wid].name}: ${k.done} of ${k.of}.` : ""; }
+    // The account.
+    const gains = goods.map((id) => [id, homeStock(id) - have0[id]] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`);
+    const once = [...seen.entries()].filter(([, n]) => n === 1).map(([t]) => t).filter((t) => !/^(The weather|Tomorrow|Today the village|Market day|You read the dawn sky|You dream|Morning mist|Windy|Rain|Fair|A grey|Clear|Hot|Cold|Snow|Storm|Fog)|today\.$/i.test(t));
+    for (const t of once.slice(0, 14)) heard.push(`  ${t}`);
+    const lines = [
+      `${from0} to ${G.dateLabel().split(" · ")[0]}.`, "",
+      ...(work ? [`${work.name}: ${workLine}`, ""] : ["No long work this month."]),
+      Object.keys(tally).length ? `Your routines: ${Object.entries(tally).map(([n, k]) => `${n.toLowerCase()} (${k} days)`).join("; ")}.` : "No routines ran.",
+      ...Object.entries(idleWhy).map(([n, why]) => `  ${n}: some days not done (${why})`),
+      gains.length ? `In your pack and chests now, more than before: ${gains.slice(0, 16).join(", ")}${gains.length > 16 ? ", and more" : ""}.` : "",
+      G.data.silver !== silver0 ? `Silver: ${money(Math.abs(G.data.silver - silver0))} ${G.data.silver > silver0 ? "more" : "less"} than at the month's start.` : "",
+      fests.length ? `You went down to the village for ${fests.join(" and ")}.` : "",
+      foxes ? `A fox came to the fold ${foxes === 1 ? "one evening" : `${foxes} evenings`}; you drove it off.` : "",
+      ...(heard.length ? ["", "Through the month:", ...heard] : []),
+    ].filter((l, i, a) => l !== "" || a[i - 1] !== "");
+    G.data.scene = "House"; G.data.px = houseWake().x; G.data.py = houseWake().y;
+    G.essence = { ...G.essenceMax };
+    const saved = G.save();
+    (from as PlayScene).leaving = true;
+    from.scene.start("House");
+    this.time.delayedCall(700, () => { this.showTalk("A month goes by", `${G.dateLabel().split(" · ").slice(0, 3).join(" · ")}`, lines.join("\n").trim() + (saved ? "" : "\n\n(This browser would not let the game save.)"), [{ label: "Carry on", fn: () => this.closeTalk() }]); });
+  }
+  /** Market day under Aion: your surplus (all but 5 of each farm good) sold at the stalls yourself. Returns the silver. */
+  aionMarket(): number {
+    const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes") + 0.02 * G.ex("mercantile")); let total = 0;
+    const farmGoods = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === "crop" || ["Milk", "Cheese", "Wool", "Honey", "Wax", "Wine", "OliveOil", "Olives", "Grapes", "Figs", "Eggs", "Cloth", "Bread"].includes(id));
+    for (const id of farmGoods) {
+      const n = homeStock(id) - MARKET_KEEP; if (n <= 0) continue;
+      const v = cartValue([{ id, qty: n }], hermes, MARKET_RATE); if (v <= 0) continue;
+      takeHome(id, n); total += v;
+    }
+    if (total) { G.data.silver += total; G.practice("mercantile", 2, true); }
+    return total;
+  }
   chronosPanel?: Phaser.GameObjects.Container;
   chronosSay = "";
   /**

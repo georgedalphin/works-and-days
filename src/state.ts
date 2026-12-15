@@ -228,6 +228,8 @@ export interface SaveData {
   name: string;
   /** Chronos: the routines chosen, how many days to pass, the god of the morning prayer (chronos.ts). */
   chronos?: { on: string[]; days: number; god: string };
+  /** Aion: the month's long work, and who or what it's given to (aion.ts). */
+  aion?: { work: "" | "apprentice" | "shrine" | "study" | "market" | "wonder"; arg: string };
   /** Your home: 0 the hovel you start in, 1 the cottage, 2 the house (home.ts HOMES). */
   homeLevel?: number;
   /** When this life was last saved (ms since 1970), for the list of lives. */
