@@ -65,7 +65,7 @@ import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_
 import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES } from "./mythborn";
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
 import { rollPlace, PLACES } from "./places";
-import { NYMPHS, NYMPH_CHANCE, NYMPH_HINT, AT_EASE, PLEASED, DEAR, WED_HEART, WED_FAVOR, LOVE_GAIN, LIKE_GAIN, HATE_LOSS, likeHint, newNymph, heartWord, moodOf as nymphMood, type NymphRec, type NymphKind } from "./nymphs";
+import { NYMPHS, NYMPH_CHANCE, NYMPH_HINT, AT_EASE, PLEASED, DEAR, WED_HEART, WED_FAVOR, LOVE_GAIN, LIKE_GAIN, HATE_LOSS, likeHint, newNymph, heartWord, moodOf as nymphMood, lures, elusive, NYMPH_SEE, NYMPH_SEEN, NYMPH_SHY, NYMPH_VANISH, type NymphRec, type NymphKind } from "./nymphs";
 import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, WILD_REL, FOLK_FRIEND, folkWord, folkNames, type FolkRec, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
@@ -690,23 +690,23 @@ const SEAFOLK = ["murex", "crab", "gull", "heron", "duck", "seafennel", "saltbus
 const TALK_TOPICS: Record<string, string[]> = {
   // the village's four
   theron: ["Millet", "Chickpeas", "Melon", "oats", "cranes", "pleiadesSet", "pleiadesRise", "snail", "swallow", "bees", "vine", "olive", "cicada", "vintage"],
-  eudora: ["centaur", "siren", "sphinx", "naiad", "satyr", "empousa", "lion", "cave", "oldcoin", "wolf", "bear", "strix", "stymphalian", "myrtle"],
-  myrrhine: [...FLOWERLORE, "augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
+  eudora: ["centaur", "siren", "sphinx", "naiad", "dryad", "oread", "satyr", "empousa", "lion", "cave", "oldcoin", "wolf", "bear", "strix", "stymphalian", "myrtle"],
+  myrrhine: [...FLOWERLORE, "naiad", "dryad", "oread", "nereid", "augury", "eidolon", "lampad", "laurel", "owlfeather", "heliadtear", "asphodel", "swallow", "parsley", "celery", "myrtle", ...HERBALS.slice(0, 6)],
   lykos: ["alum", "clay", "ochre", "stone", "obsidian", "lead", "silver", "marble", "electrum", "thunderstone", "myrmex", "cave", "fibula", "arrowhead", "stymphalian", "oak", "pine"],
   // village households, by trade
   potter: ["clay", "ochre", "figurine", "stone"], weaver: ["sheep", "goat", "thistle", "mountaintea", "caper", "poplar", "madder", "weld", "woad", "krokos", "murex", "alum"], goatherd: ["goat", "wolf", "jackal", "ibex", "oats", "satyr", "thistle"],
-  carpenter: ["oak", "pine", "olive", "bramble", "reed", "poplar"], beekeeper: ["bees", "thyme", "poppy", "bear", "mountaintea", "wildrose"],
+  carpenter: ["oak", "pine", "olive", "bramble", "reed", "poplar"], beekeeper: ["bees", "dryad", "thyme", "poppy", "bear", "mountaintea", "wildrose"],
   basketmaker: ["reed", "bramble", "oats", "heron", "duck", "ivy"], oldsoldier: ["centaur", "lion", "skeleton", "eidolon", "arrowhead", "fibula", "oldcoin", "scorpion", "jackal"],
   midwife: HERBALS, baker: ["Millet", "oats", "Chickpeas", "cranes", "pleiadesSet", "olive"], charcoal: ["oak", "pine", "cave", "bat", "myrmex", "thornscrub", "sulphur", "lead"],
   // people of the road
   traveler: ["wolf", "bear", "centaur", "cave", "naiad", "satyr", "jackal", "scorpion", "shallows"], peddler: ["oldcoin", "amber", "coral", "electrum", "fibula", "obsidian", "heliadtear", "figurine", "thunderstone"],
   pilgrim: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"], pilgrims: ["augury", "laurel", "eidolon", "naiad", "swallow", "owlfeather"],
   rhapsode: ["siren", "sphinx", "centaur", "lion", "stymphalian", "empousa", "naiad", "satyr", "myrmex", "strix", "dryad", "oread", "nereid", "triton", "pegasus", "bull", "hydra", "gorgon"], runner: ["jackal", "scorpion", "wolf", "shallows", "thornscrub"],
-  hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle", "bull"], woodcutter: ["oak", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
+  hunter: HUNTERS, herder: ["sheep", "goat", "ram", "wolf", "jackal", "oats", "thistle", "satyr", "eagle", "bull"], woodcutter: ["oak", "dryad", "pine", "bramble", "bear", "bat", "cave", "mushrooms"],
   herbwoman: HERBALS, fisher: SEAFOLK, soldiers: ["centaur", "skeleton", "arrowhead", "lion", "scorpion", "jackal"], caravan: ["amber", "oldcoin", "obsidian", "salt", "electrum", "coral", "heliadtear", "thunderstone", "sphinx", "scorpion"],
-  procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
+  procession: ["augury", "swallow", "cicada", "laurel"], couple: ["poppy", "myrtle", "wildrose", "swallow", "pigeon", "naiad"], camp: ["eidolon", "empousa", "strix", "wolf", "lampad"], quarrel: ["Millet", "oats", "cranes", "snail", "pleiadesRise"],
   // the huts in the wild
-  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle"], rootcutter: [...HERBALS, "mandrake", "snake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather", "pegasus", "snake", "hydra"],
+  shepherd: ["sheep", "goat", "ram", "wolf", "thistle", "mountaintea", "satyr", "eagle", "oread"], rootcutter: [...HERBALS, "mandrake", "snake"], hermit: ["augury", "cranes", "pleiadesSet", "pleiadesRise", "vintage", "eagle", "owlfeather", "pegasus", "snake", "hydra"],
   horsebreeder: ["horse", "centaur", "oats", "thistle", "bustard"],
   // the farmsteads of the farmlands
   farm_flock: ["sheep", "goat", "wolf", "jackal", "thistle", "oats", "eagle", "satyr"], farm_herbs: [...HERBALS.slice(0, 10), "poppy", "mint", "thyme"],
@@ -760,6 +760,8 @@ const CHILD_KIND: Record<string, { label: string; act: (v: Villager) => string }
  */
 registerFacts((id: string) => {
   const out: Fact[] = [], items = new Set<string>();
+  const nk = Object.values(NYMPHS).find((n) => n.lore === id); // what her kind is drawn to (the first pair is common talk)
+  if (nk) for (let i = 0; i < 4; i++) { const [a, b] = nk.lovePool.slice(i * 2, i * 2 + 2).map((x) => ITEMS[x]?.name.toLowerCase() ?? x); out.push({ key: `lure${i}`, group: i ? 2 : 1, label: "Drawn to", text: `${nk.title}s are drawn to ${a} and ${b}: hold one out in your hands, and she may stay for you.` }); }
   const fd = (FORAGE as Record<string, ForageDef>)[id]; if (fd) items.add(fd.item);
   if (ITEMS[id]) items.add(id);
   const up = id.charAt(0).toUpperCase() + id.slice(1); if (ITEMS[up]) items.add(up);
@@ -3699,13 +3701,13 @@ abstract class PlayScene extends Phaser.Scene {
   }
   // ---------------------------------------------------------------- nymphs at home (nymphs.ts)
   /** The nymph on this screen (or your nymph wife on the farm): her sprite, home and what she's doing. */
-  nymphHere?: { rec: NymphRec; img: Phaser.GameObjects.Sprite; hx: number; hy: number; water?: [number, number]; st: "idle" | "sway" | "walk" | "twirl" | "sit" | "bathe" | "tree"; t: number; gx: number; gy: number; wed: boolean; nearSaid?: boolean; vitT: number; walkT: number };
+  nymphHere?: { rec: NymphRec; img: Phaser.GameObjects.Sprite; hx: number; hy: number; water?: [number, number]; st: "idle" | "sway" | "walk" | "twirl" | "sit" | "bathe" | "tree"; t: number; gx: number; gy: number; wed: boolean; nearSaid?: boolean; vitT: number; walkT: number; ox: number; oy: number; seenUntil: number; lookT: number; vanished?: boolean; lureSaid?: string };
   /** Put her in the scene by her home (hx, hy: where she stands; water: where she bathes), with a target to speak to her. */
   spawnNymph(rec: NymphRec, hx: number, hy: number, water?: [number, number], wed = false) {
     const img = this.add.sprite(hx, hy, `nymph_${rec.kind}`, 0).setOrigin(0.5, 1).setDepth(footDepth(hy));
-    const nh = this.nymphHere = { rec, img, hx, hy, water, st: "idle" as const, t: 1 + Math.random() * 2, gx: hx, gy: hy, wed, vitT: 0, walkT: 0 };
+    const nh = this.nymphHere = { rec, img, hx, hy, water, st: "idle" as const, t: 1 + Math.random() * 2, gx: hx, gy: hy, wed, vitT: 0, walkT: 0, ox: hx, oy: hy, seenUntil: 0, lookT: 0.5 };
     const sc = this, def = NYMPHS[rec.kind];
-    this.targets.push({ get x() { return nh.img.x; }, get y() { return nh.img.y - 4; }, get label() { return !nh.img.visible || nh.img.alpha < 0.3 ? "" : wed ? `Speak with ${rec.name}` : rec.rel >= AT_EASE ? `Speak with ${rec.name}, the ${def.title.toLowerCase()}` : G.lore(def.lore) >= 1 ? `Approach the ${def.title.toLowerCase()}` : "Approach the woman"; }, act: () => sc.talkNymph() });
+    this.targets.push({ get x() { return nh.img.x; }, get y() { return nh.img.y - 4; }, get label() { return !nh.img.visible || nh.img.alpha < 0.3 || (elusive(rec, wed) && !lures(rec, G.selectedItem?.id)) ? "" : elusive(rec, wed) ? `Come slowly to the ${def.title.toLowerCase()}, holding out your ${ITEMS[G.selectedItem!.id].name.toLowerCase()}` : wed ? `Speak with ${rec.name}` : rec.rel >= AT_EASE ? `Speak with ${rec.name}, the ${def.title.toLowerCase()}` : G.lore(def.lore) >= 1 ? `Approach the ${def.title.toLowerCase()}` : "Approach the woman"; }, act: () => sc.talkNymph() });
   }
   /** Is she here and to be seen? (By day; a Nereid wife is at sea two days a week.) */
   nymphPresent() {
@@ -3720,7 +3722,8 @@ abstract class PlayScene extends Phaser.Scene {
     const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], present = this.nymphPresent();
     s.setVisible(present);
     if (!present || this.paused) return;
-    const d = Math.hypot(s.x - this.player.x, s.y - this.player.y), shy = !nh.wed && rec.rel < AT_EASE && d < 56;
+    const d = Math.hypot(s.x - this.player.x, s.y - this.player.y), shy = false;
+    if (elusive(rec, nh.wed)) { this.nymphElusive(nh, dt, d); return; }
     nh.t -= dt;
     const water = !!nh.water, pick = () => {
       const r = Math.random();
@@ -3758,12 +3761,97 @@ abstract class PlayScene extends Phaser.Scene {
       if (!nh.nearSaid) { nh.nearSaid = true; G.say(`Near ${rec.name}, your ${el} comes back quickly${rec.kind === "naiad" ? ", and your hurts mend" : ""}.`); }
     }
   }
+  /**
+   * A nymph not yet won: she dances about her place, hard to see; draws away as you come; too close and she's gone in a
+   * flicker and dancing again somewhere else in sight. Hold out something she loves and she stands still for you.
+   */
+  nymphElusive(nh: NonNullable<PlayScene["nymphHere"]>, dt: number, d: number) {
+    const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], now = this.time.now, held = G.selectedItem?.id, lure = lures(rec, held);
+    // Being seen: her kind is shy of mortal eyes. Close by, or once she's shown herself, she can be seen.
+    if (now > nh.seenUntil && (nh.lookT -= dt) <= 0) {
+      nh.lookT = 1;
+      const need = (G.data.aretai.Ourania ?? 3) + NYMPH_SEE - Math.floor(d / 80) + (G.lore(def.lore) >= 2 ? 1 : 0) - wk();
+      if (d < 50 || d12() <= need) { nh.seenUntil = now + NYMPH_SEEN * 1000; if (!rec.met) { rec.met = true; G.say(`${def.first} Then she's dancing, and you're not sure she was ever sitting still.`); } }
+    }
+    const seen = now < nh.seenUntil;
+    nh.t -= dt;
+    let speed = 22, gx = nh.gx, gy = nh.gy;
+    if (lure && seen && d < 200) {
+      // She stops, and watches what you hold.
+      nh.st = "sway"; gx = s.x; gy = s.y; s.setFlipX(this.player.x < s.x);
+      if (nh.lureSaid !== held) { nh.lureSaid = held; G.say(`She stops dancing. Her eyes are on the ${ITEMS[held!].name.toLowerCase()} in your hands. Come to her slowly.`); }
+    } else if (seen && d < NYMPH_VANISH) {
+      this.nymphVanish(nh); return;
+    } else if (seen && d < NYMPH_SHY) {
+      // Drawing back: dancing away from you, a little faster than you'd walk.
+      const a0 = Math.atan2(s.y - this.player.y, s.x - this.player.x) + Math.sin(now / 400) * 0.5, W = this.physics.world.bounds;
+      const open = (x: number, y: number) => !this.blockedAt(x, y - 2) && x > 24 && y > 40 && x < W.width - 24 && y < W.height - 24;
+      const way = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8].map((o) => a0 + o).find((a) => open(s.x + Math.cos(a) * 14, s.y + Math.sin(a) * 10));
+      if (way === undefined) { this.nymphVanish(nh); return; } // (cornered: she's simply gone)
+      gx = s.x + Math.cos(way) * 40; gy = s.y + Math.sin(way) * 30; speed = 46; nh.st = "twirl";
+    } else {
+      // Dancing about her place (wandering back toward home when you're far off).
+      if (nh.t <= 0) {
+        const r = Math.random(); nh.st = r < 0.45 ? "walk" : r < 0.75 ? "twirl" : "sway";
+        nh.t = nh.st === "walk" ? 2.5 : 1 + Math.random() * 1.5;
+        if (nh.st === "walk") {
+          const home = d > 220 && Math.hypot(s.x - nh.ox, s.y - nh.oy) > 40, a = Math.random() * Math.PI * 2, r2 = 12 + Math.random() * 40;
+          nh.gx = home ? nh.ox : nh.hx + Math.cos(a) * r2; nh.gy = home ? nh.oy : nh.hy + Math.sin(a) * r2 * 0.6;
+          if (home) { nh.hx = nh.ox; nh.hy = nh.oy; }
+          if (this.blockedAt(nh.gx, nh.gy - 2)) { nh.gx = nh.hx; nh.gy = nh.hy; }
+        }
+      }
+      gx = nh.st === "walk" ? nh.gx : s.x; gy = nh.st === "walk" ? nh.gy : s.y;
+    }
+    const dd = Math.hypot(gx - s.x, gy - s.y);
+    if (dd > 1) { const sp = Math.min(dd, speed * dt); s.x += (gx - s.x) / dd * sp; s.y += (gy - s.y) / dd * sp; if (Math.abs(gx - s.x) > 0.5 && !(lure && seen)) s.setFlipX(gx < s.x); nh.walkT += dt; }
+    // Her dance: a skip in her walk, twirls, a sway.
+    const frame = nh.st === "sway" ? (lure && seen ? 1 : Math.floor(now / 350) % 2) : nh.st === "twirl" ? 2 + (Math.floor(now / 160) % 2) : dd > 1 ? Math.floor(nh.walkT / 0.22) % 2 : 0;
+    s.setFrame(frame).setDepth(footDepth(s.y));
+    // Unseen, she's a stir in the air at most.
+    const target = seen ? 0.9 + 0.1 * Math.sin(now / 500) : 0;
+    s.setAlpha(Phaser.Math.Linear(s.alpha, target, Math.min(1, dt * 4)));
+  }
+  /** A flicker of light: little square motes that rise and fade (a nymph going, or coming). */
+  sparkle(x: number, y: number, col = 0xf8f0c0) {
+    for (let i = 0; i < 9; i++) {
+      const m = this.add.rectangle(Math.round(x + (Math.random() - 0.5) * 12), Math.round(y + (Math.random() - 0.5) * 14), 1, 1, i % 3 ? col : 0xffffff).setDepth(99990);
+      this.tweens.add({ targets: m, y: m.y - 6 - Math.random() * 8, alpha: 0, duration: 450 + Math.random() * 400, onComplete: () => m.destroy() });
+    }
+  }
+  /** Too close: a flicker of light, and she's somewhere else you can see, dancing. */
+  nymphVanish(nh: NonNullable<PlayScene["nymphHere"]>) {
+    const s = nh.img, def = NYMPHS[nh.rec.kind], cam = this.cameras.main, W = this.physics.world.bounds;
+    const vw = cam.width / cam.zoom, vh = cam.height / cam.zoom; // (where the view will settle, round you: the camera may still be catching up)
+    const v = new Phaser.Geom.Rectangle(Phaser.Math.Clamp(this.player.x - vw / 2, 0, Math.max(0, W.width - vw)), Phaser.Math.Clamp(this.player.y - vh / 2, 0, Math.max(0, W.height - vh)), vw, vh);
+    this.sparkle(s.x, s.y - 8);
+    let at: [number, number] | null = null;
+    for (let i = 0; i < 200 && !at; i++) {
+      const x = v.x + 30 + Math.random() * (v.width - 60), y = v.y + 50 + Math.random() * (v.height - 90), d = Math.hypot(x - this.player.x, y - this.player.y);
+      if (d > 140 && d < 260 && !this.blockedAt(x, y - 2) && this.depthAt(x, y) < 2) at = [x, y];
+    }
+    if (!at) { s.setAlpha(0); nh.seenUntil = 0; return; } // (nowhere to go in sight: simply gone for now)
+    s.setPosition(at[0], at[1]).setAlpha(0); nh.hx = at[0]; nh.hy = at[1]; nh.gx = at[0]; nh.gy = at[1]; nh.st = "twirl"; nh.t = 1.5;
+    nh.seenUntil = this.time.now + 12000;
+    this.sparkle(at[0], at[1] - 8);
+    if (!nh.vanished) {
+      nh.vanished = true;
+      const lore = G.knownFacts(def.lore), known = def.lovePool.filter((_, i) => lore.includes(`lure${Math.floor(i / 2)}`)).map((x) => ITEMS[x]?.name.toLowerCase() ?? x);
+      G.say(`She's gone in a flicker of light, and there she is again, farther off, dancing, laughing at you over her shoulder. ${known.length ? `${def.title}s are drawn to ${known.slice(0, 4).join(", ")}${known.length > 4 ? " and more" : ""}: hold one out in your hands, and she may stay for you.` : `She won't stay for anyone empty-handed. What would a ${def.title.toLowerCase()} want? People may know; or watch her, and learn (Q).`}`);
+    }
+  }
+  /** A nymph you can see within study range (Q from afar: she won't let you near). */
+  nymphSeenNear(): string | null {
+    const nh = this.nymphHere; if (!nh || !nh.img.visible || nh.img.alpha < 0.3) return null;
+    return Math.hypot(nh.img.x - this.player.x, nh.img.y - this.player.y) < 170 ? NYMPHS[nh.rec.kind].lore : null;
+  }
   /** Speaking with a nymph: gifts (what she loves, likes and can't bear), talk (and what she lets slip), her daily gift, and at the last a wedding. */
   talkNymph(said?: string) {
     const nh = this.nymphHere; if (!nh) return;
     const u = ui(this), rec = nh.rec, def = NYMPHS[rec.kind], today = G.dayNumber, wed = nh.wed;
     const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     loreTo(def.lore, 1);
+    if (!wed && !rec.won) { rec.won = true; said ??= `She lets you come, step by slow step, all the while looking at the ${ITEMS[G.selectedItem?.id ?? ""]?.name.toLowerCase() ?? "thing"} in your hands and not at you. Close to, she's smaller than you thought, and her feet don't quite touch the ground. She won't run from you now.`; }
     const known = rec.rel >= AT_EASE || wed;
     const title = known ? `${rec.name}${wed ? "" : `, the ${def.title.toLowerCase()}`}` : `A ${def.title.toLowerCase()}`;
     const hearts = wed ? "your wife" : `${heartWord(rec.rel)} · heart ${Math.floor(rec.rel * 2) / 2} of ${WED_HEART}`;
@@ -3789,7 +3877,7 @@ abstract class PlayScene extends Phaser.Scene {
         const i = rec.loves.indexOf(id), guessed = rec.told < i + 1; if (guessed) rec.told = i + 1;
         G.note(`nymph:${rec.kind}`); if (wed) G.note("love");
         again(`${pick([`Her eyes go wide. "${nm[0].toUpperCase() + nm.slice(1)}! ${guessed ? "How did you know?" : "You remembered!"}" She holds it to her heart and spins round twice.`, `She gasps, and laughs, and takes it in both hands as if it might fly away.`, `For a moment she can't speak. Then she kisses your cheek, quick as a bird, and runs off a few steps, and comes back.`])} (She loves it.)${marks()}`);
-      } else if (rec.likes.includes(id)) {
+      } else if (rec.likes.includes(id) || def.lovePool.includes(id)) {
         G.removeItem(id, 1); rec.giftDay = today; rec.rel = Math.min(12, rec.rel + LIKE_GAIN); if (!rec.known.includes(id)) rec.known.push(id);
         G.note(`nymph:${rec.kind}`); if (wed) G.note("love");
         again(`${pick([`She smiles and tucks it away. "That's kind of you."`, `"Oh, that's nice." She turns it over in her fingers, pleased.`, `She takes it and hums a little, which you think is a good sign.`])} (She likes it.)${marks()}`);
@@ -6998,7 +7086,8 @@ abstract class PlayScene extends Phaser.Scene {
     const spot = this.forageAt(fx, fy);
     const subj = this.subjectAt();
     const sky = this.skySubject && this.time.now < this.skySubject.until ? this.skySubject.id : null;
-    const id = a ? a.kind : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
+    const ny = this.nymphSeenNear();
+    const id = a ? a.kind : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
     if (!id || !LORE[id]) { G.say("There's nothing here to investigate."); return; }
     if (study(id)) { ui(this).openLore(id); this.refreshForage(); this.noteGrowing(); }
   }

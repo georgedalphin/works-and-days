@@ -22,6 +22,8 @@ export interface NymphRec {
   /** Days: last gift, last talk, last boon. */
   giftDay: number; talkDay: number; boonDay: number;
   met?: boolean; keepsake?: boolean; married?: boolean;
+  /** She has once stood still for you (you came with something she loves in your hands): no longer elusive. */
+  won?: boolean;
 }
 
 export interface NymphKindDef {
@@ -130,6 +132,16 @@ export const NYMPH_CHANCE = 0.07;
 export const AT_EASE = 1, PLEASED = 3, DEAR = 6, WED_HEART = 10, WED_FAVOR = 8;
 /** How a gift moves her heart. */
 export const LOVE_GAIN = 1, LIKE_GAIN = 0.5, HATE_LOSS = 1;
+/**
+ * Until she's won (George, Dec 15): she dances about her home, hard to see (each second a d12 against Ourania + SEE
+ * − 1 for each 80 px; spotted, she stays seen for SEEN s), draws away inside SHY px, and inside VANISH px she's gone
+ * in a flicker and dancing again somewhere else in sight. Holding something she (or her kind) loves, she stands still.
+ */
+export const NYMPH_SEE = 1, NYMPH_SEEN = 20, NYMPH_SHY = 90, NYMPH_VANISH = 38;
+/** Will she stand still for what you hold? Anything her kind is drawn to, or that she herself loves or likes. */
+export const lures = (rec: NymphRec, id?: string) => !!id && (NYMPHS[rec.kind].lovePool.includes(id) || rec.loves.includes(id) || rec.likes.includes(id));
+/** Not yet won: she won't let you near. */
+export const elusive = (rec: NymphRec, wed = false) => !wed && !rec.married && !rec.won && rec.rel < AT_EASE;
 
 /** How each thing she might love is hinted at, so you can guess what to bring. */
 export const NYMPH_HINT: Record<string, string> = {
