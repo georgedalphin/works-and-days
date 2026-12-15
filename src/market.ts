@@ -9,6 +9,8 @@ import { FISH } from "./fishing";
 import { finePicks } from "./finethings";
 import { ASK_RATE, offer, soldKey } from "./trade";
 
+/** Whether the merchant knows your name (set by the game: known in the citadels): he brings out a third fine thing. */
+export const MARKET_FAME = { renowned: () => false };
 export type StallId = "pots" | "fruit" | "cloth" | "fish" | "merchant";
 export type Season = "Spring" | "Summer" | "Autumn" | "Winter";
 type Rng = () => number;
@@ -74,7 +76,7 @@ export const STALLS: Record<StallId, StallDef> = {
     id: "merchant", trade: "the merchant", title: "A traveling merchant", marketDayOnly: true,
     greet: ["\"From Corinth, and before that Tyre. Things you won't see again this year.\"", "\"Copper from Cyprus, amber from the far north. For the right price.\""],
     cries: ["Goods from over the sea!", "Copper from Cyprus!", "Amber! Pearls! Rare things!"],
-    wares: (_s, r) => [["bow", 1], ["Arrow", some(r, 8, 16)], ...pick(r, MERCHANT, 4).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number]), ...finePicks("merchant", Math.floor(r() * 4294967295), 2).map((id) => [id, 1] as [string, number])] as [string, number][], // and two fine things, different each week // always a bow and a quiver of arrows
+    wares: (_s, r) => [["bow", 1], ["Arrow", some(r, 8, 16)], ...pick(r, MERCHANT, 4).map((id) => [id, ITEMS[id]?.kind === "material" || ITEMS[id]?.kind === "find" ? some(r, 1, 3) : 1] as [string, number]), ...finePicks("merchant", Math.floor(r() * 4294967295), MARKET_FAME.renowned() ? 3 : 2).map((id) => [id, 1] as [string, number])] as [string, number][], // and two fine things, different each week (three for a name he knows) // always a bow and a quiver of arrows
   },
 };
 export const DAILY_STALLS: StallId[] = ["pots", "fruit", "cloth"];

@@ -16,13 +16,13 @@ async def main():
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 3, 3); bad = []
         if "sheet" in which:
-            n = await pg.evaluate("""(()=>{ const ids = Object.keys(FINE); const cv = document.createElement('canvas'); const Z = 3; cv.width = 3 * 40 * Z; cv.height = Math.ceil(ids.length / 1) * 34 * Z; cv.id = 'sheet';
+            n = await pg.evaluate("""(()=>{ const ids = Object.keys(FINE); const cv = document.createElement('canvas'); const Z = 3; cv.width = 5 * 40 * Z; cv.height = Math.ceil(ids.length / 1) * 34 * Z; cv.id = 'sheet';
               const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.fillStyle = '#3a2e24'; c.fillRect(0, 0, cv.width, cv.height);
-              ids.forEach((b, i) => [0, 1, 2].forEach((v) => { const id = v ? b + '~' + v : b; const t = game.textures.get('pl_' + id).getSourceImage(); c.drawImage(t, (v * 40 + 2) * Z, (i * 34 + 2) * Z, t.width * Z, t.height * Z); }));
+              ids.forEach((b, i) => Array.from({length: FINE[b].looks}, (_, v) => v).forEach((v) => { const id = v ? b + '~' + v : b; const t = game.textures.get('pl_' + id).getSourceImage(); c.drawImage(t, (v * 40 + 2) * Z, (i * 34 + 2) * Z, t.width * Z, t.height * Z); }));
               cv.style.position = 'fixed'; cv.style.left = '0'; cv.style.top = '0'; cv.style.zIndex = 99; document.body.appendChild(cv); return ids.length; })()""")
-            await pg.set_viewport_size({"width": 360, "height": 2800}); await pg.wait_for_timeout(300)
+            await pg.set_viewport_size({"width": 600, "height": 2800}); await pg.wait_for_timeout(300)
             el = await pg.query_selector("#sheet"); await el.screenshot(path="/home/claude/test/fine_sheet.png")
-            await pg.evaluate("""(()=>{ document.getElementById('sheet').remove(); const ids = Object.keys(FINE).flatMap(b => [b, b + '~1', b + '~2']); const cv = document.createElement('canvas'); cv.id = 'icons'; const Z = 4; cv.width = 12 * 18 * Z; cv.height = Math.ceil(ids.length / 12) * 18 * Z;
+            await pg.evaluate("""(()=>{ document.getElementById('sheet').remove(); const ids = Object.keys(FINE).flatMap(b => Array.from({length: FINE[b].looks}, (_, v) => v ? b + '~' + v : b)); const cv = document.createElement('canvas'); cv.id = 'icons'; const Z = 4; cv.width = 12 * 18 * Z; cv.height = Math.ceil(ids.length / 12) * 18 * Z;
               const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.fillStyle = '#3a2e24'; c.fillRect(0, 0, cv.width, cv.height); const tex = game.textures.get('items');
               ids.forEach((id, i) => { const f = tex.get(id); c.drawImage(tex.getSourceImage(), f.cutX, f.cutY, 16, 16, (i % 12) * 18 * Z, Math.floor(i / 12) * 18 * Z, 16 * Z, 16 * Z); });
               cv.style.position = 'fixed'; cv.style.left = '0'; cv.style.top = '0'; cv.style.zIndex = 99; document.body.appendChild(cv); })()""")
@@ -36,10 +36,12 @@ async def main():
         if "shops" in which:
             print("merchant wares:", await pg.evaluate("(()=>{ let s = 7; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; return STALLS.merchant.wares('Summer', r).slice(-2).map(x => x[0]); })()"),
                   await pg.evaluate("(()=>{ let s = 99; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; return STALLS.merchant.wares('Summer', r).slice(-2).map(x => x[0]); })()"))
+            print(" merchant, unknown vs renowned:", await pg.evaluate("(()=>{ const n = () => { let s = 7; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; return STALLS.merchant.wares('Summer', r).filter(x => FINE[x[0].split('~')[0]]).length; }; G.data.renown = 0; const a = n(); G.data.renown = 25; return [a, n()]; })()"))
             await pg.evaluate("G.data.silver = 2000; G.data.renown = 25; 0")
             g = await spawn(pg, "caravan")
             await pg.evaluate(f"{Wd}.talkWay({Wd}.ways[0], {Wd}.ways[0].people[0])"); await pg.wait_for_timeout(200); o = await opts(pg); print(" caravan opts:", o[-200:])
             await choose(pg, "Look over the caravan"); print(" caravan:", (await pg.evaluate(f"{U}.talkLast.text"))[:200].replace("\n", " "), "|", await opts(pg))
+            await pg.screenshot(path="/home/claude/test/fine_shop.png")
             await pg.evaluate(f"{U}.talkOpts[0].fn()"); print(" bought:", (await pg.evaluate(f"{U}.talkLast.text"))[:160].replace("\n", " "), "| silver", await pg.evaluate("G.data.silver"))
             fake = "{name:'Mycenae', kind:'fortress', king:'Atreus', fate:'thriving', marks:{xenia:1}}"
             await pg.evaluate(f"{U}.closeTalk(); {Wd}.kingTalk({fake})"); print(" king:", (await pg.evaluate(f"{U}.talkLast.text"))[:120], "|", await opts(pg))

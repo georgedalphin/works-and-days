@@ -1139,11 +1139,11 @@ export class GameState {
     return s;
   }
   /** How comfortable the house is: one for each kind of furnishing in it (a table, a seat, a couch, a rug, a lamp...). */
-  /** Fine things set out at home (house or yard): each piece counts once, and all three looks of one count 1 more (finethings.ts). */
+  /** Fine things set out at home (house or yard): each piece counts once, and every look of one, all set out, counts 1 more (finethings.ts). */
   get splendour(): number {
     const looks = new Map<string, Set<number>>();
     for (const p of this.data.placed) if ((p.where === "house" || p.where === "farm") && fineDef(p.id)) { const b = fineBase(p.id); if (!looks.has(b)) looks.set(b, new Set()); looks.get(b)!.add(fineLook(p.id)); }
-    let n = 0; for (const [b, v] of looks) n += FINE[b].splendour + (v.size >= 3 ? 1 : 0);
+    let n = 0; for (const [b, v] of looks) n += FINE[b].splendour + (v.size >= FINE[b].looks ? 1 : 0); // (every look of a thing: quietly, a little more)
     return n;
   }
   /** A fine thing of this kind (any look) set out at home. */

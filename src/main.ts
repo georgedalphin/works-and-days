@@ -44,13 +44,13 @@ import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wond
 import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, stealthOf, FIGHT, FIGHT_DEFAULT, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
 import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
-import { STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
+import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
-import { renown, renownTier, renownName, renownNext, RENOWN } from "./renown";
+import { renown, renownTier, renownName, renownNext, RENOWN, KLEOS_COST } from "./renown";
 import { aionData, aionOpen, AION_WORKS, TEACH_VILLAGER, TEACH_TRADE, TEACH_REL, MARKET_KEEP, MARKET_RATE, SHRINE_CAP as AION_SHRINE_CAP, type AionWorkId } from "./aion";
 import { FORAGE, bearing, type ForageDef } from "./forage";
 import { artCondition, artWhere, RURAL_TEACHERS, type ArtCtx } from "./rural";
@@ -7396,7 +7396,7 @@ abstract class PlayScene extends Phaser.Scene {
     const opts: { label: string; fn: () => void }[] = [
       { label: `Take ${f.female ? "her" : "him"} on (${money(d.wage)} a month)`, fn: () => take(d.wage, `"You won't be sorry."`) },
     ];
-    if (G.data.currencies.Kleos >= 1) opts.push({ label: `Use your good name: half the wage (1 Kleos)`, fn: () => { G.data.currencies.Kleos--; take(Math.ceil(d.wage / 2), `You talk a while about what you've done, and what you mean to do. ${f.name} listens with shining eyes. "Half the wage, to serve ${G.data.name || "you"}? Gladly." (−1 Kleos)`); } });
+    if (G.data.currencies.Kleos >= KLEOS_COST.seeker) opts.push({ label: `Use your good name: half the wage (${KLEOS_COST.seeker} Kleos)`, fn: () => { G.data.currencies.Kleos -= KLEOS_COST.seeker; take(Math.ceil(d.wage / 2), `You talk a while about what you've done, and what you mean to do. ${f.name} listens with shining eyes. "Half the wage, to serve ${G.data.name || "you"}? Gladly." (−${KLEOS_COST.seeker} Kleos)`); } });
     opts.push({ label: `Send ${f.female ? "her" : "him"} on ${f.female ? "her" : "his"} way, kindly`, fn: () => { sk.turned = true; s.destroy(); u.closeTalk(); G.say(`${f.name} nods, and shoulders the bundle, and goes back down the road.`); } });
     u.showTalk(f.name, `${d.title}, come to serve you`, said ?? `${d.ask}\n\n${f.name} would be ${d.title}: ${he} ${d.does}. The wage: ${money(d.wage)} a month. (You keep ${retinue(G).length} of the ${retinueCap(G)} your name and your house allow.)`, opts);
   }
@@ -7411,8 +7411,8 @@ abstract class PlayScene extends Phaser.Scene {
       return;
     }
     if (b === "SymposiumSet") { this.symposium(); return; }
-    const all = new Set(looks).size >= 3;
-    G.say(`${ITEMS[p.id].name}. ${d.does ?? ""} ${all ? `You have all three of these, set out: a collection people will talk about (splendour +1).` : `There are other looks of it to be had: ${d.looks.filter((_, i) => !looks.includes(i)).join(", ")}.`} (Your house's splendour: ${G.splendour}.)`.replace(/\s+/g, " "));
+    void looks;
+    G.say(`${ITEMS[p.id].name}. ${d.does ?? ""} (Your house's splendour: ${G.splendour}.)`.replace(/\s+/g, " "));
   }
   /** The symposium set: wine and a dish, and your friends from the village for the evening. Once a week. */
   symposium() {
@@ -7441,13 +7441,24 @@ abstract class PlayScene extends Phaser.Scene {
    */
   fineShop(title: string, sub: string, key: string, picks: string[], said = "") {
     const u = ui(this), sold = ((G.data.fineSold ??= {})[key] ??= []), left = picks.filter((id) => !sold.includes(id));
-    const opts = left.map((id) => { const price = charmBuy(ITEMS[id].value ?? 50); return { label: `${ITEMS[id].name}: ${money(price)}`, fn: () => {
+    const opts = left.map((id, i) => { const price = charmBuy(ITEMS[id].value ?? 50); return { label: `${ITEMS[id].name} (${i + 1}): ${money(price)}`, fn: () => {
       if (G.data.silver < price) { this.fineShop(title, sub, key, picks, `"${money(price)}, friend. Come back when your purse is heavier."`); return; }
       G.data.silver -= price; sold.push(id); G.addOrDrop(id, 1); G.practice("mercantile", 2);
       this.fineShop(title, sub, key, picks, `It's yours. (−${money(price)}) ${fineDef(id)!.does ?? ""} Set it down at home${fineDef(id)!.where === "yard" ? ", out in your yard" : fineDef(id)!.where === "wall" ? ", on a wall of your house" : ", in your house"}.`);
     } }; });
-    const look = left.map((id) => `${ITEMS[id].name}: ${fineDef(id)!.desc}${fineDef(id)!.does ? ` ${fineDef(id)!.does}` : ""}`).join("\n\n");
+    const look = left.map((id, i) => `${i + 1}. ${ITEMS[id].name}: ${fineDef(id)!.desc}${fineDef(id)!.does ? ` ${fineDef(id)!.does}` : ""}`).join("\n\n");
     u.showTalk(title, sub, `${said ? said + "\n\n" : ""}${left.length ? look : "Nothing left on the cloth: what was here has been sold. Other pieces will come."}\n\n(You have ${money(G.data.silver)}.)`, [...opts, { label: "Leave it", fn: () => u.closeTalk() }]);
+    // The pieces themselves, laid out where you can see them: how each looks is for your own eye.
+    const root = u.talkPanel, card = root?.list[0] as Phaser.GameObjects.Rectangle | undefined;
+    if (root && card && left.length) {
+      const sw = left.length * 96 + 16, sx = W / 2 - sw / 2, above = card.y >= 104, sy = above ? card.y - 98 : card.y + card.height + 6;
+      root.add(u.add.rectangle(sx, sy, sw, 92, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+      left.forEach((id, i) => {
+        const d = fineDef(id)!, k = Math.min(3, 74 / d.ph, 84 / d.pw), cx = sx + 56 + i * 96;
+        root.add(u.add.image(cx, sy + 86, `pl_${id}`).setOrigin(0.5, 1).setScale(k));
+        root.add(u.add.text(sx + 12 + i * 96, sy + 6, `${i + 1}`, { fontFamily: FONT, fontSize: "13px", color: "#c9b48f" }));
+      });
+    }
   }
   // ---------------------------------------------------------------- the month's threads, Pyanepsion to Skirophorion (Dec 15)
   /** Somewhere a few stadia out (never on the farm or the village), and how to say where it lies. */
@@ -8429,6 +8440,7 @@ function dressPlayer(scene: Phaser.Scene) {
 function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
+  MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
@@ -14615,16 +14627,16 @@ class WildScene extends PlayScene {
     if (rec.gifted !== today && gifts.length) opts.push({ label: "Offer him a gift", fn: () => u.showTalk(name, sub, "What will you give the king?", [
       ...gifts.slice(0, 8).map((gid) => ({ label: ITEMS[gid].name, fn: () => { G.removeItem(gid, 1); rec.gifted = today; const v = ITEMS[gid].value ?? 0; G.addRel(id, v >= 100 ? 2 : 1); say(`He turns it in his hands. "A gift worth giving. ${s.name} will remember it."`); } })),
       { label: "Never mind", fn: back }]) });
-    if (renownTier(G) >= 3 && G.data.currencies.Kleos >= 2 && rec.named !== today) opts.push({ label: "Use your good name with the king (2 Kleos)", fn: () => {
-      rec.named = today; G.data.currencies.Kleos -= 2; G.addRel(id, 2);
-      say(`You let your name do some of the talking, and the deeds that go with it. The king listens with his chin on his fist, and at the end he laughs and calls for the good wine. (−2 Kleos; you stand higher with ${name})`);
+    if (renownTier(G) >= 3 && G.data.currencies.Kleos >= KLEOS_COST.king && rec.named !== today) opts.push({ label: `Use your good name with the king (${KLEOS_COST.king} Kleos)`, fn: () => {
+      rec.named = today; G.data.currencies.Kleos -= KLEOS_COST.king; G.addRel(id, 4);
+      say(`You let your name do some of the talking, and the deeds that go with it. The king listens with his chin on his fist, and at the end he laughs and calls for the good wine. (−${KLEOS_COST.king} Kleos; you stand much higher with ${name})`);
     } });
     const lent = (G.data.kingLent ??= {});
-    if (renownTier(G) >= 3 && lent[s.name] !== G.data.year && retinue(G).length < retinueCap(G) && G.data.currencies.Kleos >= 2) opts.push({ label: "Ask the king for a man of his household (2 Kleos)", fn: () => {
-      lent[s.name] = G.data.year; G.data.currencies.Kleos -= 2;
+    if (renownTier(G) >= 3 && lent[s.name] !== G.data.year && retinue(G).length < retinueCap(G) && G.data.currencies.Kleos >= KLEOS_COST.kingsMan) opts.push({ label: `Ask the king for a man of his household (${KLEOS_COST.kingsMan} Kleos)`, fn: () => {
+      lent[s.name] = G.data.year; G.data.currencies.Kleos -= KLEOS_COST.kingsMan;
       const f = this.hireFolk("spearman", (G.dayNumber * 104729 + [...s.name].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 0)) >>> 0);
       f.title = `a spearman of ${s.name}`; f.prepaid = 1; f.loyalty = LOYAL_START + 2; (G.data.friends ??= []).push(f); this.matesDone = false;
-      say(`The king thinks, and calls a name, and a young man comes up from the benches in the hall: ${f.name}, with a good spear and a better shield. "He's wanted to see the world. See it with you. I'll pay his first month myself; after that he's yours." (−2 Kleos; ${f.name} follows you now: ${money(f.wage!)} a month from the next but one)`);
+      say(`The king thinks, and calls a name, and a young man comes up from the benches in the hall: ${f.name}, with a good spear and a better shield. "He's wanted to see the world. See it with you. I'll pay his first month myself; after that he's yours." (−${KLEOS_COST.kingsMan} Kleos; ${f.name} follows you now: ${money(f.wage!)} a month from the next but one)`);
     } });
     if (renownTier(G) >= 3 && G.isDay) opts.push({ label: "See what the steward keeps for honoured guests", fn: () => {
       const mk = G.data.year * 12 + G.data.month, sd = [...s.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
@@ -17242,11 +17254,11 @@ class WildScene extends PlayScene {
     } });
     const fame = renownTier(G) >= 4 ? 2 : renownTier(G) >= 2 ? 1 : 0; // a name they've heard of
     const tl = th("rhetoric") ? 12 : (G.data.aretai.Logos ?? 3) + 1 - wk() + G.ex("oratory") + G.boon("Hermes") + fame - (g.cutthroat ? 3 : 0);
-    if (fame && G.data.currencies.Kleos >= 1 && !g.done.named) opts.push({ label: `Tell them who you are (1 Kleos)`, fn: () => {
-      g.done.named = 1; G.data.currencies.Kleos--;
+    if (fame && G.data.currencies.Kleos >= KLEOS_COST.brigands && !g.done.named) opts.push({ label: `Tell them who you are (${KLEOS_COST.brigands} Kleos)`, fn: () => {
+      g.done.named = 1; G.data.currencies.Kleos -= KLEOS_COST.brigands;
       const r = d12(), need = (g.cutthroat ? 2 : 5) + fame * 2;
-      if (r <= need) go(`"${G.data.name || "Me"}," you say, and wait. The name goes round them like a stone dropped in a pool; the one with the club looks at the others, and they step back off the road. "We didn't know it was you." (−1 Kleos; d12 ${r}, needed ${need} or under)`);
-      else this.parley(g, `"${G.data.name || "Me"}," you say. The leader spits. "Never heard of you." (−1 Kleos; d12 ${r}, needed ${need} or under)`);
+      if (r <= need) go(`"${G.data.name || "Me"}," you say, and wait. The name goes round them like a stone dropped in a pool; the one with the club looks at the others, and they step back off the road. "We didn't know it was you." (−${KLEOS_COST.brigands} Kleos; d12 ${r}, needed ${need} or under)`);
+      else this.parley(g, `"${G.data.name || "Me"}," you say. The leader spits. "Never heard of you." (−${KLEOS_COST.brigands} Kleos; d12 ${r}, needed ${need} or under)`);
     } });
     opts.push({ label: "Talk your way past (Logos)", fn: () => { const r = d12(); G.practice("oratory", 3); if (r <= tl) go(`You talk: about the soldiers you passed on the road, about the shepherd who saw them, about how poor you are and how rich the next fool will be. They look at each other, and let you by. (d12 ${r}, needed 1–${tl})`); else fight(`They hear you out, then laugh. "Pretty words." (d12 ${r}, needed 1–${tl})`); } });
     const held = G.selectedItem?.id ?? "", armed = ["spear", "sword", "axe"].includes(held), kl = Math.min(3, Math.floor((G.data.currencies.Kleos ?? 0) / 3));
@@ -20541,9 +20553,9 @@ class UIScene extends Phaser.Scene {
       G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, "your tale, told at the inn");
       this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${roll <= need ? "The room goes quiet to listen, and by morning it'll be all over the valley." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)})`);
     } });
-    if (G.data.currencies.Kleos >= 1 && rec.named !== today && G.data.lifeStage >= 3) opts.push({ label: `Use your good name with ${v.name} (1 Kleos)`, fn: () => {
-      rec.named = today; G.data.currencies.Kleos--; this.changeRel(v.id, 2);
-      this.talkTo(v, `You let your name do some of the talking. ${v.name} has heard of you, and it shows. (−1 Kleos; +2 with ${v.name})`);
+    if (G.data.currencies.Kleos >= KLEOS_COST.villager && rec.named !== today && G.data.lifeStage >= 3) opts.push({ label: `Use your good name with ${v.name} (${KLEOS_COST.villager} Kleos)`, fn: () => {
+      rec.named = today; G.data.currencies.Kleos -= KLEOS_COST.villager; this.changeRel(v.id, 4);
+      this.talkTo(v, `You let your name do some of the talking. ${v.name} has heard of you, and it shows. (−${KLEOS_COST.villager} Kleos; +4 with ${v.name})`);
     } });
     if (G.data.currencies.Pathos >= 1 && rec.opened !== today) opts.push({ label: `Open your heart to ${v.name} (1 Pathos)`, fn: () => {
       rec.opened = today; G.data.currencies.Pathos--; this.changeRel(v.id, 2);

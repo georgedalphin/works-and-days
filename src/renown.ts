@@ -20,3 +20,8 @@ export const renownTier = (G: GameState) => { let t = 0; RENOWN.forEach((r, i) =
 export const renownName = (G: GameState) => RENOWN[renownTier(G)].name;
 /** How far to the next tier, or null at the top. */
 export const renownNext = (G: GameState) => { const n = RENOWN[renownTier(G) + 1]; return n ? n.at - renown(G) : null; };
+/**
+ * What a one-off use of your name costs in Kleos (George: enough that saving Kleos up, despite Notoriety, is worth it).
+ * Spent, it buys more than it used to.
+ */
+export const KLEOS_COST = { villager: 3, seeker: 3, brigands: 3, king: 5, kingsMan: 6 };
