@@ -180,6 +180,8 @@ export interface SaveData {
   /** Contests (contests.ts): the day you last prayed before each kind; and the people you have beaten, or lost to. */
   contestPray?: Record<string, number>;
   rivals?: Record<string, { w: number; l: number }>;
+  /** A fight's leavings on each stretch of ground (main.ts aftermath): bodies and blood (until, real ms), what was dropped (until, absHour). */
+  aftermath?: Record<string, { bodies: { tex: string; frame: number; x: number; y: number; flipX: boolean; until: number }[]; blood: { pool: boolean; frame: number; x: number; y: number; flipX: boolean; scale: number; until: number }[]; loot: { id: string; qty: number; q?: number; x: number; y: number; until: number }[] }>;
   /** Barefoot's first stumble, told once. */
   stumbleSaid?: boolean;
   /** ...and the first on broken rock (the badlands, the heights). */

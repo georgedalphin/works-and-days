@@ -3270,6 +3270,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (s && s.k === this.groundKey()) this.dropItem("spear", 1, s.x, s.y, "spearStuck");
       // whatever you set down here before, still lying where you left it
       for (const d of G.data.dropped?.[this.groundKey()] ?? []) { this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); this.pickups[this.pickups.length - 1].left = d; }
+      this.restoreAftermath(); // a fight's leavings: the fallen, their blood, what they dropped
     }
     this.movePlayer(dt);
     this.petTick(dt);
@@ -4661,7 +4662,7 @@ abstract class PlayScene extends Phaser.Scene {
   aimGfx!: Phaser.GameObjects.Graphics;
   cooldown = 0;
   arrows: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Rectangle; sx: number; sy: number; lx: number; ly: number; t: number; T: number; h: number; from?: Animal; spear?: boolean; ammo?: string }[] = [];
-  pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; w?: number; from?: string; lm?: number; /** set down from your pack: remembered in the save */ left?: DroppedThing; /** an errand's lost thing: unseen till you come near */ hidden?: boolean; /** don't pick it up again until you've stepped away */ hold?: boolean }[] = [];
+  pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; w?: number; /** a fight's leavings (aftermath), kept a while */ lo?: { qty: number }; from?: string; lm?: number; /** set down from your pack: remembered in the save */ left?: DroppedThing; /** an errand's lost thing: unseen till you come near */ hidden?: boolean; /** don't pick it up again until you've stepped away */ hold?: boolean }[] = [];
   get canHunt() { return true; }
 
   /** Where the pointer is in the world, pulled in to the bow's range (or the spear's). */
@@ -6816,19 +6817,40 @@ abstract class PlayScene extends Phaser.Scene {
     if (bleeds(a.kind) && size >= 5 && Math.random() < 0.75) this.bloodPool(x, y + 5, size); // where it fell
   }
 
+  // ---------------------------------------------------------------- a fight's leavings, kept a while (Dec 15)
+  /**
+   * The fallen, their blood, and what they dropped, kept for this stretch of ground: step off it and back and they're
+   * still there. A body lies ~25 s (real time), blood about as long as it would have, and what was dropped till you take
+   * it or a day goes by.
+   */
+  aftermath() { const k = this.groundKey(), all = (G.data.aftermath ??= {}); return (all[k] ??= { bodies: [], blood: [], loot: [] }); }
+  restoreAftermath() {
+    const all = G.data.aftermath, k = this.groundKey(), A = all?.[k]; if (!A) return;
+    const now = Date.now(), h = G.absHour;
+    A.bodies = A.bodies.filter((b) => b.until > now); A.blood = A.blood.filter((b) => b.until > now); A.loot = A.loot.filter((l) => l.until > h && l.qty > 0);
+    for (const b of A.bodies) { if (!this.textures.exists(b.tex)) continue; const img = this.add.image(b.x, b.y, b.tex, b.frame).setFlipY(true).setFlipX(b.flipX).setTint(0xb0a090).setDepth(b.y); this.bodyFade(img, (b.until - now) / 1000); }
+    for (const b of A.blood) { const img = this.add.image(b.x, b.y, b.pool ? "bloodpool" : "blood", b.frame).setDepth(b.y - 14).setAlpha(b.pool ? 0.62 : 0.7).setFlipX(b.flipX).setScale(b.scale); this.bloodFade(img, Math.max(0, (b.until - now) / 1000 - 3.5)); }
+    for (const l of A.loot) { this.dropItem(l.id, l.qty, l.x, l.y, undefined, l.q); this.pickups[this.pickups.length - 1].lo = l; }
+    if (!A.bodies.length && !A.blood.length && !A.loot.length) delete all![k];
+  }
+  /** A body lies a while, then fades. */
+  bodyFade(img: Phaser.GameObjects.Image, secs: number) { this.time.delayedCall(Math.max(0, secs - 2) * 1000, () => { if (img.active) this.tweens.add({ targets: img, alpha: 0, duration: 2000, onComplete: () => img.destroy() }); }); }
+
   // ---------------------------------------------------------------- blood on the ground (Dec 14)
   /** A few drops where a blow lands: flat on the ground, gone in half a minute. Not on water. */
   bloodSplash(x: number, y: number) {
     if (this.depthAt(x, y) > 0) return;
     const b = this.add.image(Math.round(x), Math.round(y), "blood", Math.floor(Math.random() * 3)).setDepth(y - 14).setAlpha(0.7).setFlipX(Math.random() < 0.5);
-    this.bloodFade(b, 26 + Math.random() * 8);
+    const secs = 26 + Math.random() * 8; this.bloodFade(b, secs);
+    this.aftermath().blood.push({ pool: false, frame: Number(b.frame.name), x: b.x, y: b.y, flipX: b.flipX, scale: 1, until: Date.now() + (secs + 3.5) * 1000 });
   }
   /** A pool where someone fell, spreading a little over a second or so; bigger for a bigger beast. Not on water. */
   bloodPool(x: number, y: number, size = 7) {
     if (this.depthAt(x, y) > 0) return;
     const b = this.add.image(Math.round(x), Math.round(y), "bloodpool", 0).setDepth(y - 14).setAlpha(0.62).setFlipX(Math.random() < 0.5).setScale(size >= 10 ? 1.3 : 1);
     this.time.delayedCall(450, () => b.active && b.setFrame(1)); this.time.delayedCall(1100, () => b.active && b.setFrame(2));
-    this.bloodFade(b, 30 + Math.random() * 6);
+    const secs = 30 + Math.random() * 6; this.bloodFade(b, secs);
+    this.aftermath().blood.push({ pool: true, frame: 2, x: b.x, y: b.y, flipX: b.flipX, scale: b.scaleX, until: Date.now() + (secs + 3.5) * 1000 });
   }
   /** Soaks away: after a while it fades out over a few seconds. */
   bloodFade(b: Phaser.GameObjects.Image, secs: number) {
@@ -7000,15 +7022,22 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "empousa") { G.say("She collapses into foul ash, and the meadow smells of flowers again."); G.earn("Kleos", 1, "you destroyed an empousa"); }
     if (!known && LORE[a.kind]) { G.learnTo(a.kind, 1); G.say(`Up close, you know it now: a ${LORE[a.kind].name.toLowerCase()}.`); }
     if (a.flock.length) for (const b of a.flock) if (b !== a && b.state !== "dead" && b.state !== "gone") b.bolt(a.sprite);
+    /* What it leaves is settled now, and kept for this ground (aftermath): if you're gone before it's laid out, it's there when you come back. */
+    const knife = G.count("Knife") > 0; // a good blade skins cleanly
+    // A hunter dresses the kill well (Kardia): more meat, and a fine hide.
+    const drops = QUARRY[a.kind].drops, game = drops.some(([id]) => id === "Meat" || id === "Hide");
+    const dress = game && !isMonster(a.kind) && a.kind !== "brigand" ? kardiaCheck(-1 + G.ex("hunting")) : null;
+    const A = this.aftermath(), sp = a.sprite, tex = sp.texture.key, frame = Number(sp.frame.name) || 0;
+    const loot = drops.map(([id, n], i) => ({ id, qty: n + (knife && id === "Hide" ? 1 : 0) + (dress?.ok && id === "Meat" ? 1 : 0), q: dress?.ok && id === "Hide" ? 2 : undefined, x: sp.x - 6 + i * 6, y: sp.y + 2 + (i % 2) * 4, until: G.absHour + 24 }));
+    A.loot.push(...loot);
+    const bodyRec = { tex, frame, x: sp.x, y: sp.y, flipX: sp.flipX, until: Date.now() + 25700 }; A.bodies.push(bodyRec);
     this.time.delayedCall(700, () => {
-      const knife = G.count("Knife") > 0; // a good blade skins cleanly
-      // A hunter dresses the kill well (Kardia): more meat, and a fine hide.
-      const drops = QUARRY[a.kind].drops, game = drops.some(([id]) => id === "Meat" || id === "Hide");
-      const dress = game && !isMonster(a.kind) && a.kind !== "brigand" ? kardiaCheck(-1 + G.ex("hunting")) : null;
-      drops.forEach(([id, n], i) => this.dropItem(id, n + (knife && id === "Hide" ? 1 : 0) + (dress?.ok && id === "Meat" ? 1 : 0), a.sprite.x - 6 + i * 6, a.sprite.y + 2 + (i % 2) * 4, undefined, dress?.ok && id === "Hide" ? 2 : undefined));
+      for (const l of loot) { this.dropItem(l.id, l.qty, l.x, l.y, undefined, l.q); this.pickups[this.pickups.length - 1].lo = l; }
       if (dress?.ok) G.say(`You dress the kill as a hunter does: ${drops.some(([id]) => id === "Meat") ? "more of the meat, " : ""}${drops.some(([id]) => id === "Hide") ? "a fine, clean hide" : "nothing wasted"}. (Kardia d12 ${dress.roll}, needed 1–${dress.need})`);
-      this.tweens.add({ targets: a.sprite, alpha: 0, duration: 500, onComplete: () => a.sprite.destroy() });
-      this.animals.splice(this.animals.indexOf(a), 1);
+      /* The body lies where it fell a while (and is there still if you step off this ground and back). */
+      const body = this.add.image(sp.x, sp.y, tex, frame).setOrigin(sp.originX, sp.originY).setFlipY(true).setFlipX(sp.flipX).setTint(0xb0a090).setDepth(sp.y).setScale(sp.scaleX, sp.scaleY);
+      this.bodyFade(body, 25);
+      sp.destroy(); this.animals.splice(this.animals.indexOf(a), 1);
     });
   }
 
@@ -7057,6 +7086,7 @@ abstract class PlayScene extends Phaser.Scene {
       SOUND.sfx("grab");
       { const e = errandOn(); if (e && e.kind === "lost" && p.id === e.item) { e.state = "found"; G.say(`It's ${poss(e.from.name)} ${errandWhat(e)}. Take it back to ${e.from.type === "road" ? "the inn, where they said they'd wait" : e.from.name}.`); p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1); continue; } }
       if (p.left) { const list = G.data.dropped?.[this.groundKey()]; if (list) { const k = list.indexOf(p.left); if (left > 0) p.left.qty = left; else if (k >= 0) list.splice(k, 1); } }
+      if (p.lo) p.lo.qty = left;
       if (p.id === "spear") { G.data.spearAt = null; G.say("You pull your spear out of the ground."); }
       else if (p.lm !== undefined) {
         const w = this as unknown as { rec: ScreenRec; lmDangers?: (on: "gather") => void };
