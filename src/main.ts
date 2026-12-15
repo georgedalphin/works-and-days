@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
+import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
@@ -169,6 +170,8 @@ const ROCK_HITS = 3;
 /** Who you're talking with just now (for Madness: whose goodwill a strange word costs). Set when a talk opens. */
 const TALKING: { name: string; rel?: string } = { name: "" };
 /** Who you've passed the time with, and asked, today (PlayScene.passerbyTalk). */
+/** Who proposed a contest today, and you took it or turned it down (contestOffer). */
+const CONTESTED = { day: -1, ids: new Set<string>() };
 const PASSER_TALKED = { day: -1, chat: new Set<string>(), asked: new Set<string>() };
 /** Who a passer-by is, and where: what they'll talk about (PlayScene.passerbyTalk). */
 interface PasserBy { kind: "townsfolk" | "guard" | "hamlet" | "market"; place: string; king?: string; god?: string; trade?: string }
@@ -3199,6 +3202,7 @@ abstract class PlayScene extends Phaser.Scene {
       : ctx.kind === "hamlet" ? pick([`${f.name} straightens from ${his} work. "Well. Hello."`, `"Not from here, are you?" ${f.name} says. It isn't a question.`, `${f.name} gives you a nod and a long look. "Good day."`])
       : pick([`${f.name} shifts ${his} basket to the other hip. "Hello there."`, `"Busy today!" ${f.name} says, to you or to no one.`]);
     this.usurperTalk(f, ctx, opts, again); // Zeus' month: sounding out the townsfolk
+    u.contestOffer(f.id, f.name, f.female, ctx.kind === "townsfolk" ? "town" : ctx.kind === "hamlet" ? "hamlet" : "village", opts, again); // a wager, now and then
     u.showTalk(f.name, title, said ?? greet, opts);
   }
   /**
@@ -14788,6 +14792,7 @@ class WildScene extends PlayScene {
       say(`Roast meat and barley bread, wine mixed in a great krater, a singer with a lyre afterward. The talk is of kings and cattle-raids and the roads.${cw.note ? ` ${cw.note}` : ""}${learned} (Energy +25, Vitality +4)`);
     } });
     if (G.untoldWhole) opts.push({ label: "Tell of your deeds in the king's hall", fn: () => { u.closeTalk(); this.tellDeeds(8, `in the hall of ${name}`); G.addRel(id, 1); } });
+    if (G.isDay && (m as Record<string, unknown>).contest !== today) opts.push({ label: "Ask for a contest at the king's table", fn: () => u.kingContest(s, back) });
     const gifts = G.data.slots.filter((q): q is NonNullable<typeof q> => !!q && (ITEMS[q.id]?.value ?? 0) >= 20 && ITEMS[q.id].kind !== "tool").map((q) => q.id).filter((v, i, a) => a.indexOf(v) === i);
     if (rec.gifted !== today && gifts.length) opts.push({ label: "Offer him a gift", fn: () => u.showTalk(name, sub, "What will you give the king?", [
       ...gifts.slice(0, 8).map((gid) => ({ label: ITEMS[gid].name, fn: () => { G.removeItem(gid, 1); rec.gifted = today; const v = ITEMS[gid].value ?? 0; G.addRel(id, v >= 100 ? 2 : 1); say(`He turns it in his hands. "A gift worth giving. ${s.name} will remember it."`); } })),
@@ -19370,6 +19375,7 @@ class VillageScene extends PlayScene {
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
     if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; G.note(`chat:${f.id}`); if (G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
+    if (f.age !== "child") u.contestOffer(f.id, f.name, f.female, "village", opts, again); // a wager, now and then
     if (G.data.currencies.Pathos >= 1 && rec.opened !== today && f.age !== "child") opts.push({ label: `Open your heart to ${f.name} (1 Pathos)`, fn: () => {
       rec.opened = today; G.data.currencies.Pathos--; ui(this).changeRel(f.id, 2);
       again(`You tell ${f.name} something true, and ${f.female ? "she" : "he"} listens, and tells you something back. (−1 Pathos; +2 with ${f.name})`);
@@ -19641,7 +19647,13 @@ class GymScene extends PlayScene {
     G.say(G.isDay ? `The gymnasion: a track of beaten earth under the plane trees, the palaestra's colonnade, and below, the theater cut into the slope${n ? `, ${n >= 5 ? "its benches filling" : "a few people sitting on its benches"}` : ""}. Young men are training, oiled and dusty.` : "The gymnasion is empty under the stars, and the theater's benches are cold.");
     // A festival footrace waiting to be run.
     const fid = G.data.raceFor;
-    if (fid) { G.data.raceFor = undefined; const f = festival(fid); this.time.delayedCall(900, () => this.startRace((place, n) => ui(this).awardAgon(f, place, `${f.agon!.name[0].toUpperCase() + f.agon!.name.slice(1)} at the ${f.name}: you finished ${["", "first", "second", "third", "fourth", "fifth"][place]} of ${n}.`))); }
+    if (fid) { G.data.raceFor = undefined; const f = festival(fid); this.time.delayedCall(900, () => {
+      const u = ui(this), names = this.youths.slice(0, 3).map((w) => w.folk.name);
+      u.contest({ kind: "race", title: `${f.name}: ${f.agon!.name}`, sub: `${poss(f.god)} festival, at the stadion`, crowd: 30, foes: names.map((n, i) => ({ name: n, lv: 4 + i })), long: true, stakes: `For ${f.agon!.prizeName}: the diaulos, down the stadion and back.` }, (r) => {
+        if (!r) { festRec(f).agon = 0; G.say("You stand down. You can still run, later today."); return; }
+        u.awardAgon(f, r.place, `${f.agon!.name[0].toUpperCase() + f.agon!.name.slice(1)} at the ${f.name}: you finished ${["", "first", "second", "third", "fourth", "fifth"][r.place]} of ${r.of}.\n${r.words}`);
+      });
+    }); }
   }
   audience: Walker[] = [];
   /**
@@ -19681,6 +19693,7 @@ class GymScene extends PlayScene {
         const words = k >= 20 ? `${f.name} stares. "Heard of you? There's a song about you. Not a good one, but a song."` : k >= 8 ? `"${name}? Yes! You're the one who ... well, they tell it different ways. Is it true?"` : k >= 3 ? `${f.name} frowns. "The name's familiar. Something about a beast? Or was that someone else?"` : `${f.name} looks you over kindly. "Should I have? Do something worth singing about, and stand down there and tell us."`;
         again(`${words}${untold ? `\n\n(You have deeds no one has heard yet. Stand in the orchestra and tell them.)` : ""}`);
       } });
+      if (f.age !== "child") u.contestOffer(`gym:${f.name}`, f.name, f.female, "gym", opts, again, "debate"); // the benches love an argument
       if (!GYM_TALKED.trained.has(f.name)) opts.push({ label: "Ask what the players put on here", fn: () => {
         GYM_TALKED.trained.add(f.name);
         again(pick([`"Nothing fixed. A rhapsode when one comes through; a hero's tale when someone has one to tell. Last month a man told how he'd killed a wolf with his bare hands. We didn't believe him, but we clapped."`, `"Hymns at the festivals, the boys' chorus at Apollo's. Other days, anyone with a story. The benches are kind, mostly."`, `"Old Ainias used to sing the sack of Troy here, all of it, if you brought him wine. He died. Now we wait for someone new."`]));
@@ -19694,28 +19707,26 @@ class GymScene extends PlayScene {
     if (!G.isDay) { G.say("No one sits in the theater at night."); return; }
     this.tellDeeds(this.audience.length, "from the theater's orchestra, by the altar stone, and the benches carry your voice to the last row", this.audience.map((w) => w.sprite));
   }
+  /** A race down the stadion with the young men, for 5 silver: the contest panel (contests.ts). */
   offerRace() {
     if (!G.isDay) { G.say("No one runs here at night."); return; }
-    if (this.race) return;
+    const u = ui(this), ys = this.youths.slice(0, 3), long = Math.random() < 0.4;
     if (G.data.silver < 5) { G.say("They want 5 silver on it, to make it interesting."); return; }
-    ui(this).choose("Race the young men down the stadion for 5 silver? Tap Shift, fast, to sprint; mind your Air.", () => {
-      G.data.silver -= 5;
-      this.startRace((place) => {
-        if (place === 1) { G.data.silver += 15; G.say("You win the race! They pay up, grumbling: +15 silver (your 5 back, and 10 of theirs)."); }
-        else G.say(`You come in ${["", "first", "second", "third", "last"][place]}. They pocket your 5 silver, and slap you on the back.`);
-      });
+    u.contest({ kind: "race", title: long ? "The diaulos, for a wager" : "The stadion, for a wager", sub: "at the gymnasion", crowd: 4, foes: ys.map((w, i) => ({ name: w.folk.name, female: w.folk.female, lv: 2 + i + Math.floor(Math.random() * 2) })), long, stakes: "5 silver each in the pot; the winner takes it." }, (r) => {
+      if (!r) return;
+      if (r.win) { G.data.silver += 15; u.showTalk("The young men", "at the stadion", `${r.words}\n\nYou win! They pay up, grumbling: +15 silver (your 5 back, and 10 of theirs).`, [{ label: "Back", fn: () => u.closeTalk() }]); }
+      else { G.data.silver -= 5; u.showTalk("The young men", "at the stadion", `${r.words}\n\nYou come in ${["", "first", "second", "third", "last"][r.place]}. They pocket your 5 silver, and slap you on the back.`, [{ label: "Back", fn: () => u.closeTalk() }]); }
     });
   }
+  /** A bout in the palaestra, for 5 silver: the contest panel. */
   offerWrestle() {
     if (!G.isDay) { G.say("The palaestra is empty at night."); return; }
     if (G.data.silver < 5) { G.say("A bout costs 5 silver on the side, they say."); return; }
-    ui(this).choose("Wrestle a bout for 5 silver? Throw your weight with the beat (Space).", () => {
-      G.data.silver -= 5;
-      ui(this).rhythm("Wrestling in the palaestra", "Throw your weight with the beat (Space).", 6, (score) => {
-        const you = score + 2 * (G.data.aretai.Kratos ?? 3) + (G.patron?.aretai === "Kratos" ? 2 : 0), them = 6 + d12() + Math.floor(Math.random() * 6);
-        if (you >= them) { G.data.silver += 10; G.say(`You throw him three times in the sand (${you} to ${them}). +10 silver.`); }
-        else G.say(`He throws you, and you taste the sand (${you} to ${them}). Your 5 silver is his.`);
-      });
+    const u = ui(this), w = pick(this.youths.slice(0, 4));
+    u.contest({ kind: "wrestle", title: `A bout with ${w.folk.name}`, sub: "in the palaestra", crowd: 4, foes: [{ name: w.folk.name, female: w.folk.female, lv: 3 + Math.floor(Math.random() * 3) }], stakes: "5 silver on the side." }, (r) => {
+      if (!r) return;
+      if (r.win) { G.data.silver += 5; u.showTalk(w.folk.name, "in the palaestra", `${r.words}\n\nYou win the bout. (+5 silver)`, [{ label: "Back", fn: () => u.closeTalk() }]); }
+      else { G.data.silver -= 5; u.showTalk(w.folk.name, "in the palaestra", `${r.words}\n\nYou taste the sand. Your 5 silver is ${w.folk.female ? "hers" : "his"}.`, [{ label: "Back", fn: () => u.closeTalk() }]); }
     });
   }
   /** A footrace down the track: you and three young men. Tap Shift to sprint; your Air decides how long you can keep it up. */
@@ -20908,6 +20919,7 @@ class UIScene extends Phaser.Scene {
     } });
     if (f.agon && !rec.agon) opts.push({ label: f.agon.kind === "race" ? `Run in ${f.agon.name} at the gymnasion track (prize: ${f.agon.prizeName})` : `Enter ${f.agon.name} (${f.agon.aretai}; prize: ${f.agon.prizeName})`, fn: () => {
       rec.agon = 1; this.closeTalk(); G.note("festAgon");
+      if (f.agon!.kind === "wrestle") { this.festWrestle(f); return; }
       if (f.agon!.kind === "race") { G.data.raceFor = f.id; const sc = this.playScene(); G.say("The runners go out to the stadion east of the village, and the crowd follows."); if (sc) { G.data.entry = "W"; G.data.scene = "Gym"; sc.goTo("Gym"); } return; }
       this.rhythm(`${f.name}: ${f.agon!.name}`, f.agon!.help, 6, (score) => this.agonResult(f, score));
     } });
@@ -20918,6 +20930,20 @@ class UIScene extends Phaser.Scene {
     } });
     const done = [rec.rite && "walked in the rite", rec.feast && "given to the feast", rec.agon && (rec.place ? `placed ${["", "first", "second", "third", "last"][rec.place]} in the contest` : "entered the contest")].filter(Boolean).join(", ");
     this.showTalk(`The ${f.name}`, `${poss(f.god)} festival · ${G.dateLabel()}`, said ?? `${f.desc}${done ? `\n\nYou have ${done}.` : ""}`, opts);
+  }
+  /** A festival's wrestling: two bouts, the second for the crown (lose the first: third; the second: second). */
+  festWrestle(f: FestivalDef) {
+    const rec = festRec(f), folk = villageHouseholds(G.data.seed).flatMap((h) => h.members).filter((m) => m.age === "adult" && !m.female).sort(() => Math.random() - 0.5);
+    const [a, b] = [folk[0]?.name ?? "Lykon", folk[1]?.name ?? "Kleitos"], base = { kind: "wrestle" as const, sub: `${poss(f.god)} festival`, crowd: 30 };
+    const undo = () => { rec.agon = 0; this.festivalMenu(f, "You stand down; there's no shame in it. You can still enter, later today."); };
+    this.contest({ ...base, title: `${f.name}: the first bout`, foes: [{ name: a, lv: 4 + Math.floor(Math.random() * 2) }], stakes: `Win, and you wrestle for ${f.agon!.prizeName}.` }, (r1) => {
+      if (!r1) { undo(); return; }
+      if (!r1.win) { this.awardAgon(f, 3, `${r1.words} ${a} goes through to the final.`); return; }
+      this.contest({ ...base, title: `${f.name}: the final bout`, foes: [{ name: b, lv: 6 + Math.floor(Math.random() * 2) }], stakes: `You beat ${a}. Now ${b}, the best of them, for ${f.agon!.prizeName}.` }, (r2) => {
+        if (!r2) { this.awardAgon(f, 2, `You beat ${a}, and stand down from the final.`); return; }
+        this.awardAgon(f, r2.win ? 1 : 2, `First bout: ${r1.words} Final: ${r2.words}`);
+      });
+    });
   }
   /** The agon: your rhythm, your Aretai (twice), your hour, and for song your instrument and a song of the god, against three rivals. */
   agonResult(f: FestivalDef, score: number) {
@@ -21863,6 +21889,321 @@ class UIScene extends Phaser.Scene {
     };
     const finish = () => { this.events.off("update", tick); root.destroy(); this.ritual = undefined; this.modal = false; done(score); };
     this.events.on("update", tick);
+  }
+
+  // ---------------------------------------------------------------- contests: wrestling, the footrace, debate (contests.ts)
+  contestBlessing?: string;
+  /**
+   * Before a contest: begin, pray first (a god you stand well with lends a little), let your body decide (one roll, for
+   * those who'd rather), or back out (done(null)). The result goes to done; the caller pays out and says how it went.
+   */
+  contest(spec: ContestSpec, done: (r: ContestResult | null) => void, said?: string) {
+    const C = CONTEST[spec.kind], ar = G.data.aretai[C.arete] ?? 3, foeLv = Math.max(...spec.foes.map((f) => f.lv)), n = spec.foes.length + 1;
+    const blessed = this.contestBlessing === spec.kind, energy = Math.round(C.energy * (spec.long ? 1.5 : 1));
+    const finish = (place: number, words: string, skipped = false) => {
+      this.contestBlessing = undefined;
+      const win = place === 1, rv = (G.data.rivals ??= {});
+      for (const f of spec.foes) { const r = (rv[f.name] ??= { w: 0, l: 0 }); if (win) r.w++; else r.l++; }
+      let more = "";
+      if (win && spec.crowd >= 3) G.note("praise");
+      if (win && spec.crowd >= 6) { G.earn("Kleos", 1, `you won ${C.name} before a crowd`); more = " (+1 Kleos)"; }
+      done({ place, of: n, win, skipped, words: words + more });
+    };
+    const opts: { label: string; fn: () => void }[] = [{ label: "Begin", fn: () => {
+      if (G.data.fatigue > 85) { this.contest(spec, done, "You're too spent for it. Rest first."); return; }
+      this.closeTalk(); G.addFatigue(energy); G.practice(C.ex, 4);
+      const play = spec.kind === "wrestle" ? this.playWrestle : spec.kind === "race" ? this.playRace : this.playDebate;
+      play.call(this, spec, blessed, finish);
+    } }];
+    const prayed = (G.data.contestPray ??= {})[spec.kind] === G.dayNumber;
+    if (!prayed && !blessed && G.favor(C.god) >= 2) opts.push({ label: `Pray to ${C.god} first`, fn: () => {
+      G.data.contestPray![spec.kind] = G.dayNumber; this.contestBlessing = spec.kind;
+      this.contest(spec, done, `You touch the ground and say ${C.god}'s name under your breath. ${{ wrestle: "Your shoulders feel broad as a door: you'll push harder.", race: "Your chest feels deep as a well: your wind will last longer.", debate: "Your head feels clear as morning: the crowd leans your way from the start, and you'll have longer to think." }[spec.kind]}`);
+    } });
+    opts.push({ label: "Let your body decide (one roll)", fn: () => {
+      G.addFatigue(Math.round(energy / 2));
+      const need = Math.max(1, Math.min(11, 6 + ar - foeLv + (blessed ? 1 : 0))), roll = d12(), place = roll <= need ? 1 : 2 + Math.floor(Math.random() * (n - 1));
+      this.closeTalk(); finish(place, `You don't think about it; you just ${{ wrestle: "grapple", race: "run", debate: "talk" }[spec.kind]}. (${C.arete} d12 ${roll}, needed ${need} or under.)`, true);
+    } });
+    opts.push({ label: "Back out", fn: () => { this.contestBlessing = undefined; this.closeTalk(); done(null); } });
+    const vs = spec.foes.map((f) => `${f.name} (${["", "a beginner", "a beginner", "fair", "fair", "good", "good", "strong", "very strong", "a champion", "a champion"][Math.min(10, f.lv)]})`).join(", ");
+    const help = { wrestle: `Hold → (or D) to push; it tires you, and your wind comes back when you ease off. Watch for the "!": he's about to rush you. Brace through his rush and he staggers (green): throw him then (Space). Or drive him right back, and throw. First to ${FALLS} falls.`, race: `Space to start on "Go!". Hold Shift (or →) to sprint; it burns your wind, which comes back while you run easy. If it runs out you slow to a stagger, so save some for the end.${spec.long ? " At the post, press Space to turn." : ""}`, debate: `${DEBATE_ROUNDS} exchanges. Answer each argument with one of yours (1–4, or click): the gods beat the heart, the heart beats what is known, what is known beats custom, custom beats the gods. R to redraw your arguments.` }[spec.kind];
+    this.showTalk(spec.title, spec.sub, said ?? `${spec.stakes ? `${spec.stakes}\n\n` : ""}Against: ${vs}.${spec.topic ? `\nThe question: ${spec.topic}.` : ""}\n\n${help}${spec.crowd >= 3 ? ` K: call on the crowd (1 Kleos, once).` : ""} (Energy −${energy}.)`, opts);
+  }
+  /** The panel the contests are played in, and the keys; tick runs every frame until end() is called. */
+  contestFrame(title: string, help: string, tick: (dt: number, g: Phaser.GameObjects.Graphics) => void) {
+    if (this.inv) this.toggleInventory();
+    this.modal = true;
+    const font = { fontFamily: FONT, color: "#f2e6c9" }, w = 680, h = 330, x0 = (W - w) / 2, y0 = (H - h) / 2 - 30;
+    const root = this.add.container(0, 0).setDepth(26);
+    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    root.add(this.add.text(W / 2, y0 + 10, title, { ...font, fontSize: "18px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 24, help, { ...font, fontSize: "11px", color: "#a8957a", align: "center", wordWrap: { width: w - 30 } }).setOrigin(0.5, 0.5));
+    const g = this.add.graphics(); root.add(g);
+    const status = this.add.text(W / 2, y0 + 36, "", { ...font, fontSize: "14px", align: "center", wordWrap: { width: w - 40 } }).setOrigin(0.5, 0); root.add(status);
+    const kb = this.input.keyboard!, key = (k: string) => kb.addKey(k);
+    const keys = { space: key("SPACE"), shift: key("SHIFT"), right: key("RIGHT"), d: key("D"), k: key("K"), r: key("R"), n: [key("ONE"), key("TWO"), key("THREE"), key("FOUR")] };
+    this.ritual = { art: ARTS.hospitality, use: new Set(), step: 0, results: [], t: 0 }; // (holds Space, as the rhythm does)
+    const fn = (_: number, dms: number) => { g.clear(); tick(Math.min(0.05, dms / 1000), g); };
+    this.events.on("update", fn);
+    const end = () => { this.events.off("update", fn); root.destroy(); this.ritual = undefined; this.modal = false; };
+    return { root, g, status, keys, x0, y0, w, h, end, font };
+  }
+  /**
+   * Someone you meet proposes a contest for a wager, now and then (once a day at most each; more often if you beat
+   * them before, and then for double). Their stake against yours follows your renown: the better known you are, the
+   * less they'll put up. Adds the option to a talk. where: how good they're likely to be, and how much they carry.
+   */
+  contestOffer(id: string, name: string, female: boolean, where: "village" | "town" | "hamlet" | "gym", opts: { label: string; fn: () => void }[], back: (t: string) => void, force?: ContestKind) {
+    const today = G.dayNumber; if (CONTESTED.day !== today) { CONTESTED.day = today; CONTESTED.ids.clear(); }
+    if (CONTESTED.ids.has(id) || !G.isDay) return;
+    const rv = G.data.rivals?.[name], rematch = !!rv && rv.l > 0 && rv.l >= rv.w;
+    const k0 = offersToday(id, today, rematch, (globalThis as { CONTEST_SURE?: number }).CONTEST_SURE), kind = k0 && (force ?? k0); if (!kind) return;
+    let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0; h = Math.abs(h);
+    const lv = { village: 2, hamlet: 2, town: 3, gym: 4 }[where] + (h % 4), base = { village: 4, hamlet: 3, town: 6, gym: 5 }[where] * (rematch ? 2 : 1);
+    const theirs = Math.max(1, Math.round(base * wagerOdds(renownTier(G)))), yours = base;
+    const topic = pick(where === "town" || where === "gym" ? [...TOPICS.wager, ...TOPICS.village] : TOPICS.village);
+    const him = female ? "her" : "him";
+    opts.push({ label: { wrestle: `${name} wants to wrestle you, for a wager`, race: `${name} wants to race you, for a wager`, debate: `${name} wants to argue it out with you, for a wager` }[kind], fn: () => {
+      const said = proposal(kind, name, rematch, topic);
+      this.showTalk(name, "a wager", `${said}\n\n(${name} puts up ${theirs} silver against your ${yours}.${renownTier(G) >= 2 ? " Your name makes them careful." : renownTier(G) === 0 ? " Nobody's heard of you: they fancy their chances." : ""})`, [
+        { label: G.data.silver >= yours ? `Take the wager (${yours} silver)` : `You haven't ${yours} silver`, fn: () => {
+          if (G.data.silver < yours) { back(`"Come back when you've got the silver," says ${name}.`); return; }
+          CONTESTED.ids.add(id);
+          const spec: ContestSpec = { kind, title: { wrestle: `A bout with ${name}`, race: `A race with ${name}`, debate: `A dispute with ${name}` }[kind], sub: "for a wager", foes: [{ name, female, lv }], crowd: where === "gym" ? 6 : where === "town" ? 4 : 2, topic: kind === "debate" ? topic : undefined, stakes: `${theirs} silver against your ${yours}.` };
+          this.contest(spec, (r) => {
+            if (!r) { back(`You think better of it. ${name} shrugs. "Scared?"`); return; }
+            if (r.win) { G.data.silver += theirs; back(`${r.words}\n\nYou win! ${name} pays up, ${pick(["laughing", "grumbling", "shaking " + (female ? "her" : "his") + " head"])}. (+${theirs} silver)`); }
+            else { G.data.silver -= yours; back(`${r.words}\n\n${name} wins, and takes your ${yours} silver. "Again some time," ${female ? "she" : "he"} says.`); }
+          });
+        } },
+        { label: "Decline", fn: () => { CONTESTED.ids.add(id); back(`"Another day, then," says ${name}, and looks at you as if ${female ? "she" : "he"}'d won anyway.`); } },
+      ]);
+    } });
+    void him;
+  }
+  /**
+   * At a king's table: ask to be set against his champion, a runner of his court, or his counsellor, for a boon you
+   * name first: silver from his strong room, an answer to whatever you'd ask, or his friendship. Lose, and the hall laughs.
+   */
+  kingContest(s: SiteRec, back: () => void) {
+    const name = `King ${s.king}`, sub = `wanax of ${s.name}`, id = `king:${s.name}`, m = (s.marks ??= {}) as Record<string, unknown>;
+    const champ = pick(["Polypoites", "Leonteus", "Eurypylos", "Thoas", "Meges", "Antilochos"]), runner = pick(["Ladas", "Dromeus", "Kreon", "Phylas"]), wise = pick(["old Mentor", "old Halitherses", "the counsellor Peisandros", "old Nestorides"]);
+    const ask = (kind: ContestKind) => this.showTalk(name, sub, `"And if you win?" The king leans back. "Name it."`, [
+      { label: "Silver from his strong room", fn: () => go(kind, "silver") },
+      { label: "An answer to whatever you'd ask him", fn: () => go(kind, "answer") },
+      { label: "His friendship", fn: () => go(kind, "friend") },
+      { label: "Never mind", fn: back },
+    ]);
+    const go = (kind: ContestKind, boon: "silver" | "answer" | "friend") => {
+      m.contest = G.dayNumber;
+      const foe = kind === "wrestle" ? { name: champ, lv: 7 + Math.floor(Math.random() * 3) } : kind === "race" ? { name: runner, lv: 7 + Math.floor(Math.random() * 2) } : { name: wise, lv: 7 + Math.floor(Math.random() * 3) };
+      const spec: ContestSpec = { kind, title: { wrestle: `Wrestling ${champ}, the king's champion`, race: `Racing ${runner} round the court`, debate: `Disputing with ${wise}` }[kind], sub: `before ${name}`, foes: [foe], crowd: 12, topic: kind === "debate" ? pick(TOPICS.king) : undefined, long: kind === "race", stakes: `The king's ${{ silver: "silver", answer: "answer", friend: "friendship" }[boon]}, if you win. If you lose, the hall will laugh.` };
+      this.contest(spec, (r) => {
+        if (!r) { this.showTalk(name, sub, `"Lost your nerve?" The king shrugs, and the talk goes on without you.`, [{ label: "Back", fn: back }]); return; }
+        if (!r.win) { G.addRel(id, -2); this.showTalk(name, sub, `${r.words}\n\nThe hall roars with laughter, and ${name} laughs loudest. "Better luck at your own table." (−2 with the king)`, [{ label: "Back", fn: back }]); return; }
+        let prize = "";
+        if (boon === "silver") { const n = 40 + Math.floor(Math.random() * 31); G.data.silver += n; prize = `He has the steward bring a bag from the strong room and tosses it to you himself. (+${n} silver)`; }
+        else if (boon === "friend") { G.addRel(id, 4); prize = `He comes down from his seat and takes your hand before them all. "A friend of this house." (+4 with the king)`; }
+        else { const t = talkLearn({ who: name, topics: "soldiers", god: s.god, mod: 20, noFood: true }); prize = `"Ask, then." You do, and he answers, as a king does, at length.${t || " He knows less than he'd like you to think, but he tells you all of it."}`; }
+        G.addRel(id, 1); this.showTalk(name, sub, `${r.words}\n\nThe hall stamps and cheers. ${prize}`, [{ label: "Back", fn: back }]);
+      });
+    };
+    this.showTalk(name, sub, `You ask for a contest at the king's table, as guests did in the old songs. He likes that. "Against whom?"`, [
+      { label: `Wrestle his champion, ${champ}`, fn: () => ask("wrestle") },
+      { label: `Race ${runner} twice round the court`, fn: () => ask("race") },
+      { label: `Dispute with ${wise}`, fn: () => ask("debate") },
+      { label: "Never mind", fn: back },
+    ]);
+  }
+  /** Kleos for the crowd's roar: once, before a crowd, if you have it. */
+  crowdRoar(spec: ContestSpec): boolean {
+    if (spec.crowd < 3 || (G.data.currencies.Kleos ?? 0) < 1) return false;
+    G.data.currencies.Kleos -= 1; SOUND.sfx("find"); return true;
+  }
+  /** Wrestling: a lean between you, his surges (with a tell first), your push and your wind; throw him when he's overreached. */
+  playWrestle(spec: ContestSpec, blessed: boolean, finish: (place: number, words: string) => void) {
+    const foe = spec.foes[0], fl = foe.lv, my = (a: string) => G.data.aretai[a] ?? 3;
+    const push = 0.45 + 0.05 * my("Kratos") + (blessed ? 0.12 : 0), press = 0.2 + 0.035 * fl, surge = 0.6 + 0.06 * fl;
+    const tellT = Math.min(1.1, 0.3 + 0.07 * my("Metis") + 0.05 * G.ex("perception")), spentT = 0.45 + 0.08 * G.ex("fist");
+    const stMax = 60 + 8 * my("Kardia"), drain = Math.max(8, 18 - 1.2 * my("Kratos")), rand = (a: number, b: number) => a + Math.random() * (b - a);
+    let held = 0, lean = 0, st = stMax, phase: "press" | "tell" | "surge" | "spent" = "press", pt = rand(1.2, 2.6), pause = 0, t = 0, roared = false, msg = "Grip and lean in.", over = false;
+    const falls = [0, 0], who = foe.name, him = foe.female ? "her" : "him", he = foe.female ? "she" : "he";
+    const F = this.contestFrame(spec.title, `→ push · Space throw · ${spec.crowd >= 3 ? "K crowd (1 Kleos) · " : ""}first to ${FALLS} falls`, (dt, g) => {
+      const { keys, x0, y0, w } = F, cx = x0 + w / 2;
+      if (pause > 0) { pause -= dt; if (pause <= 0 && (falls[0] >= FALLS || falls[1] >= FALLS)) { done(); return; } }
+      else if (!over) {
+        t += dt; pt -= dt;
+        const pushing = (keys.right.isDown || keys.d.isDown) && st > 0;
+        st = pushing ? Math.max(0, st - drain * dt) : Math.min(stMax, st + 18 * dt);
+        let d = -press;
+        if (phase === "press" && pt <= 0) { phase = "tell"; pt = tellT; }
+        else if (phase === "tell" && pt <= 0) { phase = "surge"; pt = 0.6; held = 0; }
+        else if (phase === "surge") { d -= surge; if (pushing) held += dt; if (pt <= 0) { if (held >= 0.35) { phase = "spent"; pt = spentT; msg = `You hold ${poss(who)} rush, and ${he} staggers: now!`; } else { phase = "press"; pt = rand(1.0, Math.max(1.2, 2.8 - fl * 0.12)); msg = `${who} drives into you; you didn't brace.`; } } }
+        else if (phase === "spent") { d = 0.15; if (pt <= 0) { phase = "press"; pt = rand(1.0, Math.max(1.2, 2.8 - fl * 0.12)); } }
+        if (pushing) d += push;
+        lean = Phaser.Math.Clamp(lean + d * dt * 0.9, -1, 1);
+        if (Phaser.Input.Keyboard.JustDown(keys.space)) {
+          const chance = Math.max(0.15, Math.min(0.85, 0.5 + 0.08 * (my("Kratos") - fl) + 0.04 * G.ex("fist") + (blessed ? 0.1 : 0)));
+          if (phase === "spent" && Math.random() >= chance) { lean = Math.max(-1, lean - 0.35); st = Math.max(0, st - 15); phase = "press"; pt = rand(1.0, 2.0); msg = `You go for the throw, but ${who} twists free and nearly has you instead.`; }
+          else if (phase === "spent" || lean > 0.8) { st = Math.min(stMax, st + 0.4 * stMax); falls[0]++; msg = pick([`You hook ${poss(who)} leg and throw ${him} flat on the sand!`, `${who} overreaches; you turn under ${him} and over ${he} goes!`, `You heave, and ${who} goes down on ${foe.female ? "her" : "his"} back.`]); lean = 0; phase = "press"; pt = rand(1.4, 2.6); pause = 1.3; G.practice("bravery", 1); }
+          else { lean = Math.max(-1, lean - 0.3); st = Math.max(0, st - 15); msg = `${who} sees it coming and shoves you off balance.`; }
+        }
+        if (Phaser.Input.Keyboard.JustDown(keys.k) && !roared && this.crowdRoar(spec)) { roared = true; st = stMax; lean = Math.min(1, lean + 0.3); msg = "The crowd shouts your name, and new strength floods your arms! (−1 Kleos)"; }
+        if (lean <= -1) { st = Math.min(stMax, st + 0.4 * stMax); falls[1]++; msg = pick([`${who} drives you back, and back, and you're down in the sand.`, `${who} lifts you clean off your feet and lays you down.`]); lean = 0; phase = "press"; pt = rand(1.4, 2.6); pause = 1.3; }
+        if (t > 120) done();
+      }
+      (window as unknown as { CONTEST?: object }).CONTEST = { kind: "wrestle", lean, st, stMax, phase, falls, pause }; /* (for the tests) */
+      F.status.setText(`${msg}\nFalls: you ${"●".repeat(falls[0])}${"○".repeat(FALLS - falls[0])}   ${who} ${"●".repeat(falls[1])}${"○".repeat(FALLS - falls[1])}`);
+      // the sand, and the two of you locked together, sliding with the lean
+      const gy = y0 + 204, mx = cx + lean * 130;
+      g.fillStyle(0xc8a870, 1).fillRect(x0 + 40, gy, w - 80, 14); g.fillStyle(0xa88a58, 1).fillRect(x0 + 40, gy + 14, w - 80, 4);
+      const fig = (x: number, face: number, skin: number, crouch: number, pale: boolean) => { /* (flat pixels, two to a point) */
+        const c = pale ? 0xf0dcc0 : skin, P = (px: number, py: number, pw: number, ph: number, col: number) => g.fillStyle(col, 1).fillRect(x + px * 2, gy + py * 2, pw * 2, ph * 2);
+        P(-6, -34 + crouch, 12, 20, c); P(-4 + face * 4, -44 + crouch, 9, 9, c); P(-4 + face * 4, -45 + crouch, 9, 3, 0x5a3a24);
+        P(-6, -14, 4, 14, c); P(2, -14, 4, 14, c); P(face > 0 ? 6 : -16, -30 + crouch, 10, 4, c); P(-6, -16, 12, 4, 0xe8e0d0);
+      };
+      const crouch = phase === "tell" ? 4 : 0, surgeOff = phase === "surge" ? -8 : 0;
+      fig(mx - 22, 1, 0xc89a6a, 0, false);
+      fig(mx + 22 + surgeOff, -1, 0xa87048, crouch, phase === "spent");
+      if (phase === "tell" && pause <= 0) { g.fillStyle(0xf2c14e, 1).fillRect(mx + 18, gy - 122, 8, 20); g.fillRect(mx + 18, gy - 98, 8, 8); }
+      if (phase === "spent" && pause <= 0) { g.fillStyle(0x7ac87a, 1).fillRect(mx + 6, gy - 116, 34, 6); }
+      // the lean: your fall at the left end, his at the right
+      const bx = x0 + 140, bw = w - 280, by = y0 + 232;
+      g.fillStyle(0x3a2c22, 1).fillRect(bx, by, bw, 14); g.fillStyle(0x8a2a2a, 1).fillRect(bx, by, 24, 14); g.fillStyle(0x4a7a3a, 1).fillRect(bx + bw - Math.round(bw * 0.225), by, Math.round(bw * 0.225), 14);
+      g.fillStyle(0xf2e6c9, 1).fillRect(bx + bw / 2 - 1, by - 2, 2, 18); g.fillStyle(0xf2c14e, 1).fillRect(bx + ((lean + 1) / 2) * bw - 2, by - 4, 4, 22);
+      g.fillStyle(0x3a2c22, 1).fillRect(bx, by + 24, bw, 8); g.fillStyle(0x6ab0d8, 1).fillRect(bx, by + 24, (st / stMax) * bw, 8);
+    });
+    for (const [tx, tt, al] of [[F.x0 + 136, "your fall", 1], [F.x0 + F.w - 136, `${poss(who)} fall`, 0], [F.x0 + 136, "wind", 1]] as [number, string, number][]) F.root.add(this.add.text(tx, F.y0 + (tt === "wind" ? 256 : 239), tt, { ...F.font, fontSize: "10px", color: "#a8957a" }).setOrigin(al, 0.5));
+    const done = () => { if (over) return; over = true; this.time.delayedCall(500, () => { F.end(); finish(falls[0] > falls[1] ? 1 : 2, `Falls: you ${falls[0]}, ${who} ${falls[1]}.`); }); };
+  }
+  /** The footrace: pace your wind; sprint where it counts; turn at the post in the diaulos. Rivals have wind of their own. */
+  playRace(spec: ContestSpec, blessed: boolean, finish: (place: number, words: string) => void) {
+    const my = (a: string) => G.data.aretai[a] ?? 3, L = spec.long ? 200 : 100;
+    type R = { name: string; me: boolean; cruise: number; top: number; air: number; max: number; drain: number; x: number; winded: number; stall: number; done: number; turned: boolean; pushing: boolean; burst: number };
+    const mk = (name: string, me: boolean, ai: number, kar: number, drain: number, mult = 1): R => { const cruise = 6.5 + 0.35 * ai, max = (40 + 6 * kar) * mult; return { name, me, cruise, top: cruise * (1.45 + (me ? 0.03 * G.ex("sprint") : 0)), air: max, max, drain, x: 0, winded: 0, stall: 0, done: 0, turned: !spec.long, pushing: false, burst: 0 }; };
+    const me = mk("You", true, my("Aiolos"), my("Kardia"), Math.max(7, 15 - 1.2 * G.ex("running")), blessed ? 1.3 : 1);
+    const rs = [me, ...spec.foes.map((f) => mk(f.name, false, f.lv, f.lv, 13))];
+    for (const r of rs) if (!r.me) r.stall = 0.18 + Math.random() * 0.3; /* (they react to "Go!" too) */
+    let phase: "ready" | "go" | "done" = "ready", t = 0, goAt = 1.6 + Math.random() * 1.4, started = false, order = 0, roared = false, msg = "Ready...", place = 0;
+    const zone = 4 + G.ex("sprint");
+    const names = rs.map((r, i) => this.add.text(0, 0, r.me ? "You" : r.name, { fontFamily: FONT, fontSize: "11px", color: r.me ? "#f2c14e" : "#c9b48f" }).setOrigin(1, 0.5).setDepth(27).setData("i", i));
+    const F = this.contestFrame(spec.title, `Space start${spec.long ? " · Space at the post to turn" : ""} · hold Shift/→ to sprint${spec.crowd >= 3 ? " · K crowd (1 Kleos)" : ""}`, (dt, g) => {
+      const { keys, x0, y0, w } = F;
+      t += dt;
+      if (phase === "ready") {
+        msg = t < goAt * 0.5 ? "Ready..." : "Set...";
+        if (Phaser.Input.Keyboard.JustDown(keys.space)) { me.stall = 1.2; msg = "False start! You'll be slow away."; }
+        if (t >= goAt) { phase = "go"; t = 0; msg = "Go!"; SOUND.sfx("loose"); }
+      } else if (phase === "go") {
+        if (!started && (Phaser.Input.Keyboard.JustDown(keys.space) || t > 0.8)) { started = true; if (t > 0.8) msg = "A slow start!"; }
+        const sprint = keys.shift.isDown || keys.right.isDown || keys.d.isDown;
+        for (const r of rs) {
+          if (r.done) continue;
+          if (r.me && !started) continue;
+          if (r.stall > 0) { r.stall -= dt; continue; }
+          if (!r.me) { const left = L - r.x; r.pushing = r.winded <= 0 && (left < L * 0.2 ? r.air > 0 : r.pushing ? r.air > r.max * 0.25 : r.air > r.max * 0.65 && Math.random() < dt * 0.8); }
+          else r.pushing = sprint && r.winded <= 0;
+          let v: number;
+          if (r.winded > 0) { r.winded -= dt; v = r.cruise * 0.55; r.air = Math.min(r.max, r.air + 6 * dt); }
+          else if (r.pushing) { v = r.top; r.air -= r.drain * dt; if (r.air <= 0) { r.air = 0; r.winded = 2; if (r.me) msg = "Your wind's gone! You stagger..."; } }
+          else { v = r.cruise; r.air = Math.min(r.max, r.air + 6 * dt); }
+          if (r.burst > 0) { r.burst -= dt; v *= 1.15; }
+          const was = r.x; r.x += v * dt;
+          if (!r.turned) {
+            if (r.me) {
+              if (Math.abs(r.x - L / 2) <= zone && Phaser.Input.Keyboard.JustDown(keys.space)) { r.turned = true; msg = "A clean turn round the post!"; }
+              else if (r.x > L / 2 + zone) { r.turned = true; r.x = L / 2 + zone; r.stall = 1.0; msg = "You overrun the post and lose ground turning!"; }
+            } else if (was < L / 2 && r.x >= L / 2) { r.turned = true; r.stall = 0.25 + Math.random() * 0.3; }
+          }
+          if (r.x >= L) { r.x = L; r.done = ++order; if (r.me) { place = r.done; msg = place === 1 ? "You breast the line first!" : `You come in ${["", "first", "second", "third", "fourth"][place]}.`; } }
+        }
+        if (Phaser.Input.Keyboard.JustDown(keys.k) && !roared && started && this.crowdRoar(spec)) { roared = true; me.air = Math.min(me.max, me.air + me.max * 0.5); me.winded = 0; me.burst = 2.5; msg = "The crowd roars your name, and your legs find more! (−1 Kleos)"; }
+        if (place || t > 60) { phase = "done"; for (const n of names) n.destroy(); if (!place) place = rs.filter((r) => r.done).length + 1; this.time.delayedCall(900, () => { F.end(); const tbl = [...rs].sort((a, b) => (a.done || 99) - (b.done || 99) || b.x - a.x).map((r, i) => `${i + 1}. ${r.name}`).join("   "); finish(place, tbl); }); }
+      }
+      names.forEach((n, i) => n.setPosition(x0 + 92, y0 + 80 + i * 36 + 22));
+      (window as unknown as { CONTEST?: object }).CONTEST = { kind: "race", phase, air: me.air, max: me.max, x: me.x, L, turned: me.turned, zone, started, place }; /* (for the tests) */
+      F.status.setText(msg);
+      // the track: a lane each, the finish (or the post), the runners
+      const tx = x0 + 100, tw = w - 170, ty = y0 + 80, lh = 36;
+      g.fillStyle(0xb08a5a, 1).fillRect(tx - 10, ty - 6, tw + 20, lh * rs.length + 12);
+      for (let i = 1; i < rs.length; i++) { g.fillStyle(0xd8c098, 1).fillRect(tx - 10, ty + i * lh - 1, tw + 20, 2); }
+      for (let i = 0; i < 6; i++) { g.fillStyle(i % 2 ? 0x1f1712 : 0xf2e6c9, 1).fillRect(tx + tw, ty - 6 + i * ((lh * rs.length + 12) / 6), 4, (lh * rs.length + 12) / 6); }
+      if (spec.long) { g.fillStyle(0xf2e6c9, 1).fillRect(tx + tw - 2, ty - 14, 3, 8); }
+      rs.forEach((r, i) => {
+        const pos = spec.long ? (r.x <= L / 2 ? r.x / (L / 2) : 2 - r.x / (L / 2)) : r.x / L, rx = tx + pos * tw, ry = ty + i * lh + lh - 6;
+        const back = spec.long && r.x > L / 2 ? -1 : 1, step = Math.floor((t * (r.pushing ? 12 : 8)) % 2), moving = phase === "go" && !r.done && r.stall <= 0 && (!r.me || started);
+        const skin = r.me ? 0xd8a878 : 0xa87048, P = (px: number, py: number, pw: number, ph: number, col: number) => g.fillStyle(col, 1).fillRect(rx + px * 2, ry + py * 2, pw * 2, ph * 2);
+        const lg = moving && step ? 2 * back : 0;
+        P(-2, -11, 4, 6, skin); P(-1 + back, -14, 3, 3, skin); P(-2, -5, 4, 1, r.me ? 0xc4703f : 0xe8e0d0); P(-2 + lg, -4, 1, 4, skin); P(1 - lg, -4, 1, 4, skin);
+        if (r.me && !r.turned && Math.abs(r.x - L / 2) <= zone) { g.fillStyle(0xf2c14e, 1).fillRect(rx - 6, ry - 34, 14, 4); }
+      });
+      // your wind
+      const bx = x0 + 140, bw = w - 280, by = y0 + 236;
+      g.fillStyle(0x3a2c22, 1).fillRect(bx, by, bw, 10); g.fillStyle(me.winded > 0 ? 0xc05050 : 0x6ab0d8, 1).fillRect(bx, by, (me.air / me.max) * bw, 10);
+      g.fillStyle(0x3a2c22, 1).fillRect(bx, by + 18, bw, 6); g.fillStyle(0xf2c14e, 1).fillRect(bx, by + 18, Math.min(1, me.x / L) * bw, 6);
+    });
+  }
+  /** Debate: their argument, and yours to answer it from your hand, against the time; the crowd's mind swings with each exchange. */
+  playDebate(spec: ContestSpec, blessed: boolean, finish: (place: number, words: string) => void) {
+    const foe = spec.foes[0], my = (a: string) => G.data.aretai[a] ?? 3, lore = Object.entries(LORE).map(([id, l]) => ({ id, name: l.name }));
+    let deck = deckFor(G, lore);
+    const draw = (): Card => { if (!deck.length) deck = deckFor(G, lore); return deck.pop()!; };
+    const handN = my("Logos") >= 6 ? 4 : 3, hand: Card[] = []; for (let i = 0; i < handN; i++) hand.push(draw());
+    let redraws = G.ex("oratory"), crowd = (blessed ? 1 : 0) - (G.notorious ? 1 : 0), round = 0, phase: "claim" | "choose" | "reply" | "done" = "claim", pt = 1.4, roared = false;
+    const claims: Claim[] = Array.from({ length: DEBATE_ROUNDS }, () => (["gods", "custom", "fact", "feeling"] as Claim[])[Math.floor(Math.random() * 4)]);
+    const str = claims.map(() => 1 + Math.floor(foe.lv / 3) + (Math.random() < 0.5 ? 1 : 0));
+    const T = 6 + 0.8 * my("Logos") + (blessed ? 2 : 0), peek = my("Ourania") >= 6 || G.ex("perception") >= 1;
+    let line = claimLine(claims[0], foe.name), reply = "";
+    const cards: Phaser.GameObjects.GameObject[] = [];
+    const F = this.contestFrame(spec.title, `1–4 or click: answer · R redraw (${redraws} left) · ${spec.crowd >= 3 ? "K let your deeds speak (1 Kleos) · " : ""}the gods > the heart > what is known > custom > the gods`, (dt, g) => {
+      const { keys, x0, y0, w } = F;
+      pt -= dt;
+      if (phase === "claim" && pt <= 0) { phase = "choose"; pt = T; showHand(); }
+      else if (phase === "choose") {
+        const k = keys.n.findIndex((kk, i) => i < hand.length && Phaser.Input.Keyboard.JustDown(kk));
+        if (k >= 0) answer(hand[k], k);
+        else if (Phaser.Input.Keyboard.JustDown(keys.r) && redraws > 0) { redraws--; for (let i = 0; i < hand.length; i++) hand[i] = draw(); showHand(); }
+        else if (Phaser.Input.Keyboard.JustDown(keys.k) && !roared && this.crowdRoar(spec)) { roared = true; answer({ kind: "fact", power: 3, name: "Let my deeds speak for me" }, -1); }
+        else if (pt <= 0) { crowd -= 1; reply = "You open your mouth, and nothing comes. Someone laughs. (The crowd turns from you.)"; next(); }
+      } else if (phase === "reply" && pt <= 0) {
+        if (round >= DEBATE_ROUNDS || Math.abs(crowd) >= 5) { phase = "done"; F.end(); finish(crowd > 0 ? 1 : 2, `The crowd: ${crowd > 0 ? "with you" : crowd < 0 ? `with ${foe.name}` : "split, and a split goes to the one who spoke first"} (${crowd >= 0 ? "+" : ""}${crowd}).`); return; }
+        phase = "claim"; pt = 1.4; line = claimLine(claims[round], foe.name); reply = ""; showHand(true);
+      }
+      (window as unknown as { CONTEST?: object }).CONTEST = { kind: "debate", phase, round, crowd, claim: claims[Math.min(round, DEBATE_ROUNDS - 1)], hand: hand.map((c) => ({ kind: c.kind, power: c.power })) }; /* (for the tests) */
+      F.status.setText(`${spec.topic ? `On ${spec.topic}.\n` : ""}${phase === "reply" ? reply : `${foe.name}, appealing to ${CLAIM_NAME[claims[Math.min(round, DEBATE_ROUNDS - 1)]]}: ${line}`}`);
+      // the crowd's mind, the time, and what comes next
+      const bx = x0 + 140, bw = w - 280, by = y0 + 112;
+      g.fillStyle(0x3a2c22, 1).fillRect(bx, by, bw, 12); g.fillStyle(0x8a2a2a, 1).fillRect(bx, by, bw / 2, 12); g.fillStyle(0x4a7a3a, 1).fillRect(bx + bw / 2, by, bw / 2, 12);
+      for (let i = 1; i < 10; i++) g.fillStyle(0x1f1712, 1).fillRect(bx + (i * bw) / 10, by, 1, 12);
+      g.fillStyle(0xf2c14e, 1).fillRect(bx + ((crowd + 5) / 10) * bw - 2, by - 4, 4, 20);
+      if (phase === "choose") { g.fillStyle(0x3a2c22, 1).fillRect(bx, by + 20, bw, 5); g.fillStyle(pt < 3 ? 0xc05050 : 0xd8c098, 1).fillRect(bx, by + 20, (pt / T) * bw, 5); }
+      for (let i = 0; i < DEBATE_ROUNDS; i++) { g.fillStyle(i < round ? 0x8a7a64 : i === round ? 0xf2c14e : 0x3a2c22, 1).fillRect(x0 + w / 2 - 40 + i * 16, y0 + 140, 10, 6); }
+      if (peek && round + 1 < DEBATE_ROUNDS) { g.fillStyle(CLAIM_COLOR[claims[round + 1]], 1).fillRect(x0 + w / 2 + 50, y0 + 138, 10, 10); }
+    });
+    const peekText = peek ? this.add.text(F.x0 + F.w / 2 + 64, F.y0 + 136, "next", { ...F.font, fontSize: "10px", color: "#a8957a" }) : null; if (peekText) F.root.add(peekText);
+    const showHand = (hide = false) => {
+      for (const c of cards) c.destroy(); cards.length = 0; if (hide) return;
+      const cw = 150, gap = 10, total = hand.length * cw + (hand.length - 1) * gap, sx = F.x0 + (F.w - total) / 2, sy = F.y0 + 160;
+      hand.forEach((c, i) => {
+        const x = sx + i * (cw + gap), good = answerBonus(c.kind, claims[round]);
+        const r = this.add.rectangle(x, sy, cw, 108, 0x2a2019, 1).setOrigin(0, 0).setStrokeStyle(2, CLAIM_COLOR[c.kind]).setInteractive({ useHandCursor: true });
+        r.on("pointerdown", () => { if (phase === "choose") answer(hand[i], i); });
+        const head = this.add.rectangle(x, sy, cw, 18, CLAIM_COLOR[c.kind], 1).setOrigin(0, 0);
+        const k = this.add.text(x + 6, sy + 2, `${i + 1}  ${CLAIM_NAME[c.kind]}`, { ...F.font, fontSize: "11px", color: "#1f1712" });
+        const n = this.add.text(x + 8, sy + 26, c.name, { ...F.font, fontSize: "12px", wordWrap: { width: cw - 16 } });
+        const p = this.add.text(x + 8, sy + 86, `${"◆".repeat(c.power)}${good > 0 ? "  answers it" : good < 0 ? "  weak here" : ""}`, { ...F.font, fontSize: "11px", color: good > 0 ? "#9ad08a" : good < 0 ? "#d08a7a" : "#c9b48f" });
+        for (const o of [r, head, k, n, p]) { F.root.add(o); cards.push(o); }
+      });
+    };
+    const answer = (c: Card, i: number) => {
+      const claim = claims[round], p = c.power + answerBonus(c.kind, claim) + Math.floor(my("Logos") / 4), d = Phaser.Math.Clamp(p - str[round], -2, 2);
+      crowd = Phaser.Math.Clamp(crowd + d, -5, 5);
+      reply = `You answer with ${c.name.charAt(0).toLowerCase() + c.name.slice(1)} (${CLAIM_NAME[c.kind]}${c.name === "Let my deeds speak for me" ? "; −1 Kleos" : ""}). ${d >= 2 ? "It answers him squarely, and the crowd laughs with you." : d === 1 ? "A good point; heads nod." : d === 0 ? "It's even: the crowd murmurs, undecided." : d === -1 ? `${foe.name} brushes it aside.` : "It falls flat. Someone jeers."}`.replace("answers him", `answers ${foe.female ? "her" : "him"}`);
+      if (i >= 0) hand[i] = draw();
+      next();
+    };
+    const next = () => { round++; phase = "reply"; pt = 1.8; showHand(true); };
   }
 
   // ---------------------------------------------------------------- the Mythborn

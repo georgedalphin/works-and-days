@@ -41,22 +41,16 @@ async def main():
         await pg.evaluate(f"{V}.player.setPosition(40*16-3, 15*16+8)"); await pg.wait_for_timeout(1500)
         print("scene:", await pg.evaluate("G.data.scene"), "|", await pg.evaluate("G.locationLabel()"))
         await pg.wait_for_timeout(1500); await pg.screenshot(path="/home/claude/test/gym.png")
-        # A wager race: sprint smartly.
-        await pg.evaluate("G.data.silver=50")
-        await pg.evaluate(f"{Gy}.targets.find(t=>t.label&&t.label.includes('Race')).act()"); await pg.wait_for_timeout(200)
-        await pg.keyboard.press("y"); await pg.wait_for_timeout(3300)
-        await pg.screenshot(path="/home/claude/test/gym_start.png")
-        await pg.keyboard.down("d")
-        for i in range(80):
-            if i % 3 == 0: await pg.keyboard.press("Shift")
-            await pg.wait_for_timeout(100)
-            if not await pg.evaluate(f"!!{Gy}.race"): break
-            if i == 20: await pg.screenshot(path="/home/claude/test/gym_race.png")
-        await pg.keyboard.up("d"); await pg.wait_for_timeout(1200)
-        print("race:", await log(), "| silver", await pg.evaluate("G.data.silver"))
-        # A festival race: the Athenaia footrace, run here; walking only, so we lose.
-        await pg.evaluate(f"G.data.raceFor='athenaia'; G.data.entry='W'; {Gy}.goTo('Gym')"); await pg.wait_for_timeout(5000)
-        await pg.keyboard.down("d"); await pg.wait_for_timeout(13000); await pg.keyboard.up("d"); await pg.wait_for_timeout(1500)
+        # A wager race (the contest panel, contests.ts): let the body decide.
+        await pg.evaluate("G.data.silver=50; G.data.fatigue=0")
+        await pg.evaluate(f"{Gy}.targets.find(t=>t.label&&t.label.includes('Race')).act()"); await pg.wait_for_timeout(300)
+        opts = await pg.evaluate(f"{U}.talkPanel.list.filter(o=>o.type==='Text').map(o=>o.text).join(' / ')")
+        print("race panel:", opts[:200])
+        await pg.evaluate(f"(()=>{{ const o={U}.talkOpts.find(o=>o.label.startsWith('Let your body')); o && o.fn(); }})()"); await pg.wait_for_timeout(500)
+        print("race:", (await pg.evaluate(f"{U}.talkLast?.text || ''"))[:200], "| silver", await pg.evaluate("G.data.silver"))
+        # A festival race: the Athenaia footrace, run here in the contest panel.
+        await pg.evaluate(f"{U}.closeTalk(); G.data.raceFor='athenaia'; G.data.entry='W'; {Gy}.goTo('Gym')"); await pg.wait_for_timeout(5000)
+        await pg.evaluate(f"(()=>{{ const o={U}.talkOpts.find(o=>o.label.startsWith('Let your body')); o && o.fn(); }})()"); await pg.wait_for_timeout(800)
         print("festival race:", (await pg.evaluate(f"{U}.talkPanel ? {U}.talkPanel.list.filter(o=>o.type==='Text').map(o=>o.text)[2] : 'none'"))[:300])
         # Back to the village.
         await pg.evaluate(f"{U}.closeTalk(); {Gy}.player.setPosition(4, 15*16+8)"); await pg.wait_for_timeout(2500)

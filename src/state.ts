@@ -175,6 +175,9 @@ export interface SaveData {
   scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops";
   /** A festival footrace waiting to be run at the gymnasion (the festival's id). */
   raceFor?: string;
+  /** Contests (contests.ts): the day you last prayed before each kind; and the people you have beaten, or lost to. */
+  contestPray?: Record<string, number>;
+  rivals?: Record<string, { w: number; l: number }>;
   wx: number; wy: number; // the wilderness screen, in screens from home (0,0)
   /** Where along the side you walk in (tile x for N/S, tile y for E/W), so you arrive at the gap you left by. */
   entryAt?: number | null;
