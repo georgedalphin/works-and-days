@@ -68,8 +68,8 @@ export const WEAR: Record<string, WearDef> = {
   // Legs
   Greaves: { slot: "legs", cover: [["legs", 2]], aiolos: -1, look: { kind: "greaves", col: "#c8a050" }, does: "Bronze greaves: leg armor 2; Aiolos -1." },
   // Feet
-  Sandals: { slot: "feet", feet: 1, look: { kind: "sandals", col: "#8a6440" }, does: "Thorns and rough ground trouble you less." },
-  Boots: { slot: "feet", feet: 2, look: { kind: "boots", col: "#6b4a2b" }, does: "High travelers' boots: thorns, mud and sand trouble you little, and you travel a little faster." },
+  Sandals: { slot: "feet", feet: 1, look: { kind: "sandals", col: "#8a6440" }, does: "Thorns and rough ground trouble you less, and no stones underfoot stop you short." },
+  Boots: { slot: "feet", feet: 2, look: { kind: "boots", col: "#6b4a2b" }, does: "High travelers' boots: thorns, mud and sand trouble you little, you push through brush quicker, and you travel a little faster." },
 };
 export const isWearable = (id: string) => !!WEAR[id];
 

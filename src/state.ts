@@ -180,6 +180,8 @@ export interface SaveData {
   /** Contests (contests.ts): the day you last prayed before each kind; and the people you have beaten, or lost to. */
   contestPray?: Record<string, number>;
   rivals?: Record<string, { w: number; l: number }>;
+  /** Barefoot's first stumble, told once. */
+  stumbleSaid?: boolean;
   /** Last night's dream, as told at dawn (dreams.ts). */
   lastDream?: string;
   wx: number; wy: number; // the wilderness screen, in screens from home (0,0)

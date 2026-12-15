@@ -1522,6 +1522,8 @@ abstract class PlayScene extends Phaser.Scene {
   /** The dash: how built-up your sprint is (0–1), and how long the last burst lasts. */
   dashLvl = 0; dashT = 0;
   lastHealAt = -1;
+  /** Barefoot: the moment you're stopped short by a stone underfoot. */
+  stumbleT = 0;
   /** Has tonight's Noumenia visit been rolled here? */
   noumRolled = false;
   /** On the night of Noumenia the dead come near the houses of the living. */
@@ -1600,6 +1602,15 @@ abstract class PlayScene extends Phaser.Scene {
     if (slowNow()) speed *= 2; // the world slowed (Battlefield Genius): your own pace holds
     if (tf < 1) { speed *= tf; this.dashLvl = Math.min(this.dashLvl, 0.2); if (moving && tf <= TREE_SQUEEZE && !this.treeSaid) { this.treeSaid = true; G.say("You squeeze between the trees, slowly, branches catching at you."); } }
     const gear = G.gear; speed *= Math.max(0.7, 1 + 0.06 * gear.aiolos) * (gear.feet >= 2 && !w ? 1.04 : 1); // bronze weighs you down; good boots carry you
+    /* Barefoot: now and then a stone underfoot stops you short, a moment (more often running, or off the road; never indoors or in the water). */
+    if (this.stumbleT > 0) { this.stumbleT -= dt; speed *= 0.15; this.dashLvl = 0; }
+    else if (moving && !w && gear.feet === 0 && !this.boat && !this.riding && !this.pet?.riding && this.scene.key !== "House" && !this.paused
+      && Math.random() < dt * (1 / 22) * (1 + 1.5 * this.dashLvl) * (this.onRoad() ? 0.5 : 1) * ((globalThis as { STUMBLE_SURE?: number }).STUMBLE_SURE ?? 1)) {
+      this.stumbleT = 0.45; SOUND.sfx("grunt");
+      const puff = this.add.image(this.player.x, this.player.y + 6, "puff").setDepth(this.player.y - 1).setAlpha(0.5).setScale(0.4);
+      this.tweens.add({ targets: puff, alpha: 0, scale: 0.7, duration: 300, onComplete: () => puff.destroy() });
+      if (!G.data.stumbleSaid) { G.data.stumbleSaid = true; G.say("Ow: a sharp stone underfoot, and you stop short. Sandals would spare you that."); }
+    }
     if (G.grace("Hermes") >= 4 && this.onRoad()) speed *= 1.25; // Road-Blessed
     if (this.stoneT > 0) speed *= 1 - Math.min(0.6, this.stoneT * 0.3); // turning to stone under the Gorgon's eyes
     if (this.pet?.riding || this.riding) speed *= this.flying() ? 2.3 : this.riding && G.data.beasts.find((b) => b.id === this.riding)?.hungry === G.dayNumber ? 1.3 : 1.75 * (1 + 0.04 * G.ex("horse"));
@@ -5694,11 +5705,12 @@ abstract class PlayScene extends Phaser.Scene {
       this.chips(Math.floor(this.player.x / TILE), Math.floor((this.player.y + 5) / TILE), t, 2);
     }
     const shod = G.gear.feet;
+    const mm = shod >= 2 ? m + (1 - m) * 0.35 : m; /* (good boots carry you through the brush a little quicker) */
     if (t === T.THORN && moving && shod < 2) {
       G.addFatigue(dt * (shod ? 0.3 : 0.6)); // sandals spare you half of it; boots all
       if (!this.thornSaid) { this.thornSaid = true; G.say("The thorns snag at you as you push through."); }
     }
-    return m;
+    return mm;
   }
   // ---------------------------------------------------------------- companions (Artemis' grace)
   pet?: { sprite: Phaser.GameObjects.Sprite; animT: number; biteT: number; huntT: number; target?: Animal; prey?: Animal; riding: boolean; said: boolean; t: Target; wx?: number; wy?: number };
@@ -8615,7 +8627,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
