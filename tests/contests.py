@@ -30,7 +30,7 @@ async def bot(pg, shot=None):
         elif s["kind"] == "race":
             if s["phase"] == "go" and not s["started"]: await pg.keyboard.press("Space")
             if not s["turned"] and abs(s["x"] - s["L"] / 2) <= s["zone"] - 1.5: await pg.keyboard.press("Space")
-            await hold("Shift", s["phase"] == "go" and (s["L"] - s["x"] < s["air"] / 15 * 10.2 or (s["air"] > 0.55 * s["max"] and s["L"] - s["x"] > 45)))
+            if s["phase"] == "go" and s["started"] and (s["L"] - s["x"] < s["air"] / 15 * 10.2 or (s["air"] > 0.55 * s["max"] and s["L"] - s["x"] > 45)): await pg.keyboard.press("Shift")
         elif s["kind"] == "debate":
             if s["phase"] == "choose":
                 best = max(range(len(s["hand"])), key=lambda i: s["hand"][i]["power"] + (2 if BEATS[s["hand"][i]["kind"]] == s["claim"] else -1 if BEATS[s["claim"]] == s["hand"][i]["kind"] else 0))

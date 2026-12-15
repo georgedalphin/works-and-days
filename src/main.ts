@@ -21927,7 +21927,7 @@ class UIScene extends Phaser.Scene {
     } });
     opts.push({ label: "Back out", fn: () => { this.contestBlessing = undefined; this.closeTalk(); done(null); } });
     const vs = spec.foes.map((f) => `${f.name} (${["", "a beginner", "a beginner", "fair", "fair", "good", "good", "strong", "very strong", "a champion", "a champion"][Math.min(10, f.lv)]})`).join(", ");
-    const help = { wrestle: `Hold → (or D) to push; it tires you, and your wind comes back when you ease off. Watch for the "!": he's about to rush you. Brace through his rush and he staggers (green): throw him then (Space). Or drive him right back, and throw. First to ${FALLS} falls.`, race: `Space to start on "Go!". Hold Shift (or →) to sprint; it burns your wind, which comes back while you run easy. If it runs out you slow to a stagger, so save some for the end.${spec.long ? " At the post, press Space to turn." : ""}`, debate: `${DEBATE_ROUNDS} exchanges. Answer each argument with one of yours (1–4, or click): the gods beat the heart, the heart beats what is known, what is known beats custom, custom beats the gods. R to redraw your arguments.` }[spec.kind];
+    const help = { wrestle: `Hold → (or D) to push; it tires you, and your wind comes back when you ease off. Watch for the "!": he's about to rush you. Brace through his rush and he staggers (green): throw him then (Space). Or drive him right back, and throw. First to ${FALLS} falls.`, race: `Space to start on "Go!". Tap Shift, fast, to run, as anywhere: each tap is a burst paid in wind, and quick taps build into a sprint. Your wind comes back while you run easy; if it runs out you slow to a stagger, so save some for the end.${spec.long ? " At the post, press Space to turn." : ""}`, debate: `${DEBATE_ROUNDS} exchanges. Answer each argument with one of yours (1–4, or click): the gods beat the heart, the heart beats what is known, what is known beats custom, custom beats the gods. R to redraw your arguments.` }[spec.kind];
     this.showTalk(spec.title, spec.sub, said ?? `${spec.stakes ? `${spec.stakes}\n\n` : ""}Against: ${vs}.${spec.topic ? `\nThe question: ${spec.topic}.` : ""}\n\n${help}${spec.crowd >= 3 ? ` K: call on the crowd (1 Kleos, once).` : ""} (Energy −${energy}.)`, opts);
   }
   /** The panel the contests are played in, and the keys; tick runs every frame until end() is called. */
@@ -22080,15 +22080,15 @@ class UIScene extends Phaser.Scene {
   /** The footrace: pace your wind; sprint where it counts; turn at the post in the diaulos. Rivals have wind of their own. */
   playRace(spec: ContestSpec, blessed: boolean, finish: (place: number, words: string) => void) {
     const my = (a: string) => G.data.aretai[a] ?? 3, L = spec.long ? 200 : 100;
-    type R = { name: string; me: boolean; cruise: number; top: number; air: number; max: number; drain: number; x: number; winded: number; stall: number; done: number; turned: boolean; pushing: boolean; burst: number };
-    const mk = (name: string, me: boolean, ai: number, kar: number, drain: number, mult = 1): R => { const cruise = 6.5 + 0.35 * ai, max = (40 + 6 * kar) * mult; return { name, me, cruise, top: cruise * (1.45 + (me ? 0.03 * G.ex("sprint") : 0)), air: max, max, drain, x: 0, winded: 0, stall: 0, done: 0, turned: !spec.long, pushing: false, burst: 0 }; };
+    type R = { name: string; me: boolean; cruise: number; top: number; air: number; max: number; drain: number; x: number; winded: number; stall: number; done: number; turned: boolean; pushing: boolean; burst: number; dash: number; dashT: number };
+    const mk = (name: string, me: boolean, ai: number, kar: number, drain: number, mult = 1): R => { const cruise = 6.5 + 0.35 * ai, max = (40 + 6 * kar) * mult; return { name, me, cruise, top: cruise * (1.45 + (me ? 0.03 * G.ex("sprint") : 0)), air: max, max, drain, x: 0, winded: 0, stall: 0, done: 0, turned: !spec.long, pushing: false, burst: 0, dash: 0, dashT: 0 }; };
     const me = mk("You", true, my("Aiolos"), my("Kardia"), Math.max(7, 15 - 1.2 * G.ex("running")), blessed ? 1.3 : 1);
     const rs = [me, ...spec.foes.map((f) => mk(f.name, false, f.lv, f.lv, 13))];
     for (const r of rs) if (!r.me) r.stall = 0.18 + Math.random() * 0.3; /* (they react to "Go!" too) */
     let phase: "ready" | "go" | "done" = "ready", t = 0, goAt = 1.6 + Math.random() * 1.4, started = false, order = 0, roared = false, msg = "Ready...", place = 0;
     const zone = 4 + G.ex("sprint");
     const names = rs.map((r, i) => this.add.text(0, 0, r.me ? "You" : r.name, { fontFamily: FONT, fontSize: "11px", color: r.me ? "#f2c14e" : "#c9b48f" }).setOrigin(1, 0.5).setDepth(27).setData("i", i));
-    const F = this.contestFrame(spec.title, `Space start${spec.long ? " · Space at the post to turn" : ""} · hold Shift/→ to sprint${spec.crowd >= 3 ? " · K crowd (1 Kleos)" : ""}`, (dt, g) => {
+    const F = this.contestFrame(spec.title, `Space start${spec.long ? " · Space at the post to turn" : ""} · tap Shift, fast, to sprint${spec.crowd >= 3 ? " · K crowd (1 Kleos)" : ""}`, (dt, g) => {
       const { keys, x0, y0, w } = F;
       t += dt;
       if (phase === "ready") {
@@ -22097,15 +22097,22 @@ class UIScene extends Phaser.Scene {
         if (t >= goAt) { phase = "go"; t = 0; msg = "Go!"; SOUND.sfx("loose"); }
       } else if (phase === "go") {
         if (!started && (Phaser.Input.Keyboard.JustDown(keys.space) || t > 0.8)) { started = true; if (t > 0.8) msg = "A slow start!"; }
-        const sprint = keys.shift.isDown || keys.right.isDown || keys.d.isDown;
+        /* Running as everywhere in the game: each tap of Shift is a burst, paid in wind; tap fast and they build into a sprint (dash 0–1), which fades when you stop. */
+        const tap = Phaser.Input.Keyboard.JustDown(keys.shift), tapCost = (me.drain / 6) * Math.max(0.6, 1 - 0.07 * G.ex("sprint"));
+        if (tap && started && me.winded <= 0 && me.stall <= 0 && !me.done) {
+          if (me.air >= tapCost) { me.air -= tapCost; me.dash = Math.min(1, me.dash + 0.34); me.dashT = 0.42; if (me.air <= 0.01) { me.air = 0; me.winded = 2; msg = "Your wind's gone! You stagger..."; } }
+          else { me.air = 0; me.winded = 2; me.dash = 0; msg = "Your wind's gone! You stagger..."; }
+        }
+        if ((me.dashT -= dt) <= 0) me.dash = Math.max(0, me.dash - dt * 2.6);
         for (const r of rs) {
           if (r.done) continue;
           if (r.me && !started) continue;
           if (r.stall > 0) { r.stall -= dt; continue; }
           if (!r.me) { const left = L - r.x; r.pushing = r.winded <= 0 && (left < L * 0.2 ? r.air > 0 : r.pushing ? r.air > r.max * 0.25 : r.air > r.max * 0.65 && Math.random() < dt * 0.8); }
-          else r.pushing = sprint && r.winded <= 0;
+          else r.pushing = r.dash > 0.05 && r.winded <= 0;
           let v: number;
           if (r.winded > 0) { r.winded -= dt; v = r.cruise * 0.55; r.air = Math.min(r.max, r.air + 6 * dt); }
+          else if (r.me) { v = r.cruise + (r.top - r.cruise) * r.dash; if (r.dash < 0.5) r.air = Math.min(r.max, r.air + 6 * (1 - 2 * r.dash) * dt); }
           else if (r.pushing) { v = r.top; r.air -= r.drain * dt; if (r.air <= 0) { r.air = 0; r.winded = 2; if (r.me) msg = "Your wind's gone! You stagger..."; } }
           else { v = r.cruise; r.air = Math.min(r.max, r.air + 6 * dt); }
           if (r.burst > 0) { r.burst -= dt; v *= 1.15; }
@@ -22122,7 +22129,7 @@ class UIScene extends Phaser.Scene {
         if (place || t > 60) { phase = "done"; for (const n of names) n.destroy(); if (!place) place = rs.filter((r) => r.done).length + 1; this.time.delayedCall(900, () => { F.end(); const tbl = [...rs].sort((a, b) => (a.done || 99) - (b.done || 99) || b.x - a.x).map((r, i) => `${i + 1}. ${r.name}`).join("   "); finish(place, tbl); }); }
       }
       names.forEach((n, i) => n.setPosition(x0 + 92, y0 + 80 + i * 36 + 22));
-      (window as unknown as { CONTEST?: object }).CONTEST = { kind: "race", phase, air: me.air, max: me.max, x: me.x, L, turned: me.turned, zone, started, place }; /* (for the tests) */
+      (window as unknown as { CONTEST?: object }).CONTEST = { kind: "race", phase, air: me.air, max: me.max, x: me.x, L, turned: me.turned, zone, started, place, dash: me.dash }; /* (for the tests) */
       F.status.setText(msg);
       // the track: a lane each, the finish (or the post), the runners
       const tx = x0 + 100, tw = w - 170, ty = y0 + 80, lh = 36;
