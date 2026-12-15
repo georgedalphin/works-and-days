@@ -20,6 +20,8 @@ export interface FlawData {
   weak: { why: string; mend: string } | null;
   /** What hurt you last (Vengeful Persistence). */
   foe?: string;
+  /** The day the flaw last took hold. */
+  since?: number;
 }
 export const newFlaws = (day: number): FlawData => ({ day: { love: day, pray: day, kleos: day, fight: day, far: day, mind: day }, labor: [day, 0], weak: null });
 const F = () => (G.data.flaw ??= newFlaws(G.dayNumber));
@@ -39,31 +41,31 @@ interface Rule {
 const afterNoon = () => G.data.clock >= G.daylight * 0.5;
 
 export const RULES: Record<string, Rule> = {
-  "Love Thirst": { mend: ["love"], mendWords: "someone dear speaking their love (a spouse, a close friend, a parent)", dawn: true,
-    check: (f, t) => (afterNoon() && f.day.love !== t ? "no one has spoken their love for you today" : null) },
+  "Love Thirst": { mend: ["love", "warm"], mendWords: "a warm word: a talk with a friend, a gift gladly taken, a talk that goes warmly, or someone dear speaking their love", dawn: true,
+    check: (f, t) => (afterNoon() && f.day.love !== t ? "no one has shown you any warmth today" : null) },
   "Unyielding Honor": { hurt: { dishonor: "your honor has been injured" }, mend: ["honor", "kill:"], mendWords: "standing your ground, or a fight won", dawn: true },
-  "Ancestral Burden": { hurt: { dead: "the dead remind you of the ancestor whose crimes you carry" }, mend: ["ancestors", "graveOffer"], mendWords: "a rite or an offering for the ancestors, or the dawn", dawn: true },
+  "Ancestral Burden": { hurt: { dead: "the dead remind you of the ancestor whose crimes you carry" }, mend: ["ancestors", "graveOffer", "offer"], mendWords: "an offering at any shrine or grave, a rite for the ancestors, or the dawn", dawn: true },
   "Fatal Curiosity": { hurt: { unexplored: "you left something unexplored behind you" }, mend: ["landmark", "cave"], mendWords: "searching a place of note", dawn: true },
-  "Vengeful Persistence": { hurt: { escaped: "something that hurt you got away" }, mend: [], mendWords: "killing one of its kind" },
+  "Vengeful Persistence": { hurt: { escaped: "something that hurt you got away" }, mend: [], mendWords: "killing one of its kind (or three days, for the grudge to dull)" },
   "Intellectual Pride": { hurt: { studyFail: "you were shown wrong about what you thought you knew" }, mend: ["study"], mendWords: "getting the next study right" },
   "Legal Rigidity": { hurt: { crime: "you have seen the law flouted" }, mend: ["justice", "kill:brigand"], mendWords: "seeing it put right: robbers driven off, a thief caught", dawn: true },
   "Far-Sightedness": { mend: ["study", "explore", "omen", "landmark"], mendWords: "lifting your eyes: a study, new country, an omen", dawn: true,
     check: (f, t) => (f.labor[0] === t && f.labor[1] >= 40 && f.day.mind !== t ? "a whole day bent over the work in front of you" : null) },
   "Oracular Dependence": { mend: ["pray", "offer", "omen"], mendWords: "a prayer, an offering, or an omen read", dawn: true,
     check: (f, t) => (afterNoon() && f.day.pray !== t ? "no word from the gods today" : null) },
-  "Wanderlust": { mend: ["far"], mendWords: "going three stadia out or more",
-    check: (f, t) => (t - f.day.far >= 3 ? "too many days in the same few fields" : null) },
+  "Wanderlust": { mend: ["far"], mendWords: "going two stadia out or more",
+    check: (f, t) => (t - f.day.far >= 4 ? "too many days in the same few fields" : null) },
   "Battle Ecstasy": { mend: ["fight", "kill:"], mendWords: "a fight",
     check: (f, t) => (t - f.day.fight >= 4 ? "too long without a fight" : null) },
-  "Glory Hunger": { mend: ["kleos"], mendWords: "Kleos, earned or told", dawn: true,
+  "Glory Hunger": { mend: ["kleos", "praise", "errand"], mendWords: "praise: Kleos earned, your deeds told, a job done for someone, a race won, or being known on sight", dawn: true,
     check: (f, t) => (afterNoon() && f.day.kleos !== t ? "no one has sung your praise today" : null) },
 };
 
-const DAYS: Record<string, string> = { love: "love", pray: "pray", offer: "pray", omen: "pray", kleos: "kleos", fight: "fight", far: "far", study: "mind", explore: "mind", landmark: "mind" };
+const DAYS: Record<string, string> = { warm: "love", praise: "kleos", errand: "kleos", love: "love", pray: "pray", offer: "pray", omen: "pray", kleos: "kleos", fight: "fight", far: "far", study: "mind", explore: "mind", landmark: "mind" };
 
 function weaken(why: string, mend: string) {
   const f = F(); if (f.weak?.why === why) return;
-  const was = !!f.weak; f.weak = { why, mend };
+  const was = !!f.weak; f.weak = { why, mend }; if (!was) f.since = G.dayNumber;
   if (!was) G.say(`Your flaw takes hold: ${why}. You are weakened (−1 to every check, Essence slower) until ${mend}. (${ham()})`);
 }
 function mend(words = "") {
@@ -72,7 +74,9 @@ function mend(words = "") {
 }
 
 /** Every G.note: record the day, weaken or mend by the flaw's rule. */
-export function flawNote(ev: string) {
+export function flawNote(ev0: string) {
+  // A talk with a friend (Friend, 4, or warmer) is warmth (Love Thirst).
+  const ev = ev0.startsWith("chat:") && G.rel(ev0.slice(5)) >= 4 ? "warm" : ev0;
   const f = F(), t = G.dayNumber, d = DAYS[ev] ?? (ev.startsWith("kill:") ? "fight" : undefined);
   if (d) f.day[d] = t;
   if (ev === "omen") f.day.mind = t;
@@ -92,6 +96,7 @@ export function flawDawn(): string | null {
   const f = F(), r = RULES[ham()];
   f.labor = [G.dayNumber, 0];
   if (f.weak && r?.dawn) { f.weak = null; return "Your flaw lies quiet with the new day."; }
+  if (f.weak && ham() === "Vengeful Persistence" && G.dayNumber - (f.since ?? G.dayNumber) >= 3) { f.weak = null; f.foe = undefined; return "Three days on, the grudge has dulled. You let it go, for now."; }
   return null;
 }
 /** A piece of labor (Far-Sightedness counts them). */

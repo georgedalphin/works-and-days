@@ -48,7 +48,7 @@ export const TRAININGS: TableEntry[] = [
 ].map(([name, a, b, c]) => ({ name, text: `+3 ${a}, +2 ${b}, +1 ${c}.`, aretai: { [a]: 3, [b]: 2, [c]: 1 } }));
 
 export const HAMARTIAI: TableEntry[] = [
-  ["Love Thirst", "You are weakened on any day when no one has professed their love for you."],
+  ["Love Thirst", "You are weakened on any day when no one has shown you love: by afternoon, without a talk with a friend, a gift gladly taken, or a warm word."],
   ["Unyielding Honor", "You are weakened on any day when you feel your honor has been injured."],
   ["Ancestral Burden", "You are weakened by reminders of a family ancestor who committed heinous crimes."],
   ["Fatal Curiosity", "You are weakened when tempted by an intrigue which you cannot explore."],
@@ -57,9 +57,9 @@ export const HAMARTIAI: TableEntry[] = [
   ["Legal Rigidity", "You are weakened when you feel the letter of the law is not being followed."],
   ["Far-Sightedness", "You are weakened when forced to focus on the present moment for too long."],
   ["Oracular Dependence", "You are weakened when you feel your actions are outside of any guidance from the gods."],
-  ["Wanderlust", "You are weakened if you stay in one place for too many days."],
+  ["Wanderlust", "You are weakened if four days pass without going two stadia out or more."],
   ["Battle Ecstasy", "You are weakened by going too long without fighting."],
-  ["Glory Hunger", "You are weakened on any day that you have not been glorified by another."],
+  ["Glory Hunger", "You are weakened on any day that you have not been glorified by another: by afternoon, without Kleos earned, your deeds told, a job done for someone, or being known on sight."],
 ].map(([name, text]) => ({ name, text }));
 
 export const ASTHENEIAI: TableEntry[] = [

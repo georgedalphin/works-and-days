@@ -908,7 +908,7 @@ function chatWarmth(base: number): { gain: number; note: string } {
   // Charming folk never miss so badly; the awkward do, now and then, and a run of them wears a friendship down.
   if (!c.ok && c.roll >= c.need + 3) { G.moved(0.1, "a talk gone sour"); return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` }; }
   if (!c.ok) return { gain: 0, note: `The talk never quite catches. (Phoenix d12 ${c.roll}, needed 1–${c.need}: no warmer.)` };
-  if (c.warm) G.moved(0.1, "a warm talk");
+  if (c.warm) { G.moved(0.1, "a warm talk"); G.note("warm"); }
   return { gain: base + (c.warm ? 1 : 0), note: c.warm ? ` (Phoenix d12 ${c.roll}: a warm talk, +1.)` : "" };
 }
 /** The secret crafts are asked about only by those who are nearly close enough to be taught: within two of the friendship needed. */
@@ -916,6 +916,7 @@ const teachNear = (rel: number, need: number) => rel >= need - 2 || th("scholar"
 /** A gift lands better with charm: a liked thing is taken as a loved one; a disliked one, you smooth over. */
 function giftCharm(d: number): { d: number; note: string } {
   const out = giftCharm0(d);
+  if (out.d >= 2) G.note("warm"); // a gift gladly taken (Love Thirst)
   if (out.d > 0 && G.count("Kestos")) { out.d += 1; out.note += " (Aphrodite's kestos: it lands warmer, +1.)"; }
   if (out.d >= 3) G.moved(0.1, "a gift that was loved"); else if (out.d <= -2) G.moved(0.1, "a gift that fell flat");
   return out;
@@ -2926,7 +2927,7 @@ abstract class PlayScene extends Phaser.Scene {
   deadSeenAt = "";
   thaumTick() {
     flawTick(); FLAW_TALK.feast = !!festToday() && this.scene.key === "Village";
-    if (this.scene.key === "Wild" && Math.max(Math.abs(G.data.wx), Math.abs(G.data.wy)) >= 3 && G.data.flaw && G.data.flaw.day.far !== G.dayNumber) G.note("far");
+    if (this.scene.key === "Wild" && Math.max(Math.abs(G.data.wx), Math.abs(G.data.wy)) >= 2 && G.data.flaw && G.data.flaw.day.far !== G.dayNumber) G.note("far");
     const here = `${this.scene.key}:${G.data.wx},${G.data.wy}:${G.dayNumber}`;
     if (this.deadSeenAt !== here && this.animals.some((a) => DEAD_KINDS.includes(a.kind) && a.sprite.active && !a.hidden && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 170)) { this.deadSeenAt = here; G.note("dead"); }
     const x = G.data.thaum; if (!x?.burden || th("burden")) return;
@@ -3181,6 +3182,7 @@ abstract class PlayScene extends Phaser.Scene {
       const way = [n(-wx, "east", "west"), n(-wy, "south", "north")].filter(Boolean).join(" and ");
       again(!way ? `${f.name} gives you a strange look. "You're standing in it, aren't you?"` : `You tell ${f.name} you farm near ${HOME_VILLAGE}. ${He} thinks about it. "${HOME_VILLAGE}... that's ${way} of here, as the crow flies. The crow doesn't have to cross the rivers, mind."`);
     } });
+    if (k >= 8 && !said) G.note("praise"); // known on sight (Glory Hunger)
     const greet = k >= 8 ? pick([`${f.name} looks at you twice. "Wait. Aren't you...? You are!"`, `"It's you! The one from the songs." ${f.name} doesn't seem sure whether to be pleased.`])
       : ctx.kind === "townsfolk" ? pick([`${f.name} looks up from ${his} work. "A stranger in ${P}. Well met."`, `"Lost? Everyone's lost their first day in ${P}."`, `${f.name} nods to you. "Good day to you."`])
       : ctx.kind === "hamlet" ? pick([`${f.name} straightens from ${his} work. "Well. Hello."`, `"Not from here, are you?" ${f.name} says. It isn't a question.`, `${f.name} gives you a nod and a long look. "Good day."`])
@@ -6299,7 +6301,7 @@ abstract class PlayScene extends Phaser.Scene {
     const u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.talkToFriend(f, t), he = f.female ? "she" : "he", him = f.female ? "her" : "him";
     const opts: { label: string; fn: () => void }[] = [];
     const respawn = () => { for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = false; };
-    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; if (f.role === "spouse" || G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. ${g ? `(+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, mod: -1, friend: true, pron: he })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => { rec.talked = today; G.note(`chat:${f.id}`); if (f.role === "spouse" || G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; u.changeRel(f.id, g); again(`You talk as you ${f.role === "follow" ? "walk" : "work"}. ${f.name} tells you about ${pick(["the place " + he + " grew up", "a dream " + he + " had", "a song " + he + " half remembers", "the gods and what they want", "someone " + he + " once loved"])}. ${g ? `(+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: f.trade, terrain: this.wildRec?.terrain, mod: -1, friend: true, pron: he })}`); } });
     const held = G.selectedItem;
     if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today && !(held.id === "Garland" && G.rel(f.id) >= MARRY_REL && !G.spouse)) opts.push({ label: `Give ${f.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
       G.removeItem(held.id, 1); rec.gifted = today; G.note("gift");
@@ -6578,7 +6580,7 @@ abstract class PlayScene extends Phaser.Scene {
     const k = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
     const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory");
     const base = roll <= need ? k : Math.ceil(k / 2), crowd = n >= 6 ? Math.ceil(base / 2) : n >= 4 ? Math.ceil(base / 4) : 0, got = (base + crowd) * (mem ? 2 : 1);
-    G.practice("oratory", 4); G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, `your tale, told ${where}`);
+    G.practice("oratory", 4); G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, `your tale, told ${where}`); G.note("praise");
     if (roll <= need && bob) for (const o of bob) this.tweens.add({ targets: o, y: o.y - 2, duration: 120, yoyo: true, repeat: 2, delay: Math.random() * 300 });
     ui(this).showTalk("Your tale", `${n} listening`, `You tell it ${where}: ${what}. ${roll <= need ? "They lean in to listen, and at the end they shout and stamp." : "Your words come out badly, and some drift away; still, some of it will travel."}${crowd ? " So many heard it that it will go farther than one telling usually does." : ""} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)}${crowd ? `; ${n} listening: +${crowd}` : ""})`, [{ label: "Done", fn: () => ui(this).closeTalk() }]);
   }
@@ -18552,7 +18554,7 @@ class VillageScene extends PlayScene {
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; if (G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; G.note(`chat:${f.id}`); if (G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
     if (G.data.currencies.Pathos >= 1 && rec.opened !== today && f.age !== "child") opts.push({ label: `Open your heart to ${f.name} (1 Pathos)`, fn: () => {
       rec.opened = today; G.data.currencies.Pathos--; ui(this).changeRel(f.id, 2);
       again(`You tell ${f.name} something true, and ${f.female ? "she" : "he"} listens, and tells you something back. (−1 Pathos; +2 with ${f.name})`);
@@ -18936,7 +18938,7 @@ class GymScene extends PlayScene {
     }
     if (this.player.x >= finishX && !R.place) { R.place = R.order + 1; R.order++; }
     if (R.place || R.t > 40) {
-      R.state = "done"; const place = R.place || R.runners.length + 1;
+      R.state = "done"; const place = R.place || R.runners.length + 1; if (place === 1) G.note("praise");
       this.time.delayedCall(800, () => { R.banner.destroy(); for (const r of R.runners) r.w.sprite.setPosition(r.w.home[0], r.w.home[1]); this.race = undefined; R.onDone(place, R.runners.length + 1); });
     }
   }
