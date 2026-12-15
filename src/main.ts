@@ -24533,6 +24533,7 @@ class UIScene extends Phaser.Scene {
     const saved = G.save();
     const cover = this.add.rectangle(0, 0, W, H, 0x0b1630, 0).setOrigin(0, 0).setDepth(30);
     this.tweens.add({ targets: cover, fillAlpha: 1, duration: 600 });
+    const dreamt = G.data.lastDream; G.data.lastDream = undefined;
     const lines = [
       cause ?? (collapsed ? "You collapse from exhaustion in the second watch of the night." : camp === "tent" ? "You sleep in your tent, rolled in the fleece, with the night going on outside." : camp === "guest" ? "You sleep among strangers by their fire, and take your turn at the watch." : camp === "guesthouse" ? "You sleep by a stranger's hearth, under their roof, with their dog snoring beside you." : camp ? "You sleep on the hard ground by the fire, waking now and then to feed it." : "You sleep."),
       "",
@@ -24540,12 +24541,13 @@ class UIScene extends Phaser.Scene {
       `${G.moon}`,
       "",
       `${hoursSlept.toFixed(1)} hours of sleep${collapsed || camp === true ? " (poor rest: less of it counts)" : camp === "tent" ? " (in the tent)" : camp === "guest" ? " (a guest at their fire)" : camp === "guesthouse" ? " (a guest under their roof)" : ""}, ${Math.round(recovered)} Energy restored${healed >= 1 ? `, ${Math.round(healed)} Vitality healed` : ""}.`,
-      ...notes,
+      ...notes.flatMap((n) => (n === dreamt ? ["", n, ""] : [n])), /* (a dream gets a paragraph of its own) */
       saved ? "Your life is saved." : "(This browser would not let the game save.)",
       "",
       "Press any key",
     ];
-    const t = this.add.text(W / 2, H / 2, lines.join("\n"), { fontFamily: FONT, fontSize: "20px", color: "#f2e6c9", align: "center", lineSpacing: 6 }).setOrigin(0.5).setDepth(31).setAlpha(0);
+    const t = this.add.text(W / 2, H / 2, lines.join("\n").replace(/\n{3,}/g, "\n\n"), { fontFamily: FONT, fontSize: "20px", color: "#f2e6c9", align: "center", lineSpacing: 6, wordWrap: { width: W - 160, useAdvancedWrap: true } }).setOrigin(0.5).setDepth(31).setAlpha(0);
+    for (let size = 19; t.height > H - 40 && size >= 12; size--) t.setFontSize(size).setLineSpacing(size >= 16 ? 6 : 4); /* (a long night's news fits the screen) */
     this.tweens.add({ targets: t, alpha: 1, delay: 500, duration: 500 });
     this.time.delayedCall(900, () => {
       const go = () => {

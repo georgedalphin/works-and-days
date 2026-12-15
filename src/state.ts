@@ -4,6 +4,7 @@ import { retinue, RETAINERS, LOYAL_MAX, LOYAL_START } from "./retainers";
 import { th, thUse, newThaum } from "./thaumata";
 import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { KEEP_EX } from "./threadkit";
+import { dreamFor } from "./dreams";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE, ASTHENEIAI } from "./creation";
@@ -178,6 +179,8 @@ export interface SaveData {
   /** Contests (contests.ts): the day you last prayed before each kind; and the people you have beaten, or lost to. */
   contestPray?: Record<string, number>;
   rivals?: Record<string, { w: number; l: number }>;
+  /** Last night's dream, as told at dawn (dreams.ts). */
+  lastDream?: string;
   wx: number; wy: number; // the wilderness screen, in screens from home (0,0)
   /** Where along the side you walk in (tile x for N/S, tile y for E/W), so you arrive at the gap you left by. */
   entryAt?: number | null;
@@ -1308,15 +1311,17 @@ export class GameState {
       notes.push("Rain is falling: the fields are watered.");
     } else if (this.data.weather !== "clear") notes.push(`${WEATHER_WORD[this.data.weather]} today.`);
     // Dreams, about one night in five. Some circle your hidden doom; a god who knows you well may stand by your bed.
-    if (!collapsed && Math.random() < 0.2) {
+    if (!collapsed && Math.random() < 0.4) {
       this.data.dreamDay = this.dayNumber;
+      const told = notes.length;
       const b = this.data.birth;
       const best = Object.entries(this.data.favor).filter(([g]) => OMEN_MEANING[g]).sort((x, y) => y[1] - x[1])[0];
-      if (b && Math.random() < 0.35) notes.push(MOROS_DREAMS[b.moros[0]] ?? DREAMS[0]);
-      else if (best && best[1] >= 4 && Math.random() < 0.5) {
+      if (b && Math.random() < 0.2) notes.push(MOROS_DREAMS[b.moros[0]] ?? DREAMS[0]);
+      else if (best && best[1] >= 4 && Math.random() < 0.25) {
         this.data.omen = { day: this.dayNumber, god: best[0], good: true, noticed: true, read: true };
-        notes.push(`You dream of ${best[0]} standing at the foot of your bed, saying nothing, smiling. ${OMEN_MEANING[best[0]][0]}`);
-      } else notes.push(DREAMS[Math.floor(Math.random() * DREAMS.length)]);
+        notes.push(`You dream of ${best[0]} standing at the foot of your bed, saying nothing, smiling.`, OMEN_MEANING[best[0]][0]);
+      } else notes.push(dreamFor(this));
+      this.data.lastDream = notes[told]; /* (the dawn screen sets the dream apart) */
     }
     // Artemis wants her share of every deer.
     if (this.data.deerDebt > 0) {
