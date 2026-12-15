@@ -94,6 +94,8 @@ const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, 
 const BOAT_WATER = 60;
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
+/** How stony the ground is underfoot, by terrain, for bare feet (barefoot stumbles): broken rock trips you far more than soft valley earth or marsh. */
+const STONY: Record<number, number> = { 1: 0.6, 2: 1.2, 3: 0.6, 4: 2, 5: 0.4, 7: 1.5, 8: 1.5, 9: 2.5, 10: 0.8, 11: 4, 12: 4 };
 const BUSHES: Record<number, number> = { [T.BRUSH]: 0.55, [T.REEDS]: 0.6, [T.THORN]: 0.45 };
 /**
  * Trees block only at the trunk, and the trunk is narrow: you (and the beasts) can squeeze between two trees standing side by
@@ -1605,8 +1607,10 @@ abstract class PlayScene extends Phaser.Scene {
     /* Barefoot: now and then a stone underfoot stops you short, a moment (more often running, or off the road; never indoors or in the water). */
     if (this.stumbleT > 0) { this.stumbleT -= dt; speed *= 0.15; this.dashLvl = 0; }
     else if (moving && !w && gear.feet === 0 && !this.boat && !this.riding && !this.pet?.riding && this.scene.key !== "House" && !this.paused
-      && Math.random() < dt * (1 / 22) * (1 + 1.5 * this.dashLvl) * (this.onRoad() ? 0.5 : 1) * ((globalThis as { STUMBLE_SURE?: number }).STUMBLE_SURE ?? 1)) {
+      && Math.random() < dt * (1 / 22) * (STONY[this.wildRec?.terrain ?? 3] ?? 1) * (1 + 1.5 * this.dashLvl) * (this.onRoad() ? 0.5 : 1) * ((globalThis as { STUMBLE_SURE?: number }).STUMBLE_SURE ?? 1)) {
       this.stumbleT = 0.45; SOUND.sfx("grunt");
+      const rough = (STONY[this.wildRec?.terrain ?? 3] ?? 1) >= 3;
+      if (rough && !G.data.stonySaid) { G.data.stonySaid = true; G.data.stumbleSaid = true; G.say("The broken rock here cuts at your bare feet: you can hardly go ten paces without stopping short. Sandals would spare you that."); }
       const puff = this.add.image(this.player.x, this.player.y + 6, "puff").setDepth(this.player.y - 1).setAlpha(0.5).setScale(0.4);
       this.tweens.add({ targets: puff, alpha: 0, scale: 0.7, duration: 300, onComplete: () => puff.destroy() });
       if (!G.data.stumbleSaid) { G.data.stumbleSaid = true; G.say("Ow: a sharp stone underfoot, and you stop short. Sandals would spare you that."); }

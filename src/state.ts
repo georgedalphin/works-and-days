@@ -182,6 +182,8 @@ export interface SaveData {
   rivals?: Record<string, { w: number; l: number }>;
   /** Barefoot's first stumble, told once. */
   stumbleSaid?: boolean;
+  /** ...and the first on broken rock (the badlands, the heights). */
+  stonySaid?: boolean;
   /** Last night's dream, as told at dawn (dreams.ts). */
   lastDream?: string;
   wx: number; wy: number; // the wilderness screen, in screens from home (0,0)

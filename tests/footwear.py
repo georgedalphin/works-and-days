@@ -31,6 +31,17 @@ async def main():
         sp = await pg.evaluate(f"""(()=>{{ const s={Wd}, tx=Math.floor(s.player.x/16), ty=Math.floor((s.player.y+5)/16), t=s.layer.getTileAt(tx,ty); const old=t.index; const bush=window.__bush; t.index = bush; const out=[]; for (const f of [null,'Sandals','Boots']) {{ G.data.worn.feet=f; out.push(s.bushSpeed(0.016, true).toFixed(2)); }} t.index=old; return out; }})()""".replace("window.__bush", "Object.keys(window.BUSHES_EXPORT).map(Number)[0]"))
         print("bush speed (barefoot, sandals, boots):", sp)
         if not float(sp[2]) > float(sp[1]): bad.append("boots no quicker in brush")
+        # by terrain: broken rock (badlands 11, heights 12) trips bare feet far more than valley earth (1) or marsh (5)
+        counts = {}
+        for terr in (1, 5, 11, 12):
+            await visit(pg, 3 + terr, 2, f"{{terrain:{terr},special:false,cleared:[]}}")
+            await pg.evaluate(f"G.data.worn.feet = null; window.STUMBLE_SURE = 3; window.__st = 0; window.__tm = setInterval(()=>{{ if ({Wd}.stumbleT > 0.4) window.__st++; }}, 30); 0")
+            for _ in range(3):
+                await pg.keyboard.down("d"); await pg.wait_for_timeout(1500); await pg.keyboard.up("d")
+                await pg.keyboard.down("a"); await pg.wait_for_timeout(1500); await pg.keyboard.up("a")
+            counts[terr] = await pg.evaluate("clearInterval(window.__tm), window.__st")
+        print("stumbles by terrain (rate x3, ~9 s):", counts)
+        if counts[11] + counts[12] <= counts[1] + counts[5]: bad.append("rock no worse than earth")
         print("ERRORS:", errs[:4]); print("BAD:", bad if bad else "none")
         await b.close()
 asyncio.run(main())
