@@ -23,7 +23,7 @@ export const ELEMS: Elem[] = ["Earth", "Water", "Air", "Fire"];
 export const ELEM_ARETAI: Record<Elem, string> = { Earth: "Kardia, Oikos, Techne", Water: "Metis, Gnosis, Logos", Air: "Ourania, Pneuma, Aiolos", Fire: "Thymos, Kratos, Phoenix" };
 
 /** What the routines need from the game that lives in main.ts. */
-export interface ChronosHelpers { mastery: (id: string, n?: number) => number; homeCap: () => number }
+export interface ChronosHelpers { mastery: (id: string, n?: number) => number; homeCap: (god?: string) => number }
 
 export interface Routine {
   id: string; name: string; does: string;
@@ -154,7 +154,8 @@ export function routines(): Routine[] {
         const god = chronosData().god, n = (G.data.devotion[god] = (G.data.devotion[god] ?? 0) + 1);
         G.data.prayedDay = G.dayNumber; G.note("pray");
         let more = "";
-        if (n % DEVOTION_STEP === 0 && G.favor(god) < h.homeCap()) { G.addFavor(god, 1, h.homeCap()); more = ` ${god} has noticed your devotion: favor +1.`; }
+        const step = G.hasFine("GoldPhiale") ? DEVOTION_STEP - 1 : DEVOTION_STEP;
+        if (n % step === 0 && G.favor(god) < h.homeCap(god)) { G.addFavor(god, 1, h.homeCap(god)); more = ` ${god} has noticed your devotion: favor +1.`; }
         return `You prayed to ${god} at the household altar.${more}`;
       } },
     { id: "study", name: "Study what you've seen", does: "Turn over in your mind something you've come across, and work out one more thing about it.",

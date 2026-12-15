@@ -1,3 +1,6 @@
+import { FINE, fineBase, fineDef, fineLook } from "./finethings";
+import { renownTier, RENOWN } from "./renown";
+import { retinue, RETAINERS, LOYAL_MAX, LOYAL_START } from "./retainers";
 import { th, thUse, newThaum } from "./thaumata";
 import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
@@ -229,6 +232,15 @@ export interface SaveData {
   /** Chronos: the routines chosen, how many days to pass, the god of the morning prayer (chronos.ts). */
   chronos?: { on: string[]; days: number; god: string };
   /** Aion: the month's long work, and who or what it's given to (aion.ts). */
+  /** Renown: every Kleos ever earned and told (renown.ts). It never goes down. */
+  renown?: number;
+  /** Fine things: the day the singing bird was last wound, the last symposium, what each trader has sold of their pieces (finethings.ts). */
+  birdDay?: number; symposiumDay?: number; fineSold?: Record<string, string[]>;
+  /** Someone come to your door asking to serve you (retainers.ts), on that day. */
+  seekerRoll?: number;
+  seeker?: { day: number; kind: import("./retainers").RetainerKind; seed: number; turned?: boolean };
+  /** The year a king last lent you a man, by city. */
+  kingLent?: Record<string, number>;
   aion?: { work: "" | "apprentice" | "shrine" | "study" | "market" | "wonder"; arg: string };
   /** Your home: 0 the hovel you start in, 1 the cottage, 2 the house (home.ts HOMES). */
   homeLevel?: number;
@@ -540,6 +552,7 @@ export class GameState {
   /** A whole-screen moment for a gain of Kleos, Pathos or Hubris (UIScene.ambrosiaFx shows it), merged with one still waiting. */
   marked(kind: "Kleos" | "Pathos" | "Hubris", n: number, why: string) {
     if (n <= 0) return;
+    if (kind === "Kleos") { const was = renownTier(this); this.data.renown = (this.data.renown ?? 0) + n; const now = renownTier(this); if (now > was) this.say(`Your renown grows: you are ${RENOWN[now].name} now. ${RENOWN[now].doors}`); }
     const w = this.pendingGifts.find((p) => p.kind === kind);
     if (w) { w.n = (w.n ?? 0) + n; w.why = why; } else this.pendingGifts.push({ god: "", why, kind, n });
   }
@@ -590,6 +603,7 @@ export class GameState {
     d.manger ??= 2; d.beasts ??= []; d.wonders ??= { known: [], on: {} }; d.trough ??= 2; d.hiveDay ??= -1;
     d.homeLevel ??= 1; /* (an older life already has the cottage) */ d.crops ??= {}; d.silver ??= (d as SaveData & { tally?: number }).tally ?? START_SILVER; d.outbox ??= []; d.orders ??= []; d.vineYear ??= 0; d.market ??= newMarket(); if (d.birth) { const at = ASTHENEIAI.find((a) => a.name === d.birth!.astheneia[0]); if (at) d.birth.astheneia[1] = at.text; } // the Astheneia's words as they now stand if (!d.ex) { d.ex = newEx(); let pts = d.archeryXp ?? 0, lv = 0; const cap = (d.aretai?.Ourania ?? 3) - 1; while (lv < cap && pts >= exNeed(lv + 1)) { pts -= exNeed(lv + 1); lv++; } if (lv) d.ex.lv.archery = lv; d.ex.pts.archery = pts; } /* old archery practice becomes the Archery Expertise */ d.history ??= []; d.grows ??= {}; d.dyed ??= {};
     if (!d.seedsGiven) { d.seedsGiven = true; const g = Object.create(GameState.prototype) as GameState; g.data = d; for (const [c, n] of START_SEEDS) g.addItem(seedId(c), n); }
+    d.renown ??= Math.max(0, d.currencies?.Kleos ?? 0) + (d.untold ?? []).length * 0; // (fame so far: what you hold of Kleos)
     d.archeryXp ??= 0; d.name ??= ""; d.look ??= { tunic: "#e9e1cf", hair: "#4a3324", skin: "#c98e62" }; d.birth ??= null; d.health ??= 4; d.stealth ??= 4; d.lifeThread ??= START_LIFE_THREAD; d.threadMax ??= START_LIFE_THREAD; d.lifeStage ??= DEFAULT_STAGE; d.startAge ??= LIFE_STAGES[DEFAULT_STAGE].age; d.family ??= null; d.growth ??= 0; if (d.lore) d.lore.facts ??= {}; d.untold ??= []; d.offended ??= {}; d.humble ??= 0; d.awe ??= {}; d.toldDay ??= -1; d.kharis ??= { pts: 0, month: -1, gifts: 0, days: {}, why: "", bestN: 0, best: { ...(d.favor ?? {}) } }; d.favorPts ??= {}; d.light ??= { on: false, torch: 120, oil: 480 }; d.farmPicked ??= {}; d.npc ??= {}; d.stranger ??= null; d.tools ??= {}; d.smithJob ??= null; d.favor ??= {}; d.currencies ??= { ...START_CURRENCIES }; d.devotion ??= {}; d.prayedDay ??= -1; d.offered ??= {}; d.knownByName ??= {}; d.deerDebt ??= 0; d.wildOaks ??= 0; d.arts ??= []; d.blessing ??= null; d.hostedDay ??= -99; d.anchors ??= {}; d.sites ??= {}; d.caves ??= {}; d.cave ??= { key: "", level: 1 }; d.torchLit ??= false; d.myth ??= {}; d.jarSpring ??= false; d.vat ??= { repaired: false, must: 0, q: 1, sealed: -1 }; d.vines ??= {}; d.cuttings ??= {}; d.met ??= {}; d.placed ??= []; d.worn ??= { body: "Chiton" }; d.spearAt ??= null; d.requests ??= []; d.rumors ??= []; d.reqSeq ??= 0; d.askedReq ??= {}; d.askedRumor ??= {}; d.olives ??= {}; d.vitality ??= 6 * Math.max(2, d.health ?? 4); d.meal ??= {}; d.dishes ??= []; d.songs ??= []; d.fest ??= {}; d.songUsed ??= {}; d.songBuff ??= {}; d.tir ??= { step: 0, ev: {}, base: {}, doneDay: -1, spot: 0, met: false, said: -1 }; d.divine ??= { gifts: [], troubles: [], powerUsed: {}, chosen: {}, charges: {}, wrathDay: {}, day: {}, quests: {} }; d.divine.quests ??= {};
     if (!d.spearGiven) { d.spearGiven = true; if (!d.slots.some((s) => s?.id === "spear")) { const g = Object.create(GameState.prototype) as GameState; g.data = d; g.addItem("spear", 1); } }
     // The spear belongs on the hotbar: an empty hotbar slot, or the last seed set there (which moves to the pack).
@@ -1125,13 +1139,22 @@ export class GameState {
     return s;
   }
   /** How comfortable the house is: one for each kind of furnishing in it (a table, a seat, a couch, a rug, a lamp...). */
+  /** Fine things set out at home (house or yard): each piece counts once, and all three looks of one count 1 more (finethings.ts). */
+  get splendour(): number {
+    const looks = new Map<string, Set<number>>();
+    for (const p of this.data.placed) if ((p.where === "house" || p.where === "farm") && fineDef(p.id)) { const b = fineBase(p.id); if (!looks.has(b)) looks.set(b, new Set()); looks.get(b)!.add(fineLook(p.id)); }
+    let n = 0; for (const [b, v] of looks) n += FINE[b].splendour + (v.size >= 3 ? 1 : 0);
+    return n;
+  }
+  /** A fine thing of this kind (any look) set out at home. */
+  hasFine(base: string) { return this.data.placed.some((p) => (p.where === "house" || p.where === "farm") && fineBase(p.id) === base); }
   get homeComfort() {
     const kinds = new Set<string>();
     for (const p of this.data.placed) if (p.where === "house" && COMFORT_KIND[p.id]) kinds.add(COMFORT_KIND[p.id]);
     const fr = this.data.friends ?? [];
     const w = this.data.wreath, wreath = w && w.until > this.absHour ? w.mats.reduce((n, m) => n + (WREATH_COMFORT[m] ?? 0), 0) : 0; // a wreath over the door
     const fine = Math.min(3, this.data.placed.filter((p) => p.where === "house" && p.q === 3 && COMFORT_KIND[p.id]).length); // excellent furniture
-    return kinds.size + fine + (this.data.homeLevel ?? 1) + (this.grace("Hera") >= 4 ? 2 : 0) + (this.count("Pomegranate") ? 2 : 0) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
+    return kinds.size + fine + (this.data.homeLevel ?? 1) + (this.grace("Hera") >= 4 ? 2 : 0) + (this.count("Pomegranate") ? 2 : 0) + Math.min(4, Math.floor(this.splendour / 4)) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
   }
   /** How many people will throw in their lot with you: your Phoenix, less 2. */
   get friendCap() { return Math.max(0, (this.data.aretai.Phoenix ?? 3) - 2); }
@@ -1140,6 +1163,15 @@ export class GameState {
   get spouse() { return (this.data.friends ?? []).find((f) => f.role === "spouse"); }
   /** The household's work, done before you wake: by the people who live with you. */
   chores(notes: string[]) {
+    // Retainers: wages at each month's turn, and loyalty (retainers.ts).
+    if (this.data.day === 1) for (const f of retinue(this)) {
+      const d = RETAINERS[f.kind!], w = f.wage ?? d.wage;
+      if ((f.prepaid ?? 0) > 0) { f.prepaid = (f.prepaid ?? 0) - 1; f.loyalty = Math.min(LOYAL_MAX, (f.loyalty ?? LOYAL_START) + 1); }
+      else if (this.data.silver >= w) { this.data.silver -= w; f.loyalty = Math.min(LOYAL_MAX, (f.loyalty ?? LOYAL_START) + 1); notes.push(`You paid ${f.name} the month's wage: ${money(w)}.`); }
+      else { f.loyalty = (f.loyalty ?? LOYAL_START) - 3; notes.push(`You hadn't the ${money(w)} to pay ${f.name} this month. ${f.female ? "She" : "He"} says nothing, but looks at you differently.`); }
+      if (renownTier(this) < d.tier) { f.loyalty = (f.loyalty ?? LOYAL_START) - 1; notes.push(`${f.name} hears less of you in the village than before.`); }
+      if ((f.loyalty ?? LOYAL_START) <= 0) { this.data.friends = (this.data.friends ?? []).filter((x) => x !== f); notes.push(`${f.name} was gone at first light, ${f.female ? "her" : "his"} things with ${f.female ? "her" : "him"}. You can't blame ${f.female ? "her" : "him"}.`); }
+    }
     // People of the road walk with you only a while, then the road calls them back.
     for (const f of [...(this.data.friends ?? [])]) if (f.from === "road" && f.role === "follow" && f.until !== undefined && this.dayNumber >= f.until) {
       this.data.friends = (this.data.friends ?? []).filter((x) => x !== f);
@@ -1160,7 +1192,9 @@ export class GameState {
       if (c === "fields") { let n = 0; for (const [k, v] of Object.entries(this.data.ground)) if (v === "tilled") { this.data.ground[k] = "wet"; n++; } notes.push(n ? `${f.name} watered the fields at first light (${n} plot${n > 1 ? "s" : ""}).` : `${f.name} looked over the fields: nothing needed water.`); }
       else if (c === "goats") { this.data.manger = MANGER_MAX; this.data.trough = TROUGH_MAX; for (const g of this.data.goats) g.affection = Math.min(10, g.affection + 1); notes.push(`${f.name} filled the manger and the trough, and saw to the goats.`); }
       else if (c === "forage") { const opts = NEAR_FORAGE[this.month.season] ?? NEAR_FORAGE.Summer; deliver(opts[Math.floor(Math.random() * opts.length)], 2, "went out early and came back with something"); }
-      else if (c === "hearth") { this.data.tendedHearthDay = this.dateKey; notes.push(`${f.name} swept the house and tended the hearth, with the first portion for Hestia.`); }
+      else if (c === "hunt") { if (this.dayNumber % 2 === 0) { deliver("Meat", 1 + (Math.random() < 0.3 ? 1 : 0), "came back from the hills with game"); if (this.dayNumber % 6 === 0) deliver("Hide", 1, "brought in a hide, scraped and pegged"); } }
+      else if (c === "bard") { if (this.dayNumber % 7 === 0) { const got = this.untoldWhole; if (got) { this.toldUntold(); this.data.currencies.Kleos += got; this.marked("Kleos", got, `${f.name} sang your deeds at the inns`); notes.push(`${f.name} came back from a week of singing at the inns and the halls: your untold deeds are told now. (+${got} Kleos)`); } else notes.push(`${f.name} came back from the inns. "Do something worth singing, and I'll sing it."`); } }
+      else if (c === "hearth") { if (f.from === "hire") this.addFatigue(-10); this.data.tendedHearthDay = this.dateKey; notes.push(`${f.name} swept the house and tended the hearth, with the first portion for Hestia.`); }
       else { const w = TRADE_WORK[f.trade]; if (w?.give) deliver(w.give[0], w.give[1], w.say); else if (w?.fatigue) { this.addFatigue(-w.fatigue); notes.push(`${f.name} ${w.say}.`); } }
       if (f.role === "spouse") { this.heal(this.vitalityMax / 4); notes.push(`${f.name} brings you warm bread and a cup of milk before the day begins.`); }
       if (this.blessed("hearth") || this.wreathHas("myrtle")) this.addRel(f.id, 1); // a blessed hearth, a myrtle wreath: the household grows fonder
@@ -1241,7 +1275,7 @@ export class GameState {
     // The miller's cart calls at dawn: it takes what you left in the pithos and brings what you ordered.
     if (this.data.outbox.length) {
       let earned = 0;
-      const hermes = Math.max(0.5, 1 + 0.05 * this.boon("Hermes")); // Hermes' favor in the market
+      const hermes = Math.max(0.5, 1 + 0.05 * this.boon("Hermes") + (this.hasFine("MarbleHerm") ? 0.05 : 0)); // Hermes' favor in the market (and his herm at your gate)
       earned = cartValue(this.data.outbox, hermes);
       this.data.silver += earned; this.data.outbox = [];
       notes.push(`The miller's cart took your goods and left ${money(earned)} in the pithos.`);

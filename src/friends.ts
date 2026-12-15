@@ -11,7 +11,9 @@ export interface Friend {
   id: string; name: string; female: boolean; age: "adult" | "elder";
   look: { tunic: string; hair: string; skin: string }; extras: FigureExtras;
   /** Where they came from: a village trade, or a kind of wayfarer. */
-  from: "village" | "road"; trade: string; title: string;
+  from: "village" | "road" | "hire"; trade: string; title: string;
+  /** A retainer (retainers.ts): what they are, their monthly wage, their loyalty, months paid ahead. */
+  kind?: import("./retainers").RetainerKind; wage?: number; loyalty?: number; prepaid?: number;
   /** Following you (and with you now, or waiting on the farm), living at your house and helping, or your spouse. */
   role: "follow" | "home" | "spouse";
   /** For followers: with you now (true), or resting at your farm. */
@@ -23,10 +25,10 @@ export interface Friend {
   /** A nymph wife: her kind (she lives in her own place on the farm, not the house). */
   nymph?: import("./nymphs").NymphKind;
 }
-export type Chore = "fields" | "goats" | "forage" | "hearth" | "trade";
+export type Chore = "fields" | "goats" | "forage" | "hearth" | "trade" | "hunt" | "bard";
 export const CHORE_NAME: Record<Chore, string> = {
   fields: "Water the fields every morning", goats: "Keep the goats fed and watered", forage: "Gather what grows wild nearby",
-  hearth: "Keep the house and the hearth", trade: "Work at their own trade",
+  hearth: "Keep the house and the hearth", trade: "Work at their own trade", hunt: "Hunt the hills for meat", bard: "Sing of your deeds at the inns",
 };
 
 /** What village households like to be given, by trade. */
