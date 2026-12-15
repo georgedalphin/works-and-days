@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, type ThreadRec } from "./godthreads";
+import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
@@ -903,7 +903,7 @@ function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.are
  * needed, or less) warms them a little more. Returns the gain and the words for the roll.
  */
 function chatWarmth(base: number): { gain: number; note: string } {
-  const c = charmCheck(4 + G.ex("flattery"));
+  const c = charmCheck(4 + G.ex("flattery") + (G.count("Kantharos") ? 1 : 0));
   // A bad miss (three or more over what you needed): you say the wrong thing, and they think a little less of you.
   // Charming folk never miss so badly; the awkward do, now and then, and a run of them wears a friendship down.
   if (!c.ok && c.roll >= c.need + 3) { G.moved(0.1, "a talk gone sour"); return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` }; }
@@ -930,7 +930,7 @@ function giftCharm0(d: number): { d: number; note: string } {
 function charmDiscount(relId?: string) {
   const ph = Math.max(0, (G.data.aretai.Phoenix ?? 3) - 3) * 0.015, rel = relId ? G.rel(relId) : 0;
   const fame = Math.min(0.06, Math.floor((G.data.currencies.Kleos ?? 0) / 5) * 0.02); // a known name gets a better price
-  return Math.min(0.3, ph + fame + 0.02 * G.ex("mercantile") + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0)); // Mercantile: 2% a level
+  return Math.min(0.3, ph + fame + (G.count("ZeusFeather") ? 0.05 : 0) + 0.02 * G.ex("mercantile") + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0)); // Mercantile: 2% a level
 }
 /** A price when you buy, and what you're paid when you sell, after charm. */
 const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)) * (th("mercantile") ? 0.85 : 1))); // every shop asks a little over the odds
@@ -1101,7 +1101,7 @@ const aiolosPace = () => { const a = G.data.aretai.Aiolos ?? 3; return (a <= 6 ?
 /** How much a full sprint adds to your pace, from Aiolos too: +60% at 1, +85% at 6 (as it was), +115% at 12. */
 const aiolosDash = () => 0.6 + 0.05 * ((G.data.aretai.Aiolos ?? 3) - 1) + 0.02 * G.ex("sprint");
 /** Energy a stadion walked costs (each new stretch of the wild on foot): 3 at Aiolos 3, nothing by Aiolos 10. */
-const stadionCost = () => th("endurance") || G.blessed("nymph_oread") ? 0 : Math.max(0, 3 - 0.43 * ((G.data.aretai.Aiolos ?? 3) - 3)) * Math.max(0.5, 1 - 0.1 * G.ex("running")); // Distance Running: a tenth less a level
+const stadionCost = () => th("endurance") || G.blessed("nymph_oread") ? 0 : Math.max(0, 3 - 0.43 * ((G.data.aretai.Aiolos ?? 3) - 3)) * Math.max(0.5, 1 - 0.1 * G.ex("running")) * (G.count("SandalStrap") ? 0.8 : 1); // Distance Running: a tenth less a level
 let stadionTold = false;
 /** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
 const sneakMult = () => th("invisible") ? 0.15 : Math.max(0.3, 0.55 - 0.035 * ((G.data.aretai.Metis ?? 3) - 3) - 0.02 * G.ex("silent"));
@@ -1246,7 +1246,7 @@ function study(id: string): boolean {
   const xid = studyEx(d.category), xl = G.ex(xid);
   const target = th("deduction") ? 99 : -wk() + gnosis + xl + TIER_MOD[next.group] + RARITY_MOD[d.rarity] + hera + fails + G.boon("Hera") - darkPen();
   if (target <= 0) { G.say(`${loreName(id)}: understanding this further is beyond your Gnosis for now.`); return false; }
-  const b = labor(EFFORT.study, 0, "Gnosis"); if (b === null) return false; // the mind's work: Air, but no Energy, and you can do it worn out
+  const b = labor(EFFORT.study * (G.count("BronzeOwl") ? 0.7 : 1), 0, "Gnosis"); if (b === null) return false; // the mind's work: Air, but no Energy, and you can do it worn out
   G.data.lore.studied[id] = G.dayNumber; G.note("study"); G.practice(xid, 2);
   const ch = G.data.divine.charges;
   if (ch.dull) { ch.dull = 0; G.say(`You study ${loreName(id)}, but your thoughts slide away like water. Athena withholds her light today.`); return false; }
@@ -3161,6 +3161,7 @@ abstract class PlayScene extends Phaser.Scene {
         PASSER_TALKED.asked.add(f.id);
         again(G.isDay ? `"King ${ctx.king ?? "of this place"} is in his hall at the heart of the citadel, under the eyes of ${ctx.god ?? "the gods"}. Strangers who come in peace are given guest-right. Strangers who don't" (${he} shifts the spear) "are given something else."` : `"The king is abed, and so should you be. Come back by daylight."`);
       } });
+      this.usurperTalk(f, ctx, opts, again);
       u.showTalk(f.name, title, said ?? (k >= 8 ? pick([`The spearman straightens a little. "We've heard of you. Go in, and keep the peace."`, `"You're the one they sing about." ${He} doesn't quite smile. "Welcome to ${P}."`]) : pick([`The spearman looks you over, slowly, from your feet to your face. "Business?"`, `"Keep moving, stranger." Then, less sternly: "Or ask, if you've something to ask."`, `${f.name} leans on ${his} spear. "Another one from the back country. Go on, then."`])), opts);
       return;
     }
@@ -3187,6 +3188,7 @@ abstract class PlayScene extends Phaser.Scene {
       : ctx.kind === "townsfolk" ? pick([`${f.name} looks up from ${his} work. "A stranger in ${P}. Well met."`, `"Lost? Everyone's lost their first day in ${P}."`, `${f.name} nods to you. "Good day to you."`])
       : ctx.kind === "hamlet" ? pick([`${f.name} straightens from ${his} work. "Well. Hello."`, `"Not from here, are you?" ${f.name} says. It isn't a question.`, `${f.name} gives you a nod and a long look. "Good day."`])
       : pick([`${f.name} shifts ${his} basket to the other hip. "Hello there."`, `"Busy today!" ${f.name} says, to you or to no one.`]);
+    this.usurperTalk(f, ctx, opts, again); // Zeus' month: sounding out the townsfolk
     u.showTalk(f.name, title, said ?? greet, opts);
   }
   /**
@@ -3961,7 +3963,7 @@ abstract class PlayScene extends Phaser.Scene {
     const wex = !tool ? "fist" : tool === "spear" || tool === "Javelin" ? "spear" : ["sword", "Kopis", "SilverDagger"].includes(tool) ? "sword" : ["Club", "Labrys", "axe", "mattock"].includes(tool) ? "heavy" : "";
     if (th("momentum") && performance.now() - FEAT.lastHit > 15000 && (G.data.thaum!.streak ?? 0) > 0) { G.data.thaum!.streak = 0; thUse("momentum"); } // the fight is over
     const mom = th("momentum") ? (G.data.thaum!.streak ?? 0) : 0, slay = th("slayer") && isMonster(a.kind);
-    const target = (tool ? thymos + 4 + (WEAPONS.includes(tool) ? 1 : 0) : thymos + 3 + (cestus ? 1 : 0)) + mom - wk() + (wex ? G.ex(wex) : 0) + (unseen ? 3 + G.ex("ambush") : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
+    const target = (tool ? thymos + 4 + (WEAPONS.includes(tool) ? 1 : 0) : thymos + 3 + (cestus ? 1 : 0)) + mom - wk() + (G.count("AresSpearhead") ? 1 : 0) + (wex ? G.ex(wex) : 0) + (unseen ? 3 + G.ex("ambush") : 0) + (G.data.divine.day.fury === G.dayNumber ? 2 : 0) + (G.patron?.aretai === "Thymos" ? 2 : 0) + G.boon("Ares") - darkPen();
     const roll = 1 + Math.floor(Math.random() * 12), reeling = a.reeling, asleep = a.sleepT > 0;
     if (asleep) { a.sleepT = 0; a.sprite.clearTint(); a.rolled = true; a.charge(10); G.say(`You strike the sleeping ${name} with all your strength, and it wakes!`); }
     const strong = slay || reeling || asleep || !!pw?.strong || roll <= Math.max(1, Math.floor(target / 3)) + (st.strong ?? 0);
@@ -5305,7 +5307,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.grace("Poseidon") >= 7) return; // the Wave-Master cannot drown
     if (th("endurance") || th("current") || G.blessed("nymph_nereid")) return; // Inexhaustible Endurance, Current Rider, a Nereid's swim
     if ((this.swimT = (this.swimT ?? 0) + dt) >= 6) { this.swimT = 0; G.practice("swimming", 1); }
-    const drain = skillCost(2.5, G.data.aretai.Kardia ?? 3) * Math.max(0.5, 1 - 0.1 * G.ex("swimming")) * dt * Math.max(0.4, 1 - 0.1 * G.boon("Poseidon")) * (G.grace("Poseidon") >= 4 ? 0.5 : 1); // a strong heart holds its breath (Kardia)
+    const drain = skillCost(2.5, G.data.aretai.Kardia ?? 3) * Math.max(0.5, 1 - 0.1 * G.ex("swimming")) * dt * Math.max(0.4, 1 - 0.1 * G.boon("Poseidon")) * (G.grace("Poseidon") >= 4 ? 0.5 : 1) * (G.count("TritonShell") ? 0.6 : 1); // a strong heart holds its breath (Kardia)
     if (G.essence.Air > drain) { G.essence.Air -= drain; return; }
     G.essence.Air = 0; G.spentFlash = { el: "Air", at: performance.now() };
     this.drownT -= dt;
@@ -7151,6 +7153,7 @@ abstract class PlayScene extends Phaser.Scene {
     threadEnsure(G);
     const t = threadNow(G); if (!t) return;
     const { r } = t, ready = threadReady(G), today = G.dayNumber;
+    if (this.threadTalkMore(r, who, opts, again)) return;
     if (r.id === "aphrodite_well") {
       const L = this.lovers(r); if (!L) return;
       if (who === L.a && r.stage === 0) opts.push({ label: "You seem far away today", fn: () => {
@@ -7251,6 +7254,319 @@ abstract class PlayScene extends Phaser.Scene {
       } },
       { label: "Not tonight", fn: () => u.closeTalk() },
     ]);
+  }
+  // ---------------------------------------------------------------- the month's threads, Pyanepsion to Skirophorion (Dec 15)
+  /** Somewhere a few stadia out (never on the farm or the village), and how to say where it lies. */
+  threadFar(min: number, max: number) {
+    const ang = Math.random() * Math.PI * 2, d = min + Math.floor(Math.random() * (max - min + 1));
+    let x = Math.round(Math.cos(ang) * d), y = Math.round(Math.sin(ang) * d);
+    while (Math.max(Math.abs(x), Math.abs(y)) < Math.max(2, min)) { x += Math.sign(x || 1); y += Math.sign(y || -1); }
+    return { hx: x, hy: y, dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) };
+  }
+  /** Apollo's thread: a village household with a child, and the parent who'll tell you. */
+  sickHouse(r: ThreadRec) {
+    if (!r.vars.pId) {
+      const hh = villageHouseholds(G.data.seed).filter((h) => h.members.some((m) => m.age === "child") && h.members.some((m) => m.age === "adult"));
+      const h = hh[Math.floor(Math.random() * hh.length)]; if (!h) return null;
+      const p = h.members.find((m) => m.age === "adult")!, c = h.members.find((m) => m.age === "child")!;
+      Object.assign(r.vars, { pId: p.id, pName: p.name, cName: c.name, cFem: c.female ? 1 : 0 });
+    }
+    return { p: String(r.vars.pId), P: String(r.vars.pName), C: String(r.vars.cName), cHe: r.vars.cFem ? "she" : "he", cHim: r.vars.cFem ? "her" : "him" };
+  }
+  /** Zeus' thread: a thriving citadel some way off (not the one in Perses' letter), its name kept, its usurper and its heir. */
+  usurperPlan(r: ThreadRec) {
+    const seed = G.data.seed, seen = new Set<string>(), cands: { id: string; x: number; y: number; d: number }[] = [];
+    for (let rr = 5; rr <= 30; rr++) for (let y = -rr; y <= rr; y++) for (let x = -rr; x <= rr; x++) {
+      if (Math.max(Math.abs(x), Math.abs(y)) !== rr) continue;
+      const f = fortressAt(seed, x, y); if (!f || seen.has(f.id)) continue; seen.add(f.id);
+      const fate = G.data.sites[f.id]?.fate ?? f.fate; if (fate !== "thriving" || G.data.perses?.a?.id === f.id) continue;
+      cands.push({ id: f.id, x: f.x0 + 1, y: f.y0 + 1, d: Math.abs(f.x0 + 1) + Math.abs(f.y0 + 1) });
+    }
+    const c = cands.sort((a, b) => a.d - b.d)[0]; if (!c) return false;
+    const names = (G.data.siteNames ??= {}), taken = new Set([...Object.values(G.data.sites).map((s) => s.name), ...Object.values(names)]);
+    const city = G.data.sites[c.id]?.name ?? names[c.id] ?? (names[c.id] = (CITADELS.find((k) => !taken.has(k.name) && (!k.fate || k.fate === "thriving"))?.name ?? "a nameless citadel"));
+    const old = G.data.sites[c.id]?.king ?? CITADELS.find((k) => k.name === city)?.king ?? KING_NAMES[(c.x * 7 + c.y) & 7 % KING_NAMES.length];
+    const usurper = pick(["Lykaon", "Thyestes", "Amphion", "Polymestor", "Kreontiades", "Agelaos", "Eurymachos", "Antinoos"].filter((n) => n !== old));
+    const heir = pick(["Orestes", "Telemachos", "Alkmaion", "Diomedes", "Philoktetes", "Neoptolemos", "Pyrrhos", "Echemmon"].filter((n) => n !== old));
+    Object.assign(r.vars, { cityId: c.id, city, old, usurper, heir, cx: c.x, cy: c.y, dir: compassWord(c.x, c.y), dist: Math.max(Math.abs(c.x), Math.abs(c.y)), sup: 0, asked: "" });
+    return true;
+  }
+  /** The threads from Pyanepsion on, in a talk with a villager or a household (see threadTalk). True if it handled the thread. */
+  threadTalkMore(r: ThreadRec, who: string, opts: { label: string; fn: () => void }[], again: (t: string) => void): boolean {
+    const ready = threadReady(G), u = ui(this), V = r.vars;
+    if (r.id === "hephaestus_tripod") {
+      if (who === "lykos" && r.stage === 0) opts.push({ label: "Your hand, Lykos?", fn: () => {
+        threadStep(G, 1);
+        again(`Lykos' right hand is wrapped in a rag soaked in oil, and he holds it as if it belonged to somebody else. "Splash of bronze. My own fault." He spits. "And the Chalkeia at the month's end, the smiths' feast, Hephaestus' and Athena's both, and every smith in the country brings the god something. I promised a tripod. A good one, cast and hammered." He looks at his hand. "I can't do it alone. I can tell you how, and work the bellows one-handed, and swear. Bring me four lumps of copper ore and six of wood for charcoal, and you can be my other hand."\n\n(Hephaestus' month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (who === "lykos" && r.stage === 1) { const ok = G.count("Copper") >= 4 && G.count("Wood") >= 6; opts.push({ label: ok ? "Give Lykos the copper and the wood" : `About the tripod (copper ${G.count("Copper")} of 4, wood ${G.count("Wood")} of 6)`, fn: () => {
+        if (!ok) { again(`"Four lumps of copper ore: the green-stained stone, from the caves and the old mines. Six of wood, for the charcoal clamp. The Chalkeia won't wait."`); return; }
+        G.removeItem("Copper", 4); G.removeItem("Wood", 6); threadStep(G, 2, 1);
+        again(`Lykos weighs the ore in his good hand and grunts, pleased. "Good stone. I'll smelt it tonight and burn the charcoal: come back tomorrow, and we'll cast."`);
+      } }); }
+      if (who === "lykos" && r.stage === 2) opts.push({ label: "Work the bellows and the hammer with Lykos", fn: () => {
+        if (!ready) { again(`"The metal's not ready, nor the charcoal. Tomorrow."`); return; }
+        if (G.data.fatigue > 80) { again(`Lykos looks at you. "You're dead on your feet. Bronze doesn't forgive tired hands. Sleep first."`); return; }
+        const need = Math.max(1, Math.min(11, (G.data.aretai.Techne ?? 3) + 1 + (r.tries ?? 0) + G.ex("weaponsmith") + (G.grace("Hephaestus") >= 4 ? 1 : 0) - wk())), roll = d12();
+        G.addFatigue(25); G.practice("weaponsmith", 4);
+        if (roll > need) {
+          r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1;
+          again(`All afternoon at the forge, the bellows roaring, Lykos shouting where to strike. The bronze runs into the mould, and cools, and when you break the clay away one leg has come out thin and cracked. Lykos looks at it a long time. "Melt it down," he says. "Again tomorrow. It happens." (Techne d12 ${roll}, needed ${need} or under: you'll do better next time. Energy −25)`);
+          return;
+        }
+        threadStep(G, 3); G.addOrDrop("Tripod", 1); u.changeRel("lykos", 1);
+        again(`All afternoon at the forge, the bellows roaring, Lykos shouting where to strike, and then, for a while, not shouting at all. The bronze runs true. When you break the mould the tripod stands on its three legs, rings when you tap it, and Lykos laughs out loud. "That's a gift for a god. You carry it to the shrine, for the Chalkeia: your hands made it." (Techne d12 ${roll}. Energy −25)`);
+      } });
+      if (who === "myrrhine" && r.stage === 3) { const day = G.data.month === 3 ? G.data.day : 99, feast = day >= MONTHS[3].days; opts.push({ label: feast && G.count("Tripod") ? "Set the tripod before the god, for the Chalkeia" : "About the Chalkeia", fn: () => {
+        if (!G.count("Tripod")) { again(`"Lykos' tripod? Bring it on the Chalkeia, the last day of the month: we set the smiths' gifts before the god then."`); return; }
+        if (!feast) { again(`"The Chalkeia's on the last day of Pyanepsion. ${MONTHS[3].days - day === 1 ? "Tomorrow" : `${MONTHS[3].days - day} days yet`}. Keep it safe till then."`); return; }
+        G.removeItem("Tripod", 1); threadDone(G); G.addOrDrop("SmithTongs", 1);
+        const f = G.addFavor("Hephaestus", 3); G.addFavor("Athena", 1); u.changeRel("lykos", 2); G.earn("Kleos", 1, "your tripod stood among the smiths' gifts at the Chalkeia");
+        again(`The smiths of the country come in all day with their gifts: a sword, a cauldron, a bronze bull no bigger than a cat. Your tripod is set in the middle, and Lykos stands beside it with his bad hand behind his back, as proud as if it were a son. When the last of the meat is eaten Myrrhine gives you a pair of little bronze tongs from the god's store. "For the hands that made it," she says. "Hephaestus keeps his own tools close." (Hephaestus +${f}, Athena +1, +2 with Lykos, +1 Kleos. A keepsake: the smith's tongs.)`);
+      } }); }
+      return true;
+    }
+    if (r.id === "poseidon_wreck") {
+      if (who === "eudora" && r.stage === 0) opts.push({ label: "You keep looking at the door, Eudora", fn: () => {
+        V.name = pick(["Nikias", "Glaukos", "Halios", "Proteas", "Kymon", "Thalassios"]); threadStep(G, 1);
+        again(`"Do I?" Eudora wipes the same cup again. "${V.name}. He lodges here when the fishing's poor on his own coast. Went back to it before the storm, to bring his boat round for the winter, and the storm came up, Poseidon's own, three days of it. No word since." She puts the cup down. "Someone would have heard, if he'd come ashore. Wouldn't they? If you go out past the hills, to the sea... look along the shore. That's all. Look."\n\n(Poseidon's month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (who === "eudora" && (r.stage === 1 || r.stage === 2)) opts.push({ label: `About ${V.name}`, fn: () => again(r.stage === 1 ? `"Any word?" she asks, before you've said anything, and then: "No. I can see." Somewhere on the shore, three stadia out or more.` : `"Alive?" Eudora sits down on the bench all at once. "Alive. Poseidon be thanked. Then thank him properly, at the sea, the way the fisherfolk do."`) });
+      if (who === "eudora" && r.stage === 3) opts.push({ label: `Give Eudora ${poss(String(V.name))} word, and his hook`, fn: () => {
+        threadDone(G); G.addOrDrop("TritonShell", 1); u.changeRel("eudora", 2); G.addFavor("Poseidon", 1); G.moved(0.5, "a man brought back from the sea");
+        again(`Eudora turns the bronze hook over in her fingers, and laughs, and cries a little, and pours you a cup of the good wine without asking. "He'll come back in the spring and eat me out of house and home." Later, clearing the table, she puts something in front of you: a spiral shell, pink inside, that whispers when you hold it to your ear. "He gave me that, years ago. Said it was a triton's. You have it: you're the one who went into the sea for him." (+2 with Eudora, Poseidon +1. A keepsake: the triton's shell.)`);
+      } });
+      return true;
+    }
+    if (r.id === "athena_peplos" && who === "myrrhine") {
+      if (r.stage === 0) opts.push({ label: "Something troubling you, Myrrhine?", fn: () => {
+        threadStep(G, 1);
+        again(`Myrrhine shows you the old wooden image of Athena in the back of the shrine, older than the village, worn smooth as a river stone. Its robe has rotted at the hem and the moths have been at the rest. "She must have a new peplos by the month's end: that's the custom, and it's been let slip too long. Three bolts of good linen. And a dyed one for the border, where the women weave the war of the gods and the giants." She sighs. "My hands are for the altar, not the loom, and our weavers are busy with winter clothes."\n\n(Athena's month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (r.stage === 1) { const d = DYED_CLOTH.find((id) => G.count(id)), ok = G.count("Cloth") >= 3 && !!d; opts.push({ label: ok ? "Give Myrrhine the cloth for Athena's robe" : `About Athena's robe (cloth ${G.count("Cloth")} of 3, dyed ${d ? 1 : 0} of 1)`, fn: () => {
+        if (!ok) { again(`"Three bolts of linen, and one dyed, for the border. A loom makes linen; the dye vat colours it."`); return; }
+        G.removeItem("Cloth", 3); G.removeItem(d!, 1); threadStep(G, 2, 1);
+        again(`Myrrhine runs the dyed cloth through her fingers and smiles. "She'll be fine in that." Then, oddly: "There was an old woman here this morning asking after whoever brought the cloth. Grey eyes. I didn't know her. She said she'd come back tomorrow, to the shrine."`);
+      } }); }
+      if (r.stage === 2) opts.push({ label: "About the old woman", fn: () => again(ready ? `"She's out by the shrine now," Myrrhine says, and lowers her voice. "Mind what you say. I've a feeling about her."` : `"Tomorrow, she said. By the shrine."`) });
+      return true;
+    }
+    if (r.id === "apollo_paean") {
+      const S = this.sickHouse(r); if (!S || who !== S.p) return who === "myrrhine";
+      if (r.stage === 0) opts.push({ label: "You look worn out", fn: () => {
+        threadStep(G, 1);
+        again(`"Three nights without sleep." ${S.P} rubs at red eyes. "It's ${S.C}. The fever came on all at once, the way it does when the god draws his bow: Myrrhine says it's Apollo's arrows, there's sickness in two villages over the hills. ${S.cHe[0].toUpperCase() + S.cHe.slice(1)} burns, and won't eat." A breath. "The root-cutters have a remedy for fevers. Or garlic and mint, my mother swore by that. I can't leave ${S.cHim}."\n\n(Apollo's month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (r.stage === 1) { const rem = G.count("pharm_healing") > 0, herbs = G.count("Garlic") >= 2 && G.count("Mint") >= 2; opts.push({ label: rem ? `Give ${S.P} a healing remedy for ${S.C}` : herbs ? `Give ${S.P} the garlic and mint for ${S.C}` : `About ${poss(S.C)} fever`, fn: () => {
+        if (!rem && !herbs) { again(`"A healing remedy, made by the herb-Art. Or two heads of garlic and two handfuls of mint, steeped." ${S.P} looks back at the door. "Please."`); return; }
+        if (rem) G.removeItem("pharm_healing", 1); else { G.removeItem("Garlic", 2); G.removeItem("Mint", 2); }
+        threadStep(G, 2); u.changeRel(S.p, 1);
+        again(`${S.P} takes it in both hands. "Thank you. It will help the body." Then, quieter: "Myrrhine says the arrows don't stop till the god is sung to. A paean, at the shrine, at dawn, when Apollo drives up out of the sea. Our voices are no good, mine's all cracked with crying. Yours..."`);
+      } }); }
+      if (r.stage === 2) opts.push({ label: `How is ${S.C}?`, fn: () => again(`"The same. Hotter at night." ${S.P} looks toward the shrine. "At dawn, Myrrhine says. A paean to the Far-Shooter."`) });
+      return true;
+    }
+    if (r.id === "dionysus_goatsong" && who === "eudora") {
+      if (r.stage === 0) opts.push({ label: "Is the wine off, Eudora?", fn: () => {
+        threadStep(G, 1);
+        again(`Eudora pours you a cup and watches you taste it. Vinegar. "Every jar in the cellar. Every one, the same night." She lowers her voice. "Myrrhine says it's the god. The Dionysia's this month, the great one, and when did anyone last put on a play for him at the old theater by the gymnasion? Not since I was a girl. A chorus, crowned with ivy, singing the goat-song, and wine poured for him on the altar stone." She looks at you sideways. "Bring me ivy for the crowns, three good strands, and two wine that hasn't turned, if you can find any, and I'll get you a chorus. Someone has to lead it."\n\n(Dionysus' month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (r.stage === 1) { const ok = G.count("Ivy") >= 3 && G.count("Wine") >= 2; opts.push({ label: ok ? "Give Eudora the ivy and the wine" : `About the play (ivy ${G.count("Ivy")} of 3, wine ${G.count("Wine")} of 2)`, fn: () => {
+        if (!ok) { again(`"Three strands of ivy: it grows in the woods and up the rocks in the hills. Two wine, good wine. And then a leader for the chorus." She looks at you meaningfully.`); return; }
+        G.removeItem("Ivy", 3); G.removeItem("Wine", 2); threadStep(G, 2);
+        again(`Eudora sets the ivy in water and the wine on the shelf, and laughs. "I've a chorus already: the miller's lads, and both of Lykos' apprentices, and half the girls in the village, once they heard. They'll learn the songs. You'll lead them. In the theater by the gymnasion, on the days of the Dionysia, the tenth to the fourteenth, while there are people on the benches to see it."`);
+      } }); }
+      if (r.stage === 2) opts.push({ label: "About the goat-song", fn: () => again(`"The tenth to the fourteenth of the month, by day, at the theater by the gymnasion," Eudora says. "The chorus will be there. Don't let them down."`) });
+      return true;
+    }
+    if (r.id === "hermes_goats" && who === "theron") {
+      if (r.stage === 0) opts.push({ label: "Trouble at the mill, Theron?", fn: () => {
+        Object.assign(r.vars, this.threadFar(2, 4)); threadStep(G, 1);
+        again(`"Trouble? I've been robbed." Theron is red in the face. "Five of my best nannies, out of a fenced pen, in the night, and not a sound. And the tracks!" He drags you to the pen. The hoofprints in the mud all point into the pen, as if the goats had walked in and vanished. "Nobody came in. They went out, ${V.dir}: I followed a little way. Backward. Some joker made them walk backward." He spits. "If you go that way, ${V.dist} stadia or so, see if you can find my goats. And the joker."\n\n(Hermes' month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (r.stage === 1) opts.push({ label: "About your goats", fn: () => again(`"Backward tracks, ${V.dir}, ${V.dist} stadia or so," Theron says. "If it's who I think it is, you'll want your wits about you. And hold on to your purse."`) });
+      return true;
+    }
+    if (r.id === "ares_raiders") {
+      if (who === "lykos" && r.stage === 0) opts.push({ label: "Sharpening spears, Lykos?", fn: () => {
+        Object.assign(r.vars, this.threadFar(3, 5)); threadStep(G, 1);
+        again(`Lykos is sitting in the doorway of the smithy with a whetstone and a pile of spearheads. "For the young men. There's a band of raiders camped ${V.dist} stadia ${V.dir}, in the rough country: they've had two carts on the road and a shepherd's flock, and they beat a boy half to death for his sandals." He tests an edge on his thumb. "Thargelion, Ares' month: the season for it. Someone should go and break that camp before they come here. I'd go myself, if I were twenty years younger."\n\n(Ares' month: a thread to follow, if you like. Your quests (O) keep track.)`);
+      } });
+      if (who === "lykos" && r.stage === 1) opts.push({ label: "About the raiders", fn: () => again(`"${V.dist} stadia ${V.dir}," says Lykos. "Robbers, most of them, not killers. They'll run if you hurt them. Take a spear."`) });
+      const weapons = G.data.slots.filter((q): q is NonNullable<typeof q> => !!q && WEAPONS.includes(q.id)).map((q) => q.id).filter((x, i, a) => a.indexOf(x) === i);
+      if (who === "myrrhine" && r.stage === 2) opts.push({ label: weapons.length ? "Dedicate a weapon to Ares" : "About an offering to Ares", fn: () => {
+        if (!weapons.length) { again(`"A weapon," Myrrhine says. "From the fight, if you have one; any good blade or spear, if not. We hang it in the shrine for the War-God, so that he stays out there, and not in here."`); return; }
+        u.showTalk("Myrrhine", "the village shrine", "Which weapon will you give the god?", [...weapons.slice(0, 8).map((id) => ({ label: ITEMS[id].name, fn: () => {
+          G.removeItem(id, 1); threadDone(G); G.addOrDrop("AresSpearhead", 1);
+          const f = G.addFavor("Ares", 3); G.earn("Kleos", 1, "you broke the raiders' camp"); u.changeRel("lykos", 1);
+          u.showTalk("Myrrhine", "the village shrine", `Myrrhine hangs the ${ITEMS[id].name.toLowerCase()} on the shrine wall with the old shields, and pours blood and wine, and says the names of the War-God: Enyalios, Andreiphontes, Theritas. When it's done she gives you a bronze spearhead from the raiders' spoils, washed clean. "He gives back, when you give him his due. Carry it." (Ares +${f}, +1 Kleos, +1 with Lykos. A keepsake: the bronze spearhead.)`, [{ label: "Back", fn: () => u.closeTalk() }]);
+        } })), { label: "Not yet", fn: () => u.closeTalk() }]);
+      } });
+      return true;
+    }
+    if (r.id === "zeus_usurper" && who === "eudora") {
+      if (r.stage === 0) opts.push({ label: "Who's the man in the corner?", fn: () => {
+        if (!this.usurperPlan(r)) { again(`"A stranger. He's asked for nothing but water." Eudora shrugs.`); return; }
+        threadStep(G, 1);
+        again(`Eudora brings him over: a young man, travel-worn, with good boots and a sword he keeps his hand on. "${V.heir}," he says, "son of ${V.old}, king of ${V.city}. Or I was." His father is dead: killed at his own table by his cousin ${V.usurper}, who sits on the throne now, keeps no guest-law, and taxes the hamlets till they starve. "Zeus sees it. I've seen his eagle over the hall three times." He looks at you. "I can't go back alone: they'd kill me at the gate. But there are people in ${V.city} who loved my father. Find them. ${V.dist} stadia ${V.dir}. And when you have friends enough, stand up in the hall and say what he is."\n\n(Zeus' month: the last thread of the year, if you like. Your quests (O) keep track.)`);
+      } });
+      if (r.stage >= 1) opts.push({ label: `About ${V.heir}`, fn: () => again(`${V.heir} is still at the inn, waiting, keeping his back to the wall. "${V.city}, ${V.dist} stadia ${V.dir}. Find the ones who loved my father."`) });
+      return true;
+    }
+    return false;
+  }
+  /** Zeus' thread, among the townsfolk of the usurper's city: sounding them out. */
+  usurperTalk(f: Folk, ctx: PasserBy, opts: { label: string; fn: () => void }[], back: (t: string) => void) {
+    const t = threadNow(G); if (!t || t.r.id !== "zeus_usurper" || t.r.stage !== 1 || ctx.place !== t.r.vars.city || f.age === "child") return;
+    const r = t.r, V = r.vars, asked = String(V.asked ?? "").split(",");
+    if (asked.includes(f.id)) return;
+    opts.push({ label: `Sound ${f.female ? "her" : "him"} out about ${V.usurper}`, fn: () => {
+      V.asked = [...asked, f.id].filter(Boolean).join(",");
+      const c = charmCheck((G.patron?.aretai === "Phoenix" ? 1 : 0) + (ctx.kind === "guard" ? -1 : 0));
+      if (!c.ok) { back(`${f.name} looks at you, and around, and away. "I don't know what you mean. I've work to do." (Phoenix d12 ${c.roll}, needed ${c.need} or under. Try someone else.)`); return; }
+      V.sup = Number(V.sup ?? 0) + 1;
+      const n = Number(V.sup);
+      back(`${f.name} glances at the hall, and draws you into a doorway. "${pick([`${V.old} was a good king. He fed us in the bad winter.`, `${V.usurper} took my brother's field. And his son.`, `There was a guest killed at that table. A guest. The gods will not forget it.`, `We're waiting for ${V.heir}. Is he alive?`])}" When you tell ${f.female ? "her" : "him"} of ${V.heir}, ${f.female ? "she" : "he"} grips your hand. "If he comes, I'll stand with him." (Phoenix d12 ${c.roll}: ${n} of 3 won over.)${n >= 3 ? `\n\nThat's enough: there are friends here now. Go up to the hall and stand against ${V.usurper}.` : ""}`);
+      if (n >= 3) threadStep(G, 2);
+    } });
+  }
+  /** The usurper in his hall: no guest-law here. At the last step, you stand against him. */
+  usurperHall(s: SiteRec): boolean {
+    const t = threadNow(G); if (!t || t.r.id !== "zeus_usurper" || t.r.stage < 1 || s.name !== t.r.vars.city) return false;
+    const r = t.r, V = r.vars, u = ui(this), name = String(V.usurper), sub = `who sits on the throne of ${s.name}`;
+    TALKING.name = name;
+    const opts: { label: string; fn: () => void }[] = [];
+    const lost = (how: string) => {
+      r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; G.data.vitality = Math.max(1, G.data.vitality - 4);
+      u.showTalk(name, sub, `${how}\n\nThe guards drag you out and throw you down the steps. Your friends in the town will hide you tonight. Tomorrow, try again. (Vitality −4)`, [{ label: "Go", fn: () => u.closeTalk() }]);
+    };
+    const won = (how: string) => {
+      threadDone(G); G.addOrDrop("ZeusFeather", 1); s.king = String(V.heir);
+      const zf = G.addFavor("Zeus", 3); G.addRel(`king:${s.name}`, 6); G.earn("Kleos", 3, `you unseated the usurper of ${s.name}`); G.moved(1, "a king restored");
+      const rk = reckoning(G, r.year); if (rk.done) G.earn("Kleos", rk.done, "the year's reckoning"); if (rk.done >= 6) G.giftAmbrosia("Zeus", "the year's reckoning");
+      u.showTalk(`${s.name}`, "the usurper unseated", `${how}\n\nThey bring ${V.heir} from the gate with torches, and he takes his father's seat, and the hall is full of people who were too afraid to come into it a month ago. On the roof an eagle settles, and looks down, and lifts away; one long feather comes spinning down into the hearth-court, and ${V.heir} puts it in your hand. (Zeus +${zf}, +3 Kleos; King ${V.heir} is your guest-friend. A keepsake: the eagle feather.)`, [{ label: "The year's reckoning", fn: () => {
+        u.showTalk("The year's reckoning", `Zeus, at the end of Skirophorion`, `That night you dream of a high place, and a voice like weather going over, and the whole year laid out under you like country seen from a mountain:\n\n${rk.text}\n\n${rk.done >= 9 ? "\"Well done,\" the voice says, and the dream fills with light." : rk.done >= 5 ? "\"Enough,\" the voice says. \"Not all. Enough.\"" : rk.done >= 2 ? "\"A beginning,\" the voice says. \"The year turns. Turn with it.\"" : "The voice says nothing at all, which is worse."} (+${rk.done} Kleos for the threads you saw through${rk.done >= 6 ? "; and the gods send ambrosia" : ""}.)`, [{ label: "Wake", fn: () => u.closeTalk() }]);
+      } }]);
+    };
+    if (r.stage === 2 && threadReady(G)) {
+      const sup = Number(V.sup ?? 0);
+      opts.push({ label: `Denounce him before the assembly (Logos, with ${sup} friends)`, fn: () => {
+        const need = Math.max(1, Math.min(12, (G.data.aretai.Logos ?? 3) + sup - 1 + (r.tries ?? 0) + G.ex("oratory") - wk())), roll = d12(); G.practice("oratory", 4);
+        if (roll > need) { lost(`You stand up in the hall and say it: guest-murder, theft, the starving hamlets. But your words come out wrong, and ${name} laughs, and the people at the back don't dare to shout. (Logos d12 ${roll}, needed ${need} or under.)`); return; }
+        won(`You stand up in the hall and say it: guest-murder, theft, the starving hamlets, Zeus' law broken at the king's own hearth. And from the back someone shouts "It's true!", and then another, and the friends you made are all shouting, and the guards look at each other and lower their spears. ${name} goes out by the back way with his cloak over his head, and keeps going. (Logos d12 ${roll})`);
+      } });
+      opts.push({ label: "Challenge him to single combat (Thymos)", fn: () => {
+        const need = Math.max(1, Math.min(12, (G.data.aretai.Thymos ?? 3) + 2 + (r.tries ?? 0) + (G.count("AresSpearhead") ? 1 : 0) - wk()));
+        const rolls = [d12(), d12(), d12()], wins = rolls.filter((x) => x <= need).length; G.data.vitality = Math.max(1, G.data.vitality - 2 * (3 - wins));
+        if (wins < 2) { lost(`In the courtyard, with the whole town on the walls: three bouts, shield to shield. He's strong, and he fights dirty, and he puts you down twice. (Thymos d12 ${rolls.join(", ")}, needed ${need} or under for each; you won ${wins} of 3.)`); return; }
+        won(`In the courtyard, with the whole town on the walls: three bouts, shield to shield. He's strong, but you are stronger, and when he goes down the second time he doesn't get up, only lies there with your spear at his throat, and begs, and is let go, to run east to the sea. (Thymos d12 ${rolls.join(", ")}: you won ${wins} of 3.)`);
+      } });
+      if (G.favor("Zeus") >= 4) opts.push({ label: "Call on Zeus, before them all", fn: () => {
+        this.cameras.main.flash(400, 255, 255, 240); this.cameras.main.shake(500, 0.01);
+        won(`You lift your hands and call on Zeus Xenios, who keeps the guest-law, and the god of kings. And out of a clear sky the thunder comes, once, so close the hall shakes and the cups jump on the tables. Nobody says anything. ${name} gets up from the throne very slowly, and walks out, and nobody stops him, and nobody follows.`);
+      } });
+    }
+    opts.push({ label: "Leave", fn: () => u.closeTalk() });
+    const text = r.stage === 1
+      ? `There's no bath here, no bread, no guest-law. ${name} lounges on the throne that was ${poss(String(V.old))}, with a cup in his hand and guards at his back. "Another stranger. What do you want? No: I don't care. Get out before I have you whipped." You'll need friends in ${s.name} before you stand against him. (Talk with the townsfolk.)`
+      : threadReady(G) ? `${name} lounges on the throne that was ${poss(String(V.old))}. But there are faces in the hall today that know you, and they're watching. It's time.` : `${name} has doubled his guards today. Not today. Tomorrow.`;
+    u.showTalk(name, sub, text, opts);
+    return true;
+  }
+  /** Hera's thread on the farm: a half-frozen cuckoo at your door, some winter morning. Tests: window.HERA_SURE. */
+  threadFarm() {
+    threadEnsure(G);
+    const t = threadNow(G); if (!t || t.r.id !== "hera_cuckoo" || t.r.stage !== 0 || G.data.day < 2) return;
+    const r = t.r;
+    if (r.vars.day !== G.dayNumber) { r.vars.day = G.dayNumber; r.vars.here = Math.random() < ((globalThis as { HERA_SURE?: number }).HERA_SURE ?? 0.5) ? 1 : 0; }
+    if (!r.vars.here) return;
+    const x = DOOR_X + 18, y = (DOOR.ty + 1) * TILE + 10, img = this.add.image(x, y, "cuckoo").setOrigin(0.5, 1).setDepth(footDepth(y));
+    this.tweens.add({ targets: img, x: x + 0.6, yoyo: true, repeat: -1, duration: 90 }); // (shivering)
+    this.targets.push({ x, y: y - 2, get label() { return threadNow(G)?.r.stage === 0 ? "Look at the bird huddled by your door" : ""; }, act: () => {
+      ui(this).showTalk("A cuckoo", "at your door, in the cold", "A cuckoo, of all birds, in this weather: grey and barred, fluffed up into a ball, too cold even to fly off when you crouch beside it. It looks at you with one bright eye.", [
+        { label: "Take it in, by the hearth", fn: () => { ui(this).closeTalk(); img.destroy(); threadStep(G, 1); r.vars.feeds = 0; G.say("You tuck the cuckoo inside your cloak and carry it in to the hearth. It's light as a handful of leaves. (Hera's month: a thread to follow, if you like. Feed it once a day: seed or grain. Your quests (O) keep track.)"); } },
+        { label: "Leave it be", fn: () => ui(this).closeTalk() },
+      ]);
+    } });
+  }
+  /** Hera's thread in the house: the cuckoo by the hearth, fed once a day; and on the fourth morning... */
+  threadHome(HE: { x: number; bottom: number }) {
+    const t = threadNow(G); if (!t || t.r.id !== "hera_cuckoo" || t.r.stage < 1) return;
+    const r = t.r, x = HE.x + 18, y = HE.bottom + 2, img = this.add.image(x, y, "cuckoo").setOrigin(0.5, 1).setDepth(footDepth(y) + 1);
+    const seedOf = () => G.data.slots.find((q) => q && (q.id.startsWith("seed_") || GRAINS_FINE.includes(q.id)))?.id;
+    this.targets.push({ x, y: y - 2, get label() { const T = threadNow(G); return !T || T.r.id !== "hera_cuckoo" ? "" : T.r.stage === 1 ? (threadReady(G) ? "Feed the cuckoo" : "The cuckoo, fed today") : threadReady(G) ? "See to the cuckoo" : "The cuckoo, asleep by the hearth"; }, act: () => {
+      const T = threadNow(G); if (!T || T.r.id !== "hera_cuckoo") return;
+      if (!threadReady(G)) { G.say("The cuckoo is asleep, head under its wing, close to the warm stones."); return; }
+      if (T.r.stage === 1) {
+        const s = seedOf(); if (!s) { G.say("You've nothing it will eat: seed or grain (millet, wheat, barley)."); return; }
+        G.removeItem(s, 1); const n = Number(r.vars.feeds ?? 0) + 1; r.vars.feeds = n;
+        if (n >= 3) { threadStep(G, 2, 1); G.say("The cuckoo eats from your palm, and fluffs itself up, and looks at you for a long time, as if it were deciding something. (Fed 3 of 3. See to it in the morning.)"); }
+        else { threadStep(G, 1, 1); G.say(`The cuckoo eats from your palm, quick little pecks. It's warmer today. (Fed ${n} of 3.)`); }
+        return;
+      }
+      threadDone(G); img.destroy(); G.addOrDrop("Pomegranate", 1);
+      const f = G.addFavor("Hera", 3); G.moved(0.5, "Hera at your hearth");
+      ui(this).showTalk("Hera", "Queen of the gods, at your hearth", `The cuckoo isn't there. In its place, sitting on your hearthstone as if it were a throne, is a tall woman in a veil, with a crown on her head and a pomegranate in her hand, and the whole room smells of spring.\n\n"He came to me like that once," she says. "A little wet bird in a storm, on the mountain, and I took it into my lap to warm it, and that was how my marriage began." She smiles, not altogether kindly. "I wished to see whether anyone still keeps a hearth the way a hearth should be kept. You do." She puts the pomegranate on the hearthstone, and is gone, and the fire is burning higher than you left it. (Hera +${f}. A keepsake: Hera's pomegranate, +2 to your home's comfort.)`, [{ label: "Bow", fn: () => ui(this).closeTalk() }]);
+    } });
+  }
+  /** Athena's and Apollo's threads in the village: the old woman by the shrine; the paean at dawn. (Every frame: cheap.) */
+  threadOld?: Walker; threadSpots = new Set<string>();
+  threadVillage() {
+    const t = threadNow(G); if (!t) return;
+    const r = t.r, sx = 28 * TILE + 32, sy = 23 * TILE + 8, sc = this;
+    if (r.id === "athena_peplos" && r.stage === 2 && threadReady(G) && G.isDay && !this.threadOld) {
+      const folk = makeFolk(rng(G.data.seed ^ 0xa7e4a), "athena_old", "elder", true, new Set()); folk.name = "the old woman";
+      folk.extras = { ...folk.extras, veil: "#8a8f9a" };
+      const w = (this.threadOld = new Walker(this, folk, sx + 34, sy + 6, [sx + 34, sy + 6])); w.facing = 1;
+      this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.active && threadNow(G)?.r.id === "athena_peplos" ? "Speak with the old woman by the shrine" : ""; }, act: () => sc.athenaQuiz(w) });
+    }
+    if (r.id === "apollo_paean" && r.stage === 2 && !this.threadSpots.has("paean")) {
+      this.threadSpots.add("paean");
+      this.targets.push({ x: sx, y: sy, get label() { const T = threadNow(G); return T?.r.id === "apollo_paean" && T.r.stage === 2 && G.isDay && G.data.clock <= 2 && threadReady(G) ? "Sing a paean to Apollo at the shrine" : ""; }, act: () => sc.paean() });
+    }
+  }
+  /** Athena's thread: the old woman's questions. What you know of the world counts. */
+  athenaQuiz(w: Walker) {
+    const t = threadNow(G); if (!t || t.r.id !== "athena_peplos") return;
+    const r = t.r, u = ui(this), known = Object.keys(LORE).filter((id) => G.lore(id) >= 1), deep = known.filter((id) => G.lore(id) >= 2).length;
+    const asks = [...known].sort(() => Math.random() - 0.5).slice(0, 3).map((id) => LORE[id].name.toLowerCase());
+    TALKING.name = "the old woman";
+    u.showTalk("The old woman", "grey-eyed, by the shrine", `She's leaning on a stick, and her eyes are grey as olive leaves in the wind, and she looks you up and down as if she were valuing a horse. "So you're the one who brought the cloth. Good cloth. Let's see if there's anything in your head to match it." And she asks you things: ${asks.length ? `about ${asks.join(", and ")}; and ` : ""}why the swallow comes back to the same eaves; what a law is for; what you would do with a city if it were yours.`, [
+      { label: "Answer her as well as you can (Logos)", fn: () => {
+        const need = Math.max(1, Math.min(12, (G.data.aretai.Logos ?? 3) + Math.floor(deep / 4) + (r.tries ?? 0) - wk())), roll = d12();
+        if (roll > need) {
+          r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1;
+          u.showTalk("The old woman", "by the shrine", `She listens to all of it, nodding, and at the end she sighs. "Some sense. Not enough. Go and learn something, and think about it, and come back tomorrow." She hobbles off round the corner of the shrine, and when you look, she isn't there. (Logos d12 ${roll}, needed ${need} or under; every ${4} subjects you know deeply help, and so does trying again.)`, [{ label: "Go", fn: () => { u.closeTalk(); w.sprite.destroy(); this.threadOld = undefined; } }]);
+          return;
+        }
+        threadDone(G); G.addOrDrop("BronzeOwl", 1); const f = G.addFavor("Athena", 3); G.practice("oratory", 2);
+        u.showTalk("Athena", "Pallas, the grey-eyed", `She listens to all of it, and when you've done she laughs, not unkindly, and straightens up, and goes on straightening up, until she's taller than you, and the stick in her hand is a spear, and the grey eyes are the same. "Not bad," says Athena. "Not bad at all. You'll do." She puts something in your hand: a little bronze owl, warm from her fingers. "Keep thinking." And she's gone, and an owl is flying off over the roofs in the middle of the day. (Logos d12 ${roll}. Athena +${f}. A keepsake: the little bronze owl, and study comes easier.)`, [{ label: "Back", fn: () => { u.closeTalk(); w.sprite.destroy(); this.threadOld = undefined; } }]);
+      } },
+      { label: "Not now", fn: () => u.closeTalk() },
+    ]);
+  }
+  /** Apollo's thread: a paean at the shrine at dawn. Pneuma; an instrument helps, and so do the songs you know. */
+  paean() {
+    const t = threadNow(G); if (!t || t.r.id !== "apollo_paean") return;
+    const r = t.r, S = this.sickHouse(r)!, u = ui(this);
+    const inst = Object.keys(INSTRUMENTS).some((k) => k !== "voice" && G.count(k)) ? 2 : 0;
+    const need = Math.max(1, Math.min(12, (G.data.aretai.Pneuma ?? 3) + inst + ((G.data.songs ?? []).length ? 1 : 0) + G.ex("music") + (G.count("Plectrum") ? 1 : 0) + (r.tries ?? 0) - wk())), roll = d12();
+    G.practice("music", 3);
+    if (roll > need) { r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; u.showTalk("A paean", "at the shrine, at dawn", `You sing to the Far-Shooter as the sun comes up out of the sea: ië Paian, ië Paian. Your voice cracks on the high part, and the song falls flat in the cold air, and you know it didn't carry. Tomorrow, at dawn, again. (Pneuma d12 ${roll}, needed ${need} or under${inst ? "" : "; an instrument would help"}.)`, [{ label: "Go", fn: () => u.closeTalk() }]); return; }
+    threadDone(G); G.addOrDrop("Plectrum", 1); const f = G.addFavor("Apollo", 3); u.changeRel(S.p, 2); G.moved(0.5, "a paean that carried");
+    u.showTalk("A paean", "at the shrine, at dawn", `You sing to the Far-Shooter as the sun comes up out of the sea: ië Paian, ië Paian, the old healing song, and it carries, out over the roofs and the fields, and the first light comes straight down the village street as if it had been called. Behind you a door opens: ${S.P}, with ${S.C} on ${S.cHim === "her" ? "her" : "his"} hip, thin and blinking but cool to the touch. "It broke," ${S.P} says. "Just now. Just as you sang."\n\nOn the shrine step, where nobody left it, there's a little horn plectrum, warm from the sun. (Pneuma d12 ${roll}. Apollo +${f}, +2 with ${S.P}. A keepsake: Apollo's plectrum.)`, [{ label: "Back", fn: () => u.closeTalk() }]);
+  }
+  /** Dionysus' thread: the goat-song in the theater at the gymnasion, at the Dionysia. Pneuma, and a crowd helps. */
+  goatSong(crowd: number) {
+    const t = threadNow(G); if (!t || t.r.id !== "dionysus_goatsong") return;
+    const r = t.r, u = ui(this);
+    if (crowd < 2) { G.say("The benches are empty. A play wants people to see it: come back when there's a crowd."); return; }
+    const need = Math.max(1, Math.min(12, (G.data.aretai.Pneuma ?? 3) + 1 + Math.floor(crowd / 3) + G.ex("music") + (r.tries ?? 0) - wk())), roll = d12();
+    G.practice("music", 3); G.addFatigue(15);
+    if (roll > need) { r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; u.showTalk("The goat-song", "in the theater, at the Dionysia", `The chorus comes out in their ivy crowns, and you lead them in, and it goes wrong almost at once: somebody comes in early, somebody forgets the turn, the miller's lad trips over his own goatskin. The benches laugh, but not the right way. Tomorrow, again. (Pneuma d12 ${roll}, needed ${need} or under; a bigger crowd carries you.)`, [{ label: "Go", fn: () => u.closeTalk() }]); return; }
+    threadDone(G); G.addOrDrop("Kantharos", 1);
+    const f = G.addFavor("Dionysus", 3); G.addRel("eudora", 2); G.earn("Kleos", 1, "you led the goat-song at the Dionysia"); G.moved(1, "the goat-song");
+    u.showTalk("The goat-song", "in the theater, at the Dionysia", `The chorus comes out in their ivy crowns, and you lead them in, and something takes hold: the old song of the god torn apart and born again, the turn and the counter-turn, the stamp of feet on the beaten floor. By the end the benches are on their feet and shouting, and at the back, among them, is a young man you've never seen, with ivy in his long hair and a leopard skin on his shoulders, laughing louder than anyone.\n\nWhen you look again he's gone. On the altar stone, where you poured the wine, there's a black cup with two handles, full to the brim, and it doesn't spill however you carry it. That night Eudora's wine is sweet again, every jar. (Pneuma d12 ${roll}. Dionysus +${f}, +2 with Eudora, +1 Kleos. A keepsake: Dionysus' kantharos; your talk goes warmly more often.)`, [{ label: "Back", fn: () => u.closeTalk() }]);
   }
   // ---------------------------------------------------------------- the beasts of the myths (Dec 14)
   /** When each peacock last spread its tail (scene ms), and the fan it spread. */
@@ -9233,6 +9549,7 @@ class FarmScene extends PlayScene {
     this.drawPlaced();
     this.refreshFences();
     this.setupTiresias(solids);
+    this.threadFarm();
     this.cameras.main.fadeIn(250);
   }
 
@@ -10009,6 +10326,7 @@ class HouseScene extends PlayScene {
       ...L.windows.map((w) => ({ x: w.x + w.w / 2, y: 3 * TILE + 4, label: "Look out of the window", act: () => this.lookOut() })),
     ];
     void Wn;
+    this.threadHome(HE);
 
     this.physics.world.setBounds(0, 0, RW * TILE, RH * TILE);
     const vw = W / ZOOM, vh = H / ZOOM, PW = RW * TILE;
@@ -11932,7 +12250,8 @@ class WildScene extends PlayScene {
   /** Artemis' thread out in the wild: golden hairs on a thorn (the hook), golden hoofprints toward her, and the hind. Tests: window.HIND_SURE. */
   threadWild() {
     threadEnsure(G);
-    const t = threadNow(G); if (!t || t.r.id !== "artemis_hind") return;
+    const t = threadNow(G); if (t && t.r.id !== "artemis_hind") { this.threadWildMore(t.r); return; }
+    if (!t) return;
     const r = t.r, wx = G.data.wx, wy = G.data.wy, home = Math.max(Math.abs(wx), Math.abs(wy));
     const spot = (): [number, number] | null => { for (let i = 0; i < 120; i++) { const x = (3 + Math.random() * (WW - 6)) * TILE, y = (3 + Math.random() * (WH - 6)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 110) return [x, y]; } return null; };
     if (r.stage === 0) {
@@ -11949,6 +12268,101 @@ class WildScene extends PlayScene {
       at ??= spot(); if (at) this.hindAt(at[0], at[1]); } return; }
     if (Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) this.hoofTrail(hx - wx, hy - wy);
   }
+  /** The month's threads out in the wild, from Maimakterion on: the wreck on the shore, the backward tracks and the boy with the lyre, the raiders' camp. */
+  threadWildMore(r: ThreadRec) {
+    const wx = G.data.wx, wy = G.data.wy, home = Math.max(Math.abs(wx), Math.abs(wy)), V = r.vars, sc = this;
+    const spot = (inset = 3): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 110) return [x, y]; } return null; };
+    if (r.id === "poseidon_wreck" && (r.stage === 1 || r.stage === 2)) {
+      if (V.wx === undefined) { if (r.stage !== 1 || !this.seaCoast || this.site || home < 3) return; Object.assign(V, { wx, wy, where: `${home} stadia ${compassWord(wx, wy)} of home` }); }
+      if (Number(V.wx) !== wx || Number(V.wy) !== wy) return;
+      let at: [number, number] | null = null; // (dry ground at the water's edge)
+      for (let i = 0; i < 400 && !at; i++) { const x = (3 + Math.random() * (WW - 6)) * TILE, y = (3 + Math.random() * (WH - 6)) * TILE; if (this.free(x, y) && this.depthAt(x, y) === 0 && [[24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => this.depthAt(x + dx, y + dy) > 0)) at = [x, y]; }
+      at ??= spot(); if (!at) return;
+      const [x, y] = at;
+      this.add.image(x - 14, y, "wreck").setOrigin(0.5, 1).setDepth(footDepth(y));
+      const folk = makeFolk(rng(G.data.seed ^ 0x5ea), "castaway", "adult", false, new Set()); folk.name = String(V.name);
+      const w = new Walker(this, folk, x + 10, y + 4, [x + 10, y + 4]); w.facing = 1; w.sprite.setTint(0xc8d0d8);
+      if (r.stage === 1) this.time.delayedCall(800, () => G.say(`On the shingle: the broken ribs of a fishing boat, and beside them a man sitting with his head on his knees, grey with cold. It must be ${V.name}.`));
+      this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { const T = threadNow(G); return T?.r.id !== "poseidon_wreck" || !w.sprite.active ? "" : T.r.stage === 1 ? `Help ${V.name}` : T.r.stage === 2 ? "Pour wine into the sea, for Poseidon" : ""; }, act: () => sc.castaway(w) });
+      return;
+    }
+    if (r.id === "hermes_goats" && r.stage === 1) {
+      const hx = Number(V.hx), hy = Number(V.hy);
+      if (wx === hx && wy === hy) { if (threadReady(G) && !this.isSea) { const at = spot(8); if (at) this.hermesBoy(at[0], at[1]); } return; }
+      if (Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) this.hoofTrail(hx - wx, hy - wy, "hoofprint", "Look at the goat tracks", `Goat tracks, five goats or so, all pointing ${compassWord(wx - hx, wy - hy)}, back the way you came. But a goat that walked forward ${compassWord(hx - wx, hy - wy)} would leave just these. Someone made them walk backward.`);
+      return;
+    }
+    if (r.id === "ares_raiders" && r.stage === 1 && wx === Number(V.hx) && wy === Number(V.hy) && !this.isSea) {
+      const def = WAYFARERS.find((d) => d.id === "brigands"); if (!def) return;
+      this.time.delayedCall(400, () => this.raidersCamp(def)); // (after the screen's own wayfarers are settled)
+    }
+  }
+  /** Ares' thread: the raiders' camp, and the watch on it till it's broken. */
+  raidersCamp(def: WayDef) {
+    this.ways = this.ways.filter((g) => !g.def.hostile); // (they're the only band here: two of them, round one fire)
+    const g = this.spawnWay(def, false); if (!g) return;
+    const g2 = this.spawnWay(def, false), bands = g2 ? [g, g2] : [g];
+    for (const b of bands) { b.cutthroat = false; b.done.raiders = 1; }
+    if (g2) for (const [i, a] of g2.foes.entries()) a.sprite.setPosition(g.anchor[0] + Math.cos(i * 2.1 + 1) * 26, g.anchor[1] + Math.sin(i * 2.1 + 1) * 20);
+    const [ax, ay] = g.anchor[0] ? g.anchor : [this.player.x, this.player.y];
+    this.add.image(ax, ay + 10, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(ay + 10));
+    this.time.delayedCall(900, () => G.say("Smoke, and a ring of stones, and men: the raiders' camp."));
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => {
+      const T = threadNow(G); if (!T || T.r.id !== "ares_raiders" || T.r.stage !== 1) return;
+      const foes = bands.flatMap((b) => b.foes);
+      if (foes.length && foes.every((a) => a.state === "dead" || a.routed || !a.sprite.active)) {
+        threadStep(G, 2); G.say("The raiders' camp is broken: dead, or running. Take a weapon home and give it to Ares at the village shrine. (Ares' thread)");
+      }
+    } });
+  }
+  /** Poseidon's thread: the man on the shore. Something to eat or drink, and Kardia to bring him round; then wine for the god. */
+  castaway(w: Walker) {
+    const t = threadNow(G); if (!t || t.r.id !== "poseidon_wreck") return;
+    const r = t.r, name = String(r.vars.name);
+    if (r.stage === 2) {
+      if (!G.count("Wine")) { G.say(`${name} shakes his head. "Wine, for the Earth-Shaker. Into the sea. I've none: it went down with the boat."`); return; }
+      G.removeItem("Wine", 1); const f = G.addFavor("Poseidon", 1); threadStep(G, 3);
+      w.goTo(w.sprite.x + 200, w.sprite.y); this.time.delayedCall(6000, () => w.sprite.destroy());
+      G.say(`You wade in to your knees and pour the wine out on the grey water, and ${name} says the words beside you. A wave comes in, bigger than the rest, and breaks round your legs, and draws back. "He's heard," says ${name}. He gives you a bronze fish-hook for Eudora, so she'll know it's true, and limps off along the shore toward the fishing villages. (Poseidon +${f}. Take the word to Eudora.)`);
+      return;
+    }
+    const food = G.data.slots.find((q) => q && (ITEMS[q.id]?.kind === "meal" || ["Bread", "Cheese", "Figs", "Dates", "pharm_healing"].includes(q.id)))?.id, skin = G.count("Waterskin") > 0;
+    if (!food && !skin) { G.say(`${name} is shaking, lips blue. He needs something in him: food (a meal, bread, cheese, figs), a healing remedy, or water from a waterskin.`); return; }
+    const c = kardiaCheck((r.tries ?? 0) + (food ? 1 : 0));
+    if (!c.ok) { r.tries = (r.tries ?? 0) + 1; G.say(`You rub his hands and get him out of the wind, but he keeps slipping away from you, mumbling about the sea. Keep at it. (Kardia d12 ${c.roll}, needed ${c.need} or under.)`); return; }
+    if (food) G.removeItem(food, 1);
+    threadStep(G, 2); w.sprite.clearTint();
+    G.say(`You get ${food ? "food" : "water"} into him, and rub his hands, and talk, until the colour comes back. "Three days on a plank," says ${name}. "Poseidon took the boat, and let me live. You'll pour him something for it? Wine, into the sea. I'd do it, but I can't stand yet." (Kardia d12 ${c.roll}.)`);
+  }
+  /** Hermes' thread: where the backward tracks end, a boy with a lyre and five goats that aren't his. */
+  hermesBoy(x: number, y: number) {
+    const t = threadNow(G); if (!t || t.r.id !== "hermes_goats") return;
+    const r = t.r, sc = this, u = ui(this);
+    const folk = makeFolk(rng(G.data.seed ^ 0x4e7e5), "hermes_boy", "child", false, new Set()); folk.name = "the boy";
+    folk.extras = { ...folk.extras, hat: "#c8b070" };
+    const w = new Walker(this, folk, x, y, [x, y]);
+    const goats: Animal[] = [];
+    for (let i = 0; i < 5; i++) { const a = this.makeCreature("goat" as Species, x + Math.cos(i * 1.3) * 34, y + Math.sin(i * 1.3) * 26); if (a) { a.appeased = true; a.rolled = true; goats.push(a); } }
+    this.time.delayedCall(800, () => G.say("Goats, five of them, cropping the grass, and in the middle of them a boy sitting on a rock, playing a lyre made out of a tortoise shell. He's very small, and very pleased with himself."));
+    const gone = () => { w.sprite.destroy(); for (const a of goats) { a.stayGone = true; a.state = "gone"; this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1200 }); } };
+    const finish = (how: string) => {
+      threadDone(G); G.addOrDrop("SandalStrap", 1); const f = G.addFavor("Hermes", 3); u.changeRel("theron", 2); G.moved(0.5, "a trick met with a trick");
+      u.showTalk("The boy", "with the tortoise-shell lyre", `${how}\n\nHe whistles, and the goats all turn round and walk off toward the village, backward, in a neat line. "They'll be in the pen by dark." He grins, and there are tiny wings on his sandals, and then there's nobody on the rock, and something left on it: a strap off a child's sandal, with one little wing still stitched on. (Hermes +${f}, +2 with Theron. A keepsake: the winged sandal-strap; the stadia go by more lightly.)`, [{ label: "Back", fn: () => { u.closeTalk(); gone(); } }]);
+    };
+    const failed = (how: string) => { r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; u.showTalk("The boy", "with the tortoise-shell lyre", `${how} He yawns. "Come back tomorrow. I'll be somewhere." And then there's nobody on the rock, and no goats. Their tracks lead back here tomorrow, you suspect.`, [{ label: "Back", fn: () => { u.closeTalk(); gone(); } }]); };
+    this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.active ? "Talk to the boy with the lyre" : ""; }, act: () => {
+      const fine = G.data.slots.filter((q): q is NonNullable<typeof q> => !!q && (ITEMS[q.id]?.value ?? 0) >= 20 && ITEMS[q.id].kind !== "tool").map((q) => q.id).filter((v, i, a) => a.indexOf(v) === i);
+      const inst = Object.keys(INSTRUMENTS).find((k) => k !== "voice" && G.count(k));
+      TALKING.name = "the boy";
+      u.showTalk("The boy", "with the tortoise-shell lyre", `"Theron's goats? Are they?" He looks round at them as if he'd never seen them before. "I found them. Walking backward. Very odd." He plucks the lyre. "Finders keepers. Unless you've got something better."`, [
+        ...(fine.length ? [{ label: "Trade him something fine for them", fn: () => u.showTalk("The boy", "with the tortoise-shell lyre", "What will you give him?", [...fine.slice(0, 8).map((id) => ({ label: ITEMS[id].name, fn: () => { G.removeItem(id, 1); finish(`He turns the ${ITEMS[id].name.toLowerCase()} over and over, and bites it, and laughs. "A fair trade! I like a fair trade. Nearly as much as an unfair one."`); } })), { label: "Never mind", fn: () => u.closeTalk() }]) }] : []),
+        { label: "Talk him round (Logos)", fn: () => { const need = Math.max(1, Math.min(12, (G.data.aretai.Logos ?? 3) + (r.tries ?? 0) - wk())), roll = d12(); if (roll > need) { failed(`You argue, and he argues back, faster, and somehow by the end you've agreed the goats are his and you owe him an obol. (Logos d12 ${roll}, needed ${need} or under.)`); return; } finish(`You argue, and he argues back, faster, and you argue faster still, until he throws up his hands and laughs. "All right! All right. You're nearly as bad as me." (Logos d12 ${roll})`); } },
+        { label: inst ? `Play him a song on ${INSTRUMENTS[inst].name} (Pneuma)` : "Sing him a song (Pneuma)", fn: () => { const need = Math.max(1, Math.min(12, (G.data.aretai.Pneuma ?? 3) + (inst ? 2 : 0) + G.ex("music") + (G.count("Plectrum") ? 1 : 0) + (r.tries ?? 0) - wk())), roll = d12(); if (roll > need) { failed(`You play, and he listens with his head on one side, and then takes the lyre and plays it back to you, better. (Pneuma d12 ${roll}, needed ${need} or under.)`); return; } finish(`You play, and he listens with his head on one side, and then, slowly, starts to play along, and for a while the two of you make something neither could alone. "That's worth five goats," he says. "Very nearly." (Pneuma d12 ${roll})`); } },
+        { label: "Just take the goats", fn: () => { G.addFavor("Hermes", -1); failed("You walk toward the nearest goat. It walks backward away from you, and so do the others, and the boy laughs so hard he falls off his rock. (Hermes −1)"); } },
+        { label: "Leave him", fn: () => u.closeTalk() },
+      ]);
+    } });
+  }
   /** The hook: golden hairs caught on a thorn. Her range is a few stadia on, some way or other. */
   hindHairs() {
     const t = threadNow(G); if (!t || t.r.stage !== 0) return;
@@ -11960,7 +12374,7 @@ class WildScene extends PlayScene {
     G.say(`Caught on the thorn: a few long hairs, bright as beaten gold. Beneath, in the soft earth, a hoofprint edged with gold, then another, leading ${compassWord(dx, dy)}. Nothing but Artemis' own hind, the golden-horned, leaves a trail like that. (Artemis' month: a thread to follow, if you like. Your quests, O, keep track.)`);
   }
   /** Golden hoofprints, crossing this stretch of country toward her. */
-  hoofTrail(dx: number, dy: number) {
+  hoofTrail(dx: number, dy: number, tex = "goldhoof", label = "Look at the golden hoofprints", words?: string) {
     const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, cx = (WW / 2) * TILE, cy = (WH / 2) * TILE, near = Math.max(Math.abs(dx), Math.abs(dy)) === 1;
     let pts: [number, number][] = [];
     for (const side of [0, 24, -24, 56, -56, 96, -96]) { // (where the straight line is all trees, the trail goes round)
@@ -11970,9 +12384,9 @@ class WildScene extends PlayScene {
       if (pts.length >= 5) break;
     }
     if (pts.length < 2) return;
-    for (const [x, y] of pts) this.add.image(x, y, "goldhoof").setDepth(footDepth(y) - 20).setAlpha(0.9);
+    for (const [x, y] of pts) this.add.image(x, y, tex).setDepth(footDepth(y) - 20).setAlpha(0.9);
     const [mx, my] = pts[Math.floor(pts.length / 2)];
-    this.targets.push({ x: mx, y: my + 2, label: "Look at the golden hoofprints", act: () => G.say(`Hoofprints edged with gold, sharp and fresh, leading ${compassWord(dx, dy)}.${near ? " Very fresh: she's close, on the next stretch of country." : ""}`) });
+    this.targets.push({ x: mx, y: my + 2, label, act: () => words ? G.say(words + (near ? " Very fresh: they're close, on the next stretch of country." : "")) : G.say(`Hoofprints edged with gold, sharp and fresh, leading ${compassWord(dx, dy)}.${near ? " Very fresh: she's close, on the next stretch of country." : ""}`) });
   }
   /** The golden hind, grazing where her trail ends. */
   hindAt(x: number, y: number) {
@@ -13982,6 +14396,7 @@ class WildScene extends PlayScene {
   }
   /** An audience with a living citadel's king: guest-right (a bath, a meal, a guest-gift), his table, your deeds told in his hall, a bed. */
   kingTalk(s: SiteRec) {
+    if (this.usurperHall(s)) return;
     const u = ui(this), id = `king:${s.name}`, rec = G.npcRec(id), today = G.dayNumber, sub = `wanax of ${s.name}`, name = `King ${s.king}`;
     const m = (s.marks ??= {}), back = () => this.kingTalk(s), say = (t: string) => u.showTalk(name, sub, t, [{ label: "Back", fn: back }]);
     if (!m.xenia) {
@@ -18201,6 +18616,7 @@ class VillageScene extends PlayScene {
   constructor() { super("Village"); }
 
   create() {
+    this.threadOld = undefined; this.threadSpots = new Set();
     this.leaving = false;
     const r = rng(G.data.seed ^ 0x7a11a9e);
     const ground: number[][] = [], objs: number[][] = [];
@@ -18641,6 +19057,7 @@ class VillageScene extends PlayScene {
     for (const p of this.people) p.img.setVisible(G.isDay);
     this.directFolk(dt);
     this.threadWell();
+    this.threadVillage();
     this.tickVillage(dt);
     this.updateAnimals(dt);
     if (!this.common(dt)) return;
@@ -18792,6 +19209,7 @@ class GymScene extends PlayScene {
       { x: TRACK.start * TILE + 12, y: (TRACK.y1 + 1) * TILE + 4, get label() { return G.isDay ? "Race the young men (wager 5 silver)" : "The start line"; }, act: () => sc.offerRace() },
       { x: px0 + pw / 2, y: py0 + 40, get label() { return G.isDay ? "Wrestle in the palaestra (wager 5 silver)" : "The palaestra"; }, act: () => sc.offerWrestle() },
       { x: tcx, y: ocy, get label() { return sc.audience.length >= 2 ? (G.untoldWhole ? "Tell of your deeds from the orchestra" : "Stand in the orchestra") : "The theater's orchestra"; }, act: () => sc.tellTales() },
+      { x: tcx, y: ocy + 14, get label() { const T = threadNow(G), day = G.data.month === 8 ? G.data.day : 12; return T?.r.id === "dionysus_goatsong" && T.r.stage === 2 && G.isDay && day >= 10 && day <= 14 && threadReady(G) ? "Lead the goat-song for Dionysus" : ""; }, act: () => sc.goatSong(sc.audience.length) },
     ];
     this.physics.world.setBounds(0, 0, GW * TILE, GH * TILE);
     this.cameras.main.setBounds(0, 0, GW * TILE, GH * TILE);
@@ -20228,7 +20646,7 @@ class UIScene extends Phaser.Scene {
     G.say(`You ${verb} ${songName(m)}${strong ? ", and it rings true" : ""} (d12 ${roll}, needed 1–${skill}). ${out}${b}`);
   }
   static songSkill(m: Melody, inst = curInstrument()) {
-    return Math.max(1, (G.data.aretai.Pneuma ?? 3) - wk() + G.ex("music") + inst.power + (inst.gods.includes(m.god) ? 1 : 0) + (G.patron?.god === m.god ? 2 : 0) + (G.songOn("muse") ? 2 : 0) + (G.crownHas("laurel") ? 1 : 0) + (G.wreathHas("laurel") && (G.data.scene === "House" || G.data.scene === "Farm") ? 1 : 0) + Math.max(0, G.boon("Apollo")) - m.hard);
+    return Math.max(1, (G.data.aretai.Pneuma ?? 3) - wk() + G.ex("music") + (G.count("Plectrum") ? 1 : 0) + inst.power + (inst.gods.includes(m.god) ? 1 : 0) + (G.patron?.god === m.god ? 2 : 0) + (G.songOn("muse") ? 2 : 0) + (G.crownHas("laurel") ? 1 : 0) + (G.wreathHas("laurel") && (G.data.scene === "House" || G.data.scene === "Farm") ? 1 : 0) + Math.max(0, G.boon("Apollo")) - m.hard);
   }
   /** While V is held: the harmonia, the eight steps, and the melodies you know. */
   drawSing() {
@@ -21811,10 +22229,10 @@ class UIScene extends Phaser.Scene {
       note = ` (Techne d12 ${c.roll} against ${c.skill}: ${q === 3 ? "excellent work" : q === 2 ? "fine work" : "ordinary work"})`;
     } else if (EXCELLENT_DOES(r.out) && th("legacy")) {
       thUse("legacy"); q = 3; grand = ` Excellent work! Your mark is on it: anyone would know whose hands made this. ${EXCELLENT_DOES(r.out)} (Master's Legacy)`;
-    } else if ((roll <= skill - 4 || (G.data.divine.charges.Hephaestus ?? 0) > 0) && EXCELLENT_DOES(r.out)) {
+    } else if ((roll <= skill - (G.count("SmithTongs") ? 3 : 4) || (G.data.divine.charges.Hephaestus ?? 0) > 0) && EXCELLENT_DOES(r.out)) {
       // Skilled hands make something excellent (the same roll, low): it sells for twice as much, and is better at its work.
-      const god = roll > skill - 4; if (god) G.data.divine.charges.Hephaestus!--;
-      q = 3; grand = ` Excellent work!${god ? " The god's own hand guides yours." : ""} ${EXCELLENT_DOES(r.out)}${god ? "" : ` (Techne: d12 ${roll}, needed ${skill - 4} or less for excellent)`}`;
+      const god = roll > skill - (G.count("SmithTongs") ? 3 : 4); if (god) G.data.divine.charges.Hephaestus!--;
+      q = 3; grand = ` Excellent work!${god ? " The god's own hand guides yours." : ""} ${EXCELLENT_DOES(r.out)}${god ? "" : ` (Techne: d12 ${roll}, needed ${skill - (G.count("SmithTongs") ? 3 : 4)} or less for excellent)`}`;
     }
     freshKit(r.out);
     const got = give(r.out, qty, q);

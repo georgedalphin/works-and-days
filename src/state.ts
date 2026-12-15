@@ -1129,7 +1129,7 @@ export class GameState {
     const fr = this.data.friends ?? [];
     const w = this.data.wreath, wreath = w && w.until > this.absHour ? w.mats.reduce((n, m) => n + (WREATH_COMFORT[m] ?? 0), 0) : 0; // a wreath over the door
     const fine = Math.min(3, this.data.placed.filter((p) => p.where === "house" && p.q === 3 && COMFORT_KIND[p.id]).length); // excellent furniture
-    return kinds.size + fine + (this.data.homeLevel ?? 1) + (this.grace("Hera") >= 4 ? 2 : 0) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
+    return kinds.size + fine + (this.data.homeLevel ?? 1) + (this.grace("Hera") >= 4 ? 2 : 0) + (this.count("Pomegranate") ? 2 : 0) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
   }
   /** How many people will throw in their lot with you: your Phoenix, less 2. */
   get friendCap() { return Math.max(0, (this.data.aretai.Phoenix ?? 3) - 2); }

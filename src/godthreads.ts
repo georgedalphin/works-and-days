@@ -62,8 +62,91 @@ export const THREADS: ThreadDef[] = [
       `Theron's seed-corn is blighted. Bring him 5 grain (millet, wheat or barley) of fine quality or better (you have ${fineGrain(G)}).`,
       `Make a kykeon (barley-groats, mint and milk), and from Boedromion 19 speak to Theron in the village, to walk with the procession to Eleusis (you have ${G.count("dish_kykeon")} kykeon).`,
     ][r.stage] ?? "",
-    offstage: () => "The procession went down to Eleusis without you, torches in the dark and the jests at the bridge. Theron's field came up green again in the end: some say Demeter heard him anyway." },
+    offstage: () => "The procession went down to Eleusis without you, torches in the dark and the jests at the bridge. Theron's field came up green again in the end: some say Demeter heard him anyway." },  { id: "hephaestus_tripod", month: 3, god: "Hephaestus", title: "Lykos' tripod", last: 3, keepsake: "SmithTongs",
+    step: (r, G) => [
+      "",
+      `Bring Lykos 4 copper ore, and 6 wood to burn for charcoal (you have ${G.count("Copper")} copper, ${G.count("Wood")} wood).`,
+      "Work the bellows and the hammer at Lykos' side, at the smithy (Techne).",
+      "Carry the tripod to Myrrhine at the shrine for the Chalkeia, the smiths' feast on the last day of Pyanepsion.",
+    ][r.stage] ?? "",
+    offstage: () => "The Chalkeia came and went. Lykos finished the tripod one-handed, they say, cursing at every stroke, and it stands in the shrine now, a little crooked." },
+  { id: "poseidon_wreck", month: 4, god: "Poseidon", title: "The storm-wrecked boat", last: 3, keepsake: "TritonShell",
+    step: (r, G) => [
+      "",
+      `Search the shores, three stadia or more from home, for the wreck of ${v(r, "name")}'s boat.${r.vars.wx !== undefined ? ` (You found it ${v(r, "where")}.)` : ""}`,
+      `Pour wine into the sea at the wreck, for Poseidon who let ${v(r, "name")} live (you have ${G.count("Wine")} wine).`,
+      `Take ${poss(v(r, "name"))} word, and his bronze hook, back to Eudora at the inn.`,
+    ][r.stage] ?? "",
+    offstage: (r) => `A carter brings word to the inn: ${v(r, "name")} came ashore after the storm, half dead, and some shore-folk took him in. Eudora weeps, and laughs, and stands everyone a cup.` },
+  { id: "hera_cuckoo", month: 5, god: "Hera", title: "The cuckoo in the storm", last: 2, keepsake: "Pomegranate",
+    step: (r) => [
+      "",
+      `Feed the cuckoo by your hearth with seed or grain, once a day (${Number(r.vars.feeds ?? 0)} of 3).`,
+      "See to the cuckoo by your hearth in the morning.",
+    ][r.stage] ?? "",
+    offstage: () => "One morning the cuckoo is gone from your hearth, though the door was barred all night. The cold seems to have gone with it." },
+  { id: "athena_peplos", month: 6, god: "Athena", title: "A robe for the goddess", last: 2, keepsake: "BronzeOwl",
+    step: (r, G) => [
+      "",
+      `Bring Myrrhine 3 linen cloth, and 1 dyed cloth for the border (you have ${G.count("Cloth")} cloth, ${dyedCloth(G)} dyed).`,
+      "An old woman has been asking for you at the shrine. Speak with her there.",
+    ][r.stage] ?? "",
+    offstage: () => "The new robe went onto Athena's image at the month's end, Myrrhine says: plain, with no border. An old woman watched them dress the goddess, and shook her head, and was gone." },
+  { id: "apollo_paean", month: 7, god: "Apollo", title: "The arrows of sickness", last: 2, keepsake: "Plectrum",
+    step: (r, G) => [
+      "",
+      `Bring ${v(r, "pName")} something for ${poss(v(r, "cName"))} fever: a healing remedy of the herb-Art, or 2 garlic and 2 mint (you have ${G.count("pharm_healing")} remedy; ${G.count("Garlic")} garlic, ${G.count("Mint")} mint).`,
+      "Sing a paean to Apollo at the village shrine at dawn, in the first two hours of the day (Pneuma; an instrument helps).",
+    ][r.stage] ?? "",
+    offstage: (r) => `${poss(v(r, "cName"))} fever broke on its own in the end, ${v(r, "pName")} says, thin and pale but on the mend. "The god was kind. Or he forgot us."` },
+  { id: "dionysus_goatsong", month: 8, god: "Dionysus", title: "The goat-song", last: 2, keepsake: "Kantharos",
+    step: (r, G) => [
+      "",
+      `Bring Eudora 3 ivy for the chorus' crowns and 2 wine for the god (you have ${G.count("Ivy")} ivy, ${G.count("Wine")} wine). Ivy grows in the woods and the hills.`,
+      "At the City Dionysia (Elaphebolion 10 to 14), lead the goat-song in the theater at the gymnasion, by day, with people on the benches (Pneuma).",
+    ][r.stage] ?? "",
+    offstage: () => "Nobody put on a play for the Dionysia, and Eudora's wine stayed sour till the spring. Then one morning it was sweet again, every jar, and a stranger with ivy in his hair had drunk the first cup and gone without paying." },
+  { id: "hermes_goats", month: 9, god: "Hermes", title: "The stolen goats", last: 2, keepsake: "SandalStrap",
+    step: (r) => [
+      "",
+      `Follow the stolen goats' tracks ${v(r, "dir")}, ${v(r, "dist")} stadia out. They point the wrong way: whoever took them made them walk backward.`,
+      "Get Theron's goats back from the boy with the lyre.",
+    ][r.stage] ?? "",
+    offstage: () => "Theron's goats came home on their own at the month's end, fat and pleased with themselves, and walking backward. Theron has stopped telling people about it." },
+  { id: "ares_raiders", month: 10, god: "Ares", title: "The raiders' camp", last: 2, keepsake: "AresSpearhead",
+    step: (r) => [
+      "",
+      `Break the raiders' camp, ${v(r, "dist")} stadia ${v(r, "dir")} of home.`,
+      "Dedicate a weapon to Ares at the village shrine (Myrrhine will take it).",
+    ][r.stage] ?? "",
+    offstage: () => "Soldiers from a citadel came through at the month's end and broke the raiders' camp. They took the spoils, and the thanks." },
+  { id: "zeus_usurper", month: 11, god: "Zeus", title: "The usurper", last: 2, keepsake: "ZeusFeather",
+    step: (r) => [
+      "",
+      `Go to ${v(r, "city")}, ${v(r, "dist")} stadia ${v(r, "dir")}, and find who there still loves the old king (talk with the townsfolk: ${Number(r.vars.sup ?? 0)} of 3 won over).`,
+      `Stand against ${v(r, "usurper")} in the hall of ${v(r, "city")}, for ${v(r, "heir")}.`,
+    ][r.stage] ?? "",
+    offstage: (r) => `News from ${v(r, "city")}: ${v(r, "usurper")} still sits in the hall, and ${v(r, "heir")} has gone east, over the sea, to find friends. Zeus is patient, they say.` },
 ];
+/** Dyed cloth in the pack (Athena's thread). */
+export const DYED_CLOTH = ["RedCloth", "YellowCloth", "SaffronCloth", "BlueCloth", "GreenCloth", "PurpleCloth"];
+export const dyedCloth = (G: GameState) => DYED_CLOTH.reduce((n, id) => n + G.count(id), 0);
+/** The month each god's thread falls in, by name, for the reckoning. */
+const MONTH_NAMES = ["Hekatombaion", "Metageitnion", "Boedromion", "Pyanepsion", "Maimakterion", "Poseideon", "Gamelion", "Anthesterion", "Elaphebolion", "Mounichion", "Thargelion", "Skirophorion"];
+/**
+ * The year's reckoning (Zeus, at the end of Skirophorion): each month's thread, taken up and finished, begun and left,
+ * or let pass. Returns the words, and how many were finished (the scene gives the rewards).
+ */
+export function reckoning(G: GameState, year: number): { text: string; done: number; begun: number } {
+  const log = (G.data.threadLog ?? []).filter((l) => l.year === year), lines: string[] = [];
+  let done = 0, begun = 0;
+  for (const t of THREADS) {
+    const l = log.filter((x) => x.id === t.id).pop(), o = l?.outcome ?? (G.data.godThread?.id === t.id && G.data.godThread.done ? "done" : "passed");
+    if (o === "done") done++; if (o !== "passed") begun++;
+    lines.push(`${MONTH_NAMES[t.month]}, ${t.god}: ${o === "done" ? `${t.title.replace(/^The /, "the ")}, seen through` : o === "unfinished" ? "begun, and left" : "let pass"}.`);
+  }
+  return { text: lines.join("\n"), done, begun };
+}
 export const GRAINS_FINE = ["Millet", "Wheat", "Barley"];
 /** Grain of fine quality or better in the pack (Demeter's thread). */
 export const fineGrain = (G: GameState) => G.data.slots.reduce((n, s) => n + (s && GRAINS_FINE.includes(s.id) && (s.q ?? 1) >= 2 ? s.qty : 0), 0);
@@ -97,11 +180,12 @@ export function threadDawn(G: GameState): string[] {
   if (r && (r.month !== d.month || r.year !== d.year)) {
     const def = threadDef(r.id);
     if (r.done) r = d.godThread = null;
-    else if (r.stage >= 1 && def && r.stage >= def.last && r.grace === undefined) { r.grace = today + 5; notes.push(`The month has turned, but ${def.title} is nearly done: ${def.god} will wait a few more days for you to finish it.`); }
+    else if (r.stage >= 1 && def && r.stage >= def.last && r.grace === undefined) { r.grace = today + 5; notes.push(`The month has turned, but ${def.title.replace(/^The /, "the ")} is nearly done: ${def.god} will wait a few more days for you to finish it.`); }
     else if (r.grace !== undefined && today <= r.grace) { /* still in its grace */ }
     else {
       if (def) (d.threadLog ??= []).push({ id: r.id, god: def.god, year: r.year, outcome: r.stage >= 1 ? "unfinished" : "passed" });
       if (def && r.stage >= 1) notes.push(def.offstage(r));
+      if (def?.month === 11) { const rk = reckoning(G, r.year); if (rk.begun) notes.push(`The year turns. Looking back, you see it laid out like country from a hill: ${rk.text.split("\n").join(" ")}`); }
       r = d.godThread = null;
     }
   }
