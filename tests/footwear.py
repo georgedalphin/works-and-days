@@ -28,7 +28,7 @@ async def main():
         if st is None or ok is None or st >= ok * 0.5: bad.append("stumbles didn't slow you")
         # brush with and without boots
         bs = await pg.evaluate(f"""(()=>{{ const s={Wd}, k=Object.keys(BUSHES_T||{{}}); return null; }})()""") if False else None
-        sp = await pg.evaluate(f"""(()=>{{ const s={Wd}, tx=Math.floor(s.player.x/16), ty=Math.floor((s.player.y+5)/16), t=s.layer.getTileAt(tx,ty); const old=t.index; const bush=window.__bush; t.index = bush; const out=[]; for (const f of [null,'Sandals','Boots']) {{ G.data.worn.feet=f; out.push(s.bushSpeed(0.016, true).toFixed(2)); }} t.index=old; return out; }})()""".replace("window.__bush", "Object.keys(window.BUSHES_EXPORT).map(Number)[0]"))
+        sp = await pg.evaluate(f"""(()=>{{ const s={Wd}, tx=Math.floor(s.player.x/16), ty=Math.floor((s.player.y+5)/16), t=s.layer.getTileAt(tx,ty,true); const old=t.index; const bush=window.__bush; t.index = bush; const out=[]; for (const f of [null,'Sandals','Boots']) {{ G.data.worn.feet=f; out.push(s.bushSpeed(0.016, true).toFixed(2)); }} t.index=old; return out; }})()""".replace("window.__bush", "Object.keys(window.BUSHES_EXPORT).map(Number)[0]"))
         print("bush speed (barefoot, sandals, boots):", sp)
         if not float(sp[2]) > float(sp[1]): bad.append("boots no quicker in brush")
         # by terrain: broken rock (badlands 11, heights 12) trips bare feet far more than valley earth (1) or marsh (5)
