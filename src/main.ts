@@ -89,6 +89,8 @@ const darkPen = () => (!inDark || G.warded("Hecate") || G.data.divine.day.hecate
 /** Things that fill a tile: arrows and dropped things are lost in them. */
 const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2];
 /** Water: 1 for shallows (wade), 2 for deep (swim), 0 for none. */
+/** The least water (tiles, all of it joined, on one stretch) a boat is worth putting on, unless it runs on off the stretch. */
+const BOAT_WATER = 60;
 const waterKind = (t: number | undefined) => (t === T.SHALLOW ? 1 : t === T.WATER ? 2 : 0);
 /** Bushes slow you as you push through; they do not stop you. */
 const BUSHES: Record<number, number> = { [T.BRUSH]: 0.55, [T.REEDS]: 0.6, [T.THORN]: 0.45 };
@@ -5504,9 +5506,22 @@ abstract class PlayScene extends Phaser.Scene {
     return true;
   }
   /** Where a boat can be set down: in the water, with dry land beside it. */
+  /** The body of water a tile is part of: how many tiles of it here, and whether it runs on off this stretch (a river, a lake's arm, the sea). */
+  waterBody(tx: number, ty: number): { n: number; edge: boolean } {
+    const o = this.objLayer(); if (!o || !waterKind(o.getTileAt(tx, ty)?.index)) return { n: 0, edge: false };
+    const w = o.layer.width, h = o.layer.height, seen = new Set<number>([ty * w + tx]), st = [[tx, ty]]; let n = 0, edge = false;
+    while (st.length) {
+      const [x, y] = st.pop()!; n++; if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + dx, b = y + dy, k = b * w + a; if (a < 0 || b < 0 || a >= w || b >= h || seen.has(k) || !waterKind(o.getTileAt(a, b)?.index)) continue; seen.add(k); st.push([a, b]); }
+    }
+    return { n, edge };
+  }
+  /** Water worth a boat: running on off this stretch (and more than a corner of it), or a lake of BOAT_WATER tiles or more. Not a pool. */
+  boatWater(tx: number, ty: number) { const b = this.waterBody(tx, ty); return (b.edge && b.n >= 24) || b.n >= BOAT_WATER; }
   boatSpot(tx: number, ty: number): string | null {
     const o = this.objLayer(); if (!o) return "There's no water here.";
     if (!waterKind(o.getTileAt(tx, ty)?.index)) return "A boat goes in the water, where it meets the shore.";
+    if (!this.boatWater(tx, ty)) return "This water's too small to row about on: a boat wants a lake, a river or the sea.";
     for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const t = o.getTileAt(tx + dx, ty + dy)?.index ?? -1; if (t === -1 || t === T.FLOWERS) return null; }
     return "Put the boat in where the water meets the shore.";
   }
@@ -12356,7 +12371,7 @@ class WildScene extends PlayScene {
     // Now and then someone has left a boat where the shallows meet the shore.
     if (!this.rec.boatRolled) {
       this.rec.boatRolled = true;
-      const shore = this.water.filter(([x, y]) => this.objects.getTileAt(x, y)?.index === T.SHALLOW && !this.boatSpot(x, y));
+      const shore = this.water.filter(([x, y]) => this.objects.getTileAt(x, y)?.index === T.SHALLOW && !this.boatSpot(x, y)); /* (boatSpot: only on water big enough to row about on) */
       if (shore.length > 6 && Math.random() < 0.12) {
         const [x, y] = shore[Math.floor(Math.random() * shore.length)];
         G.data.placed.push({ id: "Boat", where: this.placeKey(), x, y });
