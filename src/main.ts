@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
+import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
@@ -7256,6 +7257,7 @@ abstract class PlayScene extends Phaser.Scene {
     threadEnsure(G);
     const t = threadNow(G); if (!t) return;
     const { r } = t, ready = threadReady(G), today = G.dayNumber;
+    if (this.kitTalk(who, opts, again)) return;
     if (this.threadTalkMore(r, who, opts, again)) return;
     if (r.id === "aphrodite_well") {
       const L = this.lovers(r); if (!L) return;
@@ -7468,6 +7470,145 @@ abstract class PlayScene extends Phaser.Scene {
     while (Math.max(Math.abs(x), Math.abs(y)) < Math.max(2, min)) { x += Math.sign(x || 1); y += Math.sign(y || -1); }
     return { hx: x, hy: y, dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) };
   }
+  // ---------------------------------------------------------------- the months' threads, second and third years (threadkit.ts)
+  /** The open thread, if it's one told in data, with the step it's at (its household and names drawn the first time). */
+  kitNow(): { r: ThreadRec; def: KitDef; st: KitStep } | null {
+    const t = threadNow(G); if (!t) return null;
+    const def = kitDef(t.r.id), st = def?.steps[t.r.stage]; if (!def || !st) return null;
+    const V = t.r.vars;
+    if (!V.drawn) {
+      V.drawn = 1;
+      for (const [k, list] of Object.entries(def.names ?? {})) V[k] = pick(list);
+      if (def.house) {
+        const fr = new Set((G.data.friends ?? []).map((x) => x.id)), hh = villageHouseholds(G.data.seed);
+        const ok = hh.filter((h) => h.members.some((m) => m.age === "adult" && !fr.has(m.id)) && (def.house === "any" || (def.house === "elder" ? h.members.some((m) => m.age === "elder") : h.members.some((m) => m.age === "child"))));
+        const girls = def.house === "girl" ? ok.filter((h) => h.members.some((m) => m.age === "child" && m.female)) : ok;
+        const h = pick(girls.length ? girls : ok.length ? ok : hh);
+        const a = h.members.find((m) => m.age === "adult" && !fr.has(m.id)) ?? h.members[0], c = h.members.find((m) => m.age === "child" && (def.house !== "girl" || m.female)) ?? h.members.find((m) => m.age === "child"), e = h.members.find((m) => m.age === "elder");
+        const pr = (f: boolean | undefined, p: string) => ({ [`${p}He`]: f ? "she" : "he", [`${p}Him`]: f ? "her" : "him", [`${p}His`]: f ? "her" : "his", [`${p.toUpperCase()}He`]: f ? "She" : "He" });
+        Object.assign(V, { hId: a.id, hName: a.name, ...pr(a.female, "h") }, c ? { cName: c.name, ...pr(c.female, "c") } : {}, e ? { eName: e.name, ...pr(e.female, "e") } : {});
+      }
+      const h0 = def.steps[0]; V.hook = h0.at === "talk" ? (h0.who === "house" ? String(V.hId ?? "") : h0.who ?? "") : "";
+    }
+    return { r: t.r, def, st };
+  }
+  /** A beast's sheet with its coat turned white as foam (Poseidon's bull): darks to pale, the shadow left alone. */
+  whiteCoat(kind: string): string {
+    const key = `${kind}_white`; if (this.textures.exists(key)) return key;
+    const src = this.textures.get(kind), img = src.getSourceImage() as HTMLCanvasElement, f0 = src.get(0);
+    const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    const c = cv.getContext("2d")!; c.drawImage(img, 0, 0); const d = c.getImageData(0, 0, cv.width, cv.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) { if (px[i + 3] < 200) continue; const L = (px[i] + px[i + 1] + px[i + 2]) / 3; if (L > 150) continue; const v = 236 - Math.round((150 - L) * 0.35); px[i] = v; px[i + 1] = v; px[i + 2] = Math.min(255, v + 6); }
+    c.putImageData(d, 0, 0); this.textures.addSpriteSheet(key, cv as unknown as HTMLImageElement, { frameWidth: f0.width, frameHeight: f0.height });
+    return key;
+  }
+  /** Is it the time for this step: its hour of the day, its days of the month (any day, in the grace after)? */
+  kitWhenOk(st: KitStep, def: KitDef) {
+    const c = G.data.clock, dl = G.daylight;
+    const hour = !st.when || (st.when === "day" ? G.isDay : st.when === "night" ? !G.isDay : st.when === "dawn" ? G.isDay && c <= 2 : st.when === "dusk" ? G.isDay && c >= dl - 2 : G.isDay && Math.abs(c - dl / 2) <= 1.5);
+    const days = !st.days || G.data.month !== def.month || (G.data.day >= st.days[0] && G.data.day <= st.days[1]);
+    return hour && days;
+  }
+  /** Try the step the thread is at: its time, what it wants, its roll; then on to the next (or the end). */
+  kitTry(show: (t: string) => void) {
+    const k = this.kitNow(); if (!k) return;
+    const { r, def, st } = k, V = r.vars, f = (t: string) => kitFill(t, V);
+    if (!threadReady(G) || !this.kitWhenOk(st, def)) { show(f(st.notYet ?? "Not yet: the story takes its time. Another day.")); return; }
+    if (!kitHas(G, st)) { show(f(st.short ?? `Not yet: ${kitHint(def, r.stage, V, G)}`)); return; }
+    const take = () => { for (const [ids, n] of st.bring ?? []) { const id = kitPick(G, ids, n); if (id !== "seed") { G.removeItem(id, n); continue; } let left = n; for (const sl of G.data.slots) { if (!left) break; if (sl && sl.id.startsWith("seed_")) { const q = Math.min(left, sl.qty); G.removeItem(sl.id, q); left -= q; } } } };
+    if (st.fatigue) G.addFatigue(st.fatigue);
+    let note = "";
+    if (st.check) {
+      const c = st.check, need = Math.max(1, Math.min(11, (G.data.aretai[c.arete] ?? 3) + (c.base ?? 0) + (r.tries ?? 0) + (c.ex ? G.ex(c.ex) : 0) - wk()));
+      const rolls = c.bouts ? [d12(), d12(), d12()] : [d12()], wins = rolls.filter((x) => x <= need).length, ok = c.bouts ? wins >= 2 : wins === 1;
+      if (c.ex) G.practice(c.ex, 3);
+      const words = c.bouts ? `${c.arete} d12 ${rolls.join(", ")}, needed ${need} or under for each: ${wins} of 3` : `${c.arete} d12 ${rolls[0]}, needed ${need} or under`;
+      if (!ok) {
+        r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1;
+        if (c.hurt) G.data.vitality = Math.max(1, G.data.vitality - c.hurt);
+        if (c.lose) take();
+        show(`${f(c.fail)} (${words}. Each try makes the next a little easier.)`); return;
+      }
+      note = ` (${words}.)`;
+    }
+    take(); if (st.give) G.addOrDrop(st.give, 1);
+    if (r.stage >= def.steps.length - 1) { this.kitEnd(def, r, note); return; }
+    if (st.far) Object.assign(V, this.threadFar(st.far[0], st.far[1]));
+    if (st.city) this.usurperPlan(r);
+    threadStep(G, r.stage + 1, st.wait ?? 0);
+    show(`${f(st.text)}${note}\n\n(${def.title}: ${kitHint(def, r.stage, V, G)})`);
+  }
+  /** The thread seen through: the god shows themselves, and leaves a keepsake. Skirophorion's ends the year. */
+  kitEnd(def: KitDef, r: ThreadRec, note: string) {
+    const u = ui(this), V = r.vars, fav = def.favor ?? def.god;
+    threadDone(G); G.addOrDrop(def.keepsake.id, 1);
+    const f = G.addFavor(fav, 3); if (V.hId) u.changeRel(String(V.hId), 2); if (V.city) G.addRel(`king:${V.city}`, 3);
+    G.earn("Kleos", 1, `${def.title.replace(/^The /, "the ")}, seen through`); G.moved(0.5, `${def.god} among us`);
+    TALKING.name = def.end.who;
+    u.showTalk(def.end.who, def.end.sub, `${kitFill(def.end.text, V)}${note}\n\n(${fav} +${f}, +1 Kleos. A keepsake: ${def.keepsake.name.replace(/^The /, "the ")}.)`,
+      def.month === 11 ? [{ label: "The year's reckoning", fn: () => this.yearReckoning(r.year) }] : [{ label: "Back", fn: () => u.closeTalk() }]);
+  }
+  /** The year's reckoning (the end of Skirophorion's thread): the year laid out, and Kleos for what you saw through. */
+  yearReckoning(year: number) {
+    const u = ui(this), rk = reckoning(G, year); if (rk.done) G.earn("Kleos", rk.done, "the year's reckoning"); if (rk.done >= 6) G.giftAmbrosia("Zeus", "the year's reckoning");
+    u.showTalk("The year's reckoning", `Zeus, at the end of Skirophorion`, `That night you dream of a high place, and a voice like weather going over, and the whole year laid out under you like country seen from a mountain:\n\n${rk.text}\n\n${rk.done >= 9 ? "\"Well done,\" the voice says, and the dream fills with light." : rk.done >= 5 ? "\"Enough,\" the voice says. \"Not all. Enough.\"" : rk.done >= 2 ? "\"A beginning,\" the voice says. \"The year turns. Turn with it.\"" : "The voice says nothing at all, which is worse."} (+${rk.done} Kleos for the threads you saw through${rk.done >= 6 ? "; and the gods send ambrosia" : ""}.)`, [{ label: "Wake", fn: () => u.closeTalk() }]);
+  }
+  /** In a talk (threadTalk): the step's option, if it's with this person; or a word about it from whoever began it. True if the thread is one of these. */
+  kitTalk(who: string, opts: { label: string; fn: () => void }[], again: (t: string) => void): boolean {
+    const k = this.kitNow(); if (!k) return false;
+    const { r, def, st } = k, V = r.vars, at = st.who === "house" ? String(V.hId) : st.who;
+    if (st.at === "talk" && at === who) opts.push({ label: kitFill(st.label, V), fn: () => this.kitTry(again) });
+    else if (r.stage >= 1 && who === String(V.hook)) opts.push({ label: `About ${def.title.replace(/^The /, "the ")}`, fn: () => again(`${def.title}: ${kitHint(def, r.stage, V, G)}`) });
+    return true;
+  }
+  /** What the step is about, here: a thing or a person or a beast, and the doing of it. Gone when the story moves on. */
+  kitSpot(x: number, y: number) {
+    const k = this.kitNow(); if (!k) return;
+    const { r, def, st } = k, id = r.id, at = st.at, sp = st.sprite ?? "", u = ui(this), sc = this;
+    let obj: (Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Transform & { destroy(): void; active: boolean }) | null = null;
+    if (sp.startsWith("folk:")) {
+      const [, age, sex, tint] = sp.split(":"), hsh = [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) | 0, 7);
+      const folk = makeFolk(rng(G.data.seed ^ hsh), `kit_${id}`, age as Folk["age"], sex === "f", new Set());
+      const w = new Walker(this, folk, x, y, [x, y]); if (tint) w.sprite.setTint(parseInt(tint.slice(1), 16)); obj = w.sprite;
+    } else if (sp.startsWith("beast:")) {
+      const [, kind, coat] = sp.split(":"), a = this.makeCreatureAt(kind, x, y);
+      if (a) { a.appeased = true; a.rolled = true; obj = a.sprite; if (coat === "white") a.sprite.setTexture(this.whiteCoat(kind), 0); }
+    }
+    else if (sp) obj = this.add.image(x, y, sp).setOrigin(0.5, 1).setDepth(footDepth(y));
+    const live = () => { const T = sc.kitNow(); return !!T && T.r.id === id && T.st.at === at && (T.st.sprite ?? "") === sp; };
+    this.targets.push({ get x() { return obj?.active ? obj.x : x; }, get y() { return (obj?.active ? obj.y : y) + 2; }, get label() {
+      const T = sc.kitNow();
+      if (!live() || !T) { if (obj?.active) { const o = obj; obj = null; sc.tweens.add({ targets: o, alpha: 0, duration: 900, onComplete: () => o.destroy() }); } return ""; }
+      obj?.setVisible(sc.kitWhenOk(T.st, T.def) && threadReady(G));
+      return kitFill(T.st.label, T.r.vars);
+    }, act: () => {
+      const T = sc.kitNow(); if (!T) return;
+      TALKING.name = T.def.god;
+      sc.kitTry((t) => u.showTalk(T.def.title, `${T.def.god}'s month`, t, [{ label: "Back", fn: () => u.closeTalk() }]));
+    } });
+    if (st.arrive) this.time.delayedCall(800, () => { const T = sc.kitNow(); if (T && live()) G.say(sc.kitWhenOk(T.st, T.def) ? kitFill(st.arrive!, r.vars) : kitFill(st.notYet ?? st.arrive!, r.vars)); });
+    void def;
+  }
+  /** In the village (every frame, cheap): the step's place by the shrine or the well. */
+  kitVillage() {
+    const k = this.kitNow(); if (!k || (k.st.at !== "shrine" && k.st.at !== "well")) return;
+    const key = `kit:${k.r.id}:${k.r.stage}`; if (this.threadSpots.has(key)) return; this.threadSpots.add(key);
+    if (k.st.at === "shrine") this.kitSpot(28 * TILE + 56, 23 * TILE + 16); else this.kitSpot(16 * TILE + 34, 15 * TILE + 10);
+  }
+  /** On the farm, or by the hearth: the step's place there. True if it's one of these, here. */
+  kitAtHome(at: "farm" | "hearth", x: number, y: number): boolean {
+    const k = this.kitNow(); if (!k || k.st.at !== at) return false;
+    this.kitSpot(x, y); return true;
+  }
+  /** In a king's hall: a message to give him, if the step is his. True if it took the audience. */
+  kitHall(s: SiteRec): boolean {
+    const k = this.kitNow(); if (!k || k.st.at !== "hall" || s.name !== k.r.vars.city) return false;
+    const u = ui(this), name = `King ${s.king}`, sub = `wanax of ${s.name}`, back = (t: string) => u.showTalk(name, sub, t, [{ label: "Back", fn: () => u.closeTalk() }]);
+    TALKING.name = name;
+    u.showTalk(name, sub, "The guards stand aside for the herald's staff without a word: nobody stops a herald. The king looks up from his table.", [
+      { label: kitFill(k.st.label, k.r.vars), fn: () => this.kitTry(back) }, { label: "Leave", fn: () => u.closeTalk() }]);
+    return true;
+  }
   /** Apollo's thread: a village household with a child, and the parent who'll tell you. */
   sickHouse(r: ThreadRec) {
     if (!r.vars.pId) {
@@ -7637,6 +7778,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** The usurper in his hall: no guest-law here. At the last step, you stand against him. */
   usurperHall(s: SiteRec): boolean {
+    if (this.kitHall(s)) return true;
     const t = threadNow(G); if (!t || t.r.id !== "zeus_usurper" || t.r.stage < 1 || s.name !== t.r.vars.city) return false;
     const r = t.r, V = r.vars, u = ui(this), name = String(V.usurper), sub = `who sits on the throne of ${s.name}`;
     TALKING.name = name;
@@ -7681,6 +7823,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Hera's thread on the farm: a half-frozen cuckoo at your door, some winter morning. Tests: window.HERA_SURE. */
   threadFarm() {
     threadEnsure(G);
+    if (this.kitAtHome("farm", DOOR_X - 34, (DOOR.ty + 1) * TILE + 16)) return;
     const t = threadNow(G); if (!t || t.r.id !== "hera_cuckoo" || t.r.stage !== 0 || G.data.day < 2) return;
     const r = t.r;
     if (r.vars.day !== G.dayNumber) { r.vars.day = G.dayNumber; r.vars.here = Math.random() < ((globalThis as { HERA_SURE?: number }).HERA_SURE ?? 0.5) ? 1 : 0; }
@@ -7696,6 +7839,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Hera's thread in the house: the cuckoo by the hearth, fed once a day; and on the fourth morning... */
   threadHome(HE: { x: number; bottom: number }) {
+    if (this.kitAtHome("hearth", HE.x - 28, HE.bottom + 6)) return;
     const t = threadNow(G); if (!t || t.r.id !== "hera_cuckoo" || t.r.stage < 1) return;
     const r = t.r, x = HE.x + 18, y = HE.bottom + 2, img = this.add.image(x, y, "cuckoo").setOrigin(0.5, 1).setDepth(footDepth(y) + 1);
     const seedOf = () => G.data.slots.find((q) => q && (q.id.startsWith("seed_") || GRAINS_FINE.includes(q.id)))?.id;
@@ -7717,6 +7861,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Athena's and Apollo's threads in the village: the old woman by the shrine; the paean at dawn. (Every frame: cheap.) */
   threadOld?: Walker; threadSpots = new Set<string>();
   threadVillage() {
+    this.kitVillage();
     const t = threadNow(G); if (!t) return;
     const r = t.r, sx = 28 * TILE + 32, sy = 23 * TILE + 8, sc = this;
     if (r.id === "athena_peplos" && r.stage === 2 && threadReady(G) && G.isDay && !this.threadOld) {
@@ -8442,7 +8587,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -12476,8 +12621,28 @@ class WildScene extends PlayScene {
       at ??= spot(); if (at) this.hindAt(at[0], at[1]); } return; }
     if (Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) this.hoofTrail(hx - wx, hy - wy);
   }
+  /** Out in the country: the step's place (with tracks toward it from up to 3 stadia off), or the shore. True if the thread is one of these. */
+  kitWild(): boolean {
+    const k = this.kitNow(); if (!k) return false;
+    const { r, st } = k, V = r.vars, wx = G.data.wx, wy = G.data.wy, home = Math.max(Math.abs(wx), Math.abs(wy));
+    const spot = (inset: number): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 110) return [x, y]; } return null; };
+    if (st.at === "wild" && V.hx !== undefined) {
+      const hx = Number(V.hx), hy = Number(V.hy);
+      if (wx === hx && wy === hy) { if (!this.isSea) { const at = spot(8) ?? spot(3); if (at) this.kitSpot(at[0], at[1]); } }
+      else if (st.trail && Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) this.hoofTrail(hx - wx, hy - wy, st.trail, "Look at the tracks", kitFill(st.trailWords ?? "Tracks, leading on.", V) + ` They lead ${compassWord(hx - wx, hy - wy)}.`);
+    }
+    if (st.at === "coast") {
+      if (V.cx === undefined) { if (!this.seaCoast || this.site || home < 3) return true; Object.assign(V, { cx: wx, cy: wy }); }
+      if (Number(V.cx) !== wx || Number(V.cy) !== wy) return true;
+      let at: [number, number] | null = null; // (dry ground at the water's edge)
+      for (let i = 0; i < 400 && !at; i++) { const x = (3 + Math.random() * (WW - 6)) * TILE, y = (3 + Math.random() * (WH - 6)) * TILE; if (this.free(x, y) && this.depthAt(x, y) === 0 && [[24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => this.depthAt(x + dx, y + dy) > 0)) at = [x, y]; }
+      at ??= spot(3); if (at) this.kitSpot(at[0], at[1]);
+    }
+    return true;
+  }
   /** The month's threads out in the wild, from Maimakterion on: the wreck on the shore, the backward tracks and the boy with the lyre, the raiders' camp. */
   threadWildMore(r: ThreadRec) {
+    if (this.kitWild()) return;
     const wx = G.data.wx, wy = G.data.wy, home = Math.max(Math.abs(wx), Math.abs(wy)), V = r.vars, sc = this;
     const spot = (inset = 3): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 110) return [x, y]; } return null; };
     if (r.id === "poseidon_wreck" && (r.stage === 1 || r.stage === 2)) {

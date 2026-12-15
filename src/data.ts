@@ -1,3 +1,4 @@
+import { KIT, KIT_EX_NAMES } from "./threadkit";
 // Core data drawn from the Works & Days design docs.
 
 export interface WheelPosition {
@@ -670,4 +671,6 @@ ITEMS.ZeusFeather = { id: "ZeusFeather", name: "Feather of Zeus' eagle", greek: 
 ITEMS.Tripod = { id: "Tripod", name: "Bronze tripod", greek: "tripous", value: 0, kind: "find", desc: "The tripod you forged with Lykos, for the shrine at the Chalkeia." };
 ITEMS.TortoiseShell = { id: "TortoiseShell", name: "Tortoise shell", greek: "chelys", value: 8, kind: "find", desc: "The domed shell of a tortoise. Hermes, the day he was born, made the first lyre from one: with horns (antler), a hide and gut strings, so can you, at a workbench." };
 ITEMS.PeacockFeather = { id: "PeacockFeather", name: "Peacock feather", greek: "pteron taō", value: 12, kind: "find", desc: "Green and bronze, with an eye at the end of it: Hera set the hundred eyes of Argos in her bird's tail." };
+// The second and third years' keepsakes (threadkit.ts): each, carried, counts as a level more of an Expertise.
+for (const k of KIT) ITEMS[k.keepsake.id] = { id: k.keepsake.id, name: k.keepsake.name, greek: k.keepsake.greek, value: 0, kind: "find", desc: `${k.keepsake.desc} Carried, it lends you a level of ${KIT_EX_NAMES[k.ex] ?? k.ex} (no further than its Arete allows).` };
 ITEMS.DrakonTeeth = { id: "DrakonTeeth", name: "Drakon's teeth", greek: "odontes drakontos", value: 0, kind: "find", desc: "Long curved fangs from the drakon of Ares. Sow one in a tilled furrow at home and water it, and an armed man will rise from the earth: most will serve you; some will not." };

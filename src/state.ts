@@ -3,6 +3,7 @@ import { renownTier, RENOWN } from "./renown";
 import { retinue, RETAINERS, LOYAL_MAX, LOYAL_START } from "./retainers";
 import { th, thUse, newThaum } from "./thaumata";
 import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
+import { KEEP_EX } from "./threadkit";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE, ASTHENEIAI } from "./creation";
@@ -777,7 +778,7 @@ export class GameState {
   get archery() { return this.ex("archery"); }
   /** An Expertise's level as it counts now: never at or above its Arete. */
   ex(id: string): number {
-    const d = EX[id], lv = this.data.ex?.lv[id] ?? 0; if (!d || !lv) return 0;
+    const k = KEEP_EX[id], d = EX[id], lv = (this.data.ex?.lv[id] ?? 0) + (k && this.count(k) ? 1 : 0); if (!d || !lv) return 0; /* (a month's keepsake, carried: a level more) */
     return Math.max(0, Math.min(lv, (this.data.aretai[d.arete] ?? 3) - 1));
   }
   /**

@@ -10,6 +10,7 @@
  * It imports nothing that imports the state (no folk.ts): the lovers are chosen on the scene side (loversFor).
  */
 import type { GameState } from "./state";
+import { KIT, kitFill, kitHint } from "./threadkit";
 
 export interface ThreadRec {
   id: string; year: number; month: number;
@@ -28,6 +29,8 @@ export interface ThreadLog { id: string; god: string; year: number; outcome: "do
 
 export interface ThreadDef {
   id: string; month: number; god: string; title: string;
+  /** Which year of the three it's told in (1, the first, if not said): the months' stories turn with the years. */
+  cycle?: number;
   /** The last step: a thread there when the month turns gets a few days' grace. */
   last: number;
   /** What the journal says at each step (from 1). */
@@ -127,7 +130,12 @@ export const THREADS: ThreadDef[] = [
       `Stand against ${v(r, "usurper")} in the hall of ${v(r, "city")}, for ${v(r, "heir")}.`,
     ][r.stage] ?? "",
     offstage: (r) => `News from ${v(r, "city")}: ${v(r, "usurper")} still sits in the hall, and ${v(r, "heir")} has gone east, over the sea, to find friends. Zeus is patient, they say.` },
+  /* (the second and third years' threads, told in data: threadkit.ts) */
+  ...KIT.map((k): ThreadDef => ({ id: k.id, month: k.month, god: k.god, title: k.title, cycle: k.cycle, last: k.steps.length - 1, keepsake: k.keepsake.id,
+    step: (r, G) => kitHint(k, r.stage, r.vars, G), offstage: (r) => kitFill(k.offstage, r.vars) })),
 ];
+/** Which of the three years' stories this year tells: 1, 2, 3, 1, 2... */
+export const threadCycle = (year: number) => ((Math.max(1, year) - 1) % 3) + 1;
 /** Dyed cloth in the pack (Athena's thread). */
 export const DYED_CLOTH = ["RedCloth", "YellowCloth", "SaffronCloth", "BlueCloth", "GreenCloth", "PurpleCloth"];
 export const dyedCloth = (G: GameState) => DYED_CLOTH.reduce((n, id) => n + G.count(id), 0);
@@ -141,6 +149,7 @@ export function reckoning(G: GameState, year: number): { text: string; done: num
   const log = (G.data.threadLog ?? []).filter((l) => l.year === year), lines: string[] = [];
   let done = 0, begun = 0;
   for (const t of THREADS) {
+    if ((t.cycle ?? 1) !== threadCycle(year)) continue;
     const l = log.filter((x) => x.id === t.id).pop(), o = l?.outcome ?? (G.data.godThread?.id === t.id && G.data.godThread.done ? "done" : "passed");
     if (o === "done") done++; if (o !== "passed") begun++;
     lines.push(`${MONTH_NAMES[t.month]}, ${t.god}: ${o === "done" ? `${t.title.replace(/^The /, "the ")}, seen through` : o === "unfinished" ? "begun, and left" : "let pass"}.`);
@@ -195,7 +204,7 @@ export function threadDawn(G: GameState): string[] {
 /** This month's thread, waiting to be found, if it has one and there's none open (and you're past early childhood). */
 export function threadEnsure(G: GameState) {
   const d = G.data; if (d.godThread || (d.lifeStage ?? 3) === 0) return;
-  const def = THREADS.find((t) => t.month === d.month);
+  const def = THREADS.find((t) => t.month === d.month && (t.cycle ?? 1) === threadCycle(d.year));
   const had = (d.threadLog ?? []).some((l) => l.id === def?.id && l.year === d.year);
   if (def && !had) d.godThread = { id: def.id, year: d.year, month: d.month, stage: 0, gate: 0, vars: {} };
 }
