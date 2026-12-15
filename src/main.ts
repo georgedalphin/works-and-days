@@ -34,7 +34,7 @@ import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as 
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, CROW_OMEN, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
-import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
+import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, HONEY_YIELD, HIVE_SETTLE, honeyNow, milkNow, shearNow, FLEECE_WOOL, MOIST_NIGHTS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
 import type { CropRec, HintRec, PersesRec, PersesLeg, HollowRec, GhostPlea } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
@@ -2928,21 +2928,28 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   // ---- beehives of your own
-  /** First comb comes ten days after hiving; then every HIVE_DAYS. */
-  hiveReady(p: Placed) { return p.hived !== undefined && G.dayNumber - p.hived >= 10 && G.dayNumber - (p.combDay ?? -99) >= HIVE_DAYS; }
+  /** A hive's comb: a month after hiving the bees have built enough; then it's taken in summer and in autumn, once each (honeyNow). */
+  hiveReady(p: Placed) { return p.hived !== undefined && G.dayNumber - p.hived >= HIVE_SETTLE && honeyNow(p.combDay, G.dayNumber) === "ready"; }
+  /** Why there's no comb to take yet. */
+  hiveWait(settled: boolean, last: number | undefined, settleLeft: number) {
+    if (!settled) return `The bees are building. They'll have comb worth taking in ${settleLeft} day${settleLeft > 1 ? "s" : ""}.`;
+    const h = honeyNow(last, G.dayNumber), s = G.month.season;
+    if (h === "taken") return s === "Summer" ? "You've taken the summer's comb. The bees are filling the next for autumn." : "You've taken the autumn's comb. The rest is the bees' own, for the winter.";
+    return s === "Winter" ? "The bees are clustered for the winter on their own honey. Leave it them: the next comb comes in summer." : "The bees are building up for the year, and spring is for swarming. The first comb comes in summer.";
+  }
   tendBeehive(p: Placed, img: Phaser.GameObjects.Image) {
     if (p.hived === undefined) {
       if (!G.count("BeeSwarm")) { G.say("An empty skep. Bees won't come to it on their own: it wants a swarm, and swarms come only in spring. Find a bee tree in the wild, wait for your own bees to swarm, or buy one from a beekeeper. You'll need a basket to carry it, and smoke helps."); return; }
       if (labor(EFFORT.hand, 3, "Oikos") === null) return;
       G.removeItem("BeeSwarm", 1); p.hived = G.dayNumber; p.combDay = undefined; img.setFrame(1); G.note("hive"); G.practice("husbandry", 6, true);
-      G.say("You shake the swarm into the skep in one dark, humming rush, and set it down on its stone. For a long moment nothing; then the first bees come out to the doorway and fan their wings, calling the rest home. (They'll have comb to take in ten days.)"); return;
+      G.say("You shake the swarm into the skep in one dark, humming rush, and set it down on its stone. For a long moment nothing; then the first bees come out to the doorway and fan their wings, calling the rest home. (They'll have comb worth taking in a month or so, and after that in summer and autumn.)"); return;
     }
     if (!G.isDay) { G.say("The hive hums softly. The bees are asleep."); return; }
-    if (!this.hiveReady(p)) { const left = Math.max(10 - (G.dayNumber - p.hived), HIVE_DAYS - (G.dayNumber - (p.combDay ?? -99))); G.say(`The bees are building. Comb to take in ${left} day${left > 1 ? "s" : ""}.`); return; }
+    if (!this.hiveReady(p)) { const settle = HIVE_SETTLE - (G.dayNumber - p.hived); G.say(this.hiveWait(settle <= 0, p.combDay, settle)); return; }
     p.combDay = G.dayNumber; G.note("hive");
     let flowers = 0; for (let y = p.y - 5; y <= p.y + 5; y++) for (let x = p.x - 5; x <= p.x + 5; x++) if (this.objLayer()?.getTileAt(x, y)?.index === T.FLOWERS) flowers++;
-    const honey = (flowers >= 4 ? 2 : 1) + mastery("bees"), got = `${give("Honey", honey)}, ${give("Wax", 1)}`, calm = G.patron?.aretai === "Oikos";
-    if (!calm && d12() <= 3) { G.addFatigue(6); this.cameras.main.shake(100, 0.003); G.say(`A bee stings you! ${got}.`); } else G.say(`You lift out the comb: ${got}${honey > 1 ? " (the flowers nearby feed them well)" : ""}.`);
+    const honey = (HONEY_YIELD[G.month.season] ?? 2) + (flowers >= 4 ? 1 : 0) + mastery("bees"), got = `${give("Honey", honey)}, ${give("Wax", G.month.season === "Summer" ? 2 : 1)}`, calm = G.patron?.aretai === "Oikos";
+    if (!calm && d12() <= 3) { G.addFatigue(6); this.cameras.main.shake(100, 0.003); G.say(`A bee stings you! ${got}.`); } else G.say(`You lift out the comb: ${got}${flowers >= 4 ? " (the flowers nearby feed them well)" : ""}.`);
   }
   /**
    * Catching a swarm (spring only): you need a basket to carry it; a lit torch's smoke calms them. A Kardia check
@@ -8972,7 +8979,7 @@ class FarmScene extends PlayScene {
     }
     for (const [x, y] of TIR_SPOTS) objs[y][x] = -1; // Tiresias' seats are kept clear
     this.baseGround = ground.map((row) => [...row]);
-    for (const [k, v] of Object.entries(G.data.ground)) { const [x, y] = k.split(",").map(Number); if (ground[y]) ground[y][x] = v === "wet" ? T.WET : T.TILLED; }
+    for (const [k, v] of Object.entries(G.data.ground)) { const [x, y] = k.split(",").map(Number); if (ground[y]) ground[y][x] = v === "wet" || (G.data.moist?.[k] ?? 0) >= 2 ? T.WET : T.TILLED; } // (damp from a watering or a rain these last days; dry on its last moist night, to say: water it)
 
     this.map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: MW, height: MH });
     const ts = this.map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
@@ -9049,7 +9056,7 @@ class FarmScene extends PlayScene {
       ...signs.map((s) => ({ ...at(s.tx, s.ty), label: "Read the sign", act: () => G.say(s.text) })),
       { x: this.manger.x, y: this.manger.y + 4, get label() { return `Fill the manger with fodder (${G.data.manger}/${MANGER_MAX})`; }, act: () => this.fillManger() },
       { x: this.trough.x, y: this.trough.y + 4, get label() { return `Fill the trough from your jar (${G.data.trough}/${TROUGH_MAX})`; }, act: () => this.fillTrough() },
-      { x: hive.x, y: hive.y + 6, get label() { return G.dayNumber - G.data.hiveDay >= HIVE_DAYS ? "Take honey from the hive" : "Look at the hive"; }, act: () => this.tendHive() },
+      { x: hive.x, y: hive.y + 6, get label() { return honeyNow(G.data.hiveDay, G.dayNumber) === "ready" ? "Take honey from the hive" : "Look at the hive"; }, act: () => this.tendHive() },
     ];
     if (G.data.farmSwarm === G.dayNumber) { // your bees have swarmed: a cluster hangs nearby until caught or the day is out
       const sw = this.add.image((HIVE.tx + 2) * TILE + 8, (HIVE.ty - 1) * TILE + 4, "swarmcluster").setDepth((HIVE.ty + 1) * TILE);
@@ -9305,8 +9312,8 @@ class FarmScene extends PlayScene {
   goatLabel(g: Goat) {
     if (g.pettedDay !== G.dayNumber) return `Pet ${g.name}`;
     if (young(g)) return g.name;
-    if (g.sheep && G.dayNumber - (g.shornDay ?? -999) >= FLEECE_DAYS) return `Shear ${g.name}`;
-    if (g.fed && g.milkedDay !== G.dayNumber) return `Milk ${g.name}`;
+    if (g.sheep && shearNow(g, G.dayNumber, G.data.month) === "ready") return `Shear ${g.name}`;
+    if (g.fed && g.milkedDay !== G.dayNumber && milkNow(g, G.dayNumber, G.month.season) !== "dry") return `Milk ${g.name}`;
     return g.name;
   }
 
@@ -9319,21 +9326,24 @@ class FarmScene extends PlayScene {
       G.say(`${g.name} ${young(g) ? `butts at your hand and skips off to ${g.dam ?? "her mother"}` : "leans into your hand"}. (Affection ${g.affection}/10${kc.ok ? `; she takes to you, Kardia d12 ${kc.roll}` : ""})`);
     } else if (young(g)) {
       const age = G.dayNumber - g.born!;
-      G.say(`${g.name}, ${g.dam ? `${poss(g.dam)} ${g.sheep ? "lamb" : "kid"}` : `a ${g.sheep ? "lamb" : "kid"}`}, ${age} day${age === 1 ? "" : "s"} old · affection ${g.affection}/10 · grown in ${GROW_DAYS - age} days${g.sheep ? ", and shorn for the first time then" : ""}.`);
-    } else if (g.sheep && today - (g.shornDay ?? -999) >= FLEECE_DAYS) {
+      G.say(`${g.name}, ${g.dam ? `${poss(g.dam)} ${g.sheep ? "lamb" : "kid"}` : `a ${g.sheep ? "lamb" : "kid"}`}, ${age} day${age === 1 ? "" : "s"} old · affection ${g.affection}/10 · grown in ${GROW_DAYS - age} days${g.sheep ? "; first shorn at the end of next spring" : ""}.`);
+    } else if (g.sheep && shearNow(g, today, G.data.month) === "ready") {
       // Shearing: a knife or a sickle, and a fleece grown back.
       if (!G.count("Knife") && !G.count("sickle")) { G.say(`${g.name}'s fleece is thick and ready, but you need a knife or a sickle to shear her.`); return; }
       g.shornDay = today; G.addFatigue(3); G.note("milk");
-      const kc = kardiaCheck(-3 + G.ex("husbandry")), n = 2 + (g.affection >= (G.lore("sheep") >= 3 ? 5 : 6) ? 1 : 0) + (G.blessed("flock") ? 1 : 0) + (kc.ok ? 1 : 0); // a good hand at the shears (Kardia)
-      G.say(`You sit ${g.name} on her rump between your knees and shear her, the fleece coming away in one warm piece: ${give("Wool", n)}${n > 2 ? " (a contented ewe stands still for it)" : ""}. It will grow back in about four weeks.`);
+      const kc = kardiaCheck(-3 + G.ex("husbandry")), n = FLEECE_WOOL + (g.affection >= (G.lore("sheep") >= 3 ? 5 : 6) ? 1 : 0) + (G.blessed("flock") ? 1 : 0) + (kc.ok ? 1 : 0); // a year's fleece; a good hand at the shears (Kardia)
+      G.say(`You sit ${g.name} on her rump between your knees and shear her, the fleece coming away in one warm piece: ${give("Wool", n)}${n > FLEECE_WOOL ? " (a contented ewe stands still for it)" : ""}. A year's growth: she'll be shorn again at the end of next spring.`);
+    } else if (g.fed && g.milkedDay !== today && milkNow(g, today, G.month.season) === "dry") {
+      G.say(`${g.name} is dry for the winter, heavy with next spring's ${g.sheep ? "lamb" : "kid"}: no milk till she ${g.sheep ? "lambs" : "kids"}. (Affection ${g.affection}/10)`);
     } else if (g.fed && g.milkedDay !== today && (G.data.divine.day[`sick_${g.name}`] ?? 0) > today) {
       G.say(`${g.name} is sick and off her milk. Hera's displeasure is on your household.`);
     } else if (g.fed && g.milkedDay !== today) {
       g.milkedDay = today; G.addFatigue(1); G.note("milk");
-      const kc = kardiaCheck(-3 + G.ex("husbandry")), n = (g.sheep ? 1 + (G.blessed("flock") ? 1 : 0) : (g.affection >= (G.lore("goat") >= 3 ? 5 : 6) ? 2 : 1) + (G.blessed("flock") ? 1 : 0)) + (kc.ok ? 1 : 0); // Pan's blessing on the flock; a ewe gives less than a goat; a good hand (Kardia) more
-      G.say(`You milk ${g.name}: ${give("Milk", n)}${n > 1 ? " (a contented goat gives more)" : ""}`);
+      const fresh = milkNow(g, today, G.month.season) === "fresh";
+      const kc = kardiaCheck(-3 + G.ex("husbandry")), n = (g.sheep ? 1 + (G.blessed("flock") ? 1 : 0) : (g.affection >= (G.lore("goat") >= 3 ? 5 : 6) ? 2 : 1) + (G.blessed("flock") ? 1 : 0)) + (kc.ok ? 1 : 0) + (fresh ? 1 : 0); // Pan's blessing on the flock; a ewe gives less than a goat; a good hand (Kardia) more
+      G.say(`You milk ${g.name}: ${give("Milk", n)}${fresh ? ` (fresh from her ${g.sheep ? "lambing" : "kidding"}, she's full of milk)` : n > 1 ? " (a contented goat gives more)" : ""}`);
     } else {
-      const fleece = g.sheep ? ` · fleece back in ${Math.max(0, FLEECE_DAYS - (today - (g.shornDay ?? -999)))} days` : "";
+      const sh = g.sheep ? shearNow(g, today, G.data.month) : "growing", fleece = !g.sheep ? "" : sh === "later" ? " · a full fleece: shear her at the end of spring" : ` · fleece grown in ${Math.max(0, FLEECE_DAYS - (today - (g.shornDay ?? -999)))} days, then shorn in late spring`;
       G.say(`${g.name} · affection ${g.affection}/10 · ${g.fed ? "ate and drank well last night; milked today" : "went hungry last night, so no milk today"}${fleece}${g.grazedDay === G.dayNumber ? " · grazed her fill today" : ""}.`);
     }
   }
@@ -9357,17 +9367,17 @@ class FarmScene extends PlayScene {
   }
 
   tendHive() {
-    const ready = G.dayNumber - G.data.hiveDay >= HIVE_DAYS;
+    const ready = honeyNow(G.data.hiveDay, G.dayNumber) === "ready";
     if (!G.isDay) { G.say("The hive hums softly. The bees are asleep."); return; }
-    if (!ready) { const left = HIVE_DAYS - (G.dayNumber - G.data.hiveDay); G.say(`The bees are busy. New comb in ${left} day${left > 1 ? "s" : ""}.`); return; }
+    if (!ready) { G.say(this.hiveWait(true, G.data.hiveDay, 0)); return; }
     G.data.hiveDay = G.dayNumber; G.note("hive");
     let flowers = 0;
     for (let y = HIVE.ty - 5; y <= HIVE.ty + 5; y++) for (let x = HIVE.tx - 5; x <= HIVE.tx + 5; x++) if (this.objects.getTileAt(x, y)?.index === T.FLOWERS) flowers++;
-    const honey = (flowers >= 4 ? 2 : 1) + mastery("bees");
-    const got = `${give("Honey", honey)}, ${give("Wax", 1)}`;
+    const honey = (HONEY_YIELD[G.month.season] ?? 2) + (flowers >= 4 ? 1 : 0) + mastery("bees");
+    const got = `${give("Honey", honey)}, ${give("Wax", G.month.season === "Summer" ? 2 : 1)}`;
     const calm = G.patron?.aretai === "Oikos";
     if (!calm && d12() <= 3) { G.addFatigue(6); this.cameras.main.shake(100, 0.003); G.say(`A bee stings you! ${got}. (In Demeter's hour the bees stay calm.)`); }
-    else G.say(`You lift out the comb${calm ? " in Demeter's hour, and the bees let you be" : ""}: ${got}${honey > 1 ? " (the flowers nearby feed them well)" : ""}.`);
+    else G.say(`You lift out the comb${calm ? " in Demeter's hour, and the bees let you be" : ""}: ${got}${flowers >= 4 ? " (the flowers nearby feed them well)" : ""}.`);
   }
 
   update(_t: number, dms: number) {
@@ -9444,14 +9454,14 @@ class FarmScene extends PlayScene {
       G.markFresh(d.id);
       if (extra > 0) G.say("Demeter is generous: an extra measure.");
       if (G.grace("Demeter") >= 4) { const sn = 1 + (Math.random() < 0.5 ? 1 : 0); G.say(`Green-Blessed: the harvest gives back seed, ${give(seedId(d.id), sn)}.`); }
-      if (d.regrow) { c.picks++; c.growth = 0; c.dryNights = 0; c.dryStreak = 0; G.say(`You pick the ${d.name.toLowerCase()}: ${got}. It will be ready again in ${d.regrow} nights.`); }
+      if (d.regrow) { c.picks++; c.growth = 0; c.dryNights = 0; c.dryStreak = 0; G.say(`You pick the ${d.name.toLowerCase()}: ${got}. It will be ready again in ${d.regrow} nights of moist soil.`); }
       else { delete G.data.crops[k]; G.say(`You harvest the ${d.name.toLowerCase()}: ${got}${q === 3 ? ". A splendid crop!" : ""}`); }
       this.drawCrop(k);
       return true;
     }
     if (tool === "jar") return false; // watering goes ahead as usual
-    const wet = G.data.ground[k] === "wet";
-    G.say(`${d.name}: ${c.growth} of ${this.ripeAt(c)} nights grown.${wet ? " Watered today." : " It needs water today."}`);
+    const wet = G.data.ground[k] === "wet", left = G.data.moist?.[k] ?? 0;
+    G.say(`${d.name}: ${c.growth} of ${this.ripeAt(c)} nights grown.${wet ? ` Watered today: moist for ${MOIST_NIGHTS} nights.` : left >= 2 ? ` The soil is still moist for ${left} nights.` : left === 1 ? " The soil is drying: it will want water tomorrow." : " The soil is dry: it needs water."}`);
     return true;
   }
 
@@ -9542,7 +9552,7 @@ class FarmScene extends PlayScene {
     G.removeItem("Cutting", 1);
     G.data.vines[k] = { planted: G.dayNumber, picked: -1 };
     this.drawYoungVine(k);
-    G.say(`You plant the vine cutting and firm the earth around it. In ${VINE_BEARS_AFTER} days it will have rooted, and it bears in Metageitnion.${b}`);
+    G.say(`You plant the vine cutting and firm the earth around it. It wants a year to root: it will first bear at the vintage in Metageitnion after that.${b}`);
   }
 
   vatLabel() {

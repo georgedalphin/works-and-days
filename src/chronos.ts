@@ -8,7 +8,7 @@
  * discoveries, and friendships grown in routine go only so deep.
  */
 import { STORAGE, type GameState } from "./state";
-import { ITEMS, CROPS, seedId, MANGER_MAX, QUALITY, HIVE_DAYS } from "./data";
+import { ITEMS, CROPS, seedId, MANGER_MAX, QUALITY, HONEY_YIELD, HIVE_SETTLE, FLEECE_WOOL, honeyNow, milkNow, shearNow } from "./data";
 import { NEAR_FORAGE } from "./friends";
 import { VILLAGERS } from "./village";
 import { LORE } from "./lore";
@@ -112,9 +112,10 @@ export function routines(): Routine[] {
         const blade = homeStock("Knife") > 0 || homeStock("sickle") > 0;
         for (const g of flock()) {
           if (g.pettedDay !== today) { g.pettedDay = today; g.affection = Math.min(10, g.affection + 1); }
-          if (g.born !== undefined && today - g.born < 56) continue; // the young
-          if (g.sheep && blade && today - (g.shornDay ?? -999) >= 28) { g.shornDay = today; wool += share(2 + (g.affection >= 6 ? 1 : 0)); }
-          else if (g.fed && g.milkedDay !== today && !((G.data.divine.day[`sick_${g.name}`] ?? 0) > today)) { g.milkedDay = today; milk += g.sheep ? 1 : g.affection >= 6 ? 2 : 1; }
+          const mk = milkNow(g, today, G.month.season);
+          if (mk === "young") continue; // the young
+          if (g.sheep && blade && shearNow(g, today, G.data.month) === "ready") { g.shornDay = today; wool += share(FLEECE_WOOL + (g.affection >= 6 ? 1 : 0)); }
+          else if (mk !== "dry" && g.fed && g.milkedDay !== today && !((G.data.divine.day[`sick_${g.name}`] ?? 0) > today)) { g.milkedDay = today; milk += (g.sheep ? 1 : g.affection >= 6 ? 2 : 1) + (mk === "fresh" ? 1 : 0); }
         }
         const parts = [milk ? got("Milk", share(milk)) : "", wool ? got("Wool", wool) : ""].filter(Boolean);
         return `You saw to the flock${fodder.startsWith(" (") ? fodder : ""}.${parts.length ? ` ${parts.join(", ")}.` : ""}${fodder.startsWith(" The") ? fodder : ""}`;
@@ -122,12 +123,12 @@ export function routines(): Routine[] {
     { id: "hive", name: "Tend the hives", does: "Look in on the bees, and lift out the comb when it's ready (every hive with bees in it).",
       learn: "Take comb from your hive yourself once.", known: () => ev("hive") >= 1,
       cost: () => ({ Earth: 1 + G.hives() }),
-      idle: () => G.dayNumber - G.data.hiveDay >= HIVE_DAYS || readyHives().length ? null : `New comb in ${HIVE_DAYS - (G.dayNumber - G.data.hiveDay)} day${HIVE_DAYS - (G.dayNumber - G.data.hiveDay) > 1 ? "s" : ""}.`,
+      idle: () => honeyNow(G.data.hiveDay, G.dayNumber) === "ready" || readyHives().length ? null : G.month.season === "Summer" || G.month.season === "Autumn" ? `This ${G.month.season.toLowerCase()}'s comb is taken.` : "No comb to take till summer.",
       run: (h) => {
         let n = 0; const extra = readyHives();
-        if (G.dayNumber - G.data.hiveDay >= HIVE_DAYS) { G.data.hiveDay = G.dayNumber; n++; }
+        if (honeyNow(G.data.hiveDay, G.dayNumber) === "ready") { G.data.hiveDay = G.dayNumber; n++; }
         for (const p of extra) { p.combDay = G.dayNumber; n++; }
-        return `You lifted out the comb from ${n === 1 ? "the hive" : `${n} hives`}: ${got("Honey", share(n * (1 + h.mastery("bees"))))}, ${got("Wax", n)}.`;
+        return `You lifted out the comb from ${n === 1 ? "the hive" : `${n} hives`}: ${got("Honey", share(n * ((HONEY_YIELD[G.month.season] ?? 2) + h.mastery("bees"))))}, ${got("Wax", n * (G.month.season === "Summer" ? 2 : 1))}.`;
       } },
     { id: "forage", name: "Forage near home", does: "Walk the hedges and the edges of the fields for whatever the season gives.",
       learn: "Gather wild plants yourself, five or so times.", known: () => ev("gather") >= 5,
@@ -200,8 +201,8 @@ export function planCost(ids: string[]): Record<Elem, number> {
 }
 export const fits = (cost: Record<Elem, number>, pools: Record<Elem, number>) => ELEMS.every((e) => cost[e] <= pools[e]);
 
-/** Your own beehives with comb ready (ten days after hiving, then every HIVE_DAYS). */
-const readyHives = () => G.data.placed.filter((p) => p.id === "Beehive" && p.hived !== undefined && G.dayNumber - p.hived >= 10 && G.dayNumber - (p.combDay ?? -99) >= HIVE_DAYS);
+/** Your own beehives with comb ready (a month after hiving; then in summer and autumn, once each). */
+const readyHives = () => G.data.placed.filter((p) => p.id === "Beehive" && p.hived !== undefined && G.dayNumber - p.hived >= HIVE_SETTLE && honeyNow(p.combDay, G.dayNumber) === "ready");
 /** Chronos is opened by living a week in your home (and is never yours in the wild). */
 export const chronosOpen = () => G.dayNumber >= 8;
 export { TWELVE, seedId };

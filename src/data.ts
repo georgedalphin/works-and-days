@@ -67,6 +67,35 @@ export function moonPhase(day: number): string {
   return "Waning moon";
 }
 
+/** The year, month and season of any day (as G.dayNumber counts them). */
+export function dateOf(day: number): { year: number; month: number; season: string } {
+  const yearDays = MONTHS.reduce((n, m) => n + m.days, 0);
+  const year = Math.floor((day - 1) / yearDays) + 1; let d = day - (year - 1) * yearDays, month = 0;
+  while (month < 11 && d > MONTHS[month].days) { d -= MONTHS[month].days; month++; }
+  return { year, month, season: MONTHS[month].season };
+}
+/**
+ * Whether a nanny or ewe gives milk today. Not while young; not in winter, when she's dry, carrying next spring's
+ * young; from spring's kidding through the autumn she milks, and for a season after she kids she's fresh, and gives more.
+ */
+export function milkNow(g: { born?: number; kiddedDay?: number }, today: number, season: string): "young" | "dry" | "fresh" | "yes" {
+  if (g.born !== undefined && today - g.born < 56) return "young";
+  if (season === "Winter") return "dry";
+  return g.kiddedDay !== undefined && today - g.kiddedDay <= 90 ? "fresh" : "yes";
+}
+/** Whether a ewe can be shorn: "ready" (a year's fleece, and the warm weather come), "later" (grown, but not the season), or "growing". */
+export function shearNow(g: { shornDay?: number }, today: number, month: number): "ready" | "later" | "growing" {
+  if (today - (g.shornDay ?? -999) < 240) return "growing";
+  return [10, 11, 0].includes(month) ? "ready" : "later";
+}
+/** Whether a hive's comb can be taken: in summer and in autumn, once each ("ready"); "taken" if this season's is in; "season" outside them. */
+export function honeyNow(lastTake: number | undefined, today: number): "ready" | "taken" | "season" {
+  const now = dateOf(today);
+  if (now.season !== "Summer" && now.season !== "Autumn") return "season";
+  if (lastTake !== undefined && lastTake >= 1) { const t = dateOf(lastTake); if (t.year === now.year && t.season === now.season) return "taken"; }
+  return "ready";
+}
+
 // A Young Adult starting build: 36 Aretai points, in wheel order.
 export const START_ARETAI: Record<string, number> = {
   Phoenix: 3, Kardia: 3, Oikos: 4, Techne: 3, Metis: 3, Gnosis: 3,
@@ -281,12 +310,16 @@ export const ITEMS: Record<string, ItemDef> = {
 // ---- the homestead's animals ----
 export const MANGER_MAX = 10; // fodder, one per goat and working beast per night
 export const TROUGH_MAX = 6; // water, one per goat per night
-export const HIVE_DAYS = 4; // days for the bees to fill new comb
+export const HIVE_DAYS = 4; // (old: days for new comb; honey now comes by the season: honeyNow)
+/** Honey twice a year: a main take in summer, a smaller one in autumn. The bees keep the rest for winter, and spring is for swarming. */
+export const HONEY_YIELD: Record<string, number> = { Summer: 4, Autumn: 2 };
+/** Days a newly hived swarm needs to build comb worth taking. */
+export const HIVE_SETTLE = 30;
 export interface Goat { name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number;
   /** Born on the farm (dayNumber): young until GROW_DAYS have passed, following her mother; dam is the mother's name. */
   born?: number; dam?: string;
-  /** The year she last bore young (one lamb or kid a spring). */
-  bredYear?: number;
+  /** The year she last bore young (one lamb or kid a spring), and the day. */
+  bredYear?: number; kiddedDay?: number;
   /** The day she grazed her fill out on the farm with you and the crook: she needs no fodder from the manger that night. */
   grazedDay?: number }
 /** Days a lamb or kid takes to grow up. */
@@ -294,8 +327,14 @@ export const GROW_DAYS = 56;
 export const KID_NAMES = ["Kissos", "Chloe", "Pyrrha", "Aix", "Kerasia", "Nyx", "Phoibe", "Myrto", "Klyte", "Doris"];
 /** Seconds of grazing near you (with the crook) before an animal has had her fill for the day. */
 export const GRAZE_SECONDS = 40;
-/** Days a sheep's fleece takes to grow back after shearing. */
-export const FLEECE_DAYS = 28;
+/** Days a sheep's fleece takes to grow back after shearing: she's shorn once a year, at the end of spring (SHEAR_MONTHS). */
+export const FLEECE_DAYS = 240;
+/** The months for shearing, when the weather has turned warm: Thargelion, Skirophorion, Hekatombaion. */
+export const SHEAR_MONTHS = [10, 11, 0];
+/** Wool from a year's fleece (before a contented ewe, a good hand and Pan's blessing add to it). */
+export const FLEECE_WOOL = 6;
+/** Days after kidding a nanny (or ewe) is fresh, and gives more milk. */
+export const FRESH_DAYS = 90;
 export const EWE_PRICE = 30, FLOCK_MAX = 6;
 export const SHEEP_NAMES = ["Leuke", "Mallia", "Oia", "Arne", "Pokas", "Nephele", "Chione", "Eria", "Melo", "Thalia"];
 export const START_GOATS: Goat[] = [
@@ -352,7 +391,7 @@ export function rollTerrain(from: number, r: () => number): { terrain: number; s
 export interface CropDef {
   id: string; name: string; greek: string;
   days: number; // nights of watered growth until ripe
-  regrow?: number; // nights to ripen again after picking
+  regrow?: number; // nights to ripen again after picking (nights of moist soil: MOIST_NIGHTS)
   yield: number;
   seasons: string[];
   aretai: string; god: string; // planting in this patron's hour improves the harvest
@@ -360,14 +399,14 @@ export interface CropDef {
   desc: string; seedDesc: string;
 }
 export const CROPS: Record<string, CropDef> = {
-  Millet: { id: "Millet", name: "Millet", greek: "kenchros", days: 6, yield: 3, seasons: ["Summer"], aretai: "Oikos", god: "Demeter", value: 3, seedPrice: 5, packet: 5,
-    desc: "A hardy summer grain for porridge and bread.", seedDesc: "Grows in summer. Ripe in 6 watered nights." },
-  Chickpeas: { id: "Chickpeas", name: "Chickpeas", greek: "erebinthos", days: 8, yield: 3, seasons: ["Summer"], aretai: "Oikos", god: "Demeter", value: 4, seedPrice: 8, packet: 5,
-    desc: "Roasted, stewed or ground: food for the whole year.", seedDesc: "Grows in summer. Ripe in 8 watered nights." },
-  Melon: { id: "Melon", name: "Melon", greek: "pepon", days: 10, yield: 1, seasons: ["Summer"], aretai: "Oikos", god: "Demeter", value: 14, seedPrice: 12, packet: 3,
-    desc: "Sweet and heavy with juice; prized at any table.", seedDesc: "Grows in summer. Ripe in 10 watered nights." },
-  Mint: { id: "Mint", name: "Mint", greek: "minthe", days: 5, regrow: 3, yield: 2, seasons: ["Spring", "Summer", "Autumn"], aretai: "Night", god: "Hades", value: 3, seedPrice: 6, packet: 3,
-    desc: "Fragrant: for the kykeon, for medicine, and for the dead.", seedDesc: "Grows spring to autumn. Ripe in 5 nights, then picked again every 3." },
+  Millet: { id: "Millet", name: "Millet", greek: "kenchros", days: 25, yield: 5, seasons: ["Summer"], aretai: "Oikos", god: "Demeter", value: 3, seedPrice: 5, packet: 5,
+    desc: "A hardy summer grain for porridge and bread.", seedDesc: "Grows in summer. Ripe in about 25 days of moist soil." },
+  Chickpeas: { id: "Chickpeas", name: "Chickpeas", greek: "erebinthos", days: 32, yield: 5, seasons: ["Summer"], aretai: "Oikos", god: "Demeter", value: 4, seedPrice: 8, packet: 5,
+    desc: "Roasted, stewed or ground: food for the whole year.", seedDesc: "Grows in summer. Ripe in about a month of moist soil." },
+  Melon: { id: "Melon", name: "Melon", greek: "pepon", days: 35, yield: 2, seasons: ["Summer"], aretai: "Oikos", god: "Demeter", value: 14, seedPrice: 12, packet: 3,
+    desc: "Sweet and heavy with juice; prized at any table.", seedDesc: "Grows in summer. Ripe in about 35 days of moist soil." },
+  Mint: { id: "Mint", name: "Mint", greek: "minthe", days: 18, regrow: 10, yield: 2, seasons: ["Spring", "Summer", "Autumn"], aretai: "Night", god: "Hades", value: 3, seedPrice: 6, packet: 3,
+    desc: "Fragrant: for the kykeon, for medicine, and for the dead.", seedDesc: "Grows spring to autumn. Ripe in about 18 days, then picked again every 10." },
 };
 export const seedId = (crop: string) => `seed_${crop}`;
 for (const c of Object.values(CROPS)) {
@@ -386,8 +425,10 @@ export function money(silver: number): string {
   if (!g) return `${s} silver`;
   return s ? `${g} gold, ${s} silver` : `${g} gold`;
 }
-/** Nights a planted crop can go unwatered before it withers. */
+/** Nights a planted crop can go unwatered before it withers (after its soil has dried out: MOIST_NIGHTS). */
 export const DRY_LIMIT = 3;
+/** Nights a watered or rained-on bed stays moist: a crop grows on every one of them. */
+export const MOIST_NIGHTS = 3;
 
 // ---- hunting ----
 export const BOW_RANGE = 170; // px, the farthest you can send an arrow
@@ -591,7 +632,7 @@ export const SWORD_ORDER = { silver: 80, copper: 2 };
 export const VAT_REPAIR: [string, number][] = [["Stone", 6], ["Wood", 4]];
 export const GRAPES_PER_MUST = 3; // grapes trodden for each measure of must
 export const FERMENT_DAYS = 6; // days the must works in the vat before it is wine
-export const VINE_BEARS_AFTER = 20; // days a planted cutting needs before its first vintage
+export const VINE_BEARS_AFTER = 330; // days a planted cutting needs to root before its first vintage (about a year: it bears at the next Metageitnion after that)
 export const YOUNG_VINE_YIELD = 6;
 
 // ---- caves ----

@@ -91,10 +91,10 @@ for (const h of NEW_PLANTS) {
   const f = h.forage;
   LORE[f.id] = { id: f.id, name: h.name, ...h.lore, full: `${f.qty} a picking; ready again after ${f.regrow} days.`, perk: `${h.name} gives 1 more.` };
 }
-CROPS.Barley = { id: "Barley", name: "Barley", greek: "krithe", days: 9, yield: 3, seasons: ["Winter", "Spring"], aretai: "Oikos", god: "Demeter", value: 3, seedPrice: 5, packet: 5,
-  desc: "Demeter's oldest grain: for barley-cakes, groats for the kykeon, and harvest crowns.", seedDesc: "Grows winter and spring. Ripe in 9 watered nights." };
-CROPS.Wheat = { id: "Wheat", name: "Wheat", greek: "pyros", days: 10, yield: 3, seasons: ["Spring", "Summer"], aretai: "Oikos", god: "Demeter", value: 4, seedPrice: 7, packet: 5,
-  desc: "Golden wheat: fine bread, and crowns for new mothers and the healing.", seedDesc: "Grows spring and summer. Ripe in 10 watered nights." };
+CROPS.Barley = { id: "Barley", name: "Barley", greek: "krithe", days: 40, yield: 6, seasons: ["Winter", "Spring"], aretai: "Oikos", god: "Demeter", value: 3, seedPrice: 5, packet: 5,
+  desc: "Demeter's oldest grain: for barley-cakes, groats for the kykeon, and harvest crowns.", seedDesc: "Sown in winter or spring. Ripe in about 40 days of moist soil." };
+CROPS.Wheat = { id: "Wheat", name: "Wheat", greek: "pyros", days: 40, yield: 6, seasons: ["Spring", "Summer"], aretai: "Oikos", god: "Demeter", value: 4, seedPrice: 7, packet: 5,
+  desc: "Golden wheat: fine bread, and crowns for new mothers and the healing.", seedDesc: "Sown in spring or summer. Ripe in about 40 days of moist soil." };
 for (const id of ["Barley", "Wheat"]) {
   const c = CROPS[id];
   ITEMS[c.id] = { id: c.id, name: c.name, greek: c.greek, kind: "crop", desc: c.desc, value: c.value };

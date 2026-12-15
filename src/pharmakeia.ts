@@ -166,10 +166,10 @@ for (const h of NEW_HERBS) {
 }
 
 /** Two crops for the garden: the opium poppy and garlic. */
-CROPS.Poppy = { id: "Poppy", name: "Poppy", greek: "mekon", days: 8, yield: 2, seasons: ["Spring", "Summer"], aretai: "Oikos", god: "Demeter", value: 6, seedPrice: 10, packet: 3,
-  desc: "Seed heads of the opium poppy, Demeter's flower: the tears that weep from them bring sleep and ease pain.", seedDesc: "Grows spring and summer. Ripe in 8 watered nights." };
-CROPS.Garlic = { id: "Garlic", name: "Garlic", greek: "skorodon", days: 9, yield: 3, seasons: ["Autumn", "Winter", "Spring"], aretai: "Oikos", god: "Hecate", value: 2, seedPrice: 6, packet: 4,
-  desc: "A braid of garlic: medicine, food, and hung at the door against the things of the dark. Hecate's suppers are left with it.", seedDesc: "Grows autumn to spring. Ripe in 9 watered nights." };
+CROPS.Poppy = { id: "Poppy", name: "Poppy", greek: "mekon", days: 30, yield: 3, seasons: ["Spring", "Summer"], aretai: "Oikos", god: "Demeter", value: 6, seedPrice: 10, packet: 3,
+  desc: "Seed heads of the opium poppy, Demeter's flower: the tears that weep from them bring sleep and ease pain.", seedDesc: "Grows spring and summer. Ripe in about a month of moist soil." };
+CROPS.Garlic = { id: "Garlic", name: "Garlic", greek: "skorodon", days: 35, yield: 5, seasons: ["Autumn", "Winter", "Spring"], aretai: "Oikos", god: "Hecate", value: 2, seedPrice: 6, packet: 4,
+  desc: "A braid of garlic: medicine, food, and hung at the door against the things of the dark. Hecate's suppers are left with it.", seedDesc: "Grows autumn to spring. Ripe in about 35 days of moist soil." };
 for (const id of ["Poppy", "Garlic"]) {
   const c = CROPS[id];
   ITEMS[c.id] = { id: c.id, name: c.name, greek: c.greek, kind: "crop", desc: c.desc, value: c.value };

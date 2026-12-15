@@ -29,7 +29,7 @@ import {
   NIGHT_WATCHES_PLAYABLE, SLEEP_RECOVERY_PER_HOUR, moonPhase,
   ITEMS, money, STACK_MAX, JAR_CAPACITY, INVENTORY_SIZE, MANGER_MAX, TROUGH_MAX,
   START_GOATS, type Goat, terrain, HOME_TERRAIN, GROW_DAYS, FLOCK_MAX, SHEEP_NAMES, KID_NAMES,
-  CROPS, seedId, START_SEEDS, START_SILVER, STARTING_ARROWS, ARCHERY, START_LIFE_THREAD, DRY_LIMIT, QUALITY_MULT, HOME_VILLAGE } from "./data";
+  CROPS, seedId, START_SEEDS, START_SILVER, STARTING_ARROWS, ARCHERY, START_LIFE_THREAD, DRY_LIMIT, MOIST_NIGHTS, QUALITY_MULT, HOME_VILLAGE } from "./data";
 
 /** Perses' thread (main.ts persesTick and the rest). */
 export interface PersesLeg { kind: "king" | "delphi" | "hamlet" | "lair" | "chiron" | "captive"; name: string; x?: number; y?: number; lair?: string }
@@ -159,7 +159,9 @@ export interface SaveData {
   sprigs?: Record<string, number>;
   companion?: { kind: string; name: string; since: number; riding?: boolean; stay?: { scene: string; wx: number; wy: number; x: number; y: number } } | null;
   cleared: string[]; // "x,y" tiles cleared on the homestead
-  ground: Record<string, "tilled" | "wet">; // worked soil on the homestead
+  ground: Record<string, "tilled" | "wet">; // worked soil on the homestead ("wet": watered or rained on since dawn)
+  /** Nights each bed stays moist (MOIST_NIGHTS from its last watering or rain): a crop grows on every one. */
+  moist?: Record<string, number>;
   treeHits: Record<string, number>;
   scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops";
   /** A festival footrace waiting to be run at the gymnasion (the festival's id). */
@@ -1210,7 +1212,11 @@ export class GameState {
       notes.push(`${VILLAGERS[q.from].name}'s request lapsed${kind ? "" : ` (-1 with ${VILLAGERS[q.from].name})`}.`);
       if (q.kind === "deliver") this.removeItem("Parcel", 1);
     }
-    // Crops grow on nights their soil is watered, and wither after too many dry ones or out of season.
+    // Crops grow on nights their soil is moist (watered or rained on in the last few days), and wither after too many
+    // dry ones, or out of season.
+    const moist = (this.data.moist ??= {});
+    for (const [k, v] of Object.entries(this.data.ground)) if (v === "wet") moist[k] = MOIST_NIGHTS;
+    for (const k of Object.keys(moist)) if (!(k in this.data.ground)) delete moist[k]; // (no longer worked soil)
     let withered = 0;
     for (const [k, c] of Object.entries(this.data.crops)) {
       if (c.withered) continue;
@@ -1218,10 +1224,11 @@ export class GameState {
       if (!def.seasons.includes(this.month.season)) { c.withered = true; withered++; continue; }
       const ripeAt = c.picks > 0 && def.regrow ? def.regrow : def.days;
       if (c.growth >= ripeAt) continue; // ripe: it waits for you
-      if (this.data.ground[k] === "wet" || this.warded("Demeter")) { c.growth += this.grace("Demeter") >= 7 && Math.random() < 0.5 ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
+      if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += this.grace("Demeter") >= 7 && Math.random() < 0.5 ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
       else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; withered++; } }
     }
     if (withered) notes.push(`${withered} planting${withered > 1 ? "s" : ""} withered.`);
+    for (const k of Object.keys(moist)) if (--moist[k] <= 0) delete moist[k]; // a night's drying
     notes.push(...this.divineDawn());
     // The miller's cart calls at dawn: it takes what you left in the pithos and brings what you ordered.
     if (this.data.outbox.length) {
@@ -1313,7 +1320,7 @@ export class GameState {
       if (this.data.goats.length >= FLOCK_MAX) break;
       if ((g.born !== undefined && today - g.born < GROW_DAYS * 3) || g.bredYear === this.data.year || !g.fed || g.affection < 3) continue;
       if (Math.random() > 0.07 + (this.blessed("flock") ? 0.05 : 0)) continue;
-      g.bredYear = this.data.year;
+      g.bredYear = this.data.year; g.kiddedDay = today;
       const names = (g.sheep ? SHEEP_NAMES : KID_NAMES).filter((n) => !this.data.goats.some((o) => o.name === n));
       const name = names[Math.floor(Math.random() * names.length)] ?? (g.sheep ? "Arnion" : "Eriphos");
       const tint = g.sheep ? [0xffffff, 0xf2ead8, 0xd8cdb8][Math.floor(Math.random() * 3)] : g.tint;
