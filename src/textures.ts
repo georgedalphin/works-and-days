@@ -8,6 +8,7 @@ import { ASPECTS, PHARM_ICON_IDS, type Aspect } from "./pharmakeia";
 import { DYE_ICON_IDS, DYE_FORAGE_ICON, DYES, DYE_IDS } from "./dyes";
 import { STONE_ICON_IDS } from "./stones";
 import { CYCLOPS_ICON_IDS } from "./cyclops";
+import { WEAR_IDS } from "./wear";
 import { CIRCLET_ICON_IDS } from "./circlets";
 import { HERD_ICON_IDS } from "./herd";
 import { VILLAGERS } from "./village";
@@ -280,6 +281,28 @@ function drawTile(c: Ctx, i: number) {
   }
 }
 
+/**
+ * A thing's worn looks, from its own icon (wear.ts): rough (1) is duller and darker, with a few nicks out of its edge
+ * and scratches; nearly worn out (2) duller still, more nicks, and a crack across it. The same every time for the same
+ * thing (the marks are placed by its name), flat pixels.
+ */
+function wornLook(c: Ctx, from: number, to: number, level: number, id: string) {
+  const img = c.getImageData(from, 0, 16, 16), d = img.data, at = (x: number, y: number) => (y * 16 + x) * 4;
+  let h = 2166136261; for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h & 0xffff) / 0x10000; };
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && d[at(x, y) + 3] > 0;
+  const dull = level === 1 ? 0.25 : 0.5, dark = level === 1 ? 0.88 : 0.74;
+  for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const g = (d[i] + d[i + 1] + d[i + 2]) / 3; for (let k = 0; k < 3; k++) d[i + k] = Math.round((d[i + k] * (1 - dull) + g * dull) * dark); }
+  const cells: [number, number][] = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (solid(x, y)) cells.push([x, y]);
+  const around = (x: number, y: number) => [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].filter(([a, b]) => solid(x + a, y + b)).length;
+  const rim = cells.filter(([x, y]) => !solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1)), inner = cells.filter((p) => !rim.includes(p));
+  const edge = rim.filter(([x, y]) => around(x, y) >= 4); /* (only the edge of a solid part: a thin shaft or a cord keeps its line) */
+  for (let n = level === 1 ? 2 : 5; n > 0 && edge.length > 3; n--) { const [x, y] = edge.splice(Math.floor(rnd() * edge.length), 1)[0]; d[at(x, y) + 3] = 0; } /* nicks */
+  const mark = (x: number, y: number, f: number) => { if (!solid(x, y)) return; const i = at(x, y); for (let k = 0; k < 3; k++) d[i + k] = Math.round(d[i + k] * f); };
+  for (let n = level === 1 ? 3 : 4; n > 0 && inner.length; n--) { const [x, y] = inner[Math.floor(rnd() * inner.length)]; mark(x, y, 0.55); } /* scratches */
+  if (level === 2 && cells.length) { const [x0, y0] = cells[Math.floor(rnd() * cells.length)], dx = rnd() < 0.5 ? 1 : -1; for (let k = 0; k < 6; k++) mark(x0 + dx * k, y0 + k, 0.35); } /* a crack */
+  c.putImageData(img, to, 0);
+}
 function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: Ctx) => void) {
   const tex = scene.textures.createCanvas(key, w, h)!;
   const c = tex.getContext();
@@ -659,10 +682,14 @@ export function makeTextures(scene: Phaser.Scene) {
   snare.add(0, 0, 0, 0, 16, 16); snare.add(1, 0, 16, 0, 16, 16);
 
   // Item icons, one 16x16 frame each, in the order of ITEM_ICON_ORDER.
-  const icons = canvasTex(scene, "items", 16 * ITEM_ICON_ORDER.length, 16, (c) => {
+  // After them, two more looks for each thing that wears (wear.ts): rough, then nearly worn out. Same thing, more used.
+  const worn = WEAR_IDS.filter((id) => ITEM_ICON_ORDER.includes(id)), N = ITEM_ICON_ORDER.length;
+  const icons = canvasTex(scene, "items", 16 * (N + 2 * worn.length), 16, (c) => {
     ITEM_ICON_ORDER.forEach((id, i) => drawIcon(c, i * 16, id));
+    worn.forEach((id, k) => { const src = ITEM_ICON_ORDER.indexOf(id) * 16; for (const l of [1, 2]) wornLook(c, src, (N + 2 * k + l - 1) * 16, l, id); });
   });
   ITEM_ICON_ORDER.forEach((id, i) => icons.add(id, 0, i * 16, 0, 16, 16));
+  worn.forEach((id, k) => { icons.add(`${id}#1`, 0, (N + 2 * k) * 16, 0, 16, 16); icons.add(`${id}#2`, 0, (N + 2 * k + 1) * 16, 0, 16, 16); });
 
   // Animals: two 16x16 frames each, facing right (flipped to face left).
   const strip = (key: string, draw: (c: Ctx, o: number, f: number) => void) => {

@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
+import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
@@ -1158,6 +1159,7 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
   }
   flawLabor(); SPARK.req = true;
   const held = G.selectedItem?.id;
+  if (held && WEARS[held] && (["Kratos", "Oikos", "Thymos"].includes(aretai) || (aretai === "Ourania" && (held === "bow" || held === "Sling")) || (aretai === "Kardia" && held === "Crook"))) G.wearHeld(); /* (use wears it: wear.ts) */
   if (held && SWING_ITEMS.has(held) && (["Kratos", "Oikos", "Thymos"].includes(aretai) || (aretai === "Kardia" && held === "Crook"))) swingReq = performance.now(); // the scene draws the swing
   const zeus = aretai === "Kratos" ? (G.warded("Zeus") ? 0 : 1 - 0.08 * G.boon("Zeus")) : 1; // Zeus eases heavy labor
   G.addFatigue(fatigue * disc * zeus * (G.gear.work ? 0.85 : 1) * (G.blessed("dawn") ? 0.85 : 1) * (G.crownHas("ivy") ? 0.9 : 1)); // a working tunic, the dawn's blessing, an ivy crown: the work tires you less
@@ -1185,6 +1187,7 @@ function landBlow(base: number): { dmg: number; where: string; turned: boolean }
   const by = coverers(G.data.worn, loc).map((id) => ITEMS[id].name.toLowerCase().replace(/^bronze /, ""));
   const list = by.length > 1 ? `${by.slice(0, -1).join(", ")} and ${by[by.length - 1]}` : by[0];
   const where = ` in the ${LOC_NAME[loc]}${a > 0 ? (dmg === 0 ? `, but your ${list} turn${by.length > 1 ? "" : "s"} it aside` : `; your ${list} take${by.length > 1 ? "" : "s"} ${a} of it`) : ""}`;
+  if (a > 0) for (const sl of WEAR_SLOTS) { const id = G.data.worn[sl]; if (id && coverers(G.data.worn, loc).includes(id)) G.wearWorn(sl, ARMOR_WEAR); } /* (what turns a blow wears for it) */
   return { dmg, where, turned: a > 0 && dmg === 0 };
 }
 /** A creature's blow in Vitality: its old Fatigue figure scaled to Terata hits (a fox 2, a wolf 4, a boar 6, a lion 8). */
@@ -1343,14 +1346,18 @@ function mealEffect(id: string, q: number): { ar?: string; god?: string; n: numb
 const lowerName = (id: string) => /^(Hecate|Prometheus|Kykeon|Kakavia|Melikraton)/.test(ITEMS[id].name) ? ITEMS[id].name : ITEMS[id].name.toLowerCase();
 const effectText = (e: { ar?: string; god?: string; n: number; hours: number }) => e.god ? `${poss(e.god)} favor counts as ${e.n} higher for ${e.hours} hours` : e.n ? `${e.ar} +${e.n} for ${e.hours} hours` : "it fills you, nothing more";
 /** Eat the dish in your hand. */
+/** The dishes that mend (Vitality, +1 a quality step): broths, herbs, honey and milk, the healer's own fare. Most food only strengthens. */
+const MEND_DISH: Record<string, number> = { dish_dittany: 5, dish_tisane: 3, dish_rosehips: 2, dish_melikraton: 2, dish_kakavia: 2, dish_sagemeat: 2, dish_kykeon: 2, dish_blackbroth: 2, dish_heroroast: 2, dish_chickfennel: 2, dish_breadmilk: 1, dish_oinomeli: 1, dish_venison: 1 };
 function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
   s.qty--; if (s.qty <= 0) G.data.slots[i] = null; G.data.ateAt = G.absHour;
-  const v0 = G.data.vitality; G.heal(3 + 3 * q);
-  if (e.n) G.eatMeal(id, e); G.addFatigue(-(4 + 4 * q)); SOUND.sfx("pickup");
+  /* Food is for strength (two good meals see you through a day's work); a few dishes also mend, a little (MEND_DISH). */
+  const plain = ["Bread", "Cheese", "Maza", "meal_plain", "dish_rations", "dish_roadbread"].includes(id), energy = plain ? 15 + 5 * q : 22 + 8 * q;
+  const v0 = G.data.vitality; if (MEND_DISH[id]) G.heal(MEND_DISH[id] + (q - 1));
+  if (e.n) G.eatMeal(id, e); G.addFatigue(-energy); SOUND.sfx("pickup");
   if (th("nourish")) for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = Math.min(G.essenceMax[k], G.essence[k] + 2); // Nourishing Presence
-  G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${4 + 4 * q}.)`);
+  G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${energy}.)`);
 }
 
 function give(id: string, qty: number, q?: number, sound: "pickup" | "grab" = "pickup"): string {
@@ -3239,7 +3246,8 @@ abstract class PlayScene extends Phaser.Scene {
       for (const o of this.placedObjs) if (o.p.id === "Campfire") this.showFire(o);
       if (G.data.weather === "rain" && this.scene.key === "Farm") { const f = this as unknown as FarmScene; for (const [k, v] of Object.entries(G.data.ground)) if (v === "tilled") { const [x, y] = k.split(",").map(Number); f.setGround(x, y, "wet"); } } // rain soaks the tilled soil
       // Slow healing while awake (a longer jump in time is sleep, which heals by itself).
-      const h = G.absHour; if (this.lastHealAt >= 0 && h > this.lastHealAt && h - this.lastHealAt < 2 && (!this.paused || ui(this).working)) G.heal((h - this.lastHealAt) * G.vitalityMax / 96 * (1 + 0.25 * G.boon("Apollo")) * (G.grace("Ares") >= 4 && this.time.now - this.hurtAt > 30000 ? 4 : 1)); // War-Touched: quick recovery this.lastHealAt = h;
+      const h = G.absHour; if (G.grace("Ares") >= 4 && this.time.now - this.hurtAt > 30000 && this.lastHealAt >= 0 && h > this.lastHealAt && h - this.lastHealAt < 2 && (!this.paused || ui(this).working)) G.heal((h - this.lastHealAt) * G.vitalityMax / 24); /* (wounds don't close by themselves while you're up: only Ares' War-Touched do) */
+      this.lastHealAt = h;
     }
     if (!this.spearChecked) { // your spear, if it lies where you left it
       this.spearChecked = true;
@@ -3475,6 +3483,7 @@ abstract class PlayScene extends Phaser.Scene {
   landed(fish: FishDef, ok: boolean, perfect: boolean) {
     if (!ok) { this.endFishing(fish.hits >= 4 ? "Something big tears free and is gone, line and all thrashing. Next time." : "It slips the hook and is gone."); return; }
     const q = Math.min(3, (perfect ? 2 : 1) + (G.boon("Poseidon") >= 4 ? 1 : 0));
+    if (G.selectedItem?.id === "rod") G.wearHeld();
     const first = G.lore(fish.id.toLowerCase()) < 1;
     G.learnTo(fish.id.toLowerCase(), 1);
     G.note("fish"); G.note(`fish:${fish.id}`);
@@ -3603,7 +3612,7 @@ abstract class PlayScene extends Phaser.Scene {
    */
   knockoutLosses(): string {
     const fell: Record<string, number> = {}, gone: Record<string, number> = {};
-    const filled = () => G.data.slots.map((sl, i) => ({ sl, i })).filter((o) => o.sl && o.sl.qty > 0) as { sl: { id: string; qty: number; q?: number }; i: number }[];
+    const filled = () => G.data.slots.map((sl, i) => ({ sl, i })).filter((o) => o.sl && o.sl.qty > 0) as { sl: { id: string; qty: number; q?: number; w?: number }; i: number }[];
     const take = (o: { sl: { id: string; qty: number }; i: number }) => { o.sl.qty -= 1; if (o.sl.qty <= 0) G.data.slots[o.i] = null; };
     const nLost = Math.floor(Math.random() * 3), nDrop = 1 + Math.floor(Math.random() * 6);
     for (let k = 0; k < nLost; k++) {
@@ -3616,7 +3625,7 @@ abstract class PlayScene extends Phaser.Scene {
       const o = pick(can); take(o);
       let x = this.player.x, y = this.player.y + 6;
       for (let t = 0; t < 8; t++) { const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 30, tx = this.player.x + Math.cos(a) * r, ty = this.player.y + 6 + Math.sin(a) * r * 0.7; if (this.openGround(tx, ty) && this.depthAt(tx, ty) < 2) { x = tx; y = ty; break; } }
-      this.leaveOnGround(o.sl.id, 1, o.sl.q, x, y);
+      this.leaveOnGround(o.sl.id, 1, o.sl.q, x, y, o.sl.w);
       fell[o.sl.id] = (fell[o.sl.id] ?? 0) + 1;
     }
     if (G.data.light.on && G.count(G.data.light.which ?? "Torch") <= 0) G.data.light.on = false;
@@ -4637,7 +4646,7 @@ abstract class PlayScene extends Phaser.Scene {
   aimGfx!: Phaser.GameObjects.Graphics;
   cooldown = 0;
   arrows: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Rectangle; sx: number; sy: number; lx: number; ly: number; t: number; T: number; h: number; from?: Animal; spear?: boolean; ammo?: string }[] = [];
-  pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; from?: string; lm?: number; /** set down from your pack: remembered in the save */ left?: DroppedThing; /** an errand's lost thing: unseen till you come near */ hidden?: boolean; /** don't pick it up again until you've stepped away */ hold?: boolean }[] = [];
+  pickups: { id: string; qty: number; img: Phaser.GameObjects.Image; q?: number; w?: number; from?: string; lm?: number; /** set down from your pack: remembered in the save */ left?: DroppedThing; /** an errand's lost thing: unseen till you come near */ hidden?: boolean; /** don't pick it up again until you've stepped away */ hold?: boolean }[] = [];
   get canHunt() { return true; }
 
   /** Where the pointer is in the world, pulled in to the bow's range (or the spear's). */
@@ -6995,24 +7004,24 @@ abstract class PlayScene extends Phaser.Scene {
     let x = this.player.x + f[0] * 10, y = this.player.y + 6 + f[1] * 8;
     if (!this.openGround(x, y)) { x = this.player.x; y = this.player.y + 6; }
     sl.qty -= n; if (sl.qty <= 0) G.data.slots[i] = null;
-    this.leaveOnGround(sl.id, n, sl.q, x, y);
+    this.leaveOnGround(sl.id, n, sl.q, x, y, sl.w);
     G.say(`You set down ${n > 1 ? `${n} × ` : ""}${ITEMS[sl.id].name.toLowerCase()}. It will lie here till you pick it up (walk over it).`);
     return true;
   }
 
   /** Lay something on the ground here (at x, y, or at your feet), remembered in the save till you pick it up; not picked straight back up. */
-  leaveOnGround(id: string, n: number, q?: number, x?: number, y?: number) {
+  leaveOnGround(id: string, n: number, q?: number, x?: number, y?: number, w?: number) {
     if (x === undefined || y === undefined) {
       const f = ([[0, 1], [-1, 0], [1, 0], [0, -1]] as const)[this.facing];
       x = this.player.x + f[0] * 10; y = this.player.y + 6 + f[1] * 8;
       if (!this.openGround(x, y)) { x = this.player.x; y = this.player.y + 6; }
     }
     const key = this.groundKey(), list = ((G.data.dropped ??= {})[key] ??= []);
-    const same = list.find((d) => d.id === id && d.q === q && Math.hypot(d.x - x!, d.y - y!) < 6);
+    const same = w === undefined ? list.find((d) => d.id === id && d.q === q && d.w === undefined && Math.hypot(d.x - x!, d.y - y!) < 6) : undefined;
     if (same) { same.qty += n; const p = this.pickups.find((pp) => pp.left === same); if (p) { p.qty = same.qty; p.hold = true; } return; }
-    const d: DroppedThing = { id, qty: n, q, x: Math.round(x), y: Math.round(y) };
+    const d: DroppedThing = { id, qty: n, q, x: Math.round(x), y: Math.round(y), ...(w !== undefined ? { w } : {}) };
     if (list.length >= 60) { const old = list.shift()!; const p = this.pickups.find((pp) => pp.left === old); if (p) { p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1); } }
-    list.push(d); this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); const p = this.pickups[this.pickups.length - 1]; p.left = d; p.hold = true;
+    list.push(d); this.dropItem(d.id, d.qty, d.x, d.y, undefined, d.q); const p = this.pickups[this.pickups.length - 1]; p.left = d; p.hold = true; p.w = w;
   }
 
   dropItem(id: string, qty: number, x: number, y: number, tex?: string, q?: number, from?: string) {
@@ -7027,7 +7036,7 @@ abstract class PlayScene extends Phaser.Scene {
       const dist = Math.hypot(p.img.x - this.player.x, p.img.y - (this.player.y + 4));
       if (p.hold) { if (dist > 20) p.hold = false; continue; } // just set down: step away first
       if (dist > 12) continue;
-      const left = G.addItem(p.id, p.qty, p.q);
+      const left = G.addItem(p.id, p.qty, p.q, p.w ?? p.left?.w);
       if (left === p.qty) continue; // no room
       SOUND.sfx("grab");
       { const e = errandOn(); if (e && e.kind === "lost" && p.id === e.item) { e.state = "found"; G.say(`It's ${poss(e.from.name)} ${errandWhat(e)}. Take it back to ${e.from.type === "road" ? "the inn, where they said they'd wait" : e.from.name}.`); p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1); continue; } }
@@ -8606,7 +8615,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -17947,7 +17956,7 @@ class WildScene extends PlayScene {
     const nx = G.data.wx + dx, ny = G.data.wy + dy;
     // The road wears on you: a stadion walked costs a little Energy, less to a seasoned traveler (Aiolos).
     if (!this.boat && !this.riding && !this.pet?.riding) {
-      const c = stadionCost();
+      const c = stadionCost(); G.wearWorn("feet", FOOT_WEAR); /* (the road wears your soles) */
       if (c > 0) { G.addFatigue(c); if (!stadionTold) { stadionTold = true; G.say(`A stadion walked: the road wears on you a little (Energy −${Math.round(c * 10) / 10}). Aiolos lightens it; a horse or a boat spares it.`); } }
     }
     this.remember();
@@ -20002,7 +20011,8 @@ class UIScene extends Phaser.Scene {
       "Your flaws: your Hamartia weakens you when its trouble comes (a day without love, a fight lost, a place left unexplored, too long at home...): −1 to every check and slower Essence until its need is met or, for most, the next dawn. The HUD says so, and P says what mends it. Your Astheneia, if it is one of the body's, makes some blows cost 1 more Vitality (arrows in the rain, blades with coin at your belt...).",
       "Bees: make a beehive at the workbench (fiber, clay, wax, wood) and set it on your land; it stands empty until you hive a swarm in it. Swarms come only in spring: at a bee tree in the wild, when your own bees swarm (a cluster by the hive, for one day), or bought from a beekeeper's farm. You need a basket to carry one; a lit torch's smoke calms them; hive it the same day. First comb ten days after.",
       "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
-      "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. Food, sleep and time heal it.",
+      "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. A night's sleep closes only a little of it (1): remedies, the healer's kit and dishes that mend (broths, herbs, honey and milk) heal the rest. Food is mostly for Energy: two good meals see you through a day's work.",
+      "Tools, weapons, armor and footwear wear with use: you see it only as they grow rough, then nearly worn out, and then they break. Mend them at the forge, the workbench or the loom (some of what they were made from, and a good Techne roll).",
     ], [
       "THE HOMESTEAD",
       "Hoe tills (right click rakes bare tilled soil back to grass), the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
@@ -20513,7 +20523,7 @@ class UIScene extends Phaser.Scene {
   fillSlot(cell: Cell, i: number) {
     const s = G.data.slots[i];
     if (!s) { cell.icon.setVisible(false); if (cell.qty.text) cell.qty.setText(""); if (cell.star.text) cell.star.setText(""); return; }
-    cell.icon.setVisible(true).setFrame(s.id);
+    cell.icon.setVisible(true).setFrame(wearFrame(s.id, s.w));
     if (s.q === 3) { if (cell.icon.tintTopLeft !== 0xffe28a) cell.icon.setTint(0xffe28a); } else if (cell.icon.isTinted) cell.icon.clearTint(); // excellent work has a golden sheen
     cell.qty.setText(ITEMS[s.id].kind !== "tool" ? String(s.qty) : s.id === "jar" ? `${G.data.jarWater}` : "");
     // Only touch the star when it changes: restyling text every frame is costly and can fail in WebGL.
@@ -22867,6 +22877,7 @@ class UIScene extends Phaser.Scene {
     // Tool work at the forge shows only while there's a better edge to give it.
     const list = RECIPES.filter((r) => (r.at ?? "hand") === at && (!r.upgrade || G.toolLevel(r.out) < r.upgrade));
     if (at === "dyevat") list.push(...UIScene.garmentDyes());
+    list.unshift(...UIScene.mendRows(at));
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 600, textW = w - 64 - 30;
     const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0; // rebuilt after making something: stay where you were
@@ -22897,7 +22908,7 @@ class UIScene extends Phaser.Scene {
     const sc = this.makeScroll(root, x0, y0 + top, w - 14, rowsH + 4, keep), rows = sc.content;
     let y = 0;
     for (const { r, ok, t, dsc, h: rh } of made) {
-      rows.add(this.add.image(34, y + 16, "items", r.out).setScale(2));
+      rows.add(this.add.image(34, y + 16, "items", r.mend ? wearFrame(r.out, r.mend.worn !== undefined ? G.data.wornW?.[r.mend.worn as WearSlot] : G.data.slots[r.mend.i ?? -1]?.w) : r.out).setScale(2));
       if (r.dye) rows.add(this.add.rectangle(46, y + 26, 8, 8, Phaser.Display.Color.HexStringToColor(r.dye).color).setStrokeStyle(1, 0x1f1712));
       t.setY(y); dsc.setY(y + t.height + 3);
       rows.add([t, dsc]);
@@ -22908,6 +22919,32 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + h - 26, `${at === "hand" ? "C" : "E"} or Esc to close${more ? "   ·   wheel or arrow keys to scroll" : ""}${list.some((r) => r.quality) ? "   ·   ★ quality depends on your hands" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
+  /**
+   * Mending (wear.ts): a row for each thing you carry or wear that has visibly worn (rough, or nearly worn out) and is
+   * mended at this station. Some of what it was made from, and a Techne roll; fail, and what you put in is spent.
+   */
+  static mendRows(at: Station): (typeof RECIPES)[number][] {
+    const out: (typeof RECIPES)[number][] = [], word = ["", "rough", "nearly worn out"];
+    G.data.slots.forEach((s, i) => { if (!s || !wears(s.id) || !wearLook(s.w)) return; const m = mendOf(s.id); if (m.at !== at) return;
+      out.push({ out: s.id, qty: 0, needs: m.needs, at, label: `Mend your ${ITEMS[s.id].name.toLowerCase()} (${word[wearLook(s.w)]})`, desc: "Work it back into good order: a Techne roll. If it goes wrong, what you put in is spent.", mend: { i } }); });
+    for (const sl of WEAR_SLOTS) { const id = G.data.worn[sl], w = G.data.wornW?.[sl]; if (!id || !wears(id) || !wearLook(w)) continue; const m = mendOf(id); if (m.at !== at) continue;
+      out.push({ out: id, qty: 0, needs: m.needs, at, label: `Mend the ${ITEMS[id].name.toLowerCase()} you wear (${word[wearLook(w)]})`, desc: "Work it back into good order: a Techne roll. If it goes wrong, what you put in is spent.", mend: { worn: sl } }); }
+    return out;
+  }
+  /** Mend it: a d12 at or under Techne, the craft's Expertise and Hephaestus' boon (and a little for trying again). */
+  mendThing(r: (typeof RECIPES)[number]) {
+    if (labor(EFFORT.station, 3, "Techne") === null) return;
+    const m = mendOf(r.out), name = ITEMS[r.out].name.toLowerCase(), need = Math.max(1, Math.min(11, (G.data.aretai.Techne ?? 3) + G.ex(m.ex) + G.boon("Hephaestus") - wk())), roll = d12();
+    for (const [id, n] of needsOf(r)) UIScene.takeNear(id, n);
+    G.practice(m.ex, 3);
+    const ok = roll <= need || (globalThis as { CRAFT_SURE?: boolean }).CRAFT_SURE;
+    if (ok) {
+      if (r.mend?.worn !== undefined) delete (G.data.wornW ??= {})[r.mend.worn as WearSlot];
+      else { const s = G.data.slots[r.mend?.i ?? -1]; if (s && s.id === r.out) delete s.w; }
+      SOUND.sfx("find"); G.say(`You work at your ${name} until it's sound again: ${roll <= Math.ceil(need / 2) ? "good as new, better even" : "good for a long while yet"}. (Techne d12 ${roll}, needed ${need} or under${exTag(m.ex)})`);
+    } else { SOUND.sfx("fumble"); G.say(`You work at your ${name}, but it won't come right: the mending doesn't hold, and what you put into it is spent. (Techne d12 ${roll}, needed ${need} or under${exTag(m.ex)}. Try again with more.)`); }
+    this.buildCraft();
+  }
   /** At the dye vat: a row for each color, for each thing you wear that takes a dye. */
   static garmentDyes(): (typeof RECIPES)[number][] {
     const out: (typeof RECIPES)[number][] = [];
@@ -22958,6 +22995,7 @@ class UIScene extends Phaser.Scene {
     }
   }
   makeRecipe(r: (typeof RECIPES)[number]) {
+    if (r.mend) { this.mendThing(r); return; }
     const heavy = r.at && r.at !== "hand";
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
     // Clumsy hands spoil the work: a d12 over Techne + 7 (Hephaestus' favor helps). Half the stuff is wasted, rounded down; nothing made.
@@ -23656,7 +23694,7 @@ class UIScene extends Phaser.Scene {
         const box = this.add.rectangle(cx, cy, cell - 4, cell - 4, 0x2c221a).setStrokeStyle(1, 0x5e4a36);
         root.add(box);
         const s = arr[i]; if (!s) continue;
-        root.add(this.add.image(cx, cy - 2, "items", s.id).setScale(2));
+        root.add(this.add.image(cx, cy - 2, "items", wearFrame(s.id, s.w)).setScale(2));
         if (s.qty > 1) root.add(this.add.text(cx + 16, cy + 16, `${s.qty}`, { ...font, fontSize: "11px" }).setOrigin(1, 1));
         if (s.q && s.q > 1) root.add(this.add.text(cx - 16, cy - 18, "★", { ...font, fontSize: "11px", color: s.q === 3 ? "#f2c14e" : "#d8d8e0" }));
         box.setInteractive({ useHandCursor: true }).on("pointerover", () => { box.setStrokeStyle(2, 0xf2c14e); hint.setText(`${s.q && s.q > 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name} × ${s.qty}`); })
@@ -24132,7 +24170,7 @@ class UIScene extends Phaser.Scene {
     const heldId = this.held !== null ? G.data.slots[this.held]?.id : undefined, fits = heldId && WEAR[heldId] ? WEAR[heldId].slot : null;
     for (const w of this.inv!.worn) {
       const id = G.data.worn[w.slot];
-      w.icon.setVisible(!!id); if (id) w.icon.setFrame(id);
+      w.icon.setVisible(!!id); if (id) w.icon.setFrame(wearFrame(id, G.data.wornW?.[w.slot]));
       w.bg.setStrokeStyle(fits === w.slot ? 3 : 2, fits === w.slot ? 0xf2c14e : 0x8a6a3a);
     }
     const g = G.gear, pen = [g.aiolos ? `Aiolos ${g.aiolos}` : "", g.stealth ? `Stealth ${g.stealth}` : "", g.wildStealth ? `Stealth +${g.wildStealth} in the wild` : "", g.intim ? `Intimidation +${g.intim}` : "", g.ourania ? `Ourania ${g.ourania}` : ""].filter(Boolean).join(" · ");
@@ -24339,7 +24377,7 @@ class UIScene extends Phaser.Scene {
         if (!pay(r.cost())) continue;
         r.run({ mastery, homeCap }); tally[r.name] = (tally[r.name] ?? 0) + 1;
       }
-      if (!spent) G.heal(G.vitalityMax / 4);
+      if (!spent) G.heal(2); /* (a day's rest: a little more than a night) */
       G.addFatigue(Math.min(70, spent * 2.5));
       if ((G.data.goats ?? []).length && Math.random() < 0.06 && !(G.data.boundShade?.to === "farm")) foxes++; // driven off at dusk
       night();
@@ -24490,7 +24528,7 @@ class UIScene extends Phaser.Scene {
         for (const e of ELEMS) { pools[e] -= c[e] ?? 0; spent += c[e] ?? 0; }
         done.push(r.run({ mastery, homeCap }));
       }
-      if (!done.length) { G.heal(G.vitalityMax / 4); done.push("A quiet day at home, resting. (Vitality healed a little.)"); }
+      if (!done.length) { G.heal(2); done.push("A quiet day at home, resting. (Vitality +2.)"); }
       lines.push(`${G.dateLabel().split(" · ")[0]}:`, ...done.map((t) => `  ${t}`), "");
       G.addFatigue(Math.min(70, spent * 2.5)); // the day's labor, slept off tonight
       // A fox at the fold, at dusk: the routine breaks off and you're out there.

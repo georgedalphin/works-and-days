@@ -512,7 +512,8 @@ export type Station = "hand" | "workbench" | "kiln" | "loom" | "press" | "forge"
 export const STATION_NAME: Record<Station, string> = { hand: "Handwork", workbench: "The workbench", kiln: "The kiln", loom: "The loom", press: "The press", forge: "The forge", dyevat: "The dye vat" };
 /** A recipe. `upgrade` raises a tool you carry to that level instead of making a new thing. */
 export const RECIPES: { out: string; qty: number; needs: [string, number][]; desc: string; at?: Station; quality?: boolean; upgrade?: number;
-  /** A dye vat row that colors something you wear (out is the garment), with its own label. */ dye?: string; label?: string }[] = [
+  /** A dye vat row that colors something you wear (out is the garment), with its own label. */ dye?: string; label?: string;
+  /** A row that mends something worn (wear.ts): a pack slot, or a place you wear things. */ mend?: { i?: number; worn?: string } }[] = [
   { out: "Arrow", qty: 4, needs: [["Wood", 1], ["Stone", 1]], desc: "Shafts from wood, points knapped from stone." },
   { out: "bow", qty: 1, needs: [["Wood", 4], ["Fiber", 3]], desc: "A hunting bow of seasoned wood, strung with twisted fiber." },
   { out: "Arrow", qty: 6, needs: [["Wood", 1], ["Obsidian", 1]], desc: "Obsidian points: keener, and more of them." },

@@ -5,6 +5,7 @@ import { th, thUse, newThaum } from "./thaumata";
 import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { KEEP_EX } from "./threadkit";
 import { dreamFor } from "./dreams";
+import { WEARS, wears, RECIPES_MADE } from "./wear";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE, ASTHENEIAI } from "./creation";
@@ -56,7 +57,7 @@ export interface PersesRec {
   /** How it ended: brought home, given up to the king's judgment, or sent off on his own. */
   end?: "home" | "judged" | "gone";
 }
-export interface Slot { id: string; qty: number; q?: number } // q: quality 1-3 for produce
+export interface Slot { id: string; qty: number; q?: number; /** wear left, 0–100 (wear.ts); none is new */ w?: number } // q: quality 1-3 for produce
 export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean }
 /** What a young farmer already knows on the first day. */
 /** What the gods notice, and how much (state.ts merit): [points, why, god, once-a-day key]. 30 points make a gift of Ambrosia. */
@@ -125,7 +126,7 @@ export const SHELF_SIZE = 12;
 export const STORAGE = new Set(["Chest", "Shelves"]);
 
 /** Something you set down and left lying (PlayScene.dropFromPack). */
-export interface DroppedThing { id: string; qty: number; q?: number; x: number; y: number }
+export interface DroppedThing { id: string; qty: number; q?: number; x: number; y: number; w?: number }
 
 /** A shade's plea: where it walks (screen key) and its name, what it asked, by when (day number), and how it stands. */
 export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" | "ring"; item?: string; bones?: [number, number]; due: number; state: "asked" | "atrest" | "failed" | "slain" }
@@ -223,6 +224,8 @@ export interface SaveData {
   satyrHeap?: string[];
   /** The quality of what you wear, by slot (3: excellent, +1 armor where it covers). */
   wornQ?: Partial<Record<import("./gear").WearSlot, number>>;
+  /** Wear left on what you wear (wear.ts). */
+  wornW?: Partial<Record<import("./gear").WearSlot, number>>;
   /** Things set down from your pack, by place (a screen key or a scene), till you pick them up. */
   dropped?: Record<string, DroppedThing[]>;
   /** The day each scrying glass (BlackMirror, SeerCrystal) was last used. */
@@ -653,11 +656,12 @@ export class GameState {
     const old = this.data.worn[d.slot], wq = (this.data.wornQ ??= {});
     // take it from the slot in hand if that's it (keeping its quality), else the first
     const i = this.data.slots[this.data.selected]?.id === id ? this.data.selected : this.data.slots.findIndex((s) => s?.id === id);
-    const sl = this.data.slots[i]!, q = sl.q, oldQ = wq[d.slot];
+    const sl = this.data.slots[i]!, q = sl.q, oldQ = wq[d.slot], ww = (this.data.wornW ??= {}), w = sl.w, oldW = ww[d.slot];
     sl.qty -= 1; if (sl.qty <= 0) this.data.slots[i] = null;
-    if (old === "Pack") { const why = this.packOff(); if (why) { this.addItem(id, 1, q); return why; } }
-    if (old && this.addItem(old, 1, oldQ) > 0) { this.addItem(id, 1, q); if (old === "Pack") this.packOn(); return "Your pack is too full to take off what you're wearing."; }
+    if (old === "Pack") { const why = this.packOff(); if (why) { this.addItem(id, 1, q, w); return why; } }
+    if (old && this.addItem(old, 1, oldQ, oldW) > 0) { this.addItem(id, 1, q, w); if (old === "Pack") this.packOn(); return "Your pack is too full to take off what you're wearing."; }
     this.data.worn[d.slot] = id; if (q) wq[d.slot] = q; else delete wq[d.slot];
+    if (w !== undefined) ww[d.slot] = w; else delete ww[d.slot];
     if (id === "Pack") this.packOn();
     return null;
   }
@@ -666,8 +670,9 @@ export class GameState {
     const id = this.data.worn[slot]; if (!id) return null;
     const wq = (this.data.wornQ ??= {});
     if (id === "Pack") { const why = this.packOff(); if (why) return why; }
-    if (this.addItem(id, 1, wq[slot]) > 0) { if (id === "Pack") this.packOn(); return "Your pack is full."; }
-    this.data.worn[slot] = null; delete wq[slot];
+    const ww = (this.data.wornW ??= {});
+    if (this.addItem(id, 1, wq[slot], ww[slot]) > 0) { if (id === "Pack") this.packOn(); return "Your pack is full."; }
+    this.data.worn[slot] = null; delete wq[slot]; delete ww[slot];
     return null;
   }
   /** The traveler's pack on your back: its ten places join yours, with whatever was left in them. */
@@ -696,9 +701,9 @@ export class GameState {
     if (left > 0) this.spill?.(id, left, q);
     return left;
   }
-  addItem(id: string, qty: number, q?: number): number {
+  addItem(id: string, qty: number, q?: number, w?: number): number {
     const def = ITEMS[id];
-    const stacks = def && def.kind !== "tool";
+    const stacks = def && def.kind !== "tool" && !wears(id); /* (what wears is carried one by one, each with its own wear) */
     if (stacks) {
       for (const s of this.data.slots) {
         if (qty <= 0) break;
@@ -706,7 +711,7 @@ export class GameState {
       }
     }
     for (let i = 0; i < this.data.slots.length && qty > 0; i++) {
-      if (!this.data.slots[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; this.data.slots[i] = q ? { id, qty: add, q } : { id, qty: add }; qty -= add; }
+      if (!this.data.slots[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; this.data.slots[i] = q ? { id, qty: add, q } : { id, qty: add }; if (w !== undefined && w < 100) this.data.slots[i]!.w = w; qty -= add; }
     }
     // What the pack can't hold goes into the panniers of a donkey walking with you.
     const donkey = qty > 0 ? this.data.beasts?.find((b) => b.kind === "donkey" && b.follow && b.pack) : undefined;
@@ -720,6 +725,29 @@ export class GameState {
   }
 
   /** Take up to qty of an item. Returns how many were taken. */
+  /** Use wears the thing in hand (a swing, a stroke, a shot): a little, more or less (wear.ts). It may break. */
+  wearHeld(mult = 1) { const i = this.data.selected, s = this.data.slots[i]; if (s && WEARS[s.id]) this.wearSlot(i, WEARS[s.id] * mult); }
+  /** Wear on the thing in a pack slot. Excellent work, and a reworked tool, last longer. */
+  wearSlot(i: number, amt: number) {
+    const s = this.data.slots[i]; if (!s || !wears(s.id)) return;
+    s.w = Math.max(0, (s.w ?? 100) - amt * (0.5 + Math.random()) * (s.q === 3 ? 0.7 : 1) * (this.toolLevel(s.id) >= 2 ? 0.7 : 1));
+    if (s.w <= 0) { s.qty -= 1; if (s.qty <= 0) this.data.slots[i] = null; else delete s.w; this.broke(s.id); }
+  }
+  /** Wear on something you wear (a blow taken, a stadion walked). */
+  wearWorn(slot: import("./gear").WearSlot, amt: number) {
+    const id = this.data.worn[slot]; if (!id || !wears(id)) return;
+    const ww = (this.data.wornW ??= {}), wq = (this.data.wornQ ??= {});
+    const w = Math.max(0, (ww[slot] ?? 100) - amt * (0.5 + Math.random()) * (wq[slot] === 3 ? 0.7 : 1));
+    if (w > 0) { ww[slot] = w; return; }
+    this.data.worn[slot] = null; delete ww[slot]; delete wq[slot]; this.broke(id, true);
+  }
+  /** It's gone: a tool's reworking with it. */
+  broke(id: string, worn = false) {
+    if (this.count(id) <= 0 && this.data.tools[id]) delete this.data.tools[id];
+    const n = ITEMS[id]?.name.toLowerCase() ?? id, remake = RECIPES_MADE.has(id) ? " It can be made anew." : "";
+    this.say(worn ? (id === "Sandals" || id === "Boots" ? `Your ${n} wear through and fall apart.${remake}` : `Your ${n} gives way at last, and falls apart.${remake}`)
+      : ["bow", "Sling", "rod", "Crook", "Club"].includes(id) ? `Your ${n} snaps. It's done for.${remake}` : `Your ${n} breaks: the blade comes off the haft, and it's done for.${remake}`);
+  }
   removeItem(id: string, qty: number): number {
     let taken = 0;
     const s = this.data.slots;
@@ -1187,7 +1215,7 @@ export class GameState {
     for (const f of this.data.friends ?? []) {
       if (f.role === "follow") continue;
       if (f.nymph) { // a nymph wife: her own morning gift, from her place by your door
-        this.heal(this.vitalityMax / 4);
+        this.heal(1);
         const away = f.nymph === "nereid" && this.dayNumber % 7 >= 5;
         const g: Record<string, [string, number, string]> = { dryad: ["Honey", 1, "left honey from her tree's bees on the doorstep"], naiad: ["Milk", 1, "drew you the coldest water of the well, and a cup of milk beside it"], nereid: ["Salt", 1, "came up from the shore with sea salt in a shell"], oread: ["Thyme", 2, "brought wild thyme down from the hills at dawn"] };
         if (away) notes.push(`${f.name} is with her sisters in the sea today. The house smells faintly of salt.`);
@@ -1203,7 +1231,7 @@ export class GameState {
       else if (c === "bard") { if (this.dayNumber % 7 === 0) { const got = this.untoldWhole; if (got) { this.toldUntold(); this.data.currencies.Kleos += got; this.marked("Kleos", got, `${f.name} sang your deeds at the inns`); notes.push(`${f.name} came back from a week of singing at the inns and the halls: your untold deeds are told now. (+${got} Kleos)`); } else notes.push(`${f.name} came back from the inns. "Do something worth singing, and I'll sing it."`); } }
       else if (c === "hearth") { if (f.from === "hire") this.addFatigue(-10); this.data.tendedHearthDay = this.dateKey; notes.push(`${f.name} swept the house and tended the hearth, with the first portion for Hestia.`); }
       else { const w = TRADE_WORK[f.trade]; if (w?.give) deliver(w.give[0], w.give[1], w.say); else if (w?.fatigue) { this.addFatigue(-w.fatigue); notes.push(`${f.name} ${w.say}.`); } }
-      if (f.role === "spouse") { this.heal(this.vitalityMax / 4); notes.push(`${f.name} brings you warm bread and a cup of milk before the day begins.`); }
+      if (f.role === "spouse") { this.heal(1); this.addFatigue(-15); notes.push(`${f.name} brings you warm bread and a cup of milk before the day begins.`); }
       if (this.blessed("hearth") || this.wreathHas("myrtle")) this.addRel(f.id, 1); // a blessed hearth, a myrtle wreath: the household grows fonder
     }
   }
@@ -1225,9 +1253,10 @@ export class GameState {
     this.data.fatigue -= recovered;
     const v0 = this.data.vitality;
     if (this.data.scene === "House" && !collapsed && !rough && this.grace("Hera") >= 7) this.heal(this.vitalityMax); // Hera's own bed
-    this.heal((hoursSlept / 8) * this.vitalityMax * credit * (hera === 100 ? 2 : hera) * (1 + 0.15 * this.boon("Apollo")) * (1 + 0.05 * comfort) * (this.grace("Apollo") >= 7 ? 2 : 1));
+    /* A night's sleep closes your wounds only a little (1 Vitality; twice that in Apollo's light, or in a bed Hera keeps): healing is the work of remedies, the healer's kit, and dishes that mend. */
+    if (hoursSlept >= 4 && credit >= 0.5) this.heal((this.grace("Apollo") >= 7 ? 2 : 1) * (hera === 100 ? 2 : 1));
     if (drugHeal) this.heal(this.vitalityMax);
-    if (this.crownHas("wheat") || (this.data.scene === "House" && this.wreathHas("wheat"))) this.heal((this.data.vitality - v0) * 0.5); // Demeter's wheat: health
+    if (this.crownHas("wheat") || (this.data.scene === "House" && this.wreathHas("wheat"))) this.heal(1); // Demeter's wheat: health
     const haven = this.data.scene === "House" && th("haven"); if (haven) this.heal(this.vitalityMax * 0.25); // Healing Haven
     const legend = thUse("recovery"); if (legend) { this.heal(this.vitalityMax); this.data.fatigue = 0; } // Legendary Recovery
     const healed = this.data.vitality - v0;
