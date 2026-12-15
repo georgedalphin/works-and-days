@@ -5,7 +5,7 @@ export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
-  | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
+  | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -13,7 +13,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
  */
 export const STEALTH: Partial<Record<Species, number>> = {
   hare: 4, fox: 5, wolf: 4, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
-  snake: 7, tortoise: 4, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
+  snake: 7, hind: 3, tortoise: 4, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
@@ -63,6 +63,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   skeleton: { name: "skeleton", walk: 12, flee: 0, scare: 0, idle: [1.5, 4], body: [8, 5, 4, 11], frameRate: 5, aggression: 6, charge: 36, damage: 10, notice: 96, giveUp: 600, temper: "hunter" },
   empousa: { name: "empousa", walk: 18, flee: 0, scare: 0, idle: [1, 3], body: [8, 5, 4, 11], frameRate: 4, aggression: 6, charge: 74, damage: 12, notice: 110, giveUp: 300, temper: "hunter" },
   // The beasts of the myths, now and then (main.ts spawnMythAnimals, wildlifeTick).
+  hind: { name: "golden hind", walk: 18, flee: 135, scare: 0, idle: [2, 5], body: [10, 4, 3, 11], frameRate: 7, aggression: 0, charge: 0, damage: 0 }, // Artemis' (godthreads): wildlifeTick decides when she bolts
   swan: { name: "swan", walk: 0, flee: 70, scare: 54, idle: [2, 5], body: [8, 4, 4, 10], frameRate: 6, aggression: 0, charge: 0, damage: 0, flies: true }, // Apollo's: rare, on still water
   owl: { name: "owl", walk: 0, flee: 70, scare: 24, idle: [3, 8], body: [5, 4, 5, 8], frameRate: 8, aggression: 0, charge: 0, damage: 0, flies: true }, // Athena's, on a branch at dusk
   dolphin: { name: "dolphin", walk: 0, flee: 0, scare: 0, idle: [9, 9], body: [10, 4, 3, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0 }, // runs beside a boat (wildlifeTick moves it)

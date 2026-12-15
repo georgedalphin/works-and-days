@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, type ThreadRec } from "./godthreads";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
@@ -111,6 +112,12 @@ const TREE_SQUEEZE = 0.3, TREE_BRUSH = 0.85;
 const CLIFF_AIM_DOWN = 0.88, CLIFF_AIM_UP = 1.12;
 /** What strikes from far enough, or high enough, to reach over rock and down a drop (struck). */
 const LONG_REACH = new Set<string>(["hydrahead", "cyclops", "ladon", "drakon"]);
+/** A compass word for a step across the map (x east, y south). */
+function compassWord(dx: number, dy: number): string {
+  const ns = dy < 0 ? "north" : dy > 0 ? "south" : "", ew = dx > 0 ? "east" : dx < 0 ? "west" : "";
+  if (ns && ew && Math.abs(dx) > 2 * Math.abs(dy)) return ew; if (ns && ew && Math.abs(dy) > 2 * Math.abs(dx)) return ns;
+  return ns && ew ? `${ns}-${ew}` : ns || ew || "here";
+}
 /** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
 const ROCK_TILES = new Set<number>([T.STONE, T.BOULDER, T.CLIFF, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.CYCLO, T.COLUMN, T.WALL, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2]);
 /** What has no blood to spill: the dead, spirits, bronze, and things with shells (bloodSplash, bloodPool). */
@@ -124,6 +131,7 @@ const BRIGAND_WEAR: [string, number][] = [["Kynee", 3], ["Sandals", 3], ["Exomis
 const BRIGAND_ODDS: [string, number][] = [["Knife", 3], ["Waterskin", 2], ["Sling", 2], ["Torch", 2], ["Figs", 2], ["Olives", 1], ["Fibula", 2], ["Arrowhead", 2], ["Figurine", 1], ["Amber", 1], ["Cestus", 1], ["OldCoin", 1]];
 /** The gods' own creatures: to kill one angers its god (kill). */
 const HOLY_BEASTS: Record<string, { gods: [string, number][]; said: string; hubris?: number; why?: string }> = {
+  hind: { gods: [["Artemis", -4]], hubris: 2, why: "you killed Artemis' golden hind", said: "The golden hind lies dead, and the light goes out of her coat like a lamp put out. Somewhere a bowstring is drawn. Artemis will not forget this." },
   swan: { gods: [["Apollo", -1]], said: "A swan, Apollo's bird. The god will not love you for it." },
   owl: { gods: [["Athena", -2]], said: "Athena's own bird, dead by your hand. The grey-eyed goddess will remember." },
   peacock: { gods: [["Hera", -2]], said: "Hera's bird, the eyes of Argos in its tail, dead in the grass. Hera is not a goddess who forgives." },
@@ -908,6 +916,7 @@ const teachNear = (rel: number, need: number) => rel >= need - 2 || th("scholar"
 /** A gift lands better with charm: a liked thing is taken as a loved one; a disliked one, you smooth over. */
 function giftCharm(d: number): { d: number; note: string } {
   const out = giftCharm0(d);
+  if (out.d > 0 && G.count("Kestos")) { out.d += 1; out.note += " (Aphrodite's kestos: it lands warmer, +1.)"; }
   if (out.d >= 3) G.moved(0.1, "a gift that was loved"); else if (out.d <= -2) G.moved(0.1, "a gift that fell flat");
   return out;
 }
@@ -7086,7 +7095,7 @@ abstract class PlayScene extends Phaser.Scene {
     const inCover = this.coverFor(this.player.x, this.player.y + 4, this.player.x, this.player.y) === 2;
     if (inCover !== this.inCover) { this.inCover = inCover; this.player.setAlpha(inCover ? 0.72 : 1); } // you, hidden in the brush
     const running = this.dashLvl > 0.3 && this.player.body!.velocity.length() > 80;
-    const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
+    const base = (running ? 1.6 : 1) * (G.patron?.aretai === "Kardia" ? 0.7 : 1) * (G.count("HindHair") ? 0.85 : 1) * Math.max(0.5, 1 - 0.08 * G.boon("Artemis")) * Math.max(0.5, 1 - 0.04 * (G.stealthNow(this.scene.key === "Wild") - 4)) * (SNEAK.on ? sneakMult() : 1);
     PURSUIT.mult = Math.max(0.6, Math.min(1.15, 1 - 0.05 * ((G.data.aretai.Aiolos ?? 3) - 3))); // fleet of foot (Aiolos): chasers give up sooner
     for (const a of this.animals) { a.decide ??= (x) => this.aggressionRoll(x); a.strikes ??= (x) => this.struck(x); a.retreats ??= (x) => this.brokeOff(x); a.offBalanced ??= (x, why) => { if (why === "missed" && Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 140 && this.time.now - this.reelSaid > 15000) { this.reelSaid = this.time.now; G.say(`The ${beast(x.kind)}'s lunge carries it past you: it's off balance! Strike now.`); } }; a.telegraph ??= (x) => { if (Math.hypot(x.sprite.x - this.player.x, x.sprite.y - this.player.y) < 200) { if (x.kind === "snake") SOUND.creature("snake", 1.4); else SOUND.sfx("growl"); } }; }
     const lights = this.animals.some((a) => a.kind === "eidolon") ? this.fireLights() : [];
@@ -7117,6 +7126,130 @@ abstract class PlayScene extends Phaser.Scene {
     if (!this.paused) this.ghostTick(dt); // (after the rest, so the dead have the last word on where they go)
   }
 
+  // ---------------------------------------------------------------- the month's thread (Dec 15: godthreads.ts)
+  /** Aphrodite's thread: the two who quarreled, chosen once a year from the village's households (A sighs; B is proud). */
+  lovers(r: ThreadRec) {
+    if (!r.vars.a) {
+      const hh = villageHouseholds(G.data.seed), rr = rng(G.data.seed ^ (r.year * 7919 + 17));
+      const adults = hh.flatMap((h) => h.members.filter((m) => m.age === "adult" && !(G.data.friends ?? []).some((x) => x.id === m.id)).map((m) => ({ m, h })));
+      const A = adults[Math.floor(rr() * adults.length)], Bs = adults.filter((x) => x.h !== A?.h && x.m.female !== A?.m.female);
+      const B = Bs[Math.floor(rr() * Bs.length)];
+      if (!A || !B) return null;
+      const why = ["a word said in drink at the last festival", "a dance at the harvest she gave to someone else", "his family's talk of a match with a richer house", "a promise to walk out at the new moon, broken without a word", "her brother's quarrel over a boundary stone, that got between them"][Math.floor(rr() * 5)];
+      Object.assign(r.vars, { a: A.m.id, aName: A.m.name, aFem: A.m.female ? 1 : 0, b: B.m.id, bName: B.m.name, bFem: B.m.female ? 1 : 0, why });
+    }
+    const V = r.vars, he = (f: number | string) => (f ? "she" : "he"), him = (f: number | string) => (f ? "her" : "him");
+    return { a: String(V.a), b: String(V.b), A: String(V.aName), B: String(V.bName), aHe: he(V.aFem), bHe: he(V.bFem), aHim: him(V.aFem), bHim: him(V.bFem), why: String(V.why) };
+  }
+  /**
+   * The month's thread, in a talk: what you can say to someone about it (Aphrodite's lovers; Demeter's miller). Called
+   * from the household folk's talk and the named villagers' talk; adds its options to theirs.
+   */
+  threadTalk(who: string, opts: { label: string; fn: () => void }[], again: (t: string) => void) {
+    threadEnsure(G);
+    const t = threadNow(G); if (!t) return;
+    const { r } = t, ready = threadReady(G), today = G.dayNumber;
+    if (r.id === "aphrodite_well") {
+      const L = this.lovers(r); if (!L) return;
+      if (who === L.a && r.stage === 0) opts.push({ label: "You seem far away today", fn: () => {
+        threadStep(G, 1, 1);
+        again(`${L.A} looks over toward the far side of the square, and away again. "Is it so plain? ...It's ${L.B}. We were going to be married, everyone thought so. Then ${L.why}, and now ${L.bHe} won't look at me. I won't go begging." A pause. "Would you... find out, if ${L.bHe} still thinks of me at all? Not from me. Just find out."\n\n(Aphrodite's month: a thread to follow, if you like. Your quests, O, keep track.)`);
+      } });
+      if (who === L.b && r.stage === 1) opts.push({ label: `Speak to ${L.B} of ${L.A}`, fn: () => {
+        if (!ready) { again(`${L.B} is in no mood today. "If it's about ${L.A}, I've nothing to say." Maybe tomorrow.`); return; }
+        threadStep(G, 2);
+        again(`${L.B} goes very still. "${L.A} sent you? No. ${L.A} wouldn't." A long breath. "Every spring at the wedding grove ${L.aHe} wore a crown of myrtle I'd made. If ${L.aHe} meant it, if ${L.aHe} were sorry, ${L.aHe}'d send me myrtle back. That's all. That's how I'd know."`);
+      } });
+      if (who === L.a && r.stage === 2) opts.push({ label: G.count("Myrtle") ? `Give ${L.A} a sprig of myrtle` : `Tell ${L.A} what ${L.B} said`, fn: () => {
+        if (!G.count("Myrtle")) { again(`"Myrtle." ${L.A} laughs, and nearly cries. "Of course. I'd forgotten." ${L.aHe[0].toUpperCase() + L.aHe.slice(1)} looks at you. "I've none, and I can't be seen hunting for it, the whole village would know by noon. Myrrhine keeps it for brides' crowns. It grows in the garden shrines, and the wedding groves out in the country. Would you?"`); return; }
+        G.removeItem("Myrtle", 1); threadStep(G, 3);
+        again(`${L.A} turns the sprig over and over, then sits down on the step and plaits it into a little crown, quick and sure, as if ${L.aHe}'d done it a hundred times. "Give ${L.bHim} this. And say: the well, at dusk. Tomorrow, or the day after, or whenever ${L.bHe} likes. I'll be there every evening till ${L.bHe} comes."`);
+      } });
+      if (who === L.b && r.stage === 3) opts.push({ label: `Give ${L.B} the myrtle crown`, fn: () => {
+        threadStep(G, 4, 1);
+        again(`${L.B} takes the little crown in both hands and doesn't say anything for a while. Then: "The well. At dusk." ${L.bHe[0].toUpperCase() + L.bHe.slice(1)} almost smiles. "Not tonight: I'd look too eager. Tomorrow." A glance at you. "You'll come too? In case we both say something stupid."`);
+      } });
+      if ((who === L.a || who === L.b) && r.stage === 4) opts.push({ label: "About the well at dusk", fn: () => again(ready ? `"At dusk, at the well," ${who === L.a ? L.A : L.B} says, and looks away, flushed.` : `"Tomorrow, at dusk," ${who === L.a ? L.A : L.B} says. "Not tonight."`) });
+      return;
+    }
+    if (r.id === "demeter_mysteries" && who === "theron") {
+      if (r.stage === 0) opts.push({ label: "You look grim, Theron", fn: () => {
+        threadStep(G, 1);
+        again(`"Grim? I'm ruined, near enough." Theron opens his hand: a fistful of seed-corn, black-streaked, smelling of damp. "Rust. The whole store of next year's seed. And the Mysteries coming, when Demeter looks hardest at those who keep her gifts." He looks at you. "Good seed's what I need. Five measures of grain, millet or wheat or barley, fine stuff, the best you've grown. Do that, and you can walk down to Eleusis with us for the Mysteries, if you'd be initiated. A farmer should be."\n\n(Demeter's month: a thread to follow, if you like. Your quests, O, keep track.)`);
+      } });
+      if (r.stage === 1) { const n = fineGrain(G); opts.push({ label: n >= 5 ? "Give Theron five measures of fine grain" : `About Theron's seed-corn (fine grain: ${n} of 5)`, fn: () => {
+        if (n < 5) { again(`"Fine grain, mind, not the sweepings. Five measures." He sighs. "Demeter's month. She'll see it comes right, if it's meant to."`); return; }
+        let left = 5; for (const sl of G.data.slots) { if (!left) break; if (sl && GRAINS_FINE.includes(sl.id) && (sl.q ?? 1) >= 2) { const k = Math.min(left, sl.qty); sl.qty -= k; left -= k; } }
+        G.data.slots = G.data.slots.map((sl) => (sl && sl.qty <= 0 ? null : sl)) as typeof G.data.slots;
+        threadStep(G, 2); ui(this).changeRel("theron", 2);
+        again(`Theron lets the grain run through his fingers, and his face changes. "That's seed. That's next year." He grips your arm. "Now. Before the Mysteries the initiates fast, and break it with the kykeon: barley-groats, mint and milk, as the goddess drank it at Eleusis when she grieved. Make one, and bring it. We go down on the nineteenth of the month, from here, at dawn." (+2 with Theron)`);
+      } }); }
+      if (r.stage === 2) { const day = G.data.month === 2 ? G.data.day : 99, k = G.count(dishId({ key: "kykeon" } as never)); /* (in its days of grace, any day) */ opts.push({ label: day >= 19 && k ? "Walk with the procession to Eleusis" : "About the Mysteries", fn: () => {
+        if (!k) { again(`"The kykeon," Theron says. "Barley-groats, mint and milk. Make it at a hearth: you can't walk the road without it."${day < 19 ? ` "And it's not till the nineteenth."` : ""}`); return; }
+        if (day < 19) { again(`"The nineteenth, at dawn, from here," Theron says. "${19 - day === 1 ? "Tomorrow" : `${19 - day} days yet`}. Keep the kykeon by you."`); return; }
+        this.eleusis();
+      } }); }
+    }
+  }
+  /** The Mysteries: down the Sacred Way to Eleusis by torchlight, and what you saw there, which you may never tell. */
+  eleusis() {
+    G.removeItem(dishId({ key: "kykeon" } as never), 1);
+    this.cameras.main.fadeOut(900, 0, 0, 0);
+    this.time.delayedCall(1000, () => {
+      G.data.clock = Math.min(23.5, G.daylight + 4); G.addFatigue(20);
+      threadDone(G); G.addOrDrop("EleusisEar", 1);
+      const dm = G.addFavor("Demeter", 3), hd = G.addFavor("Hades", 1); G.earn("Kleos", 1, "you were initiated at Eleusis"); G.moved(1, "the Mysteries");
+      ui(this).showTalk("Eleusis", "the Mysteries · Boedromion", `All day down the Sacred Way with the crowd, the priestesses carrying the holy things in their baskets, the young men singing the Iacchos song. At the bridge the masked jokers shout filth at every one of you, as Iambe made the grieving goddess laugh, and you laugh too. You break your fast with the kykeon at dusk.\n\nThen torches, and the Telesterion, and the dark, and a great light.\n\nWhat was shown there you may never tell, and you find you have no wish to. You walk out under the stars with a single ear of grain in your hand, and the fear of dying gone somewhere you can't find it.\n\n(Demeter ${dm >= 0 ? "+" : ""}${dm}; Hades ${hd >= 0 ? "+" : ""}${hd}; +1 Kleos. A keepsake: the ear of grain from Eleusis.)`, [{ label: "Go home in the dark", fn: () => { ui(this).closeTalk(); this.cameras.main.fadeIn(800); } }]);
+    });
+  }
+  /** The golden hind takes fright: gone, quicker than an arrow; her range shifts, and her trail must be found again tomorrow. */
+  hindBolt(a: Animal, why: string) {
+    if (a.stayGone) return;
+    a.stayGone = true; if (a.state !== "flee") a.bolt({ x: this.player.x, y: this.player.y });
+    const t = threadNow(G); if (!t || t.r.id !== "artemis_hind") return;
+    const r = t.r, ang = Math.random() * Math.PI * 2, d = 1 + Math.floor(Math.random() * 2);
+    let dx = Math.round(Math.cos(ang) * d), dy = Math.round(Math.sin(ang) * d); if (!dx && !dy) dy = 1;
+    r.vars.hx = Number(r.vars.hx) + dx; r.vars.hy = Number(r.vars.hy) + dy;
+    while (Math.max(Math.abs(Number(r.vars.hx)), Math.abs(Number(r.vars.hy))) < 2) { r.vars.hx = Number(r.vars.hx) + Math.sign(Number(r.vars.hx) || 1); r.vars.hy = Number(r.vars.hy) + Math.sign(Number(r.vars.hy) || -1); } // (never onto the farm or the village) r.vars.dir = compassWord(Number(r.vars.hx) - G.data.wx, Number(r.vars.hy) - G.data.wy);
+    const chases = Number(r.vars.chases ?? 0) + 1; threadStep(G, 1, 1); r.vars.chases = chases;
+    G.say(`${why} She's gone, quicker than an arrow, a streak of gold through the trees. You'll have to find her trail again, another day: she ranges ${r.vars.dir} of here now. (She tires, a little, each time she runs.)`);
+  }
+  /** Laying hands on the golden hind: a Kardia check, easier each time she's run from you. */
+  hindCatch(a: Animal) {
+    const t = threadNow(G); if (!t || t.r.id !== "artemis_hind") return;
+    const c = kardiaCheck(Number(t.r.vars.chases ?? 0) + (G.patron?.aretai === "Kardia" ? 1 : 0));
+    if (!c.ok) { this.hindBolt(a, `You reach for her, slowly, slowly, and she turns her head and looks you in the eye. (Kardia d12 ${c.roll}, needed ${c.need} or under.)`); return; }
+    a.state = "idle"; a.timer = 99; a.sprite.setVelocity(0, 0);
+    const u = ui(this); TALKING.name = "Artemis";
+    u.showTalk("The golden hind", "Artemis' own", `Your hand is on her neck, and she lets it stay. Her coat is warm, and it is gold, really gold, and under your palm her heart goes like a bird's. (Kardia d12 ${c.roll})\n\nA voice behind you, close and cold and clear as a bowstring: "Heracles chased her a year, and held her, and did her no harm. So have you." You don't turn round. You know better. "Let her go."`, [
+      { label: "Let her go", fn: () => {
+        u.closeTalk(); threadDone(G); G.addOrDrop("HindHair", 1);
+        const f = G.addFavor("Artemis", 3); G.earn("Kleos", 1, "you held Artemis' golden hind and did her no harm");
+        a.stayGone = true; a.state = "gone"; this.tweens.add({ targets: a.sprite, alpha: 0, duration: 1500, onComplete: () => a.sprite.setVisible(false) });
+        G.say(`You take your hand away. The hind walks off between the trees, unhurried, and is not there. A single golden hair is left in your palm. When you look round, there's no one. (Artemis ${f >= 0 ? "+" : ""}${f}; +1 Kleos. A keepsake: the golden hind's hair.)`);
+      } },
+    ]);
+  }
+  /** Aphrodite's thread, at the village well: at dusk the two of them come to it, and you stand between. */
+  wellMeeting(a: Walker, b: Walker) {
+    const t = threadNow(G); if (!t || t.r.id !== "aphrodite_well") return;
+    const r = t.r, L = this.lovers(r)!, u = ui(this);
+    TALKING.name = L.A; TALKING.rel = L.a;
+    u.showTalk(`${L.A} and ${L.B}`, "at the village well, at dusk", `They stand on either side of the well, not looking at each other. ${L.B} is holding the little myrtle crown. Neither of them is going to speak first.`, [
+      { label: "Say something to bring them together", fn: () => {
+        const c = charmCheck((r.tries ?? 0) + (G.rel(L.a) >= 4 ? 1 : 0) + (G.rel(L.b) >= 4 ? 1 : 0) + (G.patron?.aretai === "Phoenix" ? 1 : 0));
+        if (!c.ok) {
+          r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1;
+          u.showTalk(`${L.A} and ${L.B}`, "at the village well", `You say the first thing that comes to you, and it's the wrong thing: it reminds them both of ${L.why}, and ${L.B} says something sharp, and ${L.A} says something sharper, and ${L.B} goes. ${L.A} stays a moment, then goes too.\n\nThe myrtle crown, though, went with ${L.B}. Tomorrow at dusk, maybe. (Phoenix d12 ${c.roll}, needed ${c.need} or under: next time will be easier.)`, [{ label: "Leave it for tonight", fn: () => u.closeTalk() }]);
+          return;
+        }
+        threadDone(G); G.addOrDrop("Kestos", 1); u.changeRel(L.a, 2); u.changeRel(L.b, 2);
+        const af = G.addFavor("Aphrodite", 2); G.moved(0.5, "a quarrel mended");
+        u.showTalk(`${L.A} and ${L.B}`, "at the village well", `You talk about nothing much: the heat, the well, the swallows nesting under the shrine's eaves, until ${L.A} laughs at something, and ${L.B} looks up at the laugh, and then they're both talking at once, about ${L.why} and everything since. You go and sit on the shrine step and look at the swallows.\n\nWhen you look back ${L.B} has put the myrtle crown on ${L.A}'s head, and it's crooked, and neither of them minds.\n\nLater ${L.A} finds you and presses something into your hand: a red thread, finer than anything in the village. "It was on the step this morning. I think it's meant for you." (Phoenix d12 ${c.roll}; +2 with each; Aphrodite ${af >= 0 ? "+" : ""}${af}. A keepsake: the thread of the kestos.)`, [{ label: "Leave them be", fn: () => u.closeTalk() }]);
+      } },
+      { label: "Not tonight", fn: () => u.closeTalk() },
+    ]);
+  }
   // ---------------------------------------------------------------- the beasts of the myths (Dec 14)
   /** When each peacock last spread its tail (scene ms), and the fan it spread. */
   peacockShown = new Map<Animal, number>(); peacockFans = new Map<Animal, Phaser.GameObjects.Image>();
@@ -7136,6 +7269,11 @@ abstract class PlayScene extends Phaser.Scene {
       if (a.kind === "crow") a.bolted ??= (c) => this.crowFlight(c);
       if (a.state === "gone") continue;
       const d = Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y);
+      if (a.kind === "hind" && !a.stayGone) { // she sees you long before you see her, unless you creep
+        const fast = Math.hypot((this.player.body as Phaser.Physics.Arcade.Body).velocity.x, (this.player.body as Phaser.Physics.Arcade.Body).velocity.y) > 110;
+        if (a.state === "flee") { if (a.hp !== undefined && a.hp < (QUARRY.hind?.hp ?? 8)) G.addFavor("Artemis", -1); this.hindBolt(a, a.hp !== undefined && a.hp < (QUARRY.hind?.hp ?? 8) ? "Struck, she leaps away. Artemis will not like that." : "Something startles her."); }
+        else if (d < (SNEAK.on ? 16 : fast ? 150 : 95)) this.hindBolt(a, SNEAK.on ? "Too close: she startles." : "She lifts her head and sees you.");
+      }
       if (a.kind === "owl") {
         if (a.state === "idle") a.sprite.setDepth(a.sprite.y + 40); // (on its branch, in front of the leaves)
         if (G.isDay && G.data.clock < G.daylight - 1.5 && a.state !== "flee") { a.stayGone = true; a.bolt({ x: a.sprite.x - 1, y: a.sprite.y + 10 }); } // the sun is up: gone to roost
@@ -11786,8 +11924,62 @@ class WildScene extends PlayScene {
       }
     }
     this.spawnMythAnimals(gen);
+    this.threadWild();
   }
 
+  /** Artemis' thread out in the wild: golden hairs on a thorn (the hook), golden hoofprints toward her, and the hind. Tests: window.HIND_SURE. */
+  threadWild() {
+    threadEnsure(G);
+    const t = threadNow(G); if (!t || t.r.id !== "artemis_hind") return;
+    const r = t.r, wx = G.data.wx, wy = G.data.wy, home = Math.max(Math.abs(wx), Math.abs(wy));
+    const spot = (): [number, number] | null => { for (let i = 0; i < 120; i++) { const x = (3 + Math.random() * (WW - 6)) * TILE, y = (3 + Math.random() * (WH - 6)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 110) return [x, y]; } return null; };
+    if (r.stage === 0) {
+      const wooded = [1, 2, 3, 12].includes(this.rec.terrain) && !this.site && !this.isSea;
+      if (!wooded || home < 3 || Math.random() >= ((globalThis as { HIND_SURE?: number }).HIND_SURE ?? 0.3)) return;
+      const at = spot(); if (!at) return;
+      this.add.image(at[0], at[1], "goldhairs").setDepth(footDepth(at[1] + 4));
+      const sc = this; this.targets.push({ x: at[0], y: at[1] + 4, get label() { return threadNow(G)?.r.stage === 0 ? "Look at the golden hairs on the thorn" : ""; }, act: () => sc.hindHairs() });
+      return;
+    }
+    const hx = Number(r.vars.hx), hy = Number(r.vars.hy);
+    if (wx === hx && wy === hy) { if (threadReady(G) && !this.isSea) { // (well in from the edges: she grazes in the heart of her country)
+      let at: [number, number] | null = null; for (let i = 0; i < 160 && !at; i++) { const x = (8 + Math.random() * (WW - 16)) * TILE, y = (7 + Math.random() * (WH - 14)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 120) at = [x, y]; }
+      at ??= spot(); if (at) this.hindAt(at[0], at[1]); } return; }
+    if (Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) this.hoofTrail(hx - wx, hy - wy);
+  }
+  /** The hook: golden hairs caught on a thorn. Her range is a few stadia on, some way or other. */
+  hindHairs() {
+    const t = threadNow(G); if (!t || t.r.stage !== 0) return;
+    const ang = Math.random() * Math.PI * 2, d = 2 + Math.floor(Math.random() * 3);
+    let dx = Math.round(Math.cos(ang) * d), dy = Math.round(Math.sin(ang) * d); if (!dx && !dy) dx = 2;
+    while (Math.max(Math.abs(G.data.wx + dx), Math.abs(G.data.wy + dy)) < 2) { dx += Math.sign(G.data.wx + dx || 1); dy += Math.sign(G.data.wy + dy || -1); } // (never onto the farm or the village)
+    Object.assign(t.r.vars, { hx: G.data.wx + dx, hy: G.data.wy + dy, dir: compassWord(dx, dy), chases: 0 });
+    threadStep(G, 1);
+    G.say(`Caught on the thorn: a few long hairs, bright as beaten gold. Beneath, in the soft earth, a hoofprint edged with gold, then another, leading ${compassWord(dx, dy)}. Nothing but Artemis' own hind, the golden-horned, leaves a trail like that. (Artemis' month: a thread to follow, if you like. Your quests, O, keep track.)`);
+  }
+  /** Golden hoofprints, crossing this stretch of country toward her. */
+  hoofTrail(dx: number, dy: number) {
+    const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, cx = (WW / 2) * TILE, cy = (WH / 2) * TILE, near = Math.max(Math.abs(dx), Math.abs(dy)) === 1;
+    let pts: [number, number][] = [];
+    for (const side of [0, 24, -24, 56, -56, 96, -96]) { // (where the straight line is all trees, the trail goes round)
+      const line: [number, number][] = [];
+      for (let i = -4; i <= 4; i++) { const x = Math.round(cx - uy * side + ux * i * 24 + (i % 2 ? -uy * 4 : uy * 4)), y = Math.round(cy + ux * side + uy * i * 24 + (i % 2 ? ux * 4 : -ux * 4)); if (this.free(x, y)) line.push([x, y]); }
+      if (line.length > pts.length) pts = line;
+      if (pts.length >= 5) break;
+    }
+    if (pts.length < 2) return;
+    for (const [x, y] of pts) this.add.image(x, y, "goldhoof").setDepth(footDepth(y) - 20).setAlpha(0.9);
+    const [mx, my] = pts[Math.floor(pts.length / 2)];
+    this.targets.push({ x: mx, y: my + 2, label: "Look at the golden hoofprints", act: () => G.say(`Hoofprints edged with gold, sharp and fresh, leading ${compassWord(dx, dy)}.${near ? " Very fresh: she's close, on the next stretch of country." : ""}`) });
+  }
+  /** The golden hind, grazing where her trail ends. */
+  hindAt(x: number, y: number) {
+    const t = threadNow(G); if (!t) return;
+    const a = new Animal(this, "hind", x, y, new Phaser.Geom.Rectangle(x - 90, y - 70, 180, 140), (px, py) => this.free(px, py));
+    a.appeased = true; a.rolled = true; this.animals.push(a); this.physics.add.collider(a.sprite, this.objects);
+    if (t.r.stage === 1) { threadStep(G, 2); this.time.delayedCall(700, () => G.say("There, among the trees, a glimmer of gold: the hind, grazing, her horns catching the light. Creep close (sneak), slowly, and lay hands on her.")); }
+    const sc = this; this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 4; }, get label() { return a.state !== "dead" && a.state !== "gone" && a.state !== "flee" && a.sprite.visible && SNEAK.on && Math.hypot(a.sprite.x - sc.player.x, a.sprite.y - sc.player.y) < 34 ? "Lay hands on the golden hind" : ""; }, act: () => sc.hindCatch(a) });
+  }
   /** Where a creature may be (and come down again): swans and dolphins on the water, frogs at its edge, an owl in a tree. */
   freeFor(kind: Species): (x: number, y: number) => boolean {
     if (kind === "swan") return (x, y) => this.depthAt(x, y) >= 1 && this.depthAt(x, y + 6) >= 1;
@@ -18409,6 +18601,7 @@ class VillageScene extends PlayScene {
     // A sworn friend may join you.
     if (mine?.done && adult) opts.push({ label: `Ask ${f.name} to throw in their lot with you`, fn: () => this.askToJoin({ id: f.id, name: f.name, female: f.female, age: f.age === "elder" ? "elder" : "adult", look: f.look, extras: f.extras, from: "village", trade: h.trade.id, title: h.trade.name.replace(/^the /, "").replace("'s household", ""), role: "follow", since: today }, () => { w.sprite.setVisible(false).setPosition(-100, -100); }, () => again(`"I'm honored you'd ask."`)) });
     if (f.age !== "child") u.errandOptions({ type: "house", id: f.id, name: f.name, female: f.female }, opts, again, 25, ["goatherd", "shepherd"].includes(h.trade.id));
+    if (f.age !== "child") this.threadTalk(f.id, opts, again); // the month's thread
     u.showTalk(f.name, `of ${h.trade.name} · ${h.trade.patron} keeps their hearth · ${relLabel(G.rel(f.id))} (${G.rel(f.id) >= 0 ? "+" : ""}${G.rel(f.id)})`, said, opts);
   }
 
@@ -18427,10 +18620,25 @@ class VillageScene extends PlayScene {
     })));
   }
 
+  /** Aphrodite's thread: at dusk, once it's time, the two of them come to the well (wellMeeting). */
+  wellPair: { a: Walker; b: Walker } | null = null;
+  threadWell() {
+    threadEnsure(G);
+    const t = threadNow(G), on = !!t && t.r.id === "aphrodite_well" && t.r.stage === 4 && threadReady(G) && G.isDay && G.data.clock >= G.daylight - 2;
+    if (!on) { if (this.wellPair) { this.wellPair.a.wait = 0; this.wellPair.b.wait = 0; this.wellPair = null; } return; }
+    if (this.wellPair) { for (const w of [this.wellPair.a, this.wellPair.b]) { w.sprite.setVelocity(0, 0); w.doing = "idle"; w.wait = 99; } return; }
+    const L = this.lovers(t!.r); if (!L) return;
+    const a = this.walkers.find(({ w }) => w.folk.id === L.a)?.w, b = this.walkers.find(({ w }) => w.folk.id === L.b)?.w; if (!a || !b) return;
+    a.sprite.setPosition(16 * TILE - 10, 15 * TILE + 2).setVisible(true); b.sprite.setPosition(16 * TILE + 26, 15 * TILE + 2).setVisible(true);
+    a.facing = 2; b.facing = 1; this.wellPair = { a, b };
+    const sc = this;
+    if (!this.targets.some((x) => x.label === `Stand with ${L.A} and ${L.B} at the well`)) this.targets.push({ x: 16 * TILE + 8, y: 15 * TILE + 8, get label() { return sc.wellPair ? `Stand with ${L.A} and ${L.B} at the well` : ""; }, act: () => sc.wellPair && sc.wellMeeting(sc.wellPair.a, sc.wellPair.b) });
+  }
   update(_t: number, dms: number) {
     const dt = dms / 1000;
     for (const p of this.people) p.img.setVisible(G.isDay);
     this.directFolk(dt);
+    this.threadWell();
     this.tickVillage(dt);
     this.updateAnimals(dt);
     if (!this.common(dt)) return;
@@ -19805,6 +20013,7 @@ class UIScene extends Phaser.Scene {
       const st = G.data.stranger;
       if (st) opts.push({ label: "Ask about the stranger", fn: () => this.talkTo(v, `"That one? ${STRANGER_KINDS[st.kind].desc[0].toUpperCase() + STRANGER_KINDS[st.kind].desc.slice(1)}. Came in ${G.dayNumber - st.arrived === 0 ? "this morning" : `${G.dayNumber - st.arrived} day${G.dayNumber - st.arrived > 1 ? "s" : ""} ago`}. Keeps to the bench out front. Be kind; you never know."`) });
     }
+    this.play()?.threadTalk(v.id, opts, (t) => this.talkTo(v, t)); // the month's thread
     this.showTalk(v.name, sub, line, opts, v.id);
   }
 
@@ -20593,6 +20802,7 @@ class UIScene extends Phaser.Scene {
       favors.push(`• For ${m.name} (${h!.trade.name}): ${bq.bring ? `bring ${bq.bring.map(([i, n]) => `${n} ${ITEMS[i].name.toLowerCase()} (${G.count(i)})`).join(", ")}` : `${bq.deed!.what}, ${Math.min(bq.deed!.n, (G.data.tir.ev[bq.deed!.note] ?? 0) - (q.base ?? 0))} of ${bq.deed!.n}`}.`);
     }
     add("GREAT FAVORS", favors);
+    { const th = threadNow(G); if (th && th.r.stage >= 1) add(`${th.d.god.toUpperCase()}'S MONTH`, [`• ${th.d.title}: ${th.d.step(th.r, G)}${th.r.grace !== undefined ? " (The month has turned: a few days' grace.)" : ""}${!threadReady(G) && th.r.stage >= 1 ? " Not today, though: give it a day." : ""}`]); }
     add("NYMPHS", Object.entries(G.data.screens).filter(([, r]) => r.nymph?.met && !r.nymph.married).map(([k, r]) => {
       const n = r.nymph!, def = NYMPHS[n.kind], [wx, wy] = k.split(",").map(Number), d = Math.max(Math.abs(wx), Math.abs(wy));
       const loves = n.loves.slice(0, n.told).map((l) => ITEMS[l].name.toLowerCase()), likes = n.known.filter((x) => n.likes.includes(x)).map((l) => ITEMS[l].name.toLowerCase());

@@ -1,4 +1,5 @@
 import { th, thUse, newThaum } from "./thaumata";
+import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
 import { LIFE_STAGES, DEFAULT_STAGE, ASTHENEIAI } from "./creation";
@@ -162,6 +163,10 @@ export interface SaveData {
   ground: Record<string, "tilled" | "wet">; // worked soil on the homestead ("wet": watered or rained on since dawn)
   /** Nights each bed stays moist (MOIST_NIGHTS from its last watering or rain): a crop grows on every one. */
   moist?: Record<string, number>;
+  /** The month's thread: one god's story running in the world, found or not (godthreads.ts). */
+  godThread?: ThreadRec | null;
+  /** Each month's thread, and how it went: done, left unfinished, or let pass (for the year's reckoning). */
+  threadLog?: ThreadLog[];
   treeHits: Record<string, number>;
   scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops";
   /** A festival footrace waiting to be run at the gymnasion (the festival's id). */
@@ -1196,6 +1201,7 @@ export class GameState {
     const grew = growUp(this); notes.push(...grew); if (grew.length) { this.essenceMax = essencePools(this.data.aretai); this.essence = { ...this.essenceMax }; }
     notes.push(...familyDawn(this, this.data.scene));
     notes.push(...this.reckonings());
+    notes.push(...threadDawn(this));
     { const fd = flawDawn(); if (fd) notes.push(fd); }
     // A swarm left in a basket overnight is gone; in spring your own bees may swarm.
     if (this.count("BeeSwarm") > 0) { this.removeItem("BeeSwarm", this.count("BeeSwarm")); notes.push("The swarm you carried left your basket in the night, looking for a home of its own."); }
@@ -1224,7 +1230,7 @@ export class GameState {
       if (!def.seasons.includes(this.month.season)) { c.withered = true; withered++; continue; }
       const ripeAt = c.picks > 0 && def.regrow ? def.regrow : def.days;
       if (c.growth >= ripeAt) continue; // ripe: it waits for you
-      if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += this.grace("Demeter") >= 7 && Math.random() < 0.5 ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
+      if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += (this.grace("Demeter") >= 7 && Math.random() < 0.5) || (this.count("EleusisEar") && Math.random() < 0.15) ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
       else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; withered++; } }
     }
     if (withered) notes.push(`${withered} planting${withered > 1 ? "s" : ""} withered.`);
