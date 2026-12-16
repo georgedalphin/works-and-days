@@ -41,7 +41,8 @@ export interface ChampDef {
   gift: ChampGift;
   /** At favor 12, after the third trial: the god comes. */
   epiphany: string;
-  house?: KitDef["house"];
+  /** A household drawn from the village (any; or of a trade: "weaver"). */
+  house?: KitDef["house"] | "weaver";
   /** A beloved from out in the country: a name drawn of the other sex from the household's grown-up ({bName}, bHe/bHim/bHis). */
   lover?: boolean;
   names?: Record<string, string[]>;
@@ -345,6 +346,50 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Let it spread its tail once a day: for the rest of the day its hundred eyes watch for you, and nothing hiding in cover escapes your sight.",
       home: "Set at your altar, it keeps your house: your home is more comfortable (+3), and everyone who lives under your roof grows fonder of you every morning." },
     epiphany: `You wake to a scream outside your door, high and harsh, and then another. A peacock is walking up and down your yard in the first light, dragging its tail through the dew, and at your gate, as if she'd stood there all night, is a tall woman in a bride's veil with a queen's diadem over it. "You've kept every word you gave me," says Hera. "My husband has never kept one." She lifts her veil, and for a moment you see her face, and then you're on your knees. "Champion," she says. "The bird is yours. It will watch for you as Argos watched for me."`,
+  },
+  Athena: {
+    god: "Athena", rival: "Poseidon", title: "Champion of Athena", house: "weaver",
+    names: { oName: ["Amphilochos", "Theoklymenos", "Eurypylos", "Polyidos"] },
+    calling: `You dream of a loom as tall as a temple, and a woman working at it, helmeted, the shuttle in her hand going so fast it hums. The cloth that comes off it is the world: fields, roads, ships, a city on a rock. She doesn't look round. "Most mortals only want," she says. "You want, and then you think. I notice that." An owl drops down onto the loom's beam and looks at you with grey eyes, her eyes. You wake with a thread wound round your finger that wasn't there when you went to sleep. (Athena has marked you as a possible champion. Her trials begin with a weaver of the village: see your quests, O.)`,
+    trials: [
+      { title: "Arachne's pride", favor: 6, end: `The village crowds round the two cloths laid side by side on the well's rim. {poss_hName} is beautiful: gods in their worst moments, woven so true you can hear them. Yours is Athena and Poseidon on the rock of Athens, the salt spring and the olive, and you won, but only just. {hName} stares at the two cloths, and goes white. An old woman at the back of the crowd straightens, and keeps straightening, until she's taller than anyone, helmeted, grey-eyed. She puts a hand on {poss_hName} shuttle. "Arachne I made into a spider," says Athena, "because she wouldn't learn. You will." {hName} goes down on {hHis} knees. The goddess looks at you over {hHis} head, and nods, once.`,
+        steps: [
+          { at: "talk", who: "house", label: "Ask {hName} about the tapestry everyone's talking of", hint: "Athena's first trial: ask {hName}, the weaver, about the tapestry the village is talking of.",
+            text: `{hName} doesn't even look up from the loom. "Everyone's talking about it because it's the best work this side of the sea. Better than the goddess herself could do, I said, and I'll say it again." {HHe} laughs. "An old woman came by yesterday, grey-eyed, and told me to ask Athena's pardon while I could. I told her to fetch Athena and we'd see." You know that story: Arachne said the same, and ended her days hanging from a thread. Someone had better beat {hHim} first, in Athena's name, before the goddess does it herself. "You?" says {hName}. "Bring me a peplos of your own weaving, fine or better, Athena's own garment. At the well, at dusk, before the whole village. We'll see."` },
+          { at: "well", label: "Weave against {hName} before the village (Oikos)", hint: "Weave a peplos, fine or better (at the loom), and meet {hName} at the village well at dusk, to weave against {hHim} in Athena's name (Oikos).", when: "dusk", sprite: "folk:adult:x", named: "hName",
+            bring: [["Peplos", 1]], minQ: 2,
+            check: { arete: "Oikos", ex: "weaving", bouts: true, base: -1, fail: "{poss_hName} shuttle flies, and {hHis} cloth is a wonder, and the village is {hHis}. {HHe} doesn't even gloat; {hHe} doesn't need to. Weave again, and come back another dusk." },
+            text: "" },
+        ] },
+      { title: "The burned olive", favor: 8, end: `In the morning the whole of {city} is up on the citadel, and nobody is speaking. Out of the black stump, where you set the cuttings, a green shoot has grown overnight, a cubit long, as Athena's olive did on the rock of Athens the day after the Persians burned it. King {old} touches it as if it might be hot. Then someone laughs, and someone starts singing, and men who haven't touched their spears in a month go to fetch them. On the new shoot an owl is sitting, small and fierce, staring at you. When you blink, it's gone. "Poseidon gave them a salt spring," says a calm voice beside you. "I gave them this. They chose well, and so did you."`,
+        steps: [
+          { at: "shrine", label: "Pray to Athena for her second trial", hint: "Athena's second trial: pray at the village shrine at dawn.", when: "dawn", city: true,
+            text: `In the altar smoke you see a citadel, {city}, {dist} stadia {dir}, and on its rock a sacred olive, Athena's, burned to a black stump. Raiders came in the night and fired it, and now the people say the goddess has left them, and they've stopped mending their walls. "Bring them a cutting," says a calm voice, "and plant it where the old tree stood. But bless it first, in your own field, with the farmer's rite. An olive grows for those who tend it, not for those who wish."` },
+          { at: "hall", arrive: "The hall is quiet and half dark. Up on the rock outside, the stump of Athena's olive is black against the sky.", label: "Plant the blessed olive cuttings where the old tree stood (Oikos)", hint: "Cut 3 olive sprigs (a sickle, on an olive tree), bless them in your own field (the Crop Blessing, done well in the last two days), and plant them at the burned stump in {city}, {dist} stadia {dir} (Oikos).",
+            bring: [["OliveSprig", 3]],
+            need: { rite: "crop", words: "You kneel at the black stump with the cuttings, and stop. They're only twigs. Athena's words come back to you: bless them first, in your own field, with the farmer's rite (the Crop Blessing, done well in the last two days; Theron teaches it)." },
+            check: { arete: "Oikos", ex: "farming", bouts: true, fail: "The cuttings wilt in your hands before you've got them in the ground. Bring fresh ones another day.", lose: true },
+            text: "" },
+        ] },
+      { title: "The Kindly Ones", favor: 10, end: `The voices stop. In the dark three women are standing where the hounds were, old and terrible and tired, their snakes asleep in their hair. "A home," says the eldest, as if she'd never heard the word. "Honor. Offerings without wine." She drinks the honey and the milk. "Athena offered us that once, at Athens, and we took it, and became the Kindly Ones. We'd forgotten." They go down into the earth with torches, singing, and the gorge is only a gorge. On the rock above it, a helmeted woman is leaning on her spear. "Anyone can fight them," says Athena. "Ares would have. You made them kind. That's mine."`,
+        steps: [
+          { at: "shrine", label: "Pray to Athena for her third trial", hint: "Athena's third trial: pray at the village shrine.", city: true,
+            text: `You see {city}, {dist} stadia {dir}, and a young man, {oName}, clinging to Athena's altar on its citadel with both arms, half mad. He killed his mother, to avenge his father she had murdered, as Orestes did. And around the altar, just out of sight, circle the Erinyes, the old Furies, who hunt kin-killers until they die. The elders want to hand him over to them. "Speak for him before the elders," says Athena. "I set up the first court for Orestes, so men would stop answering blood with blood. Then we'll see about the Furies."` },
+          { at: "hall", arrive: "The elders sit on their stone benches on the hill. Outside the door, very faintly, something is panting like hounds.", label: "Speak for {oName} before the elders (Logos)", hint: "Go to {city}, {dist} stadia {dir}, and speak for {oName} before the elders (Logos).", far: [4, 6],
+            check: { arete: "Logos", ex: "oratory", bouts: true, fail: "The elders hear you out, stony, and put off the vote. \"Come back when you have better words.\" Behind you, {oName} weeps." },
+            text: `The pebbles go into the urns, and are counted: as many to condemn as to acquit. Then an old man nobody knows stands up at the back, grey-eyed, and drops one more pebble in, for {oName}, and is gone. Acquitted, as Orestes was by Athena's vote. But the Furies won't have it. The panting outside turns to screaming, and then goes away into the hills: they'll blight this land, they shriek, and yours. They've gone to ground in a gorge {dist} stadia {dir} of your home. Go to them by night with a wineless offering, honey and milk, which is what they take. And go crowned in Athena's olive, with a calm, clear head.` },
+          { at: "wild", label: "Speak to the Erinyes (Logos)", hint: "Go by night to the gorge {dist} stadia {dir} of home, crowned in olive, with honey and milk for a wineless offering, and speak to the Erinyes (Logos).", when: "night", sprite: "beast:erinys",
+            bring: [["Honey", 1], ["Milk", 1]],
+            need: { crown: "olive", words: "The Erinys turns her terrible face toward you and you can't think, only feel: every wrong you ever did, all at once. You'll need a calm, clear head for this: go crowned in Athena's olive (R: Wreaths and Crowns), then come back." },
+            check: { arete: "Logos", ex: "oratory", bouts: true, hurt: 4, fail: "They scream, and the scream gets inside your head. You come to on the ground, bleeding from the ears. (Vitality −4) Come back another night." },
+            arrive: "The gorge stinks of old blood. Something with a woman's face and a hound's crouch is waiting on the rocks, snakes moving in its hair, and two more like it behind.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "AthenaOwl", name: "Athena's owl", greek: "glaux Athenas", desc: "A little owl with grey eyes, Athena's eyes, who rides on your shoulder and sees everything you do with your hands.",
+      carry: "Ask her counsel once a day: for the rest of the day, all you make comes out a step finer.",
+      home: "Set at your altar, she watches your hands: nothing you make ever comes out poor." },
+    epiphany: `You wake in the grey before dawn to find an owl on the foot of your bed, looking at you, and a woman sitting by your cold hearth with her helmet in her lap, turning a spindle. She's been there some time. "Champion," says Athena, without looking up. "You thought, every time, before you struck. That's rarer than courage." She holds out her wrist, and the owl goes to it, and then she holds it out to you, and the owl comes to yours. "She'll tell you when your work is good," she says. "She won't flatter you. Neither do I."`,
   },
 };
 

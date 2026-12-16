@@ -8015,9 +8015,11 @@ abstract class PlayScene extends Phaser.Scene {
       const pr = (f: boolean | undefined, p: string) => ({ [`${p}He`]: f ? "she" : "he", [`${p}Him`]: f ? "her" : "him", [`${p}His`]: f ? "her" : "his", [`${p.toUpperCase()}He`]: f ? "She" : "He" });
       if (def.house) {
         const fr = new Set((G.data.friends ?? []).map((x) => x.id)), hh = villageHouseholds(G.data.seed);
-        const ok = hh.filter((h) => h.members.some((m) => m.age === "adult" && !fr.has(m.id)));
+        const ok0 = hh.filter((h) => h.members.some((m) => m.age === "adult" && !fr.has(m.id))), trade = def.house === "weaver" ? ok0.filter((h) => h.trade.id === "weaver") : [];
+        const ok = trade.length ? trade : ok0;
         const h = pick(ok.length ? ok : hh), a = h.members.find((m) => m.age === "adult" && !fr.has(m.id)) ?? h.members[0];
         Object.assign(V, { hId: a.id, hName: a.name, ...pr(a.female, "h") });
+        if (def.house === "weaver") Object.assign(V, { bName: a.name, bSex: a.female ? "f" : "m" }); // (the step's person, sex "x", is {hHim})
         if (def.lover) { const bf = !a.female; Object.assign(V, { bName: pick(bf ? ["Kydippe", "Chloe", "Nais", "Amaryllis", "Myrto", "Phyllis"] : ["Lykidas", "Daphnis", "Thyrsis", "Menalkas", "Amyntas", "Akontios"]), bSex: bf ? "f" : "m", ...pr(bf, "b") }); }
       }
     }
@@ -8233,6 +8235,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
+      case "Athena": buff.owl = until; G.say("You ask the owl's counsel. She looks at your hands a long while, the way the goddess does, and then hoots, once, softly. For the rest of the day all you make comes out a step finer."); break;
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
       default: return false;
@@ -23792,6 +23795,8 @@ class UIScene extends Phaser.Scene {
     if (ch.Hephaestus) { ch.Hephaestus--; q = 3; G.say(`The god's own hand guides yours.${ch.Hephaestus ? ` (${ch.Hephaestus} more)` : ""}`); }
     else if (ch.botch) { ch.botch = 0; q = 1; G.say("Something is off in the work today. Hephaestus looks away."); }
     if (G.warded("Hephaestus") || G.grace("Hephaestus") >= 4) q = Math.max(2, q);
+    if (G.songOn("owl")) q = Math.min(3, q + 1); // Athena's owl's counsel, today
+    if (G.data.champ?.Athena?.home) q = Math.max(2, q); // her owl on your altar: nothing comes out poor
     return { q, roll, skill };
   }
 
