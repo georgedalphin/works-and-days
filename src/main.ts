@@ -10,8 +10,8 @@ import { planRivers } from "./rivers";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
-import { makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
-import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
+import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -8942,7 +8942,7 @@ abstract class PlayScene extends Phaser.Scene {
 // ------------------------------------------------------------------ boot and title
 class BootScene extends Phaser.Scene {
   constructor() { super("Boot"); }
-  create() { makeTextures(this); makeIsleGoddessTextures(this); this.scene.start("Title"); }
+  create() { makeTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); this.scene.start("Title"); }
 }
 
 /** Lines of Hesiod for the title screen (Works and Days, tr. H. G. Evelyn-White, 1914). */
@@ -12548,7 +12548,10 @@ class WildScene extends PlayScene {
 
   stampFortress(objs: number[][], ground: number[][]) {
     const si = this.siteInfo!, wx = G.data.wx, wy = G.data.wy;
-    const L = fortressLayout(si, { WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS });
+    // The plan: after Mycenae (Dec 16); a citadel found before then keeps the plan it was found with.
+    const rec = this.site; if (rec) rec.layout ??= rec.found < G.dayNumber || rec.looted?.length || Object.keys(rec.marks ?? {}).length ? 1 : 2;
+    const tiles = { WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS, TERRACE: T.CYCLO, CYPRESS: T.CYPRESS };
+    const L = (rec?.layout ?? 2) === 2 ? fortressLayoutMycenae(si, tiles) : fortressLayout(si, tiles);
     this.fort = L;
     const ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH, within = this.siteSides(wx, wy);
     const borderSide = (x: number, y: number): Side | null => (y === 0 ? "N" : y === WH - 1 ? "S" : x === 0 ? "W" : x === WW - 1 ? "E" : null);
@@ -12563,7 +12566,8 @@ class WildScene extends PlayScene {
     }
     // A living citadel: its houses whitewashed, roofed and with doors; its lanes of packed earth swept and even.
     if ((this.site?.fate ?? si.fate) === "thriving") {
-      for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) { const c = L.cells[oy + y][ox + x]; if (c && (c.g === T.DIRT || c.g === T.LIMESTONE) && objs[y][x] !== T.CYCLO) ground[y][x] = T.PATH; }
+      const old = (this.site?.layout ?? 2) !== 2; // (the Mycenae plan keeps its terraces' paving: only the bare earth is swept to lanes)
+      for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) { const c = L.cells[oy + y][ox + x]; if (c && (c.g === T.DIRT || (old && c.g === T.LIMESTONE)) && objs[y][x] !== T.CYCLO) ground[y][x] = T.PATH; }
       L.houses.forEach(([hx, hy, hw, hh, dx], i) => {
         for (let y = hy; y < hy + hh; y++) for (let x = hx; x < hx + hw; x++) {
           const lx = x - ox, ly = y - oy; if (lx < 0 || ly < 0 || lx >= WW || ly >= WH) continue;
@@ -12651,6 +12655,7 @@ class WildScene extends PlayScene {
     const heart = partOf(s, wx, wy) === "the heart of it";
     if (s.kind === "fortress" && this.fort) {
       const L = this.fort;
+      for (const [key, px2, py2, solid] of L.props) if (here([px2, py2])) prop(key, [px2, py2], solid, key === "liongate" ? 8 : 6); // the Lion Gate, the grave stelae
       if (s.fate === "thriving") { this.setupCity(s, L, ox, oy, here, at, prop); return; }
       if (here(L.hearth)) {
         prop("hearth", L.hearth, false, 10);

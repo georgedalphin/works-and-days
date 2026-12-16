@@ -42,6 +42,8 @@ export interface SiteRec {
   minotaur?: "alive" | "slain"; clew?: boolean;
   /** Things done once a season or once a day: key → season key or day. */
   marks?: Record<string, string | number>;
+  /** A citadel's plan: 2 is the Mycenae-like one (Dec 16); a citadel found before that keeps its old plan (1). */
+  layout?: number;
 }
 
 const hash = (seed: number, a: number, b: number, salt: number) => {
@@ -53,6 +55,8 @@ const hash = (seed: number, a: number, b: number, salt: number) => {
 // ------------------------------------------------------------------ citadels
 /** Citadels: one in some of each 10×10 block of the world, never within three screens of home, never across the village road. */
 const FR = 10;
+/** The share of 10x10 blocks with a citadel (of the 0.55 that once had one): about half as many as before. */
+const FORT_SHARE = 0.28;
 const BEASTS = ["lion", "stymphalian"]; // (the Sphinx keeps her own rock)
 /** How far apart two places are: the screens between their nearest edges, counted the long way (0 if they touch). */
 export function rectGap(a: { x0: number; y0: number; w: number; h: number }, b: { x0: number; y0: number; w: number; h: number }) {
@@ -68,12 +72,13 @@ let fortLand: (x: number, y: number) => boolean = () => true;
 export function setFortLand(f: (x: number, y: number) => boolean) { fortLand = f; }
 /** A block's citadel as first rolled, before the spacing rule: where it lies, and the rest of its dice. */
 function fortRaw(seed: number, rx: number, ry: number) {
-  const s = hash(seed, rx, ry, 0xf0e7), r = rng(s);
-  if (r() > 0.55) return null;
+  const s = hash(seed, rx, ry, 0xf0e7), r = rng(s), roll = r();
+  if (roll > 0.55) return null;
   const x0 = rx * FR + 1 + Math.floor(r() * (FR - 4)), y0 = ry * FR + 1 + Math.floor(r() * (FR - 4));
   // Far enough from home (six stadia), and clear of the village road (the column x = 0 running south).
   for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (Math.abs(x) + Math.abs(y) < 6 || x === 0) return null; // six stadia out at the nearest
   const id = `F${x0},${y0}`;
+  if (roll > FORT_SHARE && !fortKept(id)) return null; // (Dec 16: half as many as before; any already found or promised stands)
   if (!fortKept(id)) for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (!fortLand(x, y)) return null; // never out at sea, nor on the shore
   return { x0, y0, w: 3, h: 3, s, r, id };
 }
@@ -126,7 +131,7 @@ export interface FortLayout {
 }
 
 /** Tile numbers, passed in so this module needn't know the tile sheet. */
-export interface Tiles { WALL: number; FLAGS: number; COLUMN: number; STONE: number; BOULDER: number; BRUSH: number; TREE: number; OLIVE: number; WATER: number; PATH: number; DIRT: number; LIMESTONE: number; FLOWERS: number }
+export interface Tiles { WALL: number; FLAGS: number; COLUMN: number; STONE: number; BOULDER: number; BRUSH: number; TREE: number; OLIVE: number; WATER: number; PATH: number; DIRT: number; LIMESTONE: number; FLOWERS: number; TERRACE?: number; CYPRESS?: number }
 
 /**
  * The citadel: a ring of wall wandering round the middle of the site, a gate in it on the gate side and a postern
@@ -236,6 +241,140 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
   const dx = tholos[0] < cx ? 1 : -1; // the passage runs toward the citadel
   for (let i = 3; i <= 7; i++) for (const off of [-1, 0, 1]) set(tholos[0] + dx * i, tholos[1] + off, { o: off === 0 ? -1 : T.STONE, g: T.DIRT });
   return { cells, props, pithoi, hearth, treasury, throne, altar, tholos, cistern, gateAt, houses };
+}
+
+
+/**
+ * The citadel after Mycenae (Dec 16): a hill crowned by a circuit of Cyclopean wall in an irregular outline; the Lion
+ * Gate at a corner, reached along the foot of the wall past a bastion; Grave Circle A just inside it, a ring of upright
+ * slabs and stelae; the Great Ramp climbing to the summit, where the palace stands (megaron, great court, throne,
+ * treasury, altar); the slopes stepped in terraces behind retaining walls, houses packed along them; a postern and
+ * a cistern at the back; outside, the rocky fall of the hill, the beehive tomb by the approach road, and (in a living
+ * city) the artisans' houses below the walls.
+ *
+ * Drawn for a gate to the south or west (the road coming in from that side's middle), then turned over for north or
+ * east. Houses keep their doors in their bottom walls whichever way it's turned.
+ */
+export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
+  const W = 120, H = 90, r = rng(si.seed ^ 0x3ce1);
+  const cells: (FortCell | undefined)[][] = []; for (let y = 0; y < H; y++) cells.push(new Array(W).fill(undefined));
+  const gate = si.gate ?? "S", flipX = gate === "E", flipY = gate === "N", west = gate === "W" || gate === "E";
+  const tx = (x: number) => (flipX ? W - 1 - x : x), ty = (y: number) => (flipY ? H - 1 - y : y);
+  const P = (x: number, y: number): [number, number] => [tx(x), ty(y)];
+  const get = (x: number, y: number) => cells[ty(y)]?.[tx(x)];
+  const set = (x: number, y: number, c: FortCell) => { if (x >= 0 && y >= 0 && x < W && y < H) cells[ty(y)][tx(x)] = { ...cells[ty(y)][tx(x)], ...c }; };
+  const TERR = T.TERRACE ?? T.WALL, CYP = T.CYPRESS ?? T.TREE;
+  const kept = si.fate === "thriving", ruined = kept ? 0 : si.fate === "haunted" ? 0.03 : 0.05;
+  // The outline of the walls: a rough triangle on the hill, its vertices jittered.
+  const V: [number, number][] = [[18, 54], [17, 71], [40, 75], [62, 78], [90, 72], [106, 58], [108, 34], [96, 15], [64, 10], [36, 16], [22, 32]]
+    .map(([x, y], i) => (i === 1 || i === 2 ? [x, y] : [x + Math.round((r() - 0.5) * 6), y + Math.round((r() - 0.5) * 5)]) as [number, number]);
+  const insidePoly = (x: number, y: number) => { let c = false; for (let i = 0, j = V.length - 1; i < V.length; j = i++) { const [xi, yi] = V[i], [xj, yj] = V[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const edgeD = (x: number, y: number) => { let d = 1e9; for (let i = 0, j = V.length - 1; i < V.length; j = i++) { const [ax, ay] = V[j], [bx, by] = V[i], vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy))); d = Math.min(d, Math.hypot(x - ax - vx * t, y - ay - vy * t)); } return d; };
+  const SUM: [number, number] = [62, 37]; // the summit
+  const lvl = (x: number, y: number) => { const d = Math.hypot((x - SUM[0]) / 1.5, y - SUM[1]); return d < 11 ? 2 : d < 21 ? 1 : 0; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const inn = insidePoly(x + 0.5, y + 0.5), d = edgeD(x + 0.5, y + 0.5);
+    if (inn && d < 3) set(x, y, { o: r() < ruined ? T.STONE : T.WALL, g: T.DIRT }); // the Cyclopean circuit, three blocks thick
+    else if (inn) { const k = r(), L = lvl(x, y); set(x, y, { o: kept ? (k < 0.006 ? T.OLIVE : -1) : k < 0.025 ? T.STONE : k < 0.05 ? T.BRUSH : k < 0.058 ? T.OLIVE : -1, g: L === 2 ? (r() < 0.9 ? T.LIMESTONE : T.FLAGS) : L === 1 ? (r() < 0.9 ? T.LIMESTONE : T.DIRT) : (r() < 0.1 ? T.LIMESTONE : T.DIRT) }); } // each terrace its own even ground
+    else if (d < 9) { const k = r(); set(x, y, { o: d < 1.5 ? -1 : k < 0.035 ? T.STONE : k < 0.06 ? T.BOULDER : k < 0.1 ? T.BRUSH : -1, g: d < 4 ? T.DIRT : undefined }); } // the rocky fall of the hill below the walls
+  }
+  // Terraces: retaining walls on the contours of the hill (the ramp and the stairs go through them).
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (!insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 4) continue;
+    const L = lvl(x, y);
+    if ([[0, 1], [1, 0], [-1, 0], [0, -1]].some(([dx, dy]) => lvl(x + dx, y + dy) < L)) set(x, y, { o: r() < ruined * 2 ? T.STONE : TERR, g: T.LIMESTONE });
+  }
+  const props: FortLayout["props"] = [];
+  // The road: from the edge of the site, along the foot of the walls, to the Lion Gate; then the Great Ramp up to the palace.
+  const road = (pts: [number, number][], wide = 1) => {
+    for (let k = 1; k < pts.length; k++) {
+      let [x, y] = pts[k - 1]; const [ex, ey] = pts[k], horiz = y === ey;
+      for (let i = 0; i < 300; i++) {
+        for (let d = -wide; d <= wide; d++) { const [ax, ay] = horiz ? [x, y + d] : [x + d, y]; if (get(ax, ay)?.o !== T.WALL || (ay >= 70 && ay <= 76 && ax >= 27 && ax <= 31)) set(ax, ay, { o: -1, g: T.PATH }); }
+        if (x === ex && y === ey) break;
+        if (x !== ex) x += Math.sign(ex - x); else y += Math.sign(ey - y);
+      }
+    }
+  };
+  const GX = 29; // the gate's column, on the south-west stretch of wall
+  road(west ? [[0, 45], [8, 45], [8, 85], [GX, 85], [GX, 77]] : [[60, H - 1], [60, 85], [GX, 85], [GX, 77]]);
+  road([[GX, 77], [GX, 70]]);
+  const gateAt = P(GX, 74);
+  for (let x = GX - 1; x <= GX + 1; x++) for (let y = 70; y <= 77; y++) set(x, y, { o: -1, g: T.PATH }); // the passage through the wall
+  // The bastion: a tower of wall thrust out on the gate's right, so the way in runs between it and the wall.
+  for (let y = 76; y <= 83; y++) for (let x = GX + 3; x <= GX + 6; x++) set(x, y, { o: T.WALL, g: T.DIRT });
+  props.push(["liongate", ...P(GX, 76), false]);
+  // Grave Circle A, just inside on the right: a double ring of upright slabs, stelae within.
+  const GC: [number, number] = [GX + 11, 65];
+  for (let y = GC[1] - 6; y <= GC[1] + 6; y++) for (let x = GC[0] - 6; x <= GC[0] + 6; x++) {
+    const d = Math.hypot(x - GC[0], y - GC[1]); if (d > 5.6) continue;
+    const ring = d > 4.4, gap = ring && x < GC[0] - 3 && Math.abs(y - GC[1]) <= 1;
+    set(x, y, { o: ring && !gap ? (r() < ruined * 2 ? T.STONE : TERR) : -1, g: ring ? T.LIMESTONE : T.FLAGS });
+  }
+  for (const [dx, dy] of [[-1, -2], [2, -1], [0, 2]]) props.push(["stele", ...P(GC[0] + dx, GC[1] + dy), true]);
+  // The Great Ramp: up from the gate, round the grave circle, to the summit; and the palace's court at its head.
+  road([[GX, 70], [GX, 56], [50, 56], [50, 48], [62, 48]]);
+  // The palace on the summit: the megaron, porch and four columns about the hearth, the throne; the great court before
+  // it with the altar; the treasury on its west side; a propylon (two columns) where the ramp comes into the court.
+  const mx0 = SUM[0] - 7, my0 = SUM[1] - 9, mw = 14, mh = 9;
+  for (let y = my0 - 1; y < my0 + mh + 9; y++) for (let x = mx0 - 7; x < mx0 + mw + 2; x++) set(x, y, { o: -1, g: T.FLAGS }); // the summit levelled and paved
+  for (let y = my0; y < my0 + mh; y++) for (let x = mx0; x < mx0 + mw; x++) {
+    const wall = x === mx0 || x === mx0 + mw - 1 || y === my0 || y === my0 + mh - 1, door = y === my0 + mh - 1 && Math.abs(x + 0.5 - SUM[0]) <= 1;
+    set(x, y, { o: wall && !door ? T.WALL : -1, g: T.FLAGS });
+  }
+  for (const [dx, dy] of [[-3, 3], [2, 3], [-3, 6], [2, 6]]) set(SUM[0] + dx, my0 + dy, { o: T.COLUMN });
+  const hearth = P(SUM[0], my0 + 5), throne = P(mx0 + mw - 3, my0 + 4);
+  const tx0 = mx0 - 5, ty0 = my0 + 1;
+  for (let y = ty0; y < ty0 + 5; y++) for (let x = tx0; x < tx0 + 6; x++) set(x, y, { o: x === tx0 || x === tx0 + 5 || y === ty0 || y === ty0 + 4 ? T.WALL : -1, g: T.FLAGS });
+  set(tx0 + 5, ty0 + 2, { o: -1 }); set(mx0, ty0 + 2, { o: -1 });
+  const treasury = P(tx0 + 2, ty0 + 2);
+  const altar = P(SUM[0] + 4, my0 + mh + 4);
+  set(SUM[0] - 3, my0 + mh + 7, { o: T.COLUMN }); set(SUM[0] + 2, my0 + mh + 7, { o: T.COLUMN }); // the propylon
+  for (const [dx, dy] of [[-6, 3], [8, 2]]) set(SUM[0] + dx, my0 + mh + dy, { o: CYP }); // cypresses in the court
+  // The postern at the back, through the wall where it bends east, and the cistern near it down its secret stair.
+  const back = V[6]; // (the north-east bend)
+  for (let k = -1; k <= 4; k++) for (let w2 = -1; w2 <= 1; w2++) { const x = back[0] - k, y = back[1] - 6 + w2; if (get(x, y)?.o === T.WALL) set(x, y, { o: -1, g: T.DIRT }); }
+  let cistern: [number, number] = [92, 24];
+  for (let k = 0; k < 60; k++) { const x = 86 + Math.floor(r() * 10), y = 20 + Math.floor(r() * 7); if (insidePoly(x - 3, y) && insidePoly(x + 3, y) && edgeD(x, y) > 5 && Math.floor((x - 3) / SW) === Math.floor((x + 3) / SW) && Math.floor((y - 2) / SH) === Math.floor((y + 2) / SH)) { cistern = [x, y]; break; } }
+  for (let yy = cistern[1] - 1; yy <= cistern[1] + 1; yy++) for (let xx = cistern[0] - 2; xx <= cistern[0] + 2; xx++) set(xx, yy, { o: Math.abs(yy - cistern[1]) < 1 && Math.abs(xx - cistern[0]) < 2 ? T.WATER : -1, g: T.FLAGS });
+  // Streets along the terraces, and stairs down from the summit to east and west.
+  road([[50, 48], [50, 30], [44, 30]]); road([[74, 48], [86, 48], [86, 62]]); road([[62, 48], [74, 48]]);
+  // Houses: packed along the terraces, doors to the south, none across the seams between screens; more in a living city.
+  const pithoi: [number, number][] = [], houses: FortLayout["houses"] = [];
+  const busyC = (x: number, y: number) => { const c = get(x, y); return !insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 4.2 || c?.g === T.PATH || c?.g === T.FLAGS || (c?.o !== undefined && c.o !== -1 && c.o !== T.STONE && c.o !== T.BRUSH && c.o !== T.OLIVE) || Math.hypot(x - GC[0], y - GC[1]) < 7.5; };
+  const want = kept ? 48 : 26;
+  const house = (x0: number, y0: number, w: number, h: number, outside = false) => {
+    // In the real (turned) coordinates: the rectangle, its door in the bottom wall.
+    const [ax, ay] = P(x0, y0), [bx, by] = P(x0 + w - 1, y0 + h - 1), rx = Math.min(ax, bx), ry = Math.min(ay, by);
+    if (Math.floor(rx / SW) !== Math.floor((rx + w) / SW) || Math.floor(ry / SH) !== Math.floor((ry + h) / SH)) return false;
+    const doorX = rx + 1 + Math.floor(r() * (w - 2)); houses.push([rx, ry, w, h, doorX]);
+    for (let y = ry; y < ry + h; y++) for (let x = rx; x < rx + w; x++) {
+      const wall = x === rx || x === rx + w - 1 || y === ry || y === ry + h - 1;
+      cells[y][x] = { ...cells[y][x], o: wall && !(y === ry + h - 1 && x === doorX) ? (r() < ruined * 3 ? T.STONE : T.WALL) : -1, g: T.DIRT };
+    }
+    cells[ry + h]![doorX] = { ...cells[ry + h]![doorX], o: -1 }; // the step out of the door kept clear
+    if (!outside) { const n = 1 + Math.floor(r() * 3); for (let i = 0; i < n; i++) pithoi.push([rx + 1 + (i % (w - 2)), ry + 1]); }
+    return true;
+  };
+  for (let k = 0, made = 0; k < 4000 && made < want; k++) {
+    const w = 4 + Math.floor(r() * 4), h = 4 + Math.floor(r() * 2), x0 = 20 + Math.floor(r() * 86), y0 = 14 + Math.floor(r() * 58);
+    let ok = true;
+    for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) if (busyC(x, y)) ok = false;
+    if (ok && house(x0, y0, w, h)) made++;
+  }
+  // The artisans' houses below the walls, along the approach (a living city).
+  if (kept) for (let k = 0, made = 0; k < 300 && made < 5; k++) {
+    const w = 5 + Math.floor(r() * 2), h = 4, x0 = 64 + Math.floor(r() * 44), y0 = 79 + Math.floor(r() * 4);
+    let ok = true;
+    for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) { const c = get(x, y); if (y >= H - 1 || x >= W - 1 || insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 2 || c?.g === T.PATH || (c?.o !== undefined && c.o !== -1 && c.o !== T.STONE && c.o !== T.BRUSH && c.o !== T.BOULDER)) ok = false; }
+    if (ok && house(x0, y0, w, h, true)) made++;
+  }
+  // The beehive tomb beside the approach road, its passage toward the road.
+  const TH0: [number, number] = [12, 79];
+  for (let y = TH0[1] - 4; y <= TH0[1] + 4; y++) for (let x = TH0[0] - 4; x <= TH0[0] + 4; x++) { const d = Math.hypot(x - TH0[0], (y - TH0[1]) * 1.1); if (d <= 4.2) set(x, y, { o: d > 3 ? T.BOULDER : -1, g: T.DIRT }); }
+  for (let i = 3; i <= 7; i++) for (const off of [-1, 0, 1]) set(TH0[0] + i, TH0[1] + off, { o: off === 0 ? -1 : T.STONE, g: T.DIRT });
+  const tholos = P(TH0[0], TH0[1]);
+  return { cells, props, pithoi, hearth, treasury, throne, altar, tholos, cistern: P(cistern[0], cistern[1]), gateAt, houses };
 }
 
 // ------------------------------------------------------------------ isles

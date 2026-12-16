@@ -3438,3 +3438,32 @@ export function makeIsleGoddessTextures(scene: Phaser.Scene) {
     px(c, 19, 1, 2, 16, "#6a4a2a"); px(c, 12, 3, 16, 10, "#e8e0c8"); px(c, 12, 3, 16, 1, "#3a8a9a"); px(c, 12, 12, 16, 1, "#c8c0a8"); px(c, 14, 6, 12, 1, "#d8d0b8");
   });
 }
+
+/**
+ * The Lion Gate (Dec 16): two great jambs of conglomerate, a lintel of one stone, and in the relieving triangle above
+ * it the two lions standing against a column, their forepaws on its altar-base. The passage between is left open: you
+ * walk through it, under the lintel. 72x52.
+ */
+export function makeLionGateTexture(scene: Phaser.Scene) {
+  canvasTex(scene, "liongate", 72, 52, (c) => {
+    const S = "#b8a888", SL = "#d4c6a6", SD = "#8a7e64", SDD = "#6a6048";
+    px(c, 2, 49, 68, 3, "rgba(0,0,0,0.22)");
+    for (const x0 of [0, 60]) { // the jambs, each of a few huge blocks
+      px(c, x0, 20, 12, 30, S); px(c, x0, 20, 12, 1, SL); px(c, x0, 20, 1, 30, SL); px(c, x0 + 11, 20, 1, 30, SD);
+      px(c, x0, 33, 12, 1, SDD); px(c, x0 + 5, 20, 1, 13, SDD); px(c, x0 + 3, 34, 1, 16, SDD);
+    }
+    px(c, 0, 14, 72, 7, S); px(c, 0, 14, 72, 1, SL); px(c, 0, 20, 72, 1, SDD); px(c, 0, 14, 1, 7, SL); // the lintel
+    for (const [x, w] of [[0, 14], [58, 14]]) { px(c, x, 4, w, 10, S); px(c, x, 4, w, 1, SL); px(c, x, 9, w, 1, SDD); } // courses of wall either side
+    // The relieving triangle, its slab carved: the column on its base, a lion either side.
+    for (let y = 0; y < 14; y++) { const half = Math.round(((y + 1) / 14) * 22); px(c, 36 - half, y, half * 2, 1, "#c8b896"); }
+    px(c, 34, 4, 4, 9, "#9a8a6a"); px(c, 33, 3, 6, 1, "#8a7a5a"); px(c, 32, 12, 8, 2, "#8a7a5a"); // column, capital, base
+    const lion = (x: number, dir: number) => { // rearing, forepaws on the base, head toward you
+      px(c, x, 6, 7 * dir, 5, "#a89676"); // body, raised
+      px(c, x + 6 * dir - (dir < 0 ? 1 : 0), 9, 2 * dir || 2, 4, "#a89676"); px(c, x, 11, 2 * dir || 2, 2, "#a89676"); // legs
+      px(c, x + 6 * dir - (dir < 0 ? 2 : 0), 4, 3, 4, "#9a8868"); // the head (long gone; a stump)
+      px(c, x, 6, 7 * dir, 1, "#c2b08e");
+    };
+    lion(24, 1); lion(48, -1);
+    px(c, 0, 0, 72, 1, "rgba(0,0,0,0)");
+  });
+}
