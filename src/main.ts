@@ -5,12 +5,13 @@ import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
 import { seaField } from "./seaplan";
+import { regionTerrain, heightAt as landHeight, riverSprings } from "./regions";
 import { planRivers } from "./rivers";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
-import { fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -88,6 +89,13 @@ Object.assign(OFFER_PATRON, DISH_GOD); // a god's own dish is a fitting offering
 let G: GameState;
 // Citadels found or promised keep their places, whatever the spacing between citadels says (sites.ts fortressAt).
 setFortKeeper((id) => !!G?.data?.sites?.[id] || !!G?.data?.hints?.[id] || !!G?.data?.siteNames?.[id]);
+setFortLand((x, y) => !G?.data || seaField(G.seaPlan, x, y) < -0.8);
+setIsleSea((x, y) => !G?.data || (seaField(G.seaPlan, x, y) >= 2.2 && [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].every(([u, v]) => seaField(G.seaPlan, x + u, y + v) >= 1.2)), () => { if (!G?.data) return ""; const p = G.seaPlan; return `${p.ang},${p.dist},${p.isles?.length ?? 0}`; }); // isles only in deep water
+setIsleFound((x, y) => { // an isle already found stays as it was found
+  if (!G?.data) return null;
+  for (const [id, s] of Object.entries(G.data.sites)) if (s.kind === "isle" && s.isle !== "crete" && x >= s.x0 && y >= s.y0 && x < s.x0 + s.w && y < s.y0 + s.h) return { id, kind: "isle", x0: s.x0, y0: s.y0, w: s.w, h: s.h, seed: s.seed, isle: s.isle, name: s.name };
+  return null;
+});
 /** Underground without a torch: every action is at -3 (World & Wilderness). */
 let inDark = false;
 /** The dark hinders you (−3 to every action), less with Hecate's favor; not at all in her light or under her protection. */
@@ -9459,7 +9467,7 @@ function dressPlayer(scene: Phaser.Scene) {
 function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
-  (window as unknown as { WORLD: unknown }).WORLD = { rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
+  (window as unknown as { WORLD: unknown }).WORLD = { landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
@@ -11846,7 +11854,18 @@ function sideGates(wx: number, wy: number, side: Side): number[] {
 const HOME_RING = new Set(["1,0", "-1,0", "0,-1", "1,1", "-1,1", "0,2"]);
 /** No sea within this many stadia of home (counted from the farm or the village, whichever is nearer): the home country is all dry land, so no shore runs into it. */
 const DRY_HOME = 3;
+/** How many rivers a world has (rivers.ts, regions.ts). */
+const RIVERS = 11;
 const dryHome = (x: number, y: number) => Math.max(Math.abs(x), Math.min(Math.abs(y), Math.abs(y - 1))) <= DRY_HOME;
+/**
+ * The land a screen has in this world (regions.ts): its region's, greener where a river runs, mountains round Delphi,
+ * home country next door to home. Never sea or coast (those are the sea plan's).
+ */
+function landAt(x: number, y: number) {
+  const dl = G.data.anchors.delphi?.split(",").map(Number);
+  if (dl && x >= dl[0] - 2 && x <= dl[0] + 3 && y >= dl[1] - 2 && y <= dl[1] + 3) return homeRing(x, y, screenSeed(x, y) % 3 === 0 ? 12 : 9); // Parnassus
+  return homeRing(x, y, regionTerrain(G.data.seed, G.seaPlan, x, y, !!G.data.rivers?.[`${x},${y}`]));
+}
 /** Next door to home, only farmland, woodland or the mineral hills: a land rolled as anything else becomes one of them. */
 function homeRing(x: number, y: number, t: number) {
   if (!HOME_RING.has(`${x},${y}`) || t === 2 || t === 3 || t === 4) return t;
@@ -12000,7 +12019,14 @@ class WildScene extends PlayScene {
 
     // First visit: roll the terrain from the land just left, and the screen's feature.
     this.placeSanctuaries();
-    if (!G.data.rivers) G.data.oldRivers = Object.keys(G.data.screens).filter((k) => !["0,0", "0,1", "1,1"].includes(k)).length >= 4; // an old world keeps the rivers it had
+    if (!G.data.rivers) G.data.oldRivers = Object.keys(G.data.screens).filter((k) => !["0,0", "0,1", "1,1"].includes(k)).length >= 4; // an old world keeps the rivers it had (its lands beyond what was walked follow the regions, like a new world's)
+    if (G.data.rivers && (G.data.riverGen ?? 1) < 2) { // a world planned with the first few rivers: more, from the heights, where nothing's been walked
+      const R0 = G.data.rivers, bl = (x: number, y: number) => (x === 0 && (y === 0 || y === 1)) || (x === 1 && y === 1) || !!G.data.screens[`${x},${y}`] || !!R0[`${x},${y}`] || !!fortressAt(G.data.seed, x, y) || !!uniqueAt(G.data.anchors, x, y) || !!creteAt(G.data.anchors, x, y);
+      const more = planRivers(G.data.seed, G.seaPlan, WW, WH, bl, 0, riverSprings(G.data.seed, G.seaPlan, RIVERS - 4, bl), (x, y) => landHeight(G.data.seed, G.seaPlan, x, y), 100);
+      for (const [k, c] of Object.entries(more)) if (!R0[k]) R0[k] = c;
+    }
+    G.data.riverGen = 2;
+    G.data.rivers ??= this.planWorldRivers();
     G.data.rivers ??= planRivers(G.data.seed, G.seaPlan, WW, WH, (x, y) => (x === 0 && (y === 0 || y === 1)) || (x === 1 && y === 1) || !!G.data.screens[`${x},${y}`] || !!fortressAt(G.data.seed, x, y) || !!uniqueAt(G.data.anchors, x, y) || !!creteAt(G.data.anchors, x, y)); // this world's rivers (rivers.ts), worked out once
     let firstVisit = false, foundNow: SiteRec | null = null;
     G.data.fromSea = false;
@@ -12033,7 +12059,7 @@ class WildScene extends PlayScene {
       const rumor = G.data.rumors.find((x) => x.key === this.key && !x.found);
       // A screen a sign has promised to some far dweller is the land the sign was found in.
       const forced = G.data.forceTerrain?.[this.key];
-      let roll = forced !== undefined ? { terrain: forced, special: false } : rumor ? { terrain: rumor.terrain, special: false } : rollTerrain(G.data.lastTerrain || HOME_TERRAIN, r);
+      let roll = forced !== undefined ? { terrain: forced, special: false } : rumor ? { terrain: rumor.terrain, special: false } : { terrain: landAt(wx, wy), special: r() < 1 / 12 }; // (this world's regions)
       if (roll.terrain === 6) roll = { terrain: 7, special: false };
       roll = { terrain: homeRing(wx, wy, roll.terrain), special: roll.special };
       // A coast rolled on dry land: only where nothing says this must be plain land, and its sea faces the unknown.
@@ -12472,13 +12498,13 @@ class WildScene extends PlayScene {
     } else if (si.kind === "fortress") {
       const promised = G.data.siteNames?.[si.id], others = new Set(Object.entries(G.data.siteNames ?? {}).filter(([id]) => id !== si.id).map(([, n]) => n));
       const c = CITADELS.find((q) => q.name === promised) ?? CITADELS.find((q) => !used.has(q.name) && !others.has(q.name));
-      const rolled = rollTerrain(G.data.lastTerrain || HOME_TERRAIN, rng(si.seed)).terrain;
+      const rolled = landAt(si.x0 + 1, si.y0 + 1);
       rec = { kind: "fortress", name: c?.name ?? "a nameless citadel", god: c?.god ?? "Zeus", line: c?.line ?? "A citadel whose name no one remembers.",
         x0: si.x0, y0: si.y0, w: 3, h: 3, seed: si.seed, found: G.dayNumber, terrain: [5, 6, 7].includes(rolled) ? 4 : rolled,
         gate: si.gate, fate: c?.fate ?? si.fate, beast: c?.beast ?? si.beast, looted: [], marks: {} };
       if (rec.fate === "thriving") rec.king = c?.king ?? KING_NAMES[(si.seed >>> 3) % KING_NAMES.length];
     } else {
-      const d = ISLES[si.isle!], name = d.names.find((n) => !used.has(n)) ?? (si.isle === "nymph" ? "a nymph's isle" : si.isle === "sirens" ? "a sirens' rock" : d.names[0]);
+      const d = ISLES[si.isle!], name = si.name ?? d.names.find((n) => !used.has(n)) ?? (si.isle === "nymph" ? "a nymph's isle" : si.isle === "sirens" ? "a sirens' rock" : d.names[0]);
       rec = { kind: "isle", name, god: d.god, line: d.line, isle: si.isle, x0: si.x0, y0: si.y0, w: si.w, h: si.h, seed: si.seed, found: G.dayNumber, terrain: 6, looted: [], marks: {}, ...(si.isle === "crete" ? { minotaur: "alive" as const } : {}) };
     }
     G.data.sites[si.id] = rec;
@@ -12543,10 +12569,15 @@ class WildScene extends PlayScene {
   /** Where an isle's heart is (site tiles): its grotto, altar, forge or wreck. Off the seams between screens. */
   isleFeature(si: { w: number; h: number }): [number, number] { return [Math.floor((si.w * WW) / 2) - (si.w > 1 ? 9 : 0), Math.floor((si.h * WH) / 2) - (si.h > 1 ? 8 : 0)]; }
 
+  /** This world's rivers (rivers.ts): RIVERS of them, rising on the heights (regions.ts) and running down to the sea. */
+  planWorldRivers() {
+    const bl = (x: number, y: number) => (x === 0 && (y === 0 || y === 1)) || (x === 1 && y === 1) || !!G.data.screens[`${x},${y}`] || !!fortressAt(G.data.seed, x, y) || !!uniqueAt(G.data.anchors, x, y) || !!creteAt(G.data.anchors, x, y);
+    return planRivers(G.data.seed, G.seaPlan, WW, WH, bl, 0, riverSprings(G.data.seed, G.seaPlan, RIVERS, bl), (x, y) => landHeight(G.data.seed, G.seaPlan, x, y));
+  }
   stampSea(objs: number[][], ground: number[][], gen: () => number) {
     const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle;
     const land = si ? isleLand(si) : null, ox = si ? (wx - si.x0) * WW : 0, oy = si ? (wy - si.y0) * WH : 0;
-    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, crete: T.GRASS };
+    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS };
     const inner = (): number => {
       const k = gen();
       switch (type) {
@@ -12554,6 +12585,7 @@ class WildScene extends PlayScene {
         case "sirens": return k < 0.28 ? T.FLOWERS : k < 0.33 ? T.BOULDER : k < 0.37 ? T.STONE : -1;
         case "goats": return k < 0.22 ? T.TREE : k < 0.3 ? T.BRUSH : k < 0.34 ? T.STONE : k < 0.37 ? T.SAPLING : -1;
         case "sacred": return k < 0.05 ? T.OLIVE : k < 0.09 ? T.STONE : k < 0.14 ? T.FLOWERS : -1;
+        case "islet": return k < 0.1 ? T.TREE : k < 0.18 ? T.BRUSH : k < 0.22 ? T.STONE : k < 0.27 ? T.FLOWERS : -1;
         case "forge": return k < 0.06 ? T.ORE : k < 0.14 ? T.STONE : k < 0.2 ? T.BOULDER : -1;
         case "crete": return k < 0.07 ? T.OLIVE : k < 0.13 ? T.TREE : k < 0.17 ? T.BRUSH : k < 0.21 ? T.STONE : k < 0.23 ? T.BOULDER : k < 0.27 ? T.FLOWERS : -1;
         default: return k < 0.06 ? T.STONE : -1;
@@ -12677,7 +12709,7 @@ class WildScene extends PlayScene {
       case "goats": if (here(f)) { prop("cavemouth", f, true, 4); this.targets.push({ x: at(f)[0], y: at(f)[1] + 8, get label() { return s.marks!.cave === seasonKey(G.data.year, G.month.season) ? "" : "Look into the great cave"; }, act: () => sc.cyclopsCave() }); } break;
       case "sacred": if (here(f)) {
         prop("palm", f, true, 6); prop("altar", [f[0] + 2, f[1] + 1]);
-        this.targets.push({ x: at([f[0] + 2, f[1] + 1])[0], y: at([f[0] + 2, f[1] + 1])[1] + 4, label: "Make an offering to Apollo and Artemis", act: () => ui(sc).priestTalk("Apollo", "", "Leto's altar on Ortygia", true, 8) });
+        this.targets.push({ x: at([f[0] + 2, f[1] + 1])[0], y: at([f[0] + 2, f[1] + 1])[1] + 4, label: "Make an offering to Apollo and Artemis", act: () => ui(sc).priestTalk("Apollo", "", `Leto's altar on ${s.name}`, true, 8) });
         this.targets.push({ x: at(f)[0], y: at(f)[1] + 6, get label() { return s.marks!.palm ? "" : "Pray under Leto's palm"; }, act: () => sc.letoPalm() });
       } break;
       case "forge": if (here(f)) { prop("pl_Forge", f, true, 6); this.targets.push({ x: at(f)[0], y: at(f)[1] + 8, get label() { return s.marks!.forge === seasonKey(G.data.year, G.month.season) ? (G.data.wonders.known.length ? "Work a wonder at the god's forge" : "") : "Search about the god's forge"; }, act: () => (s.marks!.forge === seasonKey(G.data.year, G.month.season) ? ui(sc).openWonders(sc.wonderCtx("god")) : sc.godsForge()) }); } break;
@@ -12719,9 +12751,10 @@ class WildScene extends PlayScene {
         if (a.delphi) { const [dx0, dy0] = a.delphi.split(",").map(Number); if (dx0 > x0 - 5 && dx0 < x0 + 10 && dy0 > y0 - 5 && dy0 < y0 + 7) return false; }
         for (let y = y0 - 2; y <= y0 + 4; y++) for (let x = x0 - 2; x <= x0 + 7; x++) { const k = `${x},${y}`; if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y)) return false; }
         for (let y = y0 - 1; y <= y0 + 3; y++) for (let x = x0 - 1; x <= x0 + 6; x++) if (seaField(G.seaPlan, x, y) < 1) return false; // Crete: out on the open sea
+        if (namedIsles(G.data.seed).some((n) => rectGap(n, { x0, y0, w: 6, h: 3 }) < 3)) return false; // clear of the isles of the stories
         return spaced(x0, y0, 6, 3, "crete");
       };
-      a.crete = pickUniqueSpot(G.data.seed, 3, KNOSSOS_FAR + 2, KNOSSOS_FAR + 9, (x, y) => clear(x - 3, y - 1)) ?? undefined;
+      a.crete = pickUniqueSpot(G.data.seed, 3, KNOSSOS_FAR + 2, KNOSSOS_FAR + 9, (x, y) => clear(x - 3, y - 1)) ?? pickUniqueSpot(G.data.seed, 4, KNOSSOS_FAR - 4, KNOSSOS_FAR + 24, (x, y) => clear(x - 3, y - 1)) ?? undefined; // (always somewhere out at sea)
       if (a.crete) { const [cx0, cy0] = a.crete.split(",").map(Number); a.crete = `${cx0 - 3},${cy0 - 1}`; a.knossosAt = pickKnossosScreen(creteAt(a, cx0 - 3, cy0 - 1)!, G.data.seed); }
     }
   }
@@ -13369,7 +13402,7 @@ class WildScene extends PlayScene {
       if (x === 0 && (y === 0 || y === 1)) continue;
       let t = G.data.screens[key]?.terrain ?? G.data.rumors.find((q) => q.key === key)?.terrain;
       if (t === undefined) {
-        t = homeRing(x, y, rollTerrain(this.rec.terrain, rng((screenSeed(x, y) ^ 0x5ee) >>> 0)).terrain);
+        t = seaField(G.seaPlan, x, y) > 1.5 ? 6 : seaField(G.seaPlan, x, y) > -0.5 ? 7 : landAt(x, y);
         if (dryHome(x, y) && (t === 6 || t === 7)) t = 3; // no sea in the home country
         G.data.rumors.push({ key, terrain: t, from: "lookout", day: G.dayNumber, told: true });
       }
@@ -22343,11 +22376,15 @@ class UIScene extends Phaser.Scene {
       cands.push([key, 1 / d]);
     }
     if (!cands.length) return null;
-    let k = Math.random() * cands.reduce((n, [, w]) => n + w, 0), key = cands[0][0];
-    for (const [c, w] of cands) { if ((k -= w) <= 0) { key = c; break; } }
-    const [kx, ky] = key.split(",").map(Number), all = terrains ?? RUMOR_TERRAINS[vid];
-    const ts = dryHome(kx, ky) ? (all.filter((t) => t !== 6 && t !== 7).length ? all.filter((t) => t !== 6 && t !== 7) : [3]) : all; // no sea in the home country
-    const r: Rumor = { key, terrain: ts[Math.floor(Math.random() * ts.length)], from: vid, day: G.dayNumber };
+    // This world's lands are fixed (regions.ts), so a rumor tells of one truly there, of the kind this teller talks of.
+    const all = terrains ?? RUMOR_TERRAINS[vid];
+    const real = (x: number, y: number) => { if (dryHome(x, y)) return landAt(x, y); const f = seaField(G.seaPlan, x, y); return f > 1.5 ? 6 : f > -0.5 ? 7 : landAt(x, y); };
+    const good = cands.filter(([c]) => { const [x, y] = c.split(",").map(Number); return all.includes(real(x, y)); });
+    if (!good.length) return null;
+    let k = Math.random() * good.reduce((n, [, w]) => n + w, 0), key = good[0][0];
+    for (const [c, w] of good) { if ((k -= w) <= 0) { key = c; break; } }
+    const [x, y] = key.split(",").map(Number);
+    const r: Rumor = { key, terrain: real(x, y), from: vid, day: G.dayNumber };
     G.data.rumors.push(r);
     return r;
   }

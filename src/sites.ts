@@ -14,7 +14,7 @@ export const SW = 40, SH = 30; // a screen, in tiles
 export type SiteKind = "fortress" | "isle" | "delphi" | "knossos";
 /** What holds a citadel now: a living city under its king, brigands, a beast, or the restless dead. */
 export type Fate = "thriving" | "brigands" | "beast" | "haunted";
-export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "crete";
+export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete";
 export type Side = "N" | "S" | "E" | "W";
 
 /** What the seed says is at a place: pure, the same every time it is asked. */
@@ -22,8 +22,8 @@ export interface SiteInfo {
   id: string; kind: SiteKind; x0: number; y0: number; w: number; h: number; seed: number;
   /** Citadels: the side the main gate faces, and what holds the place now. */
   gate?: Side; fate?: Fate; beast?: string;
-  /** Isles: what kind. */
-  isle?: IsleType;
+  /** Isles: what kind, and a named isle's own name (Aiaia, Delos...). */
+  isle?: IsleType; name?: string;
 }
 
 /** What you know of a site once found: its name, and what has been done there. */
@@ -63,6 +63,9 @@ export const SPECIAL_GAP = 4;
 /** Citadels already found, or promised by a signpost, keep their places whatever the spacing rule says (main.ts sets this). */
 let fortKept: (id: string) => boolean = () => false;
 export function setFortKeeper(f: (id: string) => boolean) { fortKept = f; }
+/** Is a screen well inland (no sea within it or near)? main.ts sets this from the world's sea plan. Citadels stand only there. */
+let fortLand: (x: number, y: number) => boolean = () => true;
+export function setFortLand(f: (x: number, y: number) => boolean) { fortLand = f; }
 /** A block's citadel as first rolled, before the spacing rule: where it lies, and the rest of its dice. */
 function fortRaw(seed: number, rx: number, ry: number) {
   const s = hash(seed, rx, ry, 0xf0e7), r = rng(s);
@@ -70,7 +73,9 @@ function fortRaw(seed: number, rx: number, ry: number) {
   const x0 = rx * FR + 1 + Math.floor(r() * (FR - 4)), y0 = ry * FR + 1 + Math.floor(r() * (FR - 4));
   // Far enough from home (six stadia), and clear of the village road (the column x = 0 running south).
   for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (Math.abs(x) + Math.abs(y) < 6 || x === 0) return null; // six stadia out at the nearest
-  return { x0, y0, w: 3, h: 3, s, r, id: `F${x0},${y0}` };
+  const id = `F${x0},${y0}`;
+  if (!fortKept(id)) for (let y = y0; y <= y0 + 2; y++) for (let x = x0; x <= x0 + 2; x++) if (!fortLand(x, y)) return null; // never out at sea, nor on the shore
+  return { x0, y0, w: 3, h: 3, s, r, id };
 }
 export function fortressAt(seed: number, wx: number, wy: number): SiteInfo | null {
   const rx = Math.floor(wx / FR), ry = Math.floor(wy / FR);
@@ -234,27 +239,70 @@ export function fortressLayout(si: SiteInfo, T: Tiles): FortLayout {
 }
 
 // ------------------------------------------------------------------ isles
+/**
+ * Isles on the open sea, of two kinds (Dec 16). Islets: one screen, a little green rock or a reef, scattered over the
+ * deep water (one in some 5×5 blocks). And the isles of the stories, each of them at most once in a world and not in
+ * every world: Aiaia, Ogygia, Delos, Anthemoessa, Lemnos, Goat Isle, somewhere out at sea, well apart. (The bigger
+ * islands with their own lands are the sea plan's, seaplan.ts; Crete is placed with the sanctuaries.)
+ */
 const IR = 5;
-const ISLE_W: [IsleType, number][] = [["reef", 3], ["goats", 2], ["sacred", 1.5], ["sirens", 1.6], ["nymph", 1.3], ["forge", 1.2]];
-/** Isles out on the sea: about one in each 5×5 block of the world, at least two screens from home. Only where the sea is. */
+/** Deep water, well clear of any shore: main.ts sets this from the world's sea plan, with a key that changes with it. */
+let isleSea: (x: number, y: number) => boolean = () => true, isleSeaKey: () => string = () => "";
+export function setIsleSea(f: (x: number, y: number) => boolean, key: () => string) { isleSea = f; isleSeaKey = key; }
+/** An isle already found keeps its place and kind, whatever the rules now say (main.ts sets this from the save). */
+let isleFound: (x: number, y: number) => SiteInfo | null = () => null;
+export function setIsleFound(f: (x: number, y: number) => SiteInfo | null) { isleFound = f; }
+/** The isles of the stories: kind, name, size, and the chance one is in any given world. */
+export const NAMED_ISLES: { isle: IsleType; name: string; w: number; h: number; chance: number }[] = [
+  { isle: "nymph", name: "Aiaia", w: 2, h: 2, chance: 0.5 },
+  { isle: "nymph", name: "Ogygia", w: 2, h: 1, chance: 0.5 },
+  { isle: "sacred", name: "Delos", w: 1, h: 1, chance: 0.6 },
+  { isle: "sirens", name: "Anthemoessa", w: 1, h: 1, chance: 0.5 },
+  { isle: "forge", name: "Lemnos", w: 2, h: 2, chance: 0.45 },
+  { isle: "goats", name: "Goat Isle", w: 2, h: 1, chance: 0.55 },
+];
+let namedCache: { key: string; list: SiteInfo[] } | null = null;
+/** This world's isles of the stories, where they are. */
+export function namedIsles(seed: number): SiteInfo[] {
+  const key = `${seed}:${isleSeaKey()}`;
+  if (namedCache?.key === key) return namedCache.list;
+  const list: SiteInfo[] = [];
+  NAMED_ISLES.forEach((d, i) => {
+    const r = rng(hash(seed, i, 41, 0x1d5a));
+    if (r() >= d.chance) return;
+    for (let t = 0; t < 400; t++) {
+      const dist = 9 + r() * 34, a = r() * Math.PI * 2, x0 = Math.round(Math.cos(a) * dist), y0 = Math.round(Math.sin(a) * dist);
+      let ok = true;
+      for (let y = y0 - 1; y <= y0 + d.h && ok; y++) for (let x = x0 - 1; x <= x0 + d.w && ok; x++) if (!isleSea(x, y)) ok = false; // open water all round
+      if (!ok || list.some((o) => rectGap(o, { x0, y0, w: d.w, h: d.h }) < 5)) continue;
+      list.push({ id: `N${d.name}`, kind: "isle", x0, y0, w: d.w, h: d.h, seed: hash(seed, x0, y0, 0x15e2), isle: d.isle, name: d.name });
+      break;
+    }
+  });
+  namedCache = { key, list };
+  return list;
+}
+/** The isle at a screen, if any: one already found, one of the stories, or an islet. Only where the sea is. */
 export function isleAt(seed: number, wx: number, wy: number): SiteInfo | null {
+  const found = isleFound(wx, wy); if (found) return found;
+  for (const n of namedIsles(seed)) if (wx >= n.x0 && wy >= n.y0 && wx < n.x0 + n.w && wy < n.y0 + n.h) return n;
   const rx = Math.floor(wx / IR), ry = Math.floor(wy / IR);
   const s = hash(seed, rx, ry, 0x15e1), r = rng(s);
-  if (r() > 0.5) return null;
-  let k = r() * ISLE_W.reduce((n, [, w]) => n + w, 0), isle: IsleType = "reef";
-  for (const [t, w] of ISLE_W) if ((k -= w) <= 0) { isle = t; break; }
-  const sz = r(), [w, h] = isle === "reef" ? [1, 1] : sz < 0.5 ? [1, 1] : sz < 0.7 ? [2, 1] : sz < 0.85 ? [1, 2] : [2, 2];
-  const x0 = rx * IR + Math.floor(r() * (IR - w)), y0 = ry * IR + Math.floor(r() * (IR - h));
-  if (wx < x0 || wy < y0 || wx >= x0 + w || wy >= y0 + h) return null;
-  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (Math.max(Math.abs(x), Math.abs(y)) < 2) return null;
-  return { id: `I${x0},${y0}`, kind: "isle", x0, y0, w, h, seed: s, isle };
+  if (r() > 0.45) return null;
+  const isle: IsleType = r() < 0.65 ? "islet" : "reef";
+  const x0 = rx * IR + Math.floor(r() * IR), y0 = ry * IR + Math.floor(r() * IR);
+  if (wx !== x0 || wy !== y0) return null;
+  if (Math.max(Math.abs(wx), Math.abs(wy)) < 2 || !isleSea(wx, wy)) return null;
+  if (namedIsles(seed).some((n) => rectGap(n, { x0, y0, w: 1, h: 1 }) < 2)) return null;
+  return { id: `I${x0},${y0}`, kind: "isle", x0, y0, w: 1, h: 1, seed: s, isle };
 }
 
 export const ISLES: Record<IsleType, { names: string[]; god: string; land: number; line: string }> = {
   nymph: { names: ["Ogygia", "Aiaia"], god: "Hermes", land: 1, line: "A green island, sweet with cedar smoke: a nymph's isle." },
   sirens: { names: ["Anthemoessa"], god: "Apollo", land: 1, line: "The flowery isle, Anthemoessa. The meadow is starred with flowers, and with bones." },
   goats: { names: ["Goat Isle"], god: "Artemis", land: 2, line: "A wooded island where wild goats run without fear: no one hunts here, and no one has ever farmed it." },
-  sacred: { names: ["Ortygia"], god: "Apollo", land: 12, line: "Ortygia, the quail isle, where Leto bore Artemis. A single palm stands over an old altar." },
+  islet: { names: ["a nameless islet"], god: "Poseidon", land: 1, line: "A little green island alone on the sea: grass, a few trees, the gulls'."},
+  sacred: { names: ["Delos"], god: "Apollo", land: 12, line: "Delos, the island that once floated free, where Leto clung to the palm and bore Apollo and Artemis. A single palm stands over an old altar." },
   forge: { names: ["Lemnos"], god: "Hephaestus", land: 11, line: "Lemnos, where Hephaestus fell from heaven and kept his forge. The ground is warm, and smoke rises from cracks in it." },
   reef: { names: ["a nameless reef"], god: "Poseidon", land: 7, line: "A low reef of sand and rock, a ship's ribs bleaching on it." },
   crete: { names: ["Crete"], god: "Zeus", land: 3, line: "Crete of the hundred cities, out in the wine-dark sea: Minos' island, where Zeus was born in a cave on Ida. Somewhere on it stands Knossos." },
@@ -263,7 +311,7 @@ export const ISLES: Record<IsleType, { names: string[]; god: string; land: numbe
 /** Is a tile of the isle (site coordinates) dry land? A wandering blob in the middle, smaller for a reef. */
 export function isleLand(si: SiteInfo) {
   const W = si.w * SW, H = si.h * SH, r = rng(si.seed ^ 0x1a7d);
-  const cx = W / 2, cy = H / 2, scale = si.isle === "reef" ? 0.32 : si.isle === "crete" ? 0.94 : 0.82;
+  const cx = W / 2, cy = H / 2, scale = si.isle === "reef" ? 0.32 : si.isle === "islet" ? 0.55 : si.isle === "crete" ? 0.94 : 0.82;
   const A = (W / 2 - 6) * scale, B = (H / 2 - 5) * scale, p = [r() * 6.28, r() * 6.28, r() * 6.28];
   return (x: number, y: number) => {
     if (x < 4 || y < 4 || x > W - 5 || y > H - 5) return 9; // open water all round the isle's edges

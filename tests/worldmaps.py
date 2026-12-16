@@ -7,12 +7,12 @@ sys.path.insert(0, "tests")
 from wayfarers import setup, Wd
 from playwright.async_api import async_playwright
 from PIL import Image, ImageDraw, ImageFont
-R = 24
+R = 32
 SIM = """((args) => { const [seed, R] = args, W = window.WORLD, ws = %s;
   G.data.seed = seed; G.data.screens = {}; G.data.anchors = {}; G.data.sites = {}; G.data.seaReserved = {}; delete G.data.seaPlan; delete G.data.rivers; G.data.oldRivers = false; G.data.wx = 0; G.data.wy = 0;
   ws.placeSanctuaries();
   const A = G.data.anchors;
-  G.data.rivers = W.planRivers(seed, G.seaPlan, W.WW, W.WH, (x, y) => (x === 0 && (y === 0 || y === 1)) || (x === 1 && y === 1) || !!W.fortressAt(seed, x, y) || !!W.uniqueAt(A, x, y) || !!W.creteAt(A, x, y));
+  G.data.rivers = ws.planWorldRivers(); G.data.riverGen = 2;
   let s = (seed ^ 0x9e3779b9) >>> 0; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const q = [[0, 0, 3]], seen = new Set(['0,0']), out = {};
   while (q.length) {
@@ -24,15 +24,13 @@ SIM = """((args) => { const [seed, R] = args, W = window.WORLD, ws = %s;
       const ring = W.HOME_RING.has(k), cr = ring ? null : W.creteAt(A, x, y), un = ring ? null : W.uniqueAt(A, x, y), fo = ring ? null : W.fortressAt(seed, x, y);
       if (cr) c = { t: 6, site: 'crete', land: true };
       else if (un) c = { t: 9, site: 'delphi' };
-      else if (fo) c = { t: from === 6 || from === 7 ? 3 : from, site: 'citadel' };
+      else if (fo) c = { t: W.landAt(x, y), site: 'citadel' };
       else {
         const d = W.dryHome(x, y) ? { kind: 'land' } : ws.shoreFor(x, y, r);
-        if (d.kind === 'ocean') { c = { t: 6 }; const isle = W.isleAt(seed, x, y); if (isle) c.site = 'isle'; G.data.screens[k] = { terrain: 6, cleared: [] }; }
+        if (d.kind === 'ocean') { c = { t: 6 }; const isle = W.isleAt(seed, x, y); if (isle) { c.site = 'isle'; if (isle.name) c.name = isle.name; c.it = isle.isle; } G.data.screens[k] = { terrain: 6, cleared: [] }; }
         else if (d.kind === 'coast') { c = { t: 7, shore: d.shore }; G.data.screens[k] = { terrain: 7, shore: d.shore, cleared: [] }; }
         else {
-          let roll = W.rollTerrain(from === 6 ? 7 : from, r).terrain; if (roll === 6) roll = 7; roll = W.homeRing(x, y, roll);
-          if (roll === 7) { let t = 7; for (let i = 0; i < 8 && (t === 7 || t === 6); i++) t = W.rollTerrain(from === 6 ? 7 : from, r).terrain; roll = t === 7 || t === 6 ? 8 : t; }
-          c = { t: roll };
+          c = { t: W.landAt(x, y) };
         }
         if (c.t !== 6 && c.t !== 7) { const h = W.hamletAt(seed, x, y); if (h) c.village = h.name; }
       }
@@ -43,7 +41,7 @@ SIM = """((args) => { const [seed, R] = args, W = window.WORLD, ws = %s;
     out[k] = c;
     for (const [dx, dy] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) { const nx = x + dx, ny = y + dy, nk = nx + ',' + ny; if (Math.abs(nx) > R || Math.abs(ny) > R || seen.has(nk)) continue; seen.add(nk); q.push([nx, ny, c.t]); }
   }
-  const p = G.seaPlan; return { cells: out, plan: [Math.round(p.ang * 180 / Math.PI), p.dist], rivers: new Set(Object.values(G.data.rivers).map(c => c.river)).size };
+  const p = G.seaPlan; return { cells: out, plan: [Math.round(p.ang * 180 / Math.PI), p.dist], rivers: new Set(Object.values(G.data.rivers).map(c => c.river)).size, isles: (p.isles || []).length, crete: A.crete, ends: (() => { const by = {}; for (const c of Object.values(G.data.rivers)) { const b = (by[c.river] ??= { n: 0, end: 'joins' }); b.n++; if (c.end === 'sea') b.end = 'sea'; else if (c.end === 'pool' && b.end !== 'sea') b.end = 'pool'; } return Object.values(by).map(b => b.n + b.end[0]).join(' '); })() };
 })""" % Wd
 PAL = {1: (196, 214, 120), 2: (74, 112, 62), 3: (170, 176, 92), 4: (150, 134, 112), 5: (110, 130, 96), 6: (52, 98, 150), 7: (226, 208, 150),
        8: (222, 196, 140), 9: (168, 160, 168), 10: (204, 196, 136), 11: (176, 110, 80), 12: (120, 104, 100)}
@@ -71,20 +69,24 @@ def draw(res, seed):
         elif c.get("site") == "citadel": d.rectangle([px + 2, py + 2, px + C - 3, py + C - 3], outline=(110, 20, 20), width=2)
         elif c.get("site") == "delphi": d.rectangle([px + 1, py + 1, px + C - 2, py + C - 2], fill=(240, 200, 60), outline=(120, 90, 10))
         elif c.get("site") == "crete": d.rectangle([px + 1, py + 1, px + C - 2, py + C - 2], fill=(200, 180, 120), outline=(150, 60, 160))
-        elif c.get("site") == "isle": d.rectangle([px + 3, py + 3, px + C - 4, py + C - 4], fill=(200, 180, 120))
+        elif c.get("site") == "isle" and c.get("name"): d.rectangle([px, py, px + C - 1, py + C - 1], fill=(120, 170, 90), outline=(250, 120, 200), width=2)
+        elif c.get("site") == "isle": d.rectangle([px + 4, py + 4, px + C - 5, py + C - 5], fill=(120, 170, 90) if c.get("it") == "islet" else (200, 180, 120))
         elif c.get("village") or c.get("gym"): d.rectangle([px + 3, py + 4, px + C - 4, py + C - 3], fill=(250, 245, 230), outline=(80, 60, 40))
     for i in range(n + 1):  # faint grid every 5 screens, from home
         if (i - R) % 5 == 0: d.line([(i * C, 0), (i * C, n * C)], fill=(0, 0, 0)); d.line([(0, i * C), (n * C, i * C)], fill=(0, 0, 0))
-    big = img.resize((img.width * 2, img.height * 2), Image.NEAREST)
+    big = img.resize((img.width * 2, img.height * 2), Image.NEAREST); bd = ImageDraw.Draw(big); named = {}
+    for k, c in res["cells"].items():
+        if c.get("name") and c["name"] not in named: x, y = map(int, k.split(",")); named[c["name"]] = 1; bd.text(((x + R) * C * 2 + 2, (y + R) * C * 2 - 13), c["name"], fill=(255, 235, 250))
+    if res.get("crete"): x, y = map(int, res["crete"].split(",")); bd.text(((x + R) * C * 2 + 2, (y + R) * C * 2 - 13), "Crete", fill=(255, 235, 250))
     canvas = Image.new("RGB", (big.width, big.height + 40), (30, 26, 22)); canvas.paste(big, (0, 40))
-    ImageDraw.Draw(canvas).text((8, 12), f"seed {seed}: sea toward {res['plan'][0]} deg, {res['plan'][1]:.1f} screens out; {res['rivers']} rivers", fill=(240, 230, 200))
+    ImageDraw.Draw(canvas).text((8, 12), f"seed {seed}: sea toward {res['plan'][0]} deg, {res['plan'][1]:.1f} screens out; {res['rivers']} rivers; {res['isles']} islands", fill=(240, 230, 200))
     return canvas
 def legend():
     img = Image.new("RGB", (1176, 120), (30, 26, 22)); d = ImageDraw.Draw(img); x, y = 10, 10
     for t, nm in NAMES.items():
         d.rectangle([x, y, x + 14, y + 14], fill=PAL[t]); d.text((x + 20, y + 2), nm, fill=(240, 230, 200)); x += 195
         if x > 1000: x, y = 10, y + 26
-    for col, outl, nm in [((220, 40, 40), (255, 255, 255), "home"), (None, (110, 20, 20), "citadel"), ((240, 200, 60), (120, 90, 10), "Delphi"), ((200, 180, 120), (150, 60, 160), "Crete"), ((250, 245, 230), (80, 60, 40), "village"), ((58, 122, 184), None, "river")]:
+    for col, outl, nm in [((220, 40, 40), (255, 255, 255), "home"), (None, (110, 20, 20), "citadel"), ((240, 200, 60), (120, 90, 10), "Delphi"), ((200, 180, 120), (150, 60, 160), "Crete"), ((120, 170, 90), (250, 120, 200), "isle of the stories"), ((120, 170, 90), None, "islet"), ((250, 245, 230), (80, 60, 40), "village"), ((58, 122, 184), None, "river")]:
         d.rectangle([x, y, x + 14, y + 14], fill=col, outline=outl, width=2); d.text((x + 20, y + 2), nm, fill=(240, 230, 200)); x += 195
         if x > 1000: x, y = 10, y + 26
     d.text((10, y + 30), "One square = one screen (a stadion). Black lines every 5 screens from home.", fill=(200, 190, 170))
@@ -100,9 +102,10 @@ async def main():
             n = len(res["cells"]); cnt = {}
             for c in res["cells"].values(): cnt[c["t"]] = cnt.get(c["t"], 0) + 1
             riv = sum(1 for c in res["cells"].values() if "rv" in c)
-            sites = {s: sum(1 for c in res["cells"].values() if c.get("site") == s) for s in ["citadel", "delphi", "crete", "isle"]}
+            sites = {s: sum(1 for c in res["cells"].values() if c.get("site") == s) for s in ["citadel", "delphi", "crete", "isle"]}; sites["named"] = sorted({c["name"] for c in res["cells"].values() if c.get("name")})
             vil = sum(1 for c in res["cells"].values() if c.get("village"))
-            print(f"seed {seed}: plan {res['plan']}, rivers {res['rivers']} over {riv} screens; sea {cnt.get(6,0)/n:.0%} coast {cnt.get(7,0)/n:.0%}; sites {sites}; villages {vil}")
+            print(f"   rivers (length, s=sea p=pool j=joins another): {res['ends']}")
+            print(f"seed {seed}: crete {res['crete']} isles {res['isles']} plan {res['plan']}, rivers {res['rivers']} over {riv} screens; sea {cnt.get(6,0)/n:.0%} coast {cnt.get(7,0)/n:.0%}; sites {sites}; villages {vil}")
             print("   lands:", {NAMES[t]: f"{v/n:.0%}" for t, v in sorted(cnt.items()) if t not in (6, 7)})
             im = draw(res, seed); im.save(f"/home/claude/test/world_{seed}.png"); shots.append(im)
         w, h = shots[0].size; sheet = Image.new("RGB", (w * 2 + 20, h * 3 + 40 + 120), (30, 26, 22))

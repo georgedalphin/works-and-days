@@ -23,15 +23,18 @@ const OPP: Record<Side, Side> = { N: "S", S: "N", E: "W", W: "E" };
  * Plan a world's rivers. `blocked(x, y)` is true where no river may go (home, sites, screens already walked); W, H
  * the screen's size in tiles (a crossing stays well in from the corners).
  */
-export function planRivers(seed: number, sea: SeaPlan, W: number, H: number, blocked: (x: number, y: number) => boolean, n = 4): RiverPlan {
+export function planRivers(seed: number, sea: SeaPlan, W: number, H: number, blocked: (x: number, y: number) => boolean, n = 4, springs?: [number, number][], height?: (x: number, y: number) => number, first = 0): RiverPlan {
   const plan: RiverPlan = {};
   const cross = (x: number, y: number, sd: Side) => { // where the river crosses the border between a screen and its neighbour: the same tile from either side
     const [dx, dy] = STEP[sd], ax = Math.min(x, x + dx), ay = Math.min(y, y + dy), vert = sd === "E" || sd === "W", len = vert ? H : W;
     return 7 + Math.floor(h32(seed, ax * 131 + ay * 7919, vert ? 1 : 2) * (len - 14));
   };
-  for (let i = 0; i < n; i++) {
-    // A spring inland, away from the sea, fanned out round the land side.
+  if (springs) n = springs.length;
+  for (let i0 = 0; i0 < n; i0++) {
+    const i = i0 + first;
+    // A spring: on the high ground given, or else inland, away from the sea, fanned out round the land side.
     let sx = 0, sy = 0, found = false;
+    if (springs) { [sx, sy] = springs[i0]; if (plan[`${sx},${sy}`] || ["N", "S", "E", "W"].some((sd) => plan[`${sx + STEP[sd as Side][0]},${sy + STEP[sd as Side][1]}`])) continue; found = true; } // (a spring on or beside another river: none)
     for (let t = 0; t < 40 && !found; t++) {
       const a = sea.ang + Math.PI + (i - (n - 1) / 2) * 0.75 + (h32(seed, i, t + 100) - 0.5) * 0.6, d = 5 + Math.floor(h32(seed, i, t + 200) * 9);
       sx = Math.round(Math.cos(a) * d); sy = Math.round(Math.sin(a) * d);
@@ -42,10 +45,12 @@ export function planRivers(seed: number, sea: SeaPlan, W: number, H: number, blo
     const seen = new Set<string>([`${x},${y}`]), cells: [number, number][] = [[x, y]];
     plan[`${x},${y}`] = { sides: {}, end: "spring", river: i };
     for (let step = 0; step < 80; step++) {
+      if (step === 79) { plan[`${x},${y}`].end ??= "pool"; break; } // a long way and no sea: it ends in a lake
       // Downhill toward the sea, with a little meander.
       const opts = (["N", "S", "E", "W"] as Side[]).filter((sd) => sd !== from).map((sd) => {
         const [dx, dy] = STEP[sd], nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-        return { sd, nx, ny, k, score: seaField(sea, nx, ny) + (h32(seed, nx * 31 + i, ny * 17 + step) - 0.5) * 1.6 };
+        const down = height ? -height(nx, ny) * 0.9 + seaField(sea, nx, ny) * 0.75 : seaField(sea, nx, ny); // downhill: off the heights, and on toward the sea
+        return { sd, nx, ny, k, score: down + (h32(seed, nx * 31 + i, ny * 17 + step) - 0.5) * 1.6 };
       }).filter((o) => !seen.has(o.k) && !blocked(o.nx, o.ny)).sort((a, b) => b.score - a.score);
       const o = opts[0];
       if (!o) { plan[`${x},${y}`].end ??= "pool"; break; } // nowhere to go: a pool
