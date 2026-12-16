@@ -415,8 +415,9 @@ for (const c of Object.values(CROPS)) {
   ITEMS[seedId(c.id)] = { id: seedId(c.id), name: `${c.name} seed`, kind: "seed", desc: c.seedDesc };
 }
 ITEMS.Grapes = { id: "Grapes", name: "Grapes", greek: "staphyle", kind: "crop", desc: "From the old vine. Tread them in the vat for wine, when you have one.", value: 2 };
-export const QUALITY = ["", "ordinary", "fine", "excellent"];
-export const QUALITY_MULT = [1, 1, 1.5, 2];
+/** Quality, 0–3: poor (a failing harvest: tending.ts), ordinary, fine, excellent. */
+export const QUALITY = ["poor", "ordinary", "fine", "excellent"];
+export const QUALITY_MULT = [0.5, 1, 1.5, 2];
 export const START_SEEDS: [string, number][] = [["Millet", 10], ["Chickpeas", 6], ["Mint", 3], ["Melon", 2]];
 // ---- money: silver coins, and gold coins worth 20 silver (a deliberate, archaic anachronism) ----
 export const START_SILVER = 20;

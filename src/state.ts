@@ -1,3 +1,4 @@
+import { LAND_SKILL, tend, witherChance } from "./tending";
 import { FINE, fineBase, fineDef, fineLook } from "./finethings";
 import { renownTier, RENOWN } from "./renown";
 import { retinue, RETAINERS, LOYAL_MAX, LOYAL_START } from "./retainers";
@@ -59,7 +60,7 @@ export interface PersesRec {
   end?: "home" | "judged" | "gone";
 }
 export interface Slot { id: string; qty: number; q?: number; /** wear left, 0–100 (wear.ts); none is new */ w?: number } // q: quality 1-3 for produce
-export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean }
+export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean; /** tending (tending.ts): the sum and count of its rolls, and the day it was last tended */ tend?: number; tends?: number; tendDay?: number }
 /** What a young farmer already knows on the first day. */
 /** What the gods notice, and how much (state.ts merit): [points, why, god, once-a-day key]. 30 points make a gift of Ambrosia. */
 const MERIT: Record<string, [number, string, string?, string?]> = {
@@ -718,14 +719,14 @@ export class GameState {
       }
     }
     for (let i = 0; i < this.data.slots.length && qty > 0; i++) {
-      if (!this.data.slots[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; this.data.slots[i] = q ? { id, qty: add, q } : { id, qty: add }; if (w !== undefined && w < 100) this.data.slots[i]!.w = w; qty -= add; }
+      if (!this.data.slots[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; this.data.slots[i] = q !== undefined ? { id, qty: add, q } : { id, qty: add }; /* (0 is poor: tending.ts) */ if (w !== undefined && w < 100) this.data.slots[i]!.w = w; qty -= add; }
     }
     // What the pack can't hold goes into the panniers of a donkey walking with you.
     const donkey = qty > 0 ? this.data.beasts?.find((b) => b.kind === "donkey" && b.follow && b.pack) : undefined;
     if (donkey) {
       const pk = donkey.pack!;
       if (stacks) for (const s of pk) { if (qty <= 0) break; if (s && s.id === id && s.q === q && s.qty < STACK_MAX) { const add = Math.min(qty, STACK_MAX - s.qty); s.qty += add; qty -= add; } }
-      for (let i = 0; i < pk.length && qty > 0; i++) if (!pk[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; pk[i] = q ? { id, qty: add, q } : { id, qty: add }; qty -= add; }
+      for (let i = 0; i < pk.length && qty > 0; i++) if (!pk[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; pk[i] = q !== undefined ? { id, qty: add, q } : { id, qty: add }; qty -= add; }
       if (qty <= 0) this.toPanniers = donkey.name;
     }
     return qty;
@@ -1315,17 +1316,21 @@ export class GameState {
     const moist = (this.data.moist ??= {});
     for (const [k, v] of Object.entries(this.data.ground)) if (v === "wet") moist[k] = MOIST_NIGHTS;
     for (const k of Object.keys(moist)) if (!(k in this.data.ground)) delete moist[k]; // (no longer worked soil)
-    let withered = 0;
+    let withered = 0, blighted = 0;
+    const tday = this.dayNumber - 1 /* (the day just ended) */, landSkill = LAND_SKILL + this.boon("Demeter"), dgrace = this.grace("Demeter"), dward = this.warded("Demeter");
     for (const [k, c] of Object.entries(this.data.crops)) {
       if (c.withered) continue;
       const def = CROPS[c.id];
       if (!def.seasons.includes(this.month.season)) { c.withered = true; withered++; continue; }
       const ripeAt = c.picks > 0 && def.regrow ? def.regrow : def.days;
       if (c.growth >= ripeAt) continue; // ripe: it waits for you
+      if (this.data.ground[k] === "wet") tend(c, landSkill, tday); // rain, a friend, a song: the land's own tending (if your hand didn't today)
+      if (Math.random() < witherChance(c, dgrace, dward)) { c.withered = true; blighted++; continue; } // a sickly crop may die on any night
       if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += (this.grace("Demeter") >= 7 && Math.random() < 0.5) || (this.count("EleusisEar") && Math.random() < 0.15) ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
       else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; withered++; } }
     }
     if (withered) notes.push(`${withered} planting${withered > 1 ? "s" : ""} withered.`);
+    if (blighted) notes.push(`${blighted === 1 ? "A planting" : `${blighted} plantings`} sickened and died in the night.`);
     for (const k of Object.keys(moist)) if (--moist[k] <= 0) delete moist[k]; // a night's drying
     notes.push(...this.divineDawn());
     // The miller's cart calls at dawn: it takes what you left in the pithos and brings what you ordered.

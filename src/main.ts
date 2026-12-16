@@ -1,3 +1,4 @@
+import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY } from "./tending";
 import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
@@ -797,7 +798,7 @@ const TALES = ["how Prometheus stole fire from the gods in a hollow fennel stalk
   "of Orpheus, whose singing made the stones get up and follow", "of Phaethon, who drove the chariot of the sun and fell", "of Baucis and Philemon, who fed two strangers and found they were gods",
   "of Pandora's jar, and the hope left at the bottom of it", "of the Cyclopes in the earth, forging Zeus' thunder", "how Theseus found his way out of the Labyrinth on a thread"];
 /** What old parents tell a grown child (the game's quieter rules). */
-const ADVICE = ["Sow in the god's own hour, Demeter's for grain. Things sown in their hour grow finer.", "A goat that's loved gives twice the milk. Pet them every day.", "Never turn your back on a boar. Back away slow, and it'll let you go.",
+const ADVICE = ["Sow in the god's own hour, Demeter's for grain. Things sown in their hour grow finer.", "Every time you water a crop, your hand is tested. A clumsy farmer loses half his field to rot; one Demeter loves brings in the best grain in the valley.", "A goat that's loved gives twice the milk. Pet them every day.", "Never turn your back on a boar. Back away slow, and it'll let you go.",
   "Wolves hunt in the dark. Carry fire if you must be out.", "Feed a stranger at your gate: you never know who walks in an old man's cloak.", "Pray at dawn, when the gods are listening.",
   "Don't go into the deep water: the shallows you can wade, the deep will take you.", "Keep the manger full and the trough too, or there's no milk in the morning.", "Theron pays fair at the mill, and the stalls pay better for what they deal in.",
   "If you're lost, follow a road. Roads go to people."];
@@ -1367,7 +1368,7 @@ function give(id: string, qty: number, q?: number, sound: "pickup" | "grab" = "p
   const left = G.addOrDrop(id, qty, q);
   if (qty - left > 0) SOUND.sfx(sound);
   if (left > 0) G.say(`Your pack is full: ${left > 1 ? `${left} × ` : ""}${ITEMS[id].name.toLowerCase()} set down at your feet. Make room, then pick ${left > 1 ? "them" : "it"} up.`);
-  return `+${qty} ${q && q > 1 ? QUALITY[q] + " " : ""}${ITEMS[id].name}${left > 0 ? ` (${left === qty ? "all" : left} at your feet)` : ""}`;
+  return `+${qty} ${q !== undefined && q !== 1 ? QUALITY[q] + " " : ""}${ITEMS[id].name}${left > 0 ? ` (${left === qty ? "all" : left} at your feet)` : ""}`;
 }
 
 
@@ -7336,7 +7337,7 @@ abstract class PlayScene extends Phaser.Scene {
         (w.rec.lmTook ??= {})[p.lm] = seasonKey(G.data.year, G.month.season); G.note("landmark");
         G.say(`+${p.qty - left} ${ITEMS[p.id].name}`); w.lmDangers?.("gather");
       }
-      else if (p.from) { G.say(`A gift of ${p.from}: +${p.qty - left} ${p.q && p.q > 1 ? QUALITY[p.q] + " " : ""}${ITEMS[p.id].name}.`); SOUND.sfx("find"); }
+      else if (p.from) { G.say(`A gift of ${p.from}: +${p.qty - left} ${p.q !== undefined && p.q !== 1 ? QUALITY[p.q] + " " : ""}${ITEMS[p.id].name}.`); SOUND.sfx("find"); }
       else G.say(`+${p.qty - left} ${ITEMS[p.id].name}`);
       if (left > 0) { p.qty = left; continue; }
       p.img.destroy(); this.pickups.splice(this.pickups.indexOf(p), 1);
@@ -10556,7 +10557,9 @@ class FarmScene extends PlayScene {
     if (!c) { img?.destroy(); this.cropSprites.delete(k); return; }
     const [x, y] = k.split(",").map(Number);
     const at = this.ripeAt(c);
-    const frame = c.withered ? "withered" : `${c.id}_${c.growth >= at ? 3 : c.picks > 0 ? 2 : c.growth === 0 ? 0 : c.growth < at / 2 ? 1 : 2}`;
+    const st = c.growth >= at ? 3 : c.picks > 0 ? 2 : c.growth === 0 ? 0 : c.growth < at / 2 ? 1 : 2;
+    const sick = !c.withered && st >= 1 && st < 3 && (c.tends ?? 0) >= 2 && standing(c) < SICKLY; // a sickly crop yellows
+    const frame = c.withered ? `${c.id}_w${Math.max(1, st)}` : sick ? `${c.id}_s${st}` : `${c.id}_${st}`; // a failed one dies where it stood, at the size it reached
     if (!img) { img = this.add.image(x * TILE + 8, y * TILE + 8, "crops", frame).setDepth(y * TILE + 10); this.cropSprites.set(k, img); }
     else img.setFrame(frame);
   }
@@ -10568,27 +10571,41 @@ class FarmScene extends PlayScene {
     const d = CROPS[c.id];
     if (c.withered) { delete G.data.crops[k]; this.drawCrop(k); G.say(`You pull up the withered ${d.name.toLowerCase()}.`); return true; }
     if (this.isRipe(c)) {
-      const q = Math.min(3, 1 + (c.dryNights === 0 ? 1 : 0) + (c.hourBonus ? 1 : 0) + (c.nymph ? 1 : 0) + (c.sign ? 1 : 0));
+      const q = harvestQuality(c); // the season's tending (tending.ts)
+      const lean = q === 0 ? -Math.ceil(d.yield / 3) : 0; // a poor crop is a thin one too
       const reap = G.signActive("reap") ? 1 : 0; // the Pleiades are up, or the snail has climbed
       if (reap) G.say("Reaped in its season, as the signs say: an extra measure.");
       const dem = G.boon("Demeter"); // Demeter's favor (or anger) at the harvest
       const extra = dem !== 0 && Math.random() < 0.15 * Math.abs(dem) ? Math.sign(dem) : 0;
       const blessed = G.blessed("crop") ? 1 : 0; // the Crop Blessing
       const fx = Math.random() < 0.12 * G.ex("farming") ? 1 : 0; // Farming: now and then a measure more
-      const got = give(d.id, Math.max(1, d.yield + mastery(d.id) + extra + reap + blessed + fx), q, "grab"); G.note("harvest");
+      const got = give(d.id, Math.max(1, d.yield + mastery(d.id) + extra + reap + blessed + fx + lean), q, "grab"); G.note("harvest");
       if (blessed) G.say("The blessed field gives a measure more. Share the surplus.");
       G.markFresh(d.id);
       if (extra > 0) G.say("Demeter is generous: an extra measure.");
       if (G.grace("Demeter") >= 4) { const sn = 1 + (Math.random() < 0.5 ? 1 : 0); G.say(`Green-Blessed: the harvest gives back seed, ${give(seedId(d.id), sn)}.`); }
-      if (d.regrow) { c.picks++; c.growth = 0; c.dryNights = 0; c.dryStreak = 0; G.say(`You pick the ${d.name.toLowerCase()}: ${got}. It will be ready again in ${d.regrow} nights of moist soil.`); }
-      else { delete G.data.crops[k]; G.say(`You harvest the ${d.name.toLowerCase()}: ${got}${q === 3 ? ". A splendid crop!" : ""}`); }
+      const how = q === 3 ? " A splendid crop!" : q === 0 ? " A poor, thin crop." : "";
+      if (d.regrow) { c.picks++; c.growth = 0; c.dryNights = 0; c.dryStreak = 0; retend(c); G.say(`You pick the ${d.name.toLowerCase()}: ${got}.${how} It will be ready again in ${d.regrow} nights of moist soil.`); }
+      else { delete G.data.crops[k]; G.say(`You harvest the ${d.name.toLowerCase()}: ${got}.${how}`); }
       this.drawCrop(k);
       return true;
     }
     if (tool === "jar") return false; // watering goes ahead as usual
     const wet = G.data.ground[k] === "wet", left = G.data.moist?.[k] ?? 0;
-    G.say(`${d.name}: ${c.growth} of ${this.ripeAt(c)} nights grown.${wet ? ` Watered today: moist for ${MOIST_NIGHTS} nights.` : left >= 2 ? ` The soil is still moist for ${left} nights.` : left === 1 ? " The soil is drying: it will want water tomorrow." : " The soil is dry: it needs water."}`);
+    G.say(`${d.name}: ${c.growth} of ${this.ripeAt(c)} nights grown.${lookOf(c)}${wet ? ` Watered today: moist for ${MOIST_NIGHTS} nights.` : left >= 2 ? ` The soil is still moist for ${left} nights.` : left === 1 ? " The soil is drying: it will want water tomorrow." : " The soil is dry: it needs water."}`);
     return true;
+  }
+
+  /** Your hand's tending of a planting, when you water it (tending.ts): a roll of Oikos, with Demeter's boon and your Farming. */
+  tendCrop(x: number, y: number) {
+    const k = `${x},${y}`, c = G.data.crops[k];
+    if (!c || c.withered || this.isRipe(c)) return;
+    const t = tend(c, tendSkill(G.data.aretai.Oikos ?? 3, G.boon("Demeter"), G.ex("farming")), G.dayNumber);
+    if (!t) return;
+    const nm = CROPS[c.id].name.toLowerCase();
+    if (t.r === 12) G.say(`Grey spots on the ${nm}'s leaves: something is wrong at the root.`);
+    else if (t.x === 2 && Math.random() < 0.35) G.say(`The ${nm} drinks deep, and seems to lift.`);
+    this.drawCrop(k);
   }
 
   plant(x: number, y: number, seed: string) {
@@ -10601,6 +10618,7 @@ class FarmScene extends PlayScene {
     const signed = G.signActive("sow");
     G.note("sow");
     G.data.crops[k] = { id: crop, growth: 0, dryNights: 0, dryStreak: 0, hourBonus: hour, withered: false, picks: 0, sign: signed };
+    if (G.data.ground[k] === "wet") this.tendCrop(x, y); // sown into soil you watered: your hand tends it today
     this.drawCrop(k);
     if (signed) G.say("Sown in the season the signs proclaim, it will grow finer.");
     G.say(`You sow ${d.name.toLowerCase()}.${hour ? ` Sown in ${d.aretai === "Night" ? "the night, Hades' time" : `${poss(d.god)} hour`}, it will grow finer.` : ""}${G.data.ground[k] === "wet" ? "" : " Water it today."}`);
@@ -10894,6 +10912,7 @@ class FarmScene extends PlayScene {
         if (G.data.jarWater <= 0) { G.say("The jar is empty. Fill it at the well."); return; }
         if (!waterLabor()) return;
         if (!G.warded("Poseidon")) G.data.jarWater -= 1; this.setGround(x, y, "wet");
+        this.tendCrop(x, y);
         if (G.data.jarSpring && G.data.crops[`${x},${y}`]) { G.data.crops[`${x},${y}`].nymph = true; G.say("The Naiad's water sinks in, and the plant seems to lift."); }
         if (G.data.jarWater === 0) G.say("You water the soil. The jar is empty now.");
         return;
@@ -20789,7 +20808,7 @@ class UIScene extends Phaser.Scene {
     if (s.q === 3) { if (cell.icon.tintTopLeft !== 0xffe28a) cell.icon.setTint(0xffe28a); } else if (cell.icon.isTinted) cell.icon.clearTint(); // excellent work has a golden sheen
     cell.qty.setText(ITEMS[s.id].kind !== "tool" ? String(s.qty) : s.id === "jar" ? `${G.data.jarWater}` : "");
     // Only touch the star when it changes: restyling text every frame is costly and can fail in WebGL.
-    const star = s.q && s.q > 1 ? "★" : "", col = s.q === 3 ? "#f2c14e" : "#d8d8e0";
+    const star = s.q && s.q > 1 ? "★" : s.q === 0 ? "☆" : "", col = s.q === 3 ? "#f2c14e" : s.q === 0 ? "#9a7a5a" : "#d8d8e0"; /* (a hollow star: poor) */
     if (cell.star.text !== star) cell.star.setText(star);
     if (star && cell.star.style.color !== col) cell.star.setColor(col);
   }
@@ -20802,7 +20821,7 @@ class UIScene extends Phaser.Scene {
     }
     const s = G.selectedItem;
     const d = s ? ITEMS[s.id] : null;
-    this.itemName.setText(d ? `${s!.q && s!.q > 1 ? QUALITY[s!.q] + " " : ""}${toolName(d.id, G.toolLevel(d.id), d.name)}${d.greek ? ` (${d.greek})` : ""}${(G.data.wonders.on[d.id] ?? []).map((e) => ` · ${WONDERS[e.id].name}${e.settleUntil !== undefined ? " (settling)" : ""}`).join("")}${s!.id === "jar" ? ` · ${G.data.jarWater}/${jarCap()} water` : ""}${s!.id === "bow" ? ` · ${G.count("Arrow")} arrows · Archery ${G.archery} · hold Space to aim, click to loose` : ""}${s!.id === "Sling" ? ` · ${G.count("Stone")} stones · hold Space to aim, click to loose` : ""}${s!.id === "FireArrow" ? (G.count("bow") ? " · hold Space to aim your bow, click to loose" : " · you need a bow") : ""}${s!.id === "Waterskin" ? ` · ${G.data.skin ?? 0}/4 drinks` : ""}${s!.id === "HealerKit" ? (G.data.kitDay === G.dayNumber ? " · used today" : " · Space to bind your wounds") : ""}` : "Bare hands");
+    this.itemName.setText(d ? `${s!.q !== undefined && s!.q !== 1 ? QUALITY[s!.q] + " " : ""}${toolName(d.id, G.toolLevel(d.id), d.name)}${d.greek ? ` (${d.greek})` : ""}${(G.data.wonders.on[d.id] ?? []).map((e) => ` · ${WONDERS[e.id].name}${e.settleUntil !== undefined ? " (settling)" : ""}`).join("")}${s!.id === "jar" ? ` · ${G.data.jarWater}/${jarCap()} water` : ""}${s!.id === "bow" ? ` · ${G.count("Arrow")} arrows · Archery ${G.archery} · hold Space to aim, click to loose` : ""}${s!.id === "Sling" ? ` · ${G.count("Stone")} stones · hold Space to aim, click to loose` : ""}${s!.id === "FireArrow" ? (G.count("bow") ? " · hold Space to aim your bow, click to loose" : " · you need a bow") : ""}${s!.id === "Waterskin" ? ` · ${G.data.skin ?? 0}/4 drinks` : ""}${s!.id === "HealerKit" ? (G.data.kitDay === G.dayNumber ? " · used today" : " · Space to bind your wounds") : ""}` : "Bare hands");
   }
 
   toggleInventory() {
@@ -21487,9 +21506,9 @@ class UIScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- requests and rumors
   /** How many of a thing you carry at or above a quality. */
-  static countQ(id: string, minQ = 1) { return G.data.slots.reduce((n, s) => n + (s && s.id === id && (s.q ?? 1) >= minQ ? s.qty : 0), 0); }
+  static countQ(id: string, minQ = 0) { return G.data.slots.reduce((n, s) => n + (s && s.id === id && (s.q ?? 1) >= minQ ? s.qty : 0), 0); }
   /** Take n of a thing at or above a quality, the plainest first (so your best stays with you). */
-  static takeQ(id: string, n: number, minQ = 1) {
+  static takeQ(id: string, n: number, minQ = 0) {
     const slots = G.data.slots.map((s, i) => [s, i] as const).filter(([s]) => s && s.id === id && (s.q ?? 1) >= minQ).sort((a, b) => (a[0]!.q ?? 1) - (b[0]!.q ?? 1));
     for (const [s, i] of slots) { const k = Math.min(n, s!.qty); s!.qty -= k; n -= k; if (!s!.qty) G.data.slots[i] = null; if (!n) break; }
   }
@@ -23230,11 +23249,11 @@ class UIScene extends Phaser.Scene {
   /** What you could work with: in your pack and in the chests close by. */
   haveNear(id: string) { return G.count(id) + this.inChests(id); }
   /** The same, counting only what's at or above a quality (for fine ingredients). */
-  countNear(id: string, minQ = 1) {
+  countNear(id: string, minQ = 0) {
     return UIScene.countQ(id, minQ) + this.nearChests().reduce((n, p) => n + p.store!.reduce((m, sl) => m + (sl && sl.id === id && (sl.q ?? 1) >= minQ ? sl.qty : 0), 0), 0);
   }
   /** Take n at or above a quality: from your pack first, then the chests close by (the plainest first). */
-  takeNearQ(id: string, n: number, minQ = 1) {
+  takeNearQ(id: string, n: number, minQ = 0) {
     const fromPack = Math.min(n, UIScene.countQ(id, minQ)); if (fromPack) UIScene.takeQ(id, fromPack, minQ); n -= fromPack;
     for (const p of this.nearChests()) {
       if (n <= 0) break;
@@ -23424,16 +23443,17 @@ class UIScene extends Phaser.Scene {
     const b = labor(EFFORT.hand, 1, "Oikos"); if (b === null) return;
     // Fine ingredients make a finer dish: if every one can come from your better stock, use it.
     const fine = pot.every((id) => this.countNear(id, 2) >= pot.filter((x) => x === id).length);
-    for (const id of pot) this.takeNearQ(id, 1, fine ? 2 : 1);
+    let poor = false; // a poor ingredient (tending.ts) only when there's no better: and the dish is the plainer for it
+    for (const id of pot) { const ok = fine ? 2 : this.countNear(id, 1) > 0 ? 1 : 0; if (!ok) poor = true; this.takeNearQ(id, 1, ok); }
     const skill = UIScene.cookSkill(), roll = d12(), well = !!rec && roll <= Math.ceil(skill / 2);
     const blest = !!rec && this.cookAt === "hearth" && (G.blessed("hearth") || G.wreathHas("barley")); // a blessed hearth, a barley wreath
-    const tier = rec ? Math.min(3, r.tier + (fine ? 1 : 0) + (well ? 1 : 0) + (blest ? 1 : 0)) : 1;
+    const tier = rec ? Math.max(1, Math.min(3, r.tier + (fine ? 1 : 0) + (well ? 1 : 0) + (blest ? 1 : 0) - (poor ? 1 : 0))) : 1;
     const first = !!rec && !knowsRecipe(rec);
     if (first) { G.data.dishes.push(r.id); delete (G.data.heard ??= {})[rec!.key]; G.note("recipe"); }
     G.note("cook"); G.note(`cook:${r.id}`);
     SOUND.sfx(first ? "find" : "pickup");
     const got = give(r.id, th("nourish") ? 2 : 1, tier);
-    const how = [fine && "fine ingredients", well && `well cooked (Oikos d12 ${roll})`, blest && "a blessed hearth"].filter(Boolean).join(", ");
+    const how = [fine && "fine ingredients", poor && "poor ingredients", well && `well cooked (Oikos d12 ${roll})`, blest && "a blessed hearth"].filter(Boolean).join(", ");
     if (first) G.say(rec!.god ? `A dish of the gods! ${rec!.name}: ${rec!.desc}` : `A new dish! ${rec!.name}: ${rec!.desc} (It's in your recipes now.)`);
     if (!rec) G.say(`It makes nothing in particular: ${got}. Eaten, it fills you, and that's all.${b}`);
     else G.say(`You cook: ${got}${how ? ` (${how})` : ""}. Eaten: ${effectText(mealEffect(r.id, tier))}.${b}`);
@@ -23818,7 +23838,7 @@ class UIScene extends Phaser.Scene {
       const t = this.add.text(x + 20, y, `${ITEMS[id].name} ${left} · ${UIScene.aspectText(id)}`, { ...font, fontSize: "11px", color: can ? "#f2e6c9" : "#8d877b", wordWrap: { width: cw - 24 } });
       herbs.content.add(t);
       if (can) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
-        const best = this.countNear(id, 2) > this.mortar.filter((m) => m.id === id && m.q >= 2).length ? 2 : 1;
+        const best = this.countNear(id, 2) > this.mortar.filter((m) => m.id === id && m.q >= 2).length ? 2 : this.countNear(id, 1) > this.mortar.filter((m) => m.id === id && m.q >= 1).length ? 1 : 0;
         this.mortar.push({ id, q: best }); this.buildBrew();
       });
     });
@@ -23958,8 +23978,8 @@ class UIScene extends Phaser.Scene {
         const s = arr[i]; if (!s) continue;
         root.add(this.add.image(cx, cy - 2, "items", wearFrame(s.id, s.w)).setScale(2));
         if (s.qty > 1) root.add(this.add.text(cx + 16, cy + 16, `${s.qty}`, { ...font, fontSize: "11px" }).setOrigin(1, 1));
-        if (s.q && s.q > 1) root.add(this.add.text(cx - 16, cy - 18, "★", { ...font, fontSize: "11px", color: s.q === 3 ? "#f2c14e" : "#d8d8e0" }));
-        box.setInteractive({ useHandCursor: true }).on("pointerover", () => { box.setStrokeStyle(2, 0xf2c14e); hint.setText(`${s.q && s.q > 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name} × ${s.qty}`); })
+        if (s.q !== undefined && s.q !== 1) root.add(this.add.text(cx - 16, cy - 18, s.q === 0 ? "☆" : "★", { ...font, fontSize: "11px", color: s.q === 3 ? "#f2c14e" : s.q === 0 ? "#9a7a5a" : "#d8d8e0" }));
+        box.setInteractive({ useHandCursor: true }).on("pointerover", () => { box.setStrokeStyle(2, 0xf2c14e); hint.setText(`${s.q !== undefined && s.q !== 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name} × ${s.qty}`); })
           .on("pointerout", () => box.setStrokeStyle(1, 0x5e4a36)).on("pointerdown", (ptr: Phaser.Input.Pointer) => {
             if (ptr.event?.shiftKey) { if (!UIScene.splitStack(arr, i)) G.say("No room there to split it."); } else UIScene.moveStack(arr, i, other);
             this.buildChest();
@@ -24283,7 +24303,7 @@ class UIScene extends Phaser.Scene {
     const mine = G.data.slots.map((sl, i) => ({ sl, i })).filter(({ sl }) => sl && (ITEMS[sl.id].value ?? 0) > 0);
     const goods = mine.filter(({ sl }) => each(sl!) > 0), not = mine.filter(({ sl }) => each(sl!) <= 0);
     if (!goods.length) { row(rx, y, `Nothing you carry is any use to ${st.keeper}.`, false); y += 20; }
-    const name = (sl: { id: string; q?: number }) => `${sl.q && sl.q > 1 ? QUALITY[sl.q] + " " : ""}${ITEMS[sl.id].name}`;
+    const name = (sl: { id: string; q?: number }) => `${sl.q !== undefined && sl.q !== 1 ? QUALITY[sl.q] + " " : ""}${ITEMS[sl.id].name}`;
     const sellN = (i: number, n: number) => {
       let got = 0, k = 0; const sl = G.data.slots[i]; if (!sl) return;
       const nm = name(sl).toLowerCase(), id = sl.id;
@@ -24331,7 +24351,7 @@ class UIScene extends Phaser.Scene {
       if (fn && ok) tx.setInteractive({ useHandCursor: true }).on("pointerover", () => tx.setColor("#f2c14e")).on("pointerout", () => tx.setColor("#f2e6c9")).on("pointerdown", () => { fn(); this.buildMarket(); });
       into.add(tx);
     };
-    const name = (s: { id: string; q?: number }) => `${s.q && s.q > 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name}`;
+    const name = (s: { id: string; q?: number }) => `${s.q !== undefined && s.q !== 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name}`;
     const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes"));
     const scale = G.count("Scale") > 0 ? 7 / 6 : 1; // with your own scale, nobody shorts you
     const day = G.dayNumber;
@@ -24396,7 +24416,7 @@ class UIScene extends Phaser.Scene {
     if (!s) return "Empty.";
     const d = ITEMS[s.id];
     const wear = WEAR[s.id] ? ` Wear it (${SLOT_NAME[WEAR[s.id].slot].toLowerCase()}): ${WEAR[s.id].does} Hold it and press Space, or click it, then the slot below.` : "";
-    return `${s.q ? QUALITY[s.q][0].toUpperCase() + QUALITY[s.q].slice(1) + " " + d.name.toLowerCase() : d.name}${d.greek ? ` (${d.greek})` : ""}${d.kind !== "tool" ? ` × ${s.qty}` : ""}: ${d.desc}${wear}${d.value ? ` The miller pays ${money(Math.round(d.value * QUALITY_MULT[s.q ?? 1]))} each.` : ""}`;
+    return `${s.q !== undefined ? QUALITY[s.q][0].toUpperCase() + QUALITY[s.q].slice(1) + " " + d.name.toLowerCase() : d.name}${d.greek ? ` (${d.greek})` : ""}${d.kind !== "tool" ? ` × ${s.qty}` : ""}: ${d.desc}${wear}${d.value ? ` The miller pays ${money(Math.round(d.value * QUALITY_MULT[s.q ?? 1]))} each.` : ""}`;
   }
 
   clickSlot(i: number) {

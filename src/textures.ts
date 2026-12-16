@@ -1097,12 +1097,37 @@ export function makeTextures(scene: Phaser.Scene) {
 
   // Crops: four growth stages each, plus a shared withered frame.
   const cropIds = Object.keys(CROPS);
-  const crops = canvasTex(scene, "crops", 16 * (cropIds.length * 4 + 1), 16, (c) => {
+  // A failed planting (tending.ts) withers where it stood, at the size it reached: the same plant, gone brown and
+  // dry, and slumped a pixel toward the soil.
+  const wOff = (cropIds.length * 4 + 1) * 16;
+  const sOff = wOff + 16 * cropIds.length * 3; // then the sickly ones, yellowed (stages 1 and 2)
+  const crops = canvasTex(scene, "crops", sOff + 16 * cropIds.length * 2, 16, (c) => {
     cropIds.forEach((id, i) => { for (let st = 0; st < 4; st++) drawCrop(c, (i * 4 + st) * 16, id, st); });
     const o = cropIds.length * 4 * 16;
     px(c, o + 7, 8, 1, 6, "#8a6a3a"); px(c, o + 4, 9, 3, 1, "#8a6a3a"); px(c, o + 8, 7, 4, 1, "#7a5a33"); px(c, o + 5, 12, 6, 1, "#6b4a2b");
+    const dry = ["#5b5242", "#857a62", "#a89c7c", "#c6b994", "#ddd1aa"]; /* (dead straw: paler than the soil, so a failed planting shows) */
+    cropIds.forEach((id, i) => { for (let st = 1; st < 4; st++) {
+      const src = c.getImageData((i * 4 + st) * 16, 0, 16, 16), out = c.createImageData(16, 16);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const a = (y * 16 + x) * 4; if (src.data[a + 3] < 128) continue;
+        const ty = y < 15 && y >= 4 ? y + 1 : y; // the stalks slump
+        const l = (src.data[a] * 0.3 + src.data[a + 1] * 0.55 + src.data[a + 2] * 0.15) / 255;
+        const hex = dry[Math.min(dry.length - 1, Math.floor(l * dry.length * 1.1))], b = (ty * 16 + x) * 4;
+        out.data[b] = parseInt(hex.slice(1, 3), 16); out.data[b + 1] = parseInt(hex.slice(3, 5), 16); out.data[b + 2] = parseInt(hex.slice(5, 7), 16); out.data[b + 3] = 255;
+      }
+      c.putImageData(out, wOff + (i * 3 + st - 1) * 16, 0);
+    } });
+    cropIds.forEach((id, i) => { for (let st = 1; st < 3; st++) {
+      const img = c.getImageData((i * 4 + st) * 16, 0, 16, 16), d = img.data;
+      for (let a = 0; a < d.length; a += 4) if (d[a + 3] && d[a + 1] > d[a] && d[a + 1] > d[a + 2]) { // the green goes yellow and pale
+        const g = d[a + 1]; d[a] = Math.min(255, Math.round(g * 1.05 + 30)); d[a + 1] = Math.min(255, Math.round(g * 0.95 + 25)); d[a + 2] = Math.round(d[a + 2] * 0.4);
+      }
+      c.putImageData(img, sOff + (i * 2 + st - 1) * 16, 0);
+    } });
   });
   cropIds.forEach((id, i) => { for (let st = 0; st < 4; st++) crops.add(`${id}_${st}`, 0, (i * 4 + st) * 16, 0, 16, 16); });
+  cropIds.forEach((id, i) => { for (let st = 1; st < 4; st++) crops.add(`${id}_w${st}`, 0, wOff + (i * 3 + st - 1) * 16, 0, 16, 16); });
+  cropIds.forEach((id, i) => { for (let st = 1; st < 3; st++) crops.add(`${id}_s${st}`, 0, sOff + (i * 2 + st - 1) * 16, 0, 16, 16); });
   crops.add("withered", 0, cropIds.length * 64, 0, 16, 16);
 
   // The old grapevine on its frame: bare, then hung with grapes.

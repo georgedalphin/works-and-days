@@ -8,6 +8,7 @@
  * discoveries, and friendships grown in routine go only so deep.
  */
 import { STORAGE, type GameState } from "./state";
+import { tend, tendSkill, harvestQuality, retend } from "./tending";
 import { ITEMS, CROPS, seedId, MANGER_MAX, QUALITY, HONEY_YIELD, HIVE_SETTLE, FLEECE_WOOL, honeyNow, milkNow, shearNow } from "./data";
 import { NEAR_FORAGE } from "./friends";
 import { VILLAGERS } from "./village";
@@ -71,7 +72,7 @@ export function stash(id: string, n: number, q?: number): string {
   list.push({ id, qty: left, q: q ?? 1, x: 23 * 16 + 8 + Math.floor(Math.random() * 40) - 20, y: 12 * 16 + Math.floor(Math.random() * 16) });
   return " (left by the door: your pack and chests were full)";
 }
-const got = (id: string, n: number, q?: number) => `${n} ${ITEMS[id].name.toLowerCase()}${q && q > 1 ? ` (${QUALITY[q].toLowerCase()})` : ""}${stash(id, n, q)}`;
+const got = (id: string, n: number, q?: number) => `${n} ${ITEMS[id].name.toLowerCase()}${q !== undefined && q !== 1 ? ` (${QUALITY[q].toLowerCase()})` : ""}${stash(id, n, q)}`;
 
 const plots = () => Object.values(G.data.crops);
 const flock = () => G.data.goats ?? [];
@@ -89,11 +90,11 @@ export function routines(): Routine[] {
         for (const [k, c] of Object.entries(G.data.crops)) {
           if (c.withered) { delete G.data.crops[k]; pulled++; continue; }
           const d = CROPS[c.id], at = c.picks > 0 && d.regrow ? d.regrow : d.days;
-          if (c.growth < at) continue;
-          const q = Math.min(2, 1 + (c.dryNights === 0 ? 1 : 0)); // a careful hand at the right hour does better
+          if (c.growth < at) { tend(c, tendSkill(G.data.aretai.Oikos ?? 3, G.boon("Demeter"), G.ex("farming")), G.dayNumber); continue; } // your hand's tending (tending.ts)
+          const q = Math.min(2, harvestQuality(c)); // a hurried harvest is never excellent
           brought.push(got(d.id, share(d.yield + h.mastery(d.id)), q));
           G.markFresh(d.id);
-          if (d.regrow) { c.picks++; c.growth = 0; c.dryNights = 0; c.dryStreak = 0; } else delete G.data.crops[k];
+          if (d.regrow) { c.picks++; c.growth = 0; c.dryNights = 0; c.dryStreak = 0; retend(c); } else delete G.data.crops[k];
         }
         return `You tended the fields${watered ? ` and watered ${watered} plot${watered > 1 ? "s" : ""}` : ""}${pulled ? `, pulling up ${pulled} withered` : ""}.${brought.length ? ` In from the fields: ${brought.join(", ")}.` : " Nothing was ripe yet."}`;
       } },
