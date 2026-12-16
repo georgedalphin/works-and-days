@@ -225,6 +225,8 @@ export class Animal {
   rolled = false;
   rerollT = 0;
   appeased = false;
+  /** One of the three sirens of Anthemoessa (main.ts): their song pulls harder and farther, and only wax holds against it. */
+  trio = false;
   /** Asleep (lulled by a song or a draught): it lies still, notices nothing, and wakes when struck or when the time runs out. */
   sleepT = 0;
   /** Seconds of fury: it went for someone else in the heat of a charge, and won't shy from you till it cools. */

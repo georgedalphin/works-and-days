@@ -3342,3 +3342,99 @@ export function makeCrouchTexture(scene: Phaser.Scene, src = "player", dst = "pl
   });
   for (let i = 0; i < n; i++) tex.add(i, 0, i * 16, 0, 16, 16);
 }
+
+/**
+ * Circe and Calypso, and their islands' things (Dec 16): each goddess hand-drawn, 16x22, three poses (standing; at
+ * work, an arm raised; holding something out: Circe her cup, Calypso her hand to her hair); their looms; Circe's
+ * stone hall, her sty and the swine in it; Calypso's cave hung with vines, firelit within; and the raft.
+ */
+export function makeIsleGoddessTextures(scene: Phaser.Scene) {
+  const goddess = (key: string, pal: { gown: string; gown2: string; hair: string; hair2: string; skin: string; trim: string }, circe: boolean) => {
+    const t = canvasTex(scene, key, 16 * 3, 22, (c) => {
+      for (let f = 0; f < 3; f++) {
+        const o = f * 16, P = (x: number, y: number, w: number, h: number, col: string) => px(c, o + x, y, w, h, col);
+        P(3, 20, 10, 2, "rgba(0,0,0,0.22)");
+        // the long gown, to the ground, a border at its hem
+        P(6, 11, 4, 2, pal.gown); P(5, 13, 6, 4, pal.gown); P(4, 17, 8, 3, pal.gown); P(4, 19, 8, 1, pal.trim); P(9, 12, 1, 7, pal.gown2); P(5, 17, 1, 2, pal.gown2);
+        P(6, 7, 4, 4, pal.gown); P(6, 10, 4, 1, pal.trim); // bodice and girdle
+        // hair: Circe's in two heavy braids down her front, Calypso's long and loose down her back, dark as deep water
+        if (circe) { P(5, 1, 6, 3, pal.hair); P(5, 3, 1, 3, pal.hair); P(10, 3, 1, 3, pal.hair); P(5, 6, 1, 6, pal.hair2); P(10, 6, 1, 6, pal.hair2); P(5, 8, 1, 1, pal.hair); P(10, 9, 1, 1, pal.hair); P(5, 1, 6, 1, pal.trim); }
+        else { P(5, 1, 6, 2, pal.hair); P(4, 3, 2, 10, pal.hair); P(10, 3, 2, 10, pal.hair); P(6, 1, 2, 1, pal.hair2); P(4, 12, 1, 3, pal.hair2); P(11, 12, 1, 3, pal.hair2); P(11, 2, 2, 1, "#e8e4d8"); }
+        P(7, 6, 2, 1, pal.skin); P(6, 2, 4, 4, pal.skin); P(7, 3, 1, 1, "#2a1d14"); P(9, 3, 1, 1, "#2a1d14"); P(8, 4, 1, 1, "#c89070"); // face
+        if (circe) P(6, 1, 4, 1, pal.hair);
+        // arms, by pose
+        if (f === 0) { P(5, 7, 1, 4, pal.skin); P(10, 7, 1, 4, pal.skin); }
+        else if (f === 1) { P(5, 7, 1, 4, pal.skin); P(10, 4, 1, 4, pal.skin); P(11, 3, 1, 2, pal.skin); if (circe) { P(12, 0, 1, 6, "#8a6a3a"); P(12, 0, 1, 1, pal.trim); } } // Circe raises her wand
+        else if (circe) { P(5, 7, 1, 4, pal.skin); P(10, 8, 3, 1, pal.skin); P(12, 6, 3, 2, "#d8a840"); P(13, 8, 1, 1, "#b08020"); P(12, 9, 3, 1, "#d8a840"); P(12, 6, 3, 1, "#6a1a3a"); } // the cup held out, dark wine in it
+        else { P(5, 7, 1, 4, pal.skin); P(10, 4, 1, 4, pal.skin); P(11, 3, 1, 1, pal.skin); } // a hand to her hair
+      }
+    });
+    for (let f = 0; f < 3; f++) t.add(f, 0, f * 16, 0, 16, 22);
+  };
+  goddess("circe", { gown: "#5a2a6a", gown2: "#3e1c4a", hair: "#7a2a18", hair2: "#a04020", skin: "#e8c0a0", trim: "#d8a840" }, true);
+  goddess("calypso", { gown: "#2a7a8a", gown2: "#1c5a66", hair: "#1a2232", hair2: "#2c3a52", skin: "#ecc8aa", trim: "#e8e4d8" }, false);
+  // Lemnos: Hypsipyle the queen (gold circlet), a woman in her dead husband's bronze, and one plain.
+  goddess("hypsipyle", { gown: "#a8323a", gown2: "#7a2228", hair: "#3a2214", hair2: "#5a3a22", skin: "#e4b896", trim: "#e0b040" }, true);
+  goddess("lemnian_a", { gown: "#b08a3a", gown2: "#7a5a22", hair: "#8a6a3a", hair2: "#c8a050", skin: "#d8a880", trim: "#6a4a1a" }, false);
+  goddess("lemnian_b", { gown: "#c8b890", gown2: "#9a8a68", hair: "#2a1a10", hair2: "#4a3020", skin: "#d4a07a", trim: "#7a3a2a" }, false);
+  // A loom: two uprights and a beam, the warp hanging with clay weights, the web woven partway down.
+  const loom = (key: string, cloth: string, cloth2: string) => canvasTex(scene, key, 20, 26, (c) => {
+    px(c, 1, 24, 18, 2, "rgba(0,0,0,0.2)");
+    px(c, 2, 2, 2, 23, "#6a4a2a"); px(c, 16, 2, 2, 23, "#6a4a2a"); px(c, 2, 2, 1, 23, "#8a6a3a"); px(c, 1, 2, 18, 2, "#7a5a32"); px(c, 1, 2, 18, 1, "#9a7a4a");
+    px(c, 4, 4, 12, 9, cloth); for (let y = 6; y < 13; y += 3) px(c, 4, y, 12, 1, cloth2);
+    for (let x = 4; x < 16; x += 2) px(c, x, 13, 1, 7, "#d8d0b8");
+    for (let x = 4; x < 16; x += 3) px(c, x, 20, 2, 2, "#a8603a");
+  });
+  loom("loom_circe", "#6a3a7a", "#d8a840"); loom("loom_calypso", "#3a8a9a", "#e8d8a0");
+  // Circe's hall: a house of dressed grey stone in the clearing, a porch of two wooden columns, a dark doorway, a smoke
+  // hole in the roof, and oak leaves overhanging.
+  canvasTex(scene, "circehall", 64, 48, (c) => {
+    const S = "#8a8478", SL = "#aaa496", SD = "#5a564e";
+    px(c, 2, 45, 60, 3, "rgba(0,0,0,0.25)");
+    px(c, 6, 18, 52, 28, S); for (let y = 20; y < 46; y += 4) { px(c, 6, y, 52, 1, SD); for (let x = 6 + ((y / 4) % 2) * 4; x < 58; x += 8) px(c, x, y, 1, 4, SD); }
+    px(c, 6, 18, 52, 1, SL);
+    px(c, 2, 10, 60, 9, "#6a5a3a"); px(c, 4, 7, 56, 3, "#7a6a46"); px(c, 8, 5, 48, 2, "#8a7a52"); px(c, 2, 18, 60, 1, "#4a3e28"); // the roof, thatched over beams
+    px(c, 28, 3, 8, 3, "#3a3020"); // the smoke hole
+    px(c, 24, 28, 16, 18, "#1a1410"); px(c, 24, 28, 16, 1, "#3a2a1a"); // the doorway
+    px(c, 26, 38, 12, 8, "rgba(255,150,60,0.25)"); // the fire within
+    for (const x of [18, 44]) { px(c, x, 22, 3, 24, "#8a5a32"); px(c, x, 22, 1, 24, "#aa7a4a"); px(c, x - 1, 21, 5, 2, "#6a4a2a"); } // porch columns
+    for (const [x, y] of [[0, 0], [8, 2], [50, 0], [58, 3]]) { px(c, x, y, 7, 5, "#2e5a2a"); px(c, x + 1, y, 4, 2, "#4a7a3a"); } // oak leaves overhanging
+  });
+  // The sty: a pen of split rails, trodden mud, a trough.
+  canvasTex(scene, "sty", 44, 26, (c) => {
+    px(c, 1, 23, 42, 3, "rgba(0,0,0,0.2)");
+    px(c, 2, 8, 40, 16, "#5a4632"); px(c, 4, 10, 10, 4, "#4a3826"); px(c, 26, 16, 12, 5, "#4a3826");
+    for (const y of [6, 12]) px(c, 1, y, 42, 2, "#8a6a42"); px(c, 1, 22, 42, 2, "#8a6a42");
+    for (const x of [1, 14, 28, 41]) { px(c, x, 4, 2, 20, "#6a4a2a"); px(c, x, 4, 1, 20, "#8a6a3a"); }
+    px(c, 30, 9, 10, 3, "#7a5a3a"); px(c, 31, 9, 8, 1, "#3a2a1a"); // the trough
+  });
+  // A swine: two frames, rooting and looking up (with a man's eyes).
+  { const t = canvasTex(scene, "swine", 32, 11, (c) => { for (const f of [0, 1]) {
+      const o = f * 16, B = "#c89a8a", BD = "#9a6a5a", BL = "#e0b8a8";
+      px(c, o + 2, 9, 12, 2, "rgba(0,0,0,0.2)");
+      px(c, o + 3, 3, 9, 5, B); px(c, o + 3, 3, 9, 1, BL); px(c, o + 4, 7, 2, 2, BD); px(c, o + 9, 7, 2, 2, BD); px(c, o + 2, 4, 1, 2, BD); // body, legs, tail
+      const hy = f ? 2 : 4; px(c, o + 11, hy, 4, 4, B); px(c, o + 14, hy + 2, 2, 2, "#d8a898"); px(c, o + 15, hy + 2, 1, 1, BD); px(c, o + 12, hy - 1, 2, 1, BD); // head, snout, ear
+      px(c, o + 12, hy + 1, 1, 1, "#2a1d14");
+    } });
+    t.add(0, 0, 0, 0, 16, 11); t.add(1, 0, 16, 0, 16, 11); }
+  // Calypso's cave: a rock face, its mouth hung with vines heavy with grapes, firelight and cedar smoke within.
+  canvasTex(scene, "calypsocave", 60, 42, (c) => {
+    const R = "#8a7e6e", RL = "#a89c88", RD = "#5a5246";
+    px(c, 2, 39, 56, 3, "rgba(0,0,0,0.25)");
+    px(c, 4, 10, 52, 30, R); px(c, 10, 5, 40, 5, R); px(c, 18, 2, 24, 3, R); px(c, 4, 10, 52, 1, RL); px(c, 10, 5, 40, 1, RL); px(c, 18, 2, 24, 1, RL);
+    for (const [x, y] of [[8, 16], [48, 14], [12, 32], [46, 30], [26, 6]]) px(c, x, y, 3, 1, RD);
+    const mouth = [5, 7, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
+    for (const [i, h] of mouth.entries()) px(c, 30 - h, 19 + i, h * 2, 1, i > 12 ? "#3a1e10" : "#1a120c");
+    px(c, 24, 33, 12, 6, "rgba(255,140,50,0.4)"); px(c, 28, 35, 4, 3, "#ffa040"); px(c, 29, 34, 2, 1, "#ffe080"); // the fire
+    px(c, 28, 12, 2, 2, "rgba(220,220,220,0.5)"); px(c, 30, 9, 3, 2, "rgba(220,220,220,0.35)"); // smoke
+    for (const x of [14, 18, 22, 37, 41, 45]) { const len = 8 + ((x * 7) % 9); px(c, x, 12, 1, len, "#3a6a2a"); px(c, x - 1, 14, 3, 2, "#4a7a32"); px(c, x + 1, 13 + len - 4, 2, 3, "#5a2a5a"); px(c, x - 1, 13 + len - 2, 2, 2, "#6a3a6a"); } // vines and grapes
+    px(c, 10, 11, 40, 3, "#3a6a2a"); px(c, 12, 10, 36, 1, "#5a8a3a");
+  });
+  // The raft: logs lashed with withies, a short mast and a sail of her weaving.
+  canvasTex(scene, "raft", 40, 30, (c) => {
+    px(c, 1, 27, 38, 3, "rgba(0,0,0,0.2)");
+    for (let i = 0; i < 6; i++) { px(c, 2, 16 + i * 2, 36, 2, i % 2 ? "#8a6a42" : "#a07a4a"); px(c, 2, 16 + i * 2, 36, 1, "#b88a58"); }
+    for (const x of [8, 20, 32]) px(c, x, 16, 1, 12, "#5a3a1a");
+    px(c, 19, 1, 2, 16, "#6a4a2a"); px(c, 12, 3, 16, 10, "#e8e0c8"); px(c, 12, 3, 16, 1, "#3a8a9a"); px(c, 12, 12, 16, 1, "#c8c0a8"); px(c, 14, 6, 12, 1, "#d8d0b8");
+  });
+}

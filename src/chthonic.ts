@@ -142,7 +142,7 @@ ARTS.raise = {
 
 /** Who teaches each Chthonic Art, for the journal and the Arts menu. */
 export const CHTHONIC_TEACHERS: Record<string, string> = {
-  speak: "the keeper of the graves at a graveyard, by day",
+  speak: "the keeper of the graves at a graveyard, by day; or Circe on Aiaia",
   guide: "the keeper of the graves, once you can speak with the dead and Hades knows you (favor 2)",
   ancestors: "Myrrhine the priestess (friendship 7)",
   binding: "Melinoe, met by night at a crossroads in the mountains",

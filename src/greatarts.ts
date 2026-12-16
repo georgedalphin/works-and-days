@@ -143,7 +143,7 @@ export const GREAT_IDS = ["flight", "invisibility", "shapeshift", "prophecy", "b
 export const GREAT_TEACHERS: Record<string, string> = {
   flight: "Hecate's wise woman at her crossroads, by night",
   invisibility: "Hecate's wise woman at her crossroads, by night",
-  shapeshift: "the satyrs, once they trust you deeply",
+  shapeshift: "the satyrs, once they trust you deeply; or Circe on Aiaia",
   prophecy: "Chiron (friendship 7)",
-  beastspeech: "Chiron (friendship 5)",
+  beastspeech: "Chiron (friendship 5); or Circe on Aiaia",
 };

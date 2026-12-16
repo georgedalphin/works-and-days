@@ -464,6 +464,12 @@ export interface SaveData {
   jarSpring: boolean; // the jar holds the Naiad's water
   rivers?: Record<string, { sides: Partial<Record<"N" | "S" | "E" | "W", number>>; end?: "spring" | "sea" | "pool"; river: number }>; // this world's rivers, screen by screen (rivers.ts)
   oldRivers?: boolean;
+  /** Circe on Aiaia: Hermes met on the path, the day you were made a swine, the day she swore, her swine still in the sty, your days with her, what she has told. */
+  circe?: { hermes?: boolean; pigDay?: number; sworn?: number; swine: number; rel: number; talkDay?: number; restDay?: number; gift?: boolean; dead?: boolean };
+  /** Calypso on Ogygia: nights stayed, days lost in the last stay, her offer (taken or refused), let go (Hermes), the raft built, star-steering, wed. */
+  calypso?: { stays: number; restDay?: number; lost?: number; lostMonths?: number; offered?: "stayed" | "refused"; let?: boolean; raft?: boolean; stars?: boolean; wed?: boolean };
+  /** Lemnos: your days with its queen, the truth told, Aphrodite's altar woken, her gift, and what she asked of you. */
+  lemnos?: { rel: number; talkDay?: number; asked?: number; truth?: boolean; altar?: boolean; gift?: boolean; feastDay?: number; asked2?: boolean };
   creteSeen?: boolean; // Crete (the island) has been come to
   riverGen?: number; // 2: rivers planned with the regions (more of them, from the heights) // a world explored before rivers were planned: its old rivers run on as well
   seaPlan?: SeaPlan; // where this world's sea lies (seaplan.ts)

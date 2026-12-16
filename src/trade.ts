@@ -79,6 +79,9 @@ export const BUYERS: Record<string, Buyer> = {
   eudora: { wants: { drink: 1, food: 0.9, meat: 0.9, dairy: 0.9, fish: 0.85, honey: 0.8, cookherb: 0.8, fruit: 0.7, greens: 0.7, grain: 0.5, flower: 0.2 } },
   lykos: { wants: { ore: 1, weapon: 0.6, armor: 0.6, tool: 0.55, raw: 0.35, hide: 0.35, gem: 0.3 }, items: { Wood: 0.6, Horn: 0.6, Antler: 0.6 } },
   myrrhine: { wants: { sacred: 1, flower: 0.75, remedy: 0.7, honey: 0.6, herb: 0.5, drink: 0.5, gem: 0.45, cookherb: 0.3 }, items: { Wax: 0.9, Wine: 0.7 } },
+  // Circe on Aiaia: herbs and roots, and what is made from them.
+  lemnos: { wants: { tool: 1, weapon: 0.9, cloth: 0.9, clothes: 0.9, honey: 0.8, flower: 0.6, gem: 0.7, drink: 0.4 } },
+  circe: { wants: { herb: 1.2, poison: 1.15, remedy: 1, flower: 0.6, sacred: 0.5 } },
   // The stalls in the agora.
   pots: { wants: { pottery: 1, raw: 0.3, dye: 0.3 }, items: { Clay: 0.9, Ochre: 0.9, Wood: 0.5 } },
   fruit: { wants: { fruit: 1, greens: 0.9, honey: 0.8, cookherb: 0.7, dairy: 0.7, drink: 0.7, flower: 0.6, grain: 0.5, meat: 0.5, sacred: 0.4 } },

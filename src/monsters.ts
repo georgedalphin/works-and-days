@@ -12,6 +12,8 @@ export interface MonsterDef {
   terrains: number[]; // the lands it wanders (TERRAINS n)
   when: "any" | "night" | "dusk" | "day"; // dusk = from the last daylight hour on
   count?: number; // flocks come several at once
+  /** Rarer than the d12 alone: of the meetings the roll allows, only this share happen (sirens: the coast is long). */
+  rare?: number;
   patron: string; // Terata divine domain, mapped into the game's gods
   first: string; // Terata "First Encounter": said the first time you meet one
   again: string; // said on later meetings
@@ -49,7 +51,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     calm: "Mock her",
   },
   siren: {
-    kind: "siren", terrains: [7], when: "day", patron: "Apollo",
+    kind: "siren", terrains: [7], when: "day", patron: "Apollo", rare: 0.25,
     first: "A song comes over the rocks, so sweet it hurts: a voice that knows your name, and everything you ever wanted to hear.",
     again: "That song again, over the rocks.",
     calm: "",

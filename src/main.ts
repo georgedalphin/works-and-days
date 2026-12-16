@@ -10,7 +10,7 @@ import { planRivers } from "./rivers";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
-import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
+import { makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
@@ -5678,7 +5678,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (dx || dy) { this.strokeT = (this.strokeT + dt) % 0.8; if (this.strokeT < dt) SOUND.sfx("loose"); } else this.strokeT = 0;
     const surge = this.strokeT < 0.3 ? 1.45 : 0.5; // average ≈ 0.85 of 70 × 2/3
     const wind = G.data.weather === "wind" ? 1.15 : 1; // a wind to row with, and the skill to use it (Aiolos)
-    const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * (this.dolphinsWith ? 1.2 : 1) * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master; dolphins alongside
+    const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * (this.dolphinsWith ? 1.2 : 1) * (G.data.calypso?.stars ? 1.25 : 1) * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master; dolphins alongside
     let vx = dx * speed, vy = dy * speed;
     const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(x, y)?.index) > 0;
     const look = 8;
@@ -8942,7 +8942,7 @@ abstract class PlayScene extends Phaser.Scene {
 // ------------------------------------------------------------------ boot and title
 class BootScene extends Phaser.Scene {
   constructor() { super("Boot"); }
-  create() { makeTextures(this); this.scene.start("Title"); }
+  create() { makeTextures(this); makeIsleGoddessTextures(this); this.scene.start("Title"); }
 }
 
 /** Lines of Hesiod for the title screen (Works and Days, tr. H. G. Evelyn-White, 1914). */
@@ -9467,7 +9467,7 @@ function dressPlayer(scene: Phaser.Scene) {
 function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
   (window as unknown as { G: GameState }).G = G; // for testing from the console
-  (window as unknown as { WORLD: unknown }).WORLD = { landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
+  (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
@@ -12515,7 +12515,7 @@ class WildScene extends PlayScene {
       if (rec.fate === "thriving") rec.king = c?.king ?? KING_NAMES[(si.seed >>> 3) % KING_NAMES.length];
     } else {
       const d = ISLES[si.isle!], name = si.name ?? d.names.find((n) => !used.has(n)) ?? (si.isle === "nymph" ? "a nymph's isle" : si.isle === "sirens" ? "a sirens' rock" : d.names[0]);
-      rec = { kind: "isle", name, god: d.god, line: d.line, isle: si.isle, x0: si.x0, y0: si.y0, w: si.w, h: si.h, seed: si.seed, found: G.dayNumber, terrain: 6, looted: [], marks: {}, ...(si.isle === "crete" ? { minotaur: "alive" as const } : {}) };
+      rec = { kind: "isle", name, god: si.name === "Aiaia" ? "Hecate" : d.god, line: si.name === "Aiaia" ? "Aiaia, the island of Circe, daughter of the Sun: oak woods, wolves and lions that do not hunt, and smoke rising from a clearing." : si.name === "Ogygia" ? "Ogygia, the island at the navel of the sea: soft meadows of violets, and the scent of cedar smoke on the wind." : d.line, isle: si.isle, x0: si.x0, y0: si.y0, w: si.w, h: si.h, seed: si.seed, found: G.dayNumber, terrain: 6, looted: [], marks: {}, ...(si.isle === "crete" ? { minotaur: "alive" as const } : {}) };
     }
     G.data.sites[si.id] = rec;
     for (let y = si.y0; y < si.y0 + si.h; y++) for (let x = si.x0; x < si.x0 + si.w; x++) {
@@ -12585,13 +12585,16 @@ class WildScene extends PlayScene {
     return planRivers(G.data.seed, G.seaPlan, WW, WH, bl, 0, riverSprings(G.data.seed, G.seaPlan, RIVERS, bl), (x, y) => landHeight(G.data.seed, G.seaPlan, x, y));
   }
   stampSea(objs: number[][], ground: number[][], gen: () => number) {
-    const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle;
+    const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle, nm = this.site?.name;
     const land = si ? isleLand(si) : null, ox = si ? (wx - si.x0) * WW : 0, oy = si ? (wy - si.y0) * WH : 0;
     const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS };
     const inner = (): number => {
       const k = gen();
       switch (type) {
-        case "nymph": return k < 0.1 ? T.TREE : k < 0.22 ? T.FLOWERS : k < 0.25 ? T.BRUSH : -1;
+        case "nymph":
+          if (nm === "Aiaia") return k < 0.26 ? T.TREE : k < 0.3 ? T.HOLM : k < 0.36 ? T.BRUSH : k < 0.4 ? T.FLOWERS : -1; // Circe's isle: oak wood
+          if (nm === "Ogygia") return k < 0.03 ? T.CYPRESS : k < 0.05 ? T.PLANE : k < 0.07 ? T.WILLOW : k < 0.2 ? T.FLOWERS : k < 0.23 ? T.BRUSH : -1; // Calypso's: soft meadows of violets and parsley
+          return k < 0.1 ? T.TREE : k < 0.22 ? T.FLOWERS : k < 0.25 ? T.BRUSH : -1;
         case "sirens": return k < 0.28 ? T.FLOWERS : k < 0.33 ? T.BOULDER : k < 0.37 ? T.STONE : -1;
         case "goats": return k < 0.22 ? T.TREE : k < 0.3 ? T.BRUSH : k < 0.34 ? T.STONE : k < 0.37 ? T.SAPLING : -1;
         case "sacred": return k < 0.05 ? T.OLIVE : k < 0.09 ? T.STONE : k < 0.14 ? T.FLOWERS : -1;
@@ -12616,7 +12619,16 @@ class WildScene extends PlayScene {
     if (si && type && type !== "crete") {
       const [fx, fy] = this.isleFeature(si), lx = fx - ox, ly = fy - oy;
       for (let y = ly - 3; y <= ly + 3; y++) for (let x = lx - 4; x <= lx + 4; x++) if (objs[y]?.[x] !== undefined && objs[y][x] !== T.WATER) objs[y][x] = -1;
-      if (type === "nymph") for (let y = ly - 1; y <= ly + 1; y++) for (let x = lx + 4; x <= lx + 6; x++) if (objs[y]?.[x] !== undefined && Math.hypot(x - lx - 5, y - ly) < 1.3) objs[y][x] = T.WATER; // her spring
+      const dry = (x: number, y: number) => objs[y]?.[x] !== undefined && objs[y][x] !== T.WATER && objs[y][x] !== T.SHALLOW && x > 1 && y > 1 && x < WW - 2 && y < WH - 2;
+      if (type === "nymph" && nm === "Aiaia") { // a clearing in the oaks for Circe's hall, her sty, her loom
+        for (let y = ly - 6; y <= ly + 5; y++) for (let x = lx - 13; x <= lx + 9; x++) if (dry(x, y)) objs[y][x] = Math.hypot((x - lx + 2) / 11, (y - ly) / 5.5) < 1 ? -1 : objs[y][x];
+      } else if (type === "nymph" && nm === "Ogygia") { // her cave in a ring of alder, poplar and cypress, and four springs running from it
+        for (let y = ly - 6; y <= ly + 7; y++) for (let x = lx - 11; x <= lx + 11; x++) if (dry(x, y)) { const d = Math.hypot((x - lx) / 10, (y - ly - 0.5) / 6.5); if (d < 1) objs[y][x] = gen() < 0.35 ? T.FLOWERS : -1; else if (d < 1.15 && gen() < 0.55) objs[y][x] = [T.CYPRESS, T.PLANE, T.WILLOW][Math.floor(gen() * 3)]; }
+        for (const [sx, sy] of [[-8, 1], [8, 1], [-5, 5], [5, 5]]) for (let y = ly + sy - 1; y <= ly + sy + 1; y++) for (let x = lx + sx - 1; x <= lx + sx + 1; x++) if (dry(x, y) && Math.hypot(x - lx - sx, y - ly - sy) < 1.3) { objs[y][x] = T.WATER; ground[y][x] = T.SAND; }
+      } else if (type === "forge" && nm === "Lemnos") { // the women's town: open ground round Hypsipyle's hall, the altar below it
+        const hx = lx + 10, hy = ly - 2;
+        for (let y = hy - 4; y <= hy + 9; y++) for (let x = hx - 9; x <= hx + 9; x++) if (dry(x, y) && Math.hypot((x - hx) / 9.5, (y - hy - 2.5) / 7) < 1) { objs[y][x] = -1; if (ground[y]?.[x] !== undefined && gen() < 0.5) ground[y][x] = T.DIRT; }
+      } else if (type === "nymph") for (let y = ly - 1; y <= ly + 1; y++) for (let x = lx + 4; x <= lx + 6; x++) if (objs[y]?.[x] !== undefined && Math.hypot(x - lx - 5, y - ly) < 1.3) objs[y][x] = T.WATER; // her spring
     }
   }
 
@@ -12695,18 +12707,31 @@ class WildScene extends PlayScene {
         this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite); this.animals.push(a); break;
       }
     };
-    if (type === "goats") spawnOn("ibex", 3 + Math.floor(Math.random() * 2));
-    if (type === "nymph") { spawnOn("deer", 1); spawnOn("hare", 2); }
+    if (type === "goats") { spawnOn("ibex", 6 + Math.floor(Math.random() * 4)); spawnOn("gull", 2); } // wild goats past counting: no hunters come here
+    if (type === "nymph" && s.name === "Aiaia") this.aiaiaBeasts();
+    else if (type === "nymph" && s.name === "Ogygia") { spawnOn("gull", 3); spawnOn("hare", 1); }
+    else if (type === "nymph") { spawnOn("deer", 1); spawnOn("hare", 2); }
     if (type === "sacred") spawnOn("bird", 3);
     if (type === "reef") spawnOn("crab", 2);
-    if (type === "sirens" && G.isDay && !s.cleared) { this.spawnMonster("siren"); this.siteBeast = this.monster; }
+    this.sirenTrio = []; this.earsStopped = false;
+    if (type === "sirens" && G.isDay && !s.cleared) { // Anthemoessa: three of them together, on the rocks by the heart of the isle, singing as one
+      for (let i = 0; i < 3; i++) {
+        this.spawnMonster("siren"); const a = this.monster!; a.trio = true; this.sirenTrio.push(a);
+        if (here(f)) { const [x, y] = at([f[0] - 3 + i * 3, f[1] + (i === 1 ? -2 : 0)]); a.sprite.setPosition(x, y); }
+      }
+      this.siteBeast = this.sirenTrio[0];
+      this.time.delayedCall(1200, () => G.say(G.count("Wax") ? "Three voices, singing together from the flowery rocks: one song, the sweetest thing you have ever heard. Your hand goes to the wax: take it in hand, and stop your ears." : "Three voices, singing together from the flowery rocks: one song, the sweetest thing you have ever heard. You have no wax."));
+    }
     // The wreck lies on the beach south of the heart (on the reef, at it).
     let wreck: [number, number] = f;
     if (type === "sirens") { for (let y = f[1]; y < si.h * WH; y++) if (land(f[0], y) > 0.86) { wreck = [f[0] + 2, y - 1]; break; } }
+    if (type === "forge" && s.name === "Lemnos") this.setupLemnos(f, here, at, prop); // (her hall and the altar are on screens of their own)
     if (!here(f) && !here(wreck)) return;
     const name = s.name;
     switch (type) {
       case "nymph": {
+        if (name === "Aiaia") { this.setupAiaia(f, here, at, prop); break; }
+        if (name === "Ogygia") { this.setupOgygia(f, here, at, prop, land); break; }
         if (!here(f)) break;
         prop("cavemouth", f, true, 4);
         const [nx, ny] = at([f[0], f[1] + 2]);
@@ -12716,7 +12741,16 @@ class WildScene extends PlayScene {
         this.targets.push({ x: nx, y: ny, label: `Speak with ${who}`, act: () => sc.nymphTalk(who) });
         break;
       }
-      case "goats": if (here(f)) { prop("cavemouth", f, true, 4); this.targets.push({ x: at(f)[0], y: at(f)[1] + 8, get label() { return s.marks!.cave === seasonKey(G.data.year, G.month.season) ? "" : "Look into the great cave"; }, act: () => sc.cyclopsCave() }); } break;
+      case "goats": { // the harbour: a sandy cove where no ship needs mooring, a spring at its head under poplars
+        let cove: [number, number] = f;
+        for (let y = f[1]; y < si.h * WH; y++) if (land(f[0], y) > 0.86) { cove = [f[0], y - 2]; break; }
+        if (!here(cove)) break;
+        prop("tree_plane", [cove[0] - 3, cove[1] - 1], true, 8); prop("tree_plane", [cove[0] + 3, cove[1] - 1], true, 8);
+        const [hx, hy] = at(cove);
+        this.targets.push({ x: hx, y: hy, label: "Draw up your boat in the harbour, and sleep on the sand", act: () => ui(sc).choose("Sleep in the safe harbour until dawn? No ship needs mooring here: the cove is calm whatever the sea does.", () => ui(sc).sleep(sc, false, "You sleep on the sand of the harbour, under the poplars, to the sound of the spring and the goats moving on the hill.", "tent")) });
+        this.targets.push({ x: hx, y: hy - 22, label: "Drink at the spring under the poplars", act: () => { G.addFatigue(-6); G.data.jarWater = jarCap(); G.say("Clear water out of the rock at the head of the harbour, cold even now. You drink, and fill your jar. (Energy +6)"); } });
+        break;
+      }
       case "sacred": if (here(f)) {
         prop("palm", f, true, 6); prop("altar", [f[0] + 2, f[1] + 1]);
         this.targets.push({ x: at([f[0] + 2, f[1] + 1])[0], y: at([f[0] + 2, f[1] + 1])[1] + 4, label: "Make an offering to Apollo and Artemis", act: () => ui(sc).priestTalk("Apollo", "", `Leto's altar on ${s.name}`, true, 8) });
@@ -12958,7 +12992,11 @@ class WildScene extends PlayScene {
     if (b && (!b.sprite.active || b.state === "dead" || b.state === "gone" || b.appeased)) {
       this.siteBeast = undefined;
       if (s.kind === "fortress") { s.cleared = true; G.earn("Kleos", 1, `you rid ${s.name} of its ${beast(s.beast!)}`); this.time.delayedCall(1200, () => G.say(`With the ${beast(s.beast!)} gone, ${s.name} is quiet. Nothing now stands between you and the king's treasury.`)); }
-      else if (s.isle === "sirens" && b.state === "dead") { s.cleared = true; this.time.delayedCall(1200, () => G.say("The song has stopped. The flowery isle is only an island now.")); }
+      else if (s.isle === "sirens") {
+        const left = this.sirenTrio.find((a) => a.sprite.active && a.state !== "dead" && a.state !== "gone");
+        if (left) this.siteBeast = left; // one voice fewer: the others sing on
+        else if (b.state === "dead") { s.cleared = true; G.earn("Kleos", 3, "you silenced the sirens of Anthemoessa"); this.time.delayedCall(1200, () => G.say("The last voice stops. The bones on the meadow are only bones now, and the flowery isle is only an island. (Kleos +3)")); }
+      }
     }
   }
 
@@ -13008,11 +13046,74 @@ class WildScene extends PlayScene {
       G.say(`Sealed jars still wedged in the hold, and a captain's purse: +${silver} silver, ${[give(Math.random() < 0.5 ? "Wine" : "OliveOil", 2), give("OldCoin", 1), ...(Math.random() < 0.4 ? [give("Pearl", 1)] : [])].join(", ")}.`);
     }
   }
-  cyclopsCave() {
-    const s = this.site!, sk = seasonKey(G.data.year, G.month.season); if (s.marks!.cave === sk) return;
-    s.marks!.cave = sk; this.gesture("act");
-    G.say(`A cave big enough to stable a ship. Pens of lambs and kids, racks of cheeses, pails of whey: the master is out with his flock. You help yourself: ${give("Milk", 3)}, ${give("Meat", 2)}.`);
-    if (Math.random() < 0.25) this.time.delayedCall(1200, () => this.harm(12, "A boulder the size of a cart comes thundering down the slope, flung by something enormous coming home. It glances off you!", "a Cyclops' boulder", true));
+  // ---------------------------------------------------------------- Lemnos: where Hephaestus fell, and where the women rule
+  /**
+   * Hypsipyle's hall, the women of Lemnos at its door (some in their husbands' bronze), and Aphrodite's altar, long
+   * neglected. They neglected the goddess; she cursed them, so their men shunned them for Thracian captives; in one night
+   * the women killed every man on the island but the old king, whom his daughter hid in a chest and set adrift.
+   */
+  setupLemnos(f: [number, number], here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number], prop: (key: string, p: [number, number], solid?: boolean, dy?: number) => Phaser.GameObjects.Image) {
+    const L = (G.data.lemnos ??= { rel: 0 }), sc = this, hall: [number, number] = [f[0] + 10, f[1] - 2];
+    if (here(hall)) {
+      const [hx, hy] = at(hall);
+      prop("circehall", hall, false, 6).setTint(0xf0d8c0); this.solidAt(hx, hy - 2, 54, 14);
+      const [qx, qy] = at([hall[0], hall[1] + 3]);
+      const queen = this.add.sprite(qx, qy + 6, "hypsipyle", 0).setOrigin(0.5, 1).setDepth(footDepth(qy + 6));
+      this.time.addEvent({ delay: 2600, loop: true, callback: () => queen.active && queen.setFrame(queen.frame.name === "0" ? 2 : 0) });
+      this.targets.push({ x: qx, y: qy, label: "Speak with Hypsipyle", act: () => sc.hypsipyleTalk() });
+      [[-5, 2, "lemnian_a"], [-3, 4, "lemnian_b"], [4, 3, "lemnian_a"], [6, 1, "lemnian_b"]].forEach(([dx, dy, key], i) => {
+        const [wx2, wy2] = at([hall[0] + (dx as number), hall[1] + (dy as number)]);
+        const w = this.add.sprite(wx2, wy2 + 6, key as string, 0).setOrigin(0.5, 1).setDepth(footDepth(wy2 + 6)).setFlipX(i % 2 === 1);
+        this.time.addEvent({ delay: 1900 + i * 300, loop: true, callback: () => w.active && w.setFrame(w.frame.name === "0" ? 1 : 0) });
+      });
+    }
+    const alt: [number, number] = [hall[0] + 3, hall[1] + 7]; // beside the hall, down the slope
+    if (here(alt)) {
+      const img = prop("altar", alt); if (!L.altar) img.setTint(0x8a8478);
+      this.targets.push({ x: at(alt)[0], y: at(alt)[1] + 4, get label() { return L.altar ? "Make an offering to Aphrodite" : "Look at the overgrown altar"; }, act: () => sc.lemnosAltar(img) });
+    }
+  }
+  lemnosAltar(img: Phaser.GameObjects.Image) {
+    const L = G.data.lemnos!;
+    if (L.altar) { ui(this).priestTalk("Aphrodite", "", "Aphrodite's altar on Lemnos", true, 8); return; }
+    const can = G.count("Honey") >= 1 && (G.crownHas("myrtle") || G.crownHas("rose") || G.count("Myrtle") >= 2);
+    if (!can) { G.say("An altar of Aphrodite, choked with weeds; no one has poured anything on it in years. To wake it again: honey, and myrtle, hers (two sprigs, or a crown of it, or of roses)."); return; }
+    G.removeItem("Honey", 1); if (!G.crownHas("myrtle") && !G.crownHas("rose")) G.removeItem("Myrtle", 2);
+    L.altar = true; img.clearTint(); this.gesture("act");
+    const v = G.addFavor("Aphrodite", 2, 10); G.earn("Kleos", 1, "you woke Aphrodite's altar on Lemnos");
+    G.say(`You pull the weeds from the altar, wash it, and pour the honey, and lay the myrtle on it. The women stop their work to watch. When you've done, one of them is weeping, and none of them will say why. (Aphrodite ${v >= 0 ? "+" : ""}${v}; Kleos +1)`);
+  }
+  hypsipyleTalk(said?: string) {
+    const L = G.data.lemnos!, u = ui(this), today = G.dayNumber, again = (t: string) => this.hypsipyleTalk(t);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (L.talkDay !== today) { L.talkDay = today; L.rel++; }
+    if (!L.truth) opts.push({ label: "Ask where the men of Lemnos are", fn: () => {
+      const g = (G.data.aretai.Logos ?? 3) + G.ex("legends"), roll = 1 + Math.floor(Math.random() * 12);
+      if (L.asked === today) { again(`"I've told you. Thrace."`); return; }
+      L.asked = today;
+      if (roll <= g - 2 || (L.altar && L.rel >= 3)) {
+        L.truth = true; G.moved(1, "the truth of the women of Lemnos", true);
+        again(`She is quiet for a long time, and then she sends the others away. "We forgot Aphrodite. Years of it: no offering, no honey on her altar. So she put a curse on us, and our men turned from us as if we stank, and took Thracian women captive and brought them into our houses. And one night we killed them all. Every man on the island, and the Thracian women with them. All but my father, the king: I hid him in a chest and set it adrift, and whether the sea took him or someone else did, I don't know." She looks at you. "Now you know what we are."`);
+      } else again(`"Gone across to Thrace," she says. "They'll be back." The women by the door look at one another. (She isn't telling you everything. Logos d12: ${roll}.)`);
+    } });
+    if (L.feastDay !== today) opts.push({ label: "Ask for the island's hospitality", fn: () => {
+      L.feastDay = today; G.addFatigue(-60); G.heal(6);
+      again(`They set a table for you in the hall: bread, goat's meat, and the dark Lemnian wine that's traded all over the sea. The women ask about the world beyond the island as if they were starving for it. "There are no men here to speak of," one says, and the others laugh, too loudly. (Energy +60, Vitality +6)`);
+    } });
+    opts.push({ label: "Trade with them", fn: () => u.openTrader("lemnos", "Hypsipyle", "the women of Lemnos", `"We grow our own grain now, and herd our own goats, and work the forge-iron. But there are things we lack."`) });
+    if (L.truth && L.altar && !L.gift) opts.push({ label: "Tell her you woke Aphrodite's altar", fn: () => {
+      L.gift = true; const v = G.addFavor("Aphrodite", 1, 10);
+      again(`"I know. I watched you do it." She takes from her own neck a little sealed lump of red earth on a cord. "Lemnian earth: from the hill where the god fell, when Zeus threw him out of heaven. It heals wounds and draws out poison. Keep it." ${give("pharm_healing", 3)}, ${give("Wine", 2)}. (Aphrodite ${v >= 0 ? "+" : ""}${v})`);
+    } });
+    if (L.truth && L.rel >= 4 && !L.asked2) opts.push({ label: "Listen to what she asks of you", fn: () => {
+      L.asked2 = true;
+      again(`"Stay," Hypsipyle says. "Be king here. There's a throne with no one on it, and an island of women who need sons. We'd treat you well." The women by the door are very quiet. You tell her what you must: that you have a home, and a road. She laughs at herself. "Of course. They always do. Come back, then, when you're passing."`);
+      G.addFavor("Aphrodite", 1, 10);
+    } });
+    const greet = L.rel <= 1 && !said
+      ? `Women in bronze, too big for them, the helmets of men, meet you on the path with spears; and a young woman with a gold circlet comes down from the hall and sends them back. "I am Hypsipyle, the queen of Lemnos. Strangers don't often come here." Her eyes go over you as if she were weighing you.`
+      : pick([`Hypsipyle is at the hall door, a spindle in her hand. "Back on Lemnos."`, `"The stranger again." The queen of Lemnos smiles, a little. "Sit."`]);
+    u.showTalk("Hypsipyle", "Lemnos · queen of the island of women", said ?? greet, opts);
   }
   letoPalm() {
     const s = this.site!; if (s.marks!.palm) return;
@@ -13025,6 +13126,219 @@ class WildScene extends PlayScene {
     s.marks!.forge = sk; this.gesture("act");
     const v = G.addFavor("Hephaestus", 1, 6);
     G.say(`The anvil is still warm. Around it lie the god's leavings: ${[give("Obsidian", 2), give("Copper", 2), ...(Math.random() < 0.2 ? [give("Thunderstone", 1)] : [])].join(", ")}. (Hephaestus ${v >= 0 ? "+" : ""}${v})`);
+  }
+  // ---------------------------------------------------------------- Circe on Aiaia: the sorceress, daughter of the Sun, as she is before any famous wanderer lands
+  circeSwine: Phaser.GameObjects.Sprite[] = [];
+  /** Her wolves and lions, all over her island: tame, they fawn on you like dogs on their master. */
+  aiaiaBeasts() {
+    for (const [kind, n] of [["wolf", 2], ["lion", 1]] as [Species, number][]) for (let k = 0; k < n; k++) for (let i = 0; i < 80; i++) {
+      const x = (3 + Math.floor(Math.random() * (WW - 6))) * TILE + 8, y = (3 + Math.floor(Math.random() * (WH - 6))) * TILE + 8;
+      if (!this.free(x, y) || Math.hypot(x - this.player.x, y - this.player.y) < 90) continue;
+      const a = this.makeCreature(kind, x, y); a.appeased = true; a.hungerT = 1e9; break;
+    }
+  }
+  setupAiaia(f: [number, number], here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number], prop: (key: string, p: [number, number], solid?: boolean, dy?: number) => Phaser.GameObjects.Image) {
+    const c = (G.data.circe ??= { swine: 4, rel: 0 }), sc = this;
+    this.circeSwine = [];
+    if (!c.hermes && !c.sworn && G.count("Moly") === 0 && G.favor("Hermes") >= 2) { c.hermes = true; this.time.delayedCall(1600, () => this.hermesOnAiaia()); }
+    if (!here(f)) return;
+    const [hx, hy] = at([f[0], f[1] - 2]);
+    prop("circehall", [f[0], f[1] - 2], false, 6); this.solidAt(hx, hy - 2, 54, 14);
+    const [sx, sy] = at([f[0] - 10, f[1] + 1]);
+    prop("sty", [f[0] - 10, f[1] + 1], false, 6); this.solidAt(sx, sy, 42, 14);
+    if (!c.sworn) for (let i = 0; i < c.swine; i++) {
+      const pig = this.add.sprite(sx - 14 + i * 9, sy - 2 + (i % 2) * 4, "swine", i % 2).setOrigin(0.5, 1).setDepth(footDepth(sy + 6) + 0.01).setFlipX(i % 2 === 1);
+      this.time.addEvent({ delay: 700 + i * 130, loop: true, callback: () => pig.active && pig.setFrame(pig.frame.name === "0" ? 1 : 0) });
+      this.circeSwine.push(pig);
+    }
+    this.targets.push({ x: sx, y: sy + 10, get label() { return c.sworn ? "" : "Look at the swine"; }, act: () => G.say(c.swine ? "The pigs push their snouts through the rails at you, grunting, and look at you with men's eyes. One of them is weeping." : "The sty is empty.") });
+    prop("loom_circe", [f[0] + 5, f[1] + 1], true, 6);
+    const [cx, cy] = at([f[0] + 2, f[1] + 1]);
+    const her = this.add.sprite(cx, cy + 6, "circe", 1).setOrigin(0.5, 1).setDepth(footDepth(cy + 6));
+    this.time.addEvent({ delay: 1500, loop: true, callback: () => her.active && her.setFrame(her.frame.name === "1" ? 0 : 1) });
+    this.targets.push({ x: cx, y: cy, label: "Speak with Circe", act: () => sc.circeTalk() });
+  }
+  /** Hermes on the path, with the herb that keeps a man himself. */
+  hermesOnAiaia() {
+    const u = ui(this);
+    u.showTalk("A young man", "on the path up from the shore", `A young man steps out from among the oaks, a golden wand in his hand and a traveler's hat on his head, as young as a boy whose beard is just coming. "Going up to Circe's hall alone, and knowing nothing? The pigs in her sty were sailors once, who went up that path as you're going.\n\n"Listen. She'll mix you a cup of cheese and barley and honey in wine, with her drug in it. Take this, and her drug can't touch you." He stoops, pulls a plant out of the ground, black at the root and white as milk in the flower, and gives it to you. "Moly, the gods call it: hard for mortals to dig. When she strikes you with her wand, draw on her as if you'd kill her. She'll beg you then, and offer you anything. Make her swear first, by the great oath of the gods, that she'll plan you no more harm." And he is gone up the hill, faster than any runner.`, [
+      { label: "Take the herb", fn: () => { const got = give("Moly", 1); const v = G.addFavor("Hermes", 1, 8); u.closeTalk(); G.say(`${got}. Hermes himself, then. (Hermes ${v >= 0 ? "+" : ""}${v})`); } },
+    ]);
+  }
+  circeTalk(said?: string) {
+    const c = G.data.circe!, u = ui(this), today = G.dayNumber, again = (t: string) => this.circeTalk(t);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (!c.sworn) {
+      if (c.pigDay !== today) opts.push({ label: "Drink from the cup she offers", fn: () => this.circeCup() });
+      opts.push({ label: "Ask about the pigs in her sty", fn: () => again(`She laughs. "Sailors. They came up from their ship hungry, and greedy, and sure of themselves, and I made them what they were. They're happier so. Will you sit, and drink?"`) });
+    } else {
+      if (c.talkDay !== today) { c.talkDay = today; c.rel++; }
+      if (c.restDay !== today) opts.push({ label: "Rest in her hall", fn: () => {
+        c.restDay = today; G.addFatigue(-100); G.heal(99); G.essence = { ...G.essenceMax };
+        again("Her maids bathe you in a great tripod and rub you with oil; you eat at her table off silver, and sleep on purple. You wake whole. (Rested: Energy, Vitality and Essence restored)");
+      } });
+      if (!G.pharm.taught) opts.push({ label: "Ask her to teach you her herb-craft", fn: () => {
+        G.pharm.taught = true; G.practice("herbalism", 15, true); const v = G.addFavor("Hecate", 1, 6);
+        again(`"Every root on this island answers to me. Here: this cools, that kindles; this one sends sleep and that one sends visions; this one kills. The moon matters, and the hour, and whether your hands are clean." (Hecate ${v >= 0 ? "+" : ""}${v})${TEACH}`);
+      } });
+      if (c.rel >= 1 && !c.dead) opts.push({ label: "Ask how a living man may speak with the dead", fn: () => {
+        c.dead = true; const v = G.addFavor("Hades", 1, 6), knew = G.data.arts.includes("speak");
+        if (!knew) { G.data.arts.push("speak"); G.practice("ritual", 10, true); }
+        again(`She is quiet a while. "Dig a pit a cubit each way, at the edge of things, where the dead come near. Pour for all the dead: honey and milk, then sweet wine, then water, and sprinkle white barley over it. Promise them a barren heifer when you're home, and the best of your goods on the fire. Then the blood of a black ram into the pit, and they'll come up out of the dark, crowding, to drink it. Hold them off with your bronze until the one you want has drunk. Most of them are only shadows, flitting and gibbering: they know nothing. But the seers keep their wits among the dead, some of them, by Persephone's gift. Ask one of those." (Hades ${v >= 0 ? "+" : ""}${v})${knew ? "" : "\n\n(You learn Speak with the Dead. Press R for the Arts.)"}`);
+      } });
+      if (c.rel >= 2 && !G.data.arts.includes("beastspeech")) opts.push({ label: "Ask how she speaks with her beasts", fn: () => {
+        G.data.arts.push("beastspeech"); G.practice("ritual", 10, true);
+        again(`She whistles, and a wolf comes and lays its head on her knee. "They aren't so different from men: they want food, and safety, and someone to tell them they're good. Listen under the noise they make." She teaches you. (You learn Beast Speech, a great Art. Press R for the Arts.)`);
+      } });
+      if (c.rel >= 4 && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask her to teach you the changing of shapes", fn: () => {
+        G.data.arts.push("shapeshift"); G.practice("ritual", 10, true); const v = G.addFavor("Hecate", 1, 8);
+        again(`"What I do to others, you'd do to yourself? Bolder than your friends were." She teaches you the change, and the harder thing, the way back. "Don't stay too long in a beast's skin. Some of my swine forgot they'd ever been men." (You learn Shapeshifting, a great Art. Press R for the Arts. Hecate ${v >= 0 ? "+" : ""}${v})`);
+      } });
+      opts.push({ label: "Buy from her herb-stores", fn: () => this.circeStores() });
+      opts.push({ label: "Sell her herbs and roots", fn: () => u.openTrader("circe", "Circe", "herbs, roots and what is made of them", `"Let me see what you've dug. Mortals dig such careless roots."`) });
+      if (!c.gift) opts.push({ label: "Ask her for a parting gift", fn: () => {
+        c.gift = true; const v = G.addFavor("Hecate", 1, 6);
+        again(`"Since you ask so prettily." She fills a pouch from her stores: ${[give("Moly", 1), give("Mandrake", 2), give("Hellebore", 1)].join(", ")}. "You'll want the moly near singers and witches." (Hecate ${v >= 0 ? "+" : ""}${v})`);
+      } });
+    }
+    const greet = !c.sworn
+      ? `A woman with heavy braided hair sits weaving at a great loom before her hall, singing, and her web is fine and shining, such as goddesses weave. Wolves and lions lie about the doorway like dogs. "A guest! Come in, sit, drink."${c.swine ? " In the sty by the hall, pigs push their snouts through the rails and look at you with men's eyes." : ""}`
+      : pick([`Circe looks up from her loom and smiles. "Back again. Sit, eat, drink. Stay a year, if you like."`, `"You again." She pushes a lion off the bench to make room for you. "Sit."`, `Circe is cutting herbs by her door, a sickle of bronze in her hand. "Hold this," she says, and gives you a root that smells of night.`]);
+    u.showTalk("Circe", "Aiaia · daughter of Helios, a goddess with a human voice", said ?? greet, opts);
+  }
+  /** Her cup: with moly at your belt it does nothing, and you have her; without, you spend the day in the sty. */
+  circeCup() {
+    const c = G.data.circe!, u = ui(this);
+    if (G.count("Moly") > 0) {
+      const blade = ["Sword", "Kopis", "Knife", "Dagger", "SilverDagger", "ObsidianKnife", "Spear"].find((id) => G.count(id) > 0);
+      u.showTalk("Circe", "Aiaia · daughter of Helios", `She mixes it for you herself in a golden cup: cheese and barley and yellow honey in Pramnian wine, and something else stirred in. You drink it all. Then she strikes you with her wand. "Off to the sty, and lie down with your friends."\n\nNothing happens. The moly at your belt is cold as a stone.`, [
+        { label: blade ? `Draw your ${ITEMS[blade]?.name.toLowerCase() ?? "blade"} on her, as if to kill her` : "Seize her by the wrist, as if to kill her", fn: () => {
+          u.showTalk("Circe", "Aiaia · daughter of Helios", `She screams, ducks under your arm, and clasps your knees. "Who are you? What city are you from? No man has drunk that and stayed himself. Someone gave you the white flower with the black root, and no mortal digs that: a god is your friend. Put that away. Be my guest, and let us trust each other."`, [
+            { label: "Make her swear the great oath of the gods first", fn: () => this.circeSworn() },
+            { label: "Take her at her word, and put up your blade", fn: () => {
+              c.pigDay = G.dayNumber; G.addFatigue(60); G.data.clock = Math.min(G.data.clock + 4, 23.5); u.closeTalk();
+              G.say(`Her wine is strong and her couches soft, and you wake hours later weak as water, with a witch's laughter in your ears. "No oath? Trusting a witch's word? You'll learn." (Time passes; −60 Energy. Make her swear, next time.)`);
+            } },
+          ]);
+        } },
+      ]);
+      return;
+    }
+    // A swine for the day.
+    c.pigDay = G.dayNumber; u.closeTalk();
+    const p = this.player, pig = this.add.sprite(p.x, p.y + 6, "swine", 0).setOrigin(0.5, 1).setDepth(p.depth);
+    p.setVisible(false); this.frozenT = 6;
+    this.time.addEvent({ delay: 350, repeat: 15, callback: () => pig.active && pig.setFrame(pig.frame.name === "0" ? 1 : 0) });
+    G.say("The wine is sweet, and then she strikes you with her wand. \"Off to the sty with the rest.\" Bristles. A snout. You can't speak, only grunt, but your mind is still your own, and you know it.");
+    this.time.delayedCall(6000, () => {
+      pig.destroy(); p.setVisible(true);
+      G.addFatigue(50); G.data.clock = Math.min(G.data.clock + 6, 23.5);
+      G.say(`You spend the day rooting among acorns and cornel-berries with the others, who look at you with men's eyes. Toward evening she lets you out and strikes you with the wand the other way, laughing. "Come back when you're more of a man. Or don't." (Hours pass; −50 Energy.${G.favor("Hermes") < 2 ? " Hermes is the friend of travelers: with his favor, he might have met you on the path." : ""})`);
+    });
+  }
+  circeSworn() {
+    const c = G.data.circe!, n = c.swine;
+    c.sworn = G.dayNumber; c.swine = 0;
+    for (const pig of this.circeSwine) pig.destroy(); this.circeSwine = [];
+    const v = G.addFavor("Hermes", 1, 8); G.earn("Kleos", 2, "you made Circe swear, and freed her swine"); G.moved(1, "Circe's swine made men again", true);
+    this.circeTalk(`She swears it, the great oath that binds even the gods, by the water of Styx: that she will plan you no more harm. When she has sworn it to the end, she takes you down to the sty, opens the gate, and drives out ${n ? `${n} swine like nine-year-old hogs` : "the empty air"}, and goes among them anointing each with another drug. The bristles fall away from them, and they are men again, younger than before, and taller, and handsomer to look at. They don't know you, but they know what you've done: each of them clings to your hand, and they weep, and the house rings with it, so that even the goddess is moved. Then they go down to the shore, to find a ship and their own way home. (Hermes ${v >= 0 ? "+" : ""}${v}; Kleos +2)\n\n"Stay," Circe says. "Eat, drink. It's a long time since anyone held a blade to me. Stay as long as you like."`);
+  }
+  /** What she'll sell: the roots of her island. */
+  circeStores() {
+    const u = ui(this), wares: [string, number][] = [["Moly", 45], ["Mandrake", 24], ["Hellebore", 18], ["Henbane", 16], ["Asphodel", 10]];
+    const opts = wares.filter(([id]) => ITEMS[id]).map(([id, base]) => { const price = charmBuy(base); return { label: `${ITEMS[id].name}: ${price} silver`, fn: () => {
+      if (G.data.silver < price) { this.circeTalk(`"You haven't the silver for that, and I don't give credit to mortals."`); return; }
+      G.data.silver -= price; this.circeTalk(`She digs it out of a basket that smells of night and the hillside. ${give(id, 1)}. (−${price} silver)`);
+    } }; });
+    u.showTalk("Circe's herb-stores", `Aiaia · you have ${G.data.silver} silver`, `Baskets and jars along the wall of the hall, and bunches hanging from the rafters to dry.`, [...opts, { label: "Back", fn: () => this.circeTalk() }]);
+  }
+
+  // ---------------------------------------------------------------- Calypso on Ogygia: the lonely daughter of Atlas, who keeps what the sea brings her
+  setupOgygia(f: [number, number], here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number], prop: (key: string, p: [number, number], solid?: boolean, dy?: number) => Phaser.GameObjects.Image, land: (x: number, y: number) => number) {
+    const c = (G.data.calypso ??= { stays: 0 }), sc = this;
+    if (c.lost) { const m = c.lostMonths ?? 1; c.lost = 0; c.lostMonths = 0; this.time.delayedCall(1400, () => G.say(`You meant to stay a night. ${m === 1 ? "A whole month has" : `${["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][m] ?? m} months have`} gone by on Ogygia, and you could not say where they went. ${G.dateLabel()}.`)); }
+    if (!here(f)) return;
+    const [kx, ky] = at([f[0], f[1] - 1]);
+    prop("calypsocave", [f[0], f[1] - 1], false, 6); this.solidAt(kx - 18, ky - 2, 16, 12); this.solidAt(kx + 18, ky - 2, 16, 12);
+    prop("loom_calypso", [f[0] + 4, f[1] + 2], true, 6);
+    const [cx, cy] = at([f[0] + 2, f[1] + 2]);
+    const her = this.add.sprite(cx, cy + 6, "calypso", 0).setOrigin(0.5, 1).setDepth(footDepth(cy + 6));
+    this.time.addEvent({ delay: 2100, loop: true, callback: () => her.active && her.setFrame(her.frame.name === "0" ? 2 : her.frame.name === "2" ? 1 : 0) });
+    this.targets.push({ x: cx, y: cy, label: "Speak with Calypso", act: () => sc.calypsoTalk() });
+    // The shore below her cave: where the raft is built, and lies.
+    let shore: [number, number] = [f[0], f[1] + 8];
+    for (let y = f[1] + 3; y < f[1] + 40; y++) if (land(f[0] + 3, y) > 0.86) { shore = [f[0] + 3, y - 2]; break; }
+    if (here(shore)) {
+      if (c.raft) prop("raft", shore, false, 8);
+      this.targets.push({ x: at(shore)[0], y: at(shore)[1], get label() { return c.let && !c.raft ? "Build the raft on her shore" : ""; }, act: () => sc.buildRaft(shore, at, prop) });
+    }
+  }
+  calypsoTalk(said?: string) {
+    const c = G.data.calypso!, u = ui(this), today = G.dayNumber, again = (t: string) => this.calypsoTalk(t);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (c.restDay !== today) opts.push({ label: "Rest in her cave", fn: () => this.calypsoRest() });
+    if (c.stays >= 2 && !c.offered) opts.push({ label: "Listen to what she offers you", fn: () => this.calypsoOffer() });
+    if (!c.let) opts.push({ label: "Ask her to let you go", fn: () => {
+      if (G.favor("Hermes") >= 6) {
+        c.let = true;
+        again(`She is quiet a long time. "Hermes came to me in the night, in his golden sandals: the friend of travelers, and of you, it seems. He says a guest kept against his will is no guest, and that the gods are watching how I keep mine." She turns from the loom. "Very well. I won't send you off with nothing. Fell the dry trees at the island's end: they'll float. Twelve good lengths of wood, and fibre for lashings; I'll give you cloth for a sail. Build your raft on my shore."`);
+      } else again(`She laughs, gently. "Go? Where would you go? There's no ship here and no oarsmen, and the sea is wide. Stay." It would take a god to change her mind: Hermes, the friend of travelers, perhaps, if he thought well enough of you.`);
+    } });
+    if (c.raft && !c.wed && !G.spouse) opts.push({ label: "Ask her to be your wife", fn: () => {
+      c.wed = true; const a = G.addFavor("Hera", 1, 8), b = G.addFavor("Aphrodite", 1, 8);
+      again(`"A wife you'll leave on her island, and visit when the sea allows?" She takes your hands. "Then I'll be that. I can't leave Ogygia; you can't stay. Come when you can. The months won't run away from you here any more." (Hera ${a >= 0 ? "+" : ""}${a}, Aphrodite ${b >= 0 ? "+" : ""}${b})`);
+    } });
+    opts.push({ label: "Ask her the way home", fn: () => again(c.stars ? `"East, by the stars I showed you. And come back."` : `"Home! Always home. I could make you deathless, and you'd still sit on the shore and weep for a stony farm." She sighs. "East, and then the way you came."`) });
+    const greet = c.wed ? `Calypso runs down from the cave to meet you, and the vines at its mouth are heavy with grapes. "You came back."`
+      : c.raft ? `Calypso looks up from her loom. "Still here? I thought the sea had you."`
+      : c.stays ? pick([`Calypso is singing at her loom, the golden shuttle going to and fro. "Stay a little longer."`, `"You're restless again." She doesn't look up from her weaving. "Sit with me."`])
+      : `A great fire of cedar and citron-wood is burning on the hearth of a cave hung with vines, and the scent of it goes far over the island. A nymph with hair like dark water sits within at her loom, singing in a lovely voice and weaving with a golden shuttle. Alder and poplar and sweet cypress grow round the cave, and four springs run from it with clear water, each a different way, and the meadows are soft with violets and parsley. She looks up and smiles as though she has been waiting a long time. "Another one the sea has sent me."`;
+    u.showTalk("Calypso", "Ogygia · daughter of Atlas, the island at the navel of the sea", said ?? greet, opts);
+  }
+  /**
+   * A night in her cave: whole again, and you wake to find months gone (one to six, mostly few): time on Ogygia runs
+   * like water. Once she is your wife, a night is a night.
+   */
+  calypsoRest() {
+    const c = G.data.calypso!;
+    ui(this).choose(`Stay the night in her cave?`, () => {
+      c.restDay = G.dayNumber; c.stays++;
+      const months = c.wed ? 0 : pick([1, 1, 1, 2, 2, 3, 4, 6]);
+      let days = 0; for (let m = 0; m < months; m++) days += G.month.days;
+      for (let i = 0; i < days; i++) G.sleep(false, "tent");
+      c.lost = days; c.lostMonths = months;
+      G.addFatigue(-100); G.heal(99); G.essence = { ...G.essenceMax };
+      ui(this).sleep(this, false, months ? `You sleep in her cave, by her side, one night, you'd swear: one night.` : `You sleep in her cave, by her side.`, "guesthouse");
+    });
+  }
+  /** Deathlessness, for good: a month gone, the thread lengthened, the gods displeased; or home, and the heart's ache. */
+  calypsoOffer() {
+    const c = G.data.calypso!, u = ui(this);
+    u.showTalk("Calypso", "Ogygia", `"Stay with me. I'll feed you on nectar and ambrosia, and you'll never grow old or die. Is your home so dear, with its stones and its weeds and its little fields? Whoever waits there grows old. I could make you deathless."`, [
+      { label: "Stay with her, and taste her ambrosia", fn: () => {
+        c.offered = "stayed"; c.restDay = G.dayNumber;
+        const months = 6 + Math.floor(Math.random() * 7); let days = 0; for (let m = 0; m < months; m++) days += G.month.days;
+        for (let i = 0; i < days - 1; i++) G.sleep(false, "tent");
+        c.lost = days; c.lostMonths = months; G.data.lifeThread = Math.min(13, G.data.lifeThread + 2); G.data.threadMax = Math.max(G.data.threadMax, G.data.lifeThread);
+        G.giftAmbrosia("Hermes", "Calypso's table"); G.giftAmbrosia("Aphrodite", "Calypso's table");
+        const z = G.addFavor("Zeus", -2);
+        u.closeTalk(); ui(this).sleep(this, false, `You stay. She feeds you nectar and ambrosia from her own table, and the seasons turn outside the island without you: ${months} months. You are not made deathless: that is not hers to give. But you are made stronger in your thread, and the gods notice what you have neglected. (Life Thread +2; Zeus ${z >= 0 ? "+" : ""}${z})`, "guesthouse");
+      } },
+      { label: "Tell her you will go home", fn: () => {
+        c.offered = "refused"; const h = G.addFavor("Hera", 1, 8); G.moved(1, "you chose home over deathlessness", true);
+        this.calypsoTalk(`"Goddess, don't be angry. I know my home can't match this, nor anyone there match you: they're mortal, and you're deathless and ageless. But even so I long for it, the smoke of my own hearth, and the fields, and the people who grow old there." She is quiet a long time, and then she nods, and goes back to her loom. (Hera ${h >= 0 ? "+" : ""}${h})`);
+      } },
+    ]);
+  }
+  /** Twelve lengths of wood and fibre for lashings: the raft, a sail of her weaving, and her farewell: steering by the stars. */
+  buildRaft(shore: [number, number], at: (p: [number, number]) => [number, number], prop: (key: string, p: [number, number], solid?: boolean, dy?: number) => Phaser.GameObjects.Image) {
+    const c = G.data.calypso!; if (!c.let || c.raft) return;
+    if (G.count("Wood") < 12 || G.count("Fiber") < 6) { G.say(`A raft wants twelve good lengths of wood and fibre for the lashings: you have ${G.count("Wood")} wood and ${G.count("Fiber")} fibre. The dry trees at the island's end will float.`); return; }
+    G.removeItem("Wood", 12); G.removeItem("Fiber", 6); c.raft = true; c.stars = true; this.gesture("act"); void at;
+    prop("raft", shore, false, 8);
+    G.addFatigue(40); G.data.clock = Math.min(G.data.clock + 4, 23.5);
+    const p = G.addFavor("Poseidon", 1, 6);
+    ui(this).showTalk("Calypso", "Ogygia · on the shore", `You work at it until your hands bleed: the logs squared and fitted, the deck laid, a mast, a steering-oar, wattled sides against the waves. She brings cloth for the sail and you rig it. Then she stows wine and water and food aboard, and sends a warm wind behind it, and stands on the shore and tells you how to steer: "Keep the Bear on your left hand all the way, the Bear they call the Wain, that turns in one place and watches Orion and alone never bathes in the Ocean. Watch the Pleiades, and late-setting Bootes." ${give("Wine", 1)}, ${give("Bread", 2)}.\n\n(Star-steering: you row a quarter faster at sea. Poseidon ${p >= 0 ? "+" : ""}${p})`, []);
   }
   nymphTalk(who: string, said?: string) {
     const s = this.site!, u = ui(this), today = G.dayNumber, again = (t: string) => this.nymphTalk(who, t);
@@ -14803,6 +15117,7 @@ class WildScene extends PlayScene {
     if (this.depth < WANDER_MIN_DEPTH || !this.monsterHour(m.when) || this.hasCyclops) return;
     const roll = 1 + Math.floor(Math.random() * 12);
     if (roll < wanderTarget(this.depth)) return;
+    if (m.rare !== undefined && Math.random() >= m.rare) return; // (sirens: a quarter as often; about one far coast in 30 to 50)
     this.spawnMonster(m.kind);
   }
 
@@ -14942,6 +15257,8 @@ class WildScene extends PlayScene {
   }
 
   songT = 0; sungSaid = false;
+  /** Anthemoessa's three sirens, and whether you've stopped your ears with wax for this visit. */
+  sirenTrio: Animal[] = []; earsStopped = false;
   /**
    * The monsters of the far lands, each by its Terata nature: the Siren draws you in with her song unless you hold wax;
    * the bronze birds shoot their feathers from range; the Strix flies from fire.
@@ -14951,10 +15268,12 @@ class WildScene extends PlayScene {
       if (!m.sprite.active || m.state === "dead") continue;
       const d = Math.hypot(m.sprite.x - this.player.x, m.sprite.y - this.player.y);
       if (m.kind === "siren" && G.isDay) {
-        const stopped = G.selectedItem?.id === "Wax" || G.count("Moly") > 0 || G.crownHas("laurel"); // Apollo's laurel: no song bends your will
-        if (d < 170 && !stopped && !this.paused && this.knock <= 0) {
-          // The song pulls you toward her; you can still walk hard away.
-          const v = this.player.body!.velocity, k = 42 / Math.max(1, d);
+        // Apollo's laurel or the moly keep one voice from bending your will; against the three of Anthemoessa singing as one, only wax will do.
+        const stopped = this.earsStopped || G.selectedItem?.id === "Wax" || (!m.trio && (G.count("Moly") > 0 || G.crownHas("laurel")));
+        if (m.trio && !this.earsStopped && G.selectedItem?.id === "Wax" && d < 260) { this.earsStopped = true; G.removeItem("Wax", 1); G.say("You knead the wax soft and stop your ears with it. Their mouths move, and you hear nothing at all; your hands are free. (−1 Wax)"); }
+        if (d < (m.trio ? 260 : 170) && !stopped && !this.paused && this.knock <= 0) {
+          // The song pulls you toward her; you can still walk hard away (from one: from three singing together, hardly).
+          const v = this.player.body!.velocity, k = (m.trio ? 58 : 42) / Math.max(1, d);
           this.player.setVelocity(v.x + (m.sprite.x - this.player.x) * k, v.y + (m.sprite.y - this.player.y) * k);
           if (!this.sungSaid) { this.sungSaid = true; G.say(`The song draws you toward the rocks. ${G.lore("siren") >= 1 ? "Hold wax to stop your ears, or walk hard away." : "Your feet are moving on their own."}`); }
           if (d < 18 && (this.songT -= dt) <= 0) { this.songT = 1.6; m.state = "idle"; this.struck(m); }
