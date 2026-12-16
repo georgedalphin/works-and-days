@@ -1,4 +1,4 @@
-import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY } from "./tending";
+import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
@@ -3531,6 +3531,25 @@ abstract class PlayScene extends Phaser.Scene {
     const until = (h: number) => G.absHour + h, buff = G.data.songBuff;
     const ghost = (a: Animal) => a.kind === "eidolon" || a.kind === "lampad";
     switch (id) {
+      case "linos": { // the harvest lament over the furrows (tending.ts): sickening crops near you take heart
+        if (this.scene.key !== "Farm") return null;
+        const r = strong ? 7 : 4, ptx = this.player.x / TILE, pty = this.player.y / TILE, f = this as unknown as FarmScene, cap = strong ? BAR_FINE : 0.1, lift = strong ? 1 : 0.6;
+        let eased = 0, back = 0;
+        for (const [k, c] of Object.entries(G.data.crops)) {
+          const [x, y] = k.split(",").map(Number); if (Math.hypot(x + 0.5 - ptx, y + 0.5 - pty) > r) continue;
+          if (c.withered) { // only a strong singing, and only what died since yesterday's dawn
+            if (!strong || c.diedDay === undefined || G.dayNumber - c.diedDay > 1 || !CROPS[c.id].seasons.includes(G.month.season)) continue;
+            c.withered = false; c.diedDay = undefined; c.dryStreak = 0; c.tend = 0; back++;
+          } else {
+            if (f.isRipe(c) || !c.tends) continue;
+            const m = standing(c); if (m >= cap) continue;
+            c.tend = Math.max(m, Math.min(m + lift, cap)) * c.tends; eased++;
+          }
+          f.drawCrop(k); this.noteFx(1 + Math.floor(Math.random() * 8), x * TILE + 8, y * TILE + 4, "#9ad07a");
+        }
+        if (!eased && !back) return null;
+        return `The old lament for Linos goes out over the furrows, and the field seems to listen.${eased ? ` ${eased === 1 ? "A sickening planting lifts" : `${eased} sickening plantings lift`} and greens.` : ""}${back ? ` ${back === 1 ? "A planting that died in the night stirs" : `${back} plantings that died in the night stir`}, and lives.` : ""}`;
+      }
       case "work": { const f = strong ? 18 : 10; G.addFatigue(-f); G.essence.Earth = G.essenceMax.Earth; return `The work goes easier. (Energy +${f}, Earth restored.)`; }
       case "shepherd": {
         const calmed = this.near(strong ? 220 : 150, (a) => !isMonster(a.kind) && !ghost(a) && SPECIES[a.kind].aggression > 0 && !a.appeased);
@@ -13981,6 +14000,11 @@ class WildScene extends PlayScene {
       const got = def.share.map(([id, n]) => give(id, n)).join(", ");
       G.addFavor(def.patron, f.rel % 3 === 0 ? 1 : 0, 6); G.note("farmwork"); G.practice(def.title && f.kind === "flock" ? "husbandry" : "farming", 4, true);
       again(`${pick(def.help)} At the end of it they press ${money(pay)} on you, and ${got}. (Energy −20; friendship with the household ${f.rel})`);
+    } });
+    // The song they sing over a failing field (music.ts), for a friend who farms.
+    if (f.kind !== "flock" && f.kind !== "bees" && !G.data.songs.includes("linos")) opts.push({ label: "Ask if they have a song for a failing field", fn: () => {
+      if (f.rel < 3) { again(`"For the fields? There is one. But it isn't sung for strangers." (Friendship 3 needed; you have ${f.rel})`); return; }
+      again(`The eldest stands at the edge of the furrows and sings, low and slow: the lament for Linos, the shepherd boy the dogs tore, whom the fields still mourn. "Sing it over a field that's sickening, and it remembers to live," they say. "Sing it truly and it'll call back what died in the night." They have you sing it back until you have it.\n\n${u.learnSong(melody("linos"))}`);
     } });
     // What they know, told to a friend.
     if (f.rel >= 5 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; G.practice(f.kind === "flock" ? "husbandry" : f.kind === "herbs" ? "herbalism" : "farming", 20, true); again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
