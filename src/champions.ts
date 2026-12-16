@@ -17,7 +17,7 @@ import { ITEMS } from "./data";
 
 export interface ChampStep extends KitStep {
   /** Out in the country: a beast that must die (its kind, what it's called, its strength over the usual), with someone to save beside it. */
-  slay?: { kind: string; name: string; hp: number; save?: string };
+  slay?: { kind: string; name: string; hp: number; n?: number; tint?: number; save?: string; saveName?: string };
 }
 export interface ChampTrial { title: string; favor: number; steps: ChampStep[]; end: string }
 export interface ChampGift { id: string; name: string; greek: string; desc: string; carry: string; home: string }
@@ -83,7 +83,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
           { at: "shrine", label: "Pray to Aphrodite for her second trial", hint: "Aphrodite's second trial: pray at the village shrine at dusk.", when: "dusk",
             text: `As you pray, a dove comes down onto the altar and walks up and down, very sure of itself. Then you understand, the way you understand things in dreams: there are games in {city}, {dist} stadia {dir}, for the Lady of Kythera, and among them a contest of beauty and grace, of dancing and bearing, before King {old}. "Go and win it," says the dove, or the air, or your own heart. "In my name. Go crowned, with my myrtle."`,
             city: true },
-          { at: "hall", label: "Enter the contest of grace", hint: "Win the contest of grace before King {old} in {city}, {dist} stadia {dir}: go wearing myrtle (bring 3 myrtle and a garland).",
+          { at: "hall", arrive: "The hall is hung with myrtle and roses, and crowded: it's the games of Aphrodite.", label: "Enter the contest of grace", hint: "Win the contest of grace before King {old} in {city}, {dist} stadia {dir}: go wearing myrtle (bring 3 myrtle and a garland).",
             bring: [["Myrtle", 3], ["Garland", 1]], check: { arete: "Phoenix", ex: "flattery", bouts: true, base: -1, fail: "You dance well, but a girl from the coast dances like water running, and the crowd is hers. Come back on another festival day: the king holds the games again.", lose: true },
             text: `You dance the old crane dance with the young people of {city}, and then alone, and then you speak a few words to the king and the crowd, nothing much, a greeting. But you mean it, and something in your face makes a hall full of strangers go quiet and then cheer.` },
         ] },
@@ -102,6 +102,55 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Release it once a day: for the rest of the day every heart warms to you (talk and gifts land as if you were loved).",
       home: "Set at your altar, it nests there, and every friendship you have grows faster (half again)." },
     epiphany: `You wake before dawn to wings: the room is full of doves, on the rafters, the bed, the hearth. And she is sitting at the foot of your bed in the grey light, the Golden One, Aphrodite of Kythera, and she is laughing at your face. "My champion," she says. "You've earned a name: men will say it and blush." She opens her hands, and the doves are gone, all but one, which walks across the blanket to you and settles in your palm. "Keep her, or give her my altar. She'll know what to do."`,
+  },
+
+  Artemis: {
+    god: "Artemis", rival: "Aphrodite", title: "Champion of Artemis",
+    names: { aName: ["Aktaion", "Hylas", "Kephisodoros", "Lykon", "Agreus"], atName: ["Atalanta"] },
+    calling: `You dream of a forest by moonlight, so quiet you can hear the dew fall. Something runs beside you through the trees, keeping pace: a girl with a bow, barefoot, laughing, and a hind at her heels. "You don't trample," she says, without looking at you. "You don't waste. My father's other children could learn from you." She's gone before you can answer, and you wake with pine needles in your hair. (Artemis has marked you as a possible champion. Her trials begin at the village shrine: see your quests, O.)`,
+    trials: [
+      { title: "The first-fruits", favor: 6, end: `The doe watches you lower your bow. Then she bends and nuzzles her fawn, and they walk off into the trees as if you were a stump. Behind you, someone laughs: a girl, barefoot, a bow over her shoulder, leaning on an oak. "Agamemnon would have shot them both and bragged about it," says Artemis. "You'll do."`,
+        steps: [
+          { at: "shrine", label: "Pray to Artemis", hint: "Artemis' first trial: pray at the village shrine at dawn.", when: "dawn",
+            text: `The light comes up silver on the altar, and Myrrhine, sweeping, stops and listens to something you can't hear. "She wants you to know the hunter's law," she says slowly. "Agamemnon once killed a stag in her grove and boasted no goddess could shoot better. The fleet sat becalmed at Aulis until he paid her, and the price was his daughter." She looks at you. "Bring Artemis the first-fruits of a clean hunt: a stag's antler, its hide, and two measures of its meat. Here, at dawn."` },
+          { at: "shrine", label: "Lay the first-fruits on Artemis' altar", hint: "Bring the first-fruits of a clean hunt to the village shrine at dawn: a stag's antler, a hide and 2 meat.", when: "dawn",
+            bring: [["Antler", 1], ["Hide", 1], ["Meat", 2]], far: [2, 4],
+            text: `You lay the antler and the hide and the meat on the altar, and the first sun comes over the hill and touches them, and they're simply gone, as if they'd never been. Myrrhine lets out a breath. "Taken," she says. "Now she'll want to see something harder than killing. There's a meadow {dist} stadia {dir}. Take your bow."` },
+          { at: "wild", label: "Lower your bow, and let the doe and her fawn go", hint: "Go to the meadow {dist} stadia {dir} of home, with your bow.", sprite: "beast:deer",
+            arrive: "A doe steps out of the trees not a stone's throw off, a spotted fawn at her side. She sees you and doesn't run. An easy shot. The easiest you'll ever have.",
+            text: "" },
+        ] },
+      { title: "Actaeon's hounds", favor: 8, end: `At first light a stag comes down out of the hills to the edge of the village, walking slowly, and by the time it reaches the well it's a young man, naked and shaking, with a stag's scratches still on his arms. {aName}. "I saw her," he whispers, when they've wrapped him in a cloak. "At the spring. I only wanted to see." He will never hunt again; he can't bear the sound of hounds. That evening a silver arrow is lying on your doorstep, point down in the earth, like a word.`,
+        steps: [
+          { at: "talk", who: "eudora", label: "Ask about the hunter who went up to the spring", hint: "Artemis' second trial: ask Eudora at the inn what's become of the hunter.",
+            text: `Eudora wipes her hands slowly. "{aName}. A good family's boy, and a fine hunter, and he knows it. He sat at that table and swore he'd climb to the high spring where Artemis bathes, and see the huntress for himself. Like Actaeon, I told him, and look what happened to Actaeon." She lowers her voice. "Last night his hounds came down off the hill without him. Wild-eyed, blood on their muzzles. Hunting something, {dist} stadia {dir}. They wouldn't come to anyone's call."`,
+            far: [3, 5] },
+          { at: "wild", label: "Stand between the hounds and the stag", hint: "Find {poss_aName} hounds, {dist} stadia {dir} of home, before they pull down what they're hunting.",
+            slay: { kind: "wolf", name: "his own hounds, gone mad", hp: 1, n: 3, tint: 0xc0a070, save: "beast:deer" }, trail: "hoofprint", trailWords: "A stag's tracks, running hard, and hounds' prints over them.",
+            arrive: "A great stag stands at bay against the rocks, bleeding from the flanks, and three hounds circle it, snarling. When it turns its head toward you, its eyes are a man's eyes.",
+            text: `The last hound falls. The stag stands trembling among them, and then it comes to you, slowly, and lays its great head against your chest. It wants to say something. It can't. You'll have to plead for it, at her shrine.` },
+          { at: "shrine", label: "Plead with Artemis for the stag with a man's eyes", hint: "Plead with Artemis for {aName} at the village shrine at dusk (Logos).", when: "dusk",
+            check: { arete: "Logos", bouts: true, fail: "The altar's flame stays cold and straight. She isn't listening yet. Come back another dusk, and find better words." },
+            text: "" },
+        ] },
+      { title: "The Calydonian boar", favor: 10, end: `The boar goes down at last, and the earth shakes with it. {atName} is first to it, her arrow still in its shoulder where she put it at the start. The king's men look at you: whoever kills the boar takes the hide. You remember what Meleager did, and what it cost him, and you give the hide to her anyway. The men mutter. {atName} looks at you a long time. Then the wind turns cold and smells of pine, and a girl is sitting on the boar's carcass, swinging her bare heels. "Meleager died for doing that," Artemis says. "You won't. Not while you're mine."`,
+        steps: [
+          { at: "shrine", label: "Pray to Artemis for her third trial", hint: "Artemis' third trial: pray at the village shrine.",
+            text: `The altar flame goes pale as moonlight, and you see it: {city}, {dist} stadia {dir}, where King {old} gave first-fruits of his harvest to every god but one, as Oineus of Calydon once did. And in the hills above {city}, something huge is uprooting the vines and goring the plough-oxen, something with tusks like sickles. Artemis sent it. She wants it ended now, and well.`,
+            city: true },
+          { at: "hall", arrive: "The hall is full of hunters, spears stacked by the door, dogs under the tables, and everyone talking about the boar.", label: "Join the king's hunt for the boar", hint: "Go to {city}, {dist} stadia {dir}, and join King {poss_old} hunt for the boar.",
+            far: [5, 7],
+            text: `King {old} is grey with worry. "Hunters have come from everywhere," he says, "and half of them are boasting and the other half are drunk." Among them, by the door, is a young woman with a bow, ignoring the men who stare at her: {atName}, who was raised by a she-bear in the mountains. "The boar's in the oak woods, {dist} stadia {dir} of your home," says the king. "Bring me its tusks."` },
+          { at: "wild", label: "Hunt the Calydonian boar", hint: "Hunt the boar in the oak woods {dist} stadia {dir} of home, with {atName}.",
+            slay: { kind: "boar", name: "the Calydonian boar", hp: 4, tint: 0x8a7060, save: "folk:adult:f", saveName: "atName" }, trail: "hoofprint", trailWords: "Cloven tracks as wide as your two hands, and oaks with the bark torn off at shoulder height.",
+            arrive: "Uprooted vines, a dead ox, and the reek of the thing. {atName} is already here, an arrow on her string. Then the bushes explode.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "SilverQuiver", name: "Artemis' silver quiver", greek: "pharetra argyrea", desc: "A quiver of silvered leather, full of arrows that are never fewer when you look again.",
+      carry: "Carried, your bow never runs out of arrows; once a day, draw a silver arrow and your shots fly true for the rest of the day.",
+      home: "Set at your altar, it keeps every raiding beast away from your farm." },
+    epiphany: `You wake in the dark before dawn, and the moon is in your room: a thin silver light standing at the foot of your bed, with a bow. "Up," says Artemis. "Come and see." You follow her out barefoot into the frost, past the fields and up the hill, and every creature of the night watches you pass and doesn't run. At the top she hands you a quiver, silver as the moon. "Champion," she says. "Don't make me sorry." Then the sun comes up and you're alone on the hill, holding it.`,
   },
 };
 

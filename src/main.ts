@@ -5000,6 +5000,7 @@ abstract class PlayScene extends Phaser.Scene {
     let r = Math.max(2.5, 12.5 - 1.05 * s) + 26 * Math.pow(0.8, s) * u * u;
     if (G.patron?.aretai === "Ourania") r *= 0.75;
     r *= Math.max(0.5, 1 - 0.08 * G.boon("Apollo"));
+    if (G.songOn("silverAim")) r *= 0.35; // Artemis' quiver, drawn on: the huntress' own eye
     if (G.exhausted) r *= 1.4;
     if (inDark) r *= 1.6;
     return r;
@@ -5032,9 +5033,10 @@ abstract class PlayScene extends Phaser.Scene {
   loose(tx0: number, ty0: number) {
     if (this.cooldown > 0) return;
     const rh = this.rangedHeld() ?? { ammo: "Arrow", sling: false };
-    if (G.count(rh.ammo) <= 0) { G.say(rh.sling ? "No stones in your pack. Break some from the stones lying about (mattock)." : rh.ammo === "FireArrow" ? "No fire arrows left. Make more from arrows and oil or wax (C)." : "No arrows left. Craft more from wood and stone (C)."); return; }
+    const silver = rh.ammo === "Arrow" && G.count("SilverQuiver") > 0; // Artemis' quiver: its arrows never run out
+    if (!silver && G.count(rh.ammo) <= 0) { G.say(rh.sling ? "No stones in your pack. Break some from the stones lying about (mattock)." : rh.ammo === "FireArrow" ? "No fire arrows left. Make more from arrows and oil or wax (C)." : "No arrows left. Craft more from wood and stone (C)."); return; }
     const b = labor(EFFORT.shoot, 0.5, "Ourania"); if (b === null) return;
-    G.removeItem(rh.ammo, 1);
+    if (!silver) G.removeItem(rh.ammo, 1);
     if (rh.sling) { SOUND.sfx("grunt"); SOUND.sfx("loose"); } else SOUND.sfx("bow"); // a sling is thrown with the arm; a bow sings
     const [tx, ty] = this.aimPoint();
     const sx = this.player.x, sy = this.player.y + 4;
@@ -5047,7 +5049,7 @@ abstract class PlayScene extends Phaser.Scene {
     const img = this.add.image(sx, sy - 6, rh.sling ? "slingStone" : "arrow").setDepth(100001);
     if (rh.ammo === "FireArrow") img.setTint(0xffb050);
     const shadow = this.add.rectangle(sx, sy, 4, 2, 0x000000, 0.25).setDepth(1);
-    this.arrows.push({ img, shadow, sx, sy: sy - 6, lx, ly, t: 0, T: 0.12 + Math.hypot(lx - sx, ly - sy) / ARROW_SPEED, h: d * (rh.sling ? 0.12 : 0.22) + 6, ammo: rh.ammo });
+    this.arrows.push({ img, shadow, sx, sy: sy - 6, lx, ly, t: 0, T: 0.12 + Math.hypot(lx - sx, ly - sy) / ARROW_SPEED, h: d * (rh.sling ? 0.12 : 0.22) + 6, ammo: silver ? "SilverArrow" : rh.ammo });
     this.cooldown = rh.sling ? 0.9 : 0.7;
     void tx0; void ty0;
   }
@@ -7262,6 +7264,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (stone) { if (this.openGround(x, y) && Math.random() < 0.6) this.dropItem(lead ? "LeadShot" : "Stone", 1, x, y); return; }
     if (broke) return;
     if (!this.openGround(x, y)) return; // lost in the brush
+    if (ammo === "SilverArrow") return; // (Artemis' arrows go back to her quiver)
     this.dropItem("Arrow", 1, x, y, "arrowStuck");
   }
 
@@ -8091,15 +8094,21 @@ abstract class PlayScene extends Phaser.Scene {
       const w = new Walker(this, folk, at[0], at[1], at); w.wait = 1e9; return w;
     };
     if (st.slay) {
-      const save = st.slay.save ? person(st.slay.save, [x + 30, y], String(V.aName ?? "")) : null;
-      if (save) save.facing = 1;
-      const a = this.makeCreatureAt(st.slay.kind, x - 20, y);
-      if (a) { a.hp = (QUARRY[st.slay.kind]?.hp ?? 6) * st.slay.hp; (a as Animal & { champ?: string }).champ = god; a.sprite.setTint(0x9a8a7a); /* (darker than its kind: no scaling, the pixels stay whole) */ this.time.delayedCall(1800, () => { if (a.sprite.active && a.state !== "dead") a.charge(60); }); }
+      const sl = st.slay, n = sl.n ?? 1; V.slain = 0;
+      if (sl.save?.startsWith("beast:")) { const b = this.makeCreatureAt(sl.save.split(":")[1], x + 30, y); if (b) { b.appeased = true; b.rolled = true; b.held = 1e9; b.sprite.setVelocity(0, 0); } }
+      else if (sl.save) { const w = person(sl.save, [x + 30, y], String(V[sl.saveName ?? "aName"] ?? "")); w.facing = 1; }
+      for (let i = 0; i < n; i++) {
+        const a = this.makeCreatureAt(sl.kind, x - 20 - (i % 2) * 18, y + (i - (n - 1) / 2) * 16);
+        if (!a) continue;
+        a.hp = (QUARRY[sl.kind]?.hp ?? 6) * sl.hp; (a as Animal & { champ?: string }).champ = god; a.sprite.setTint(sl.tint ?? 0x9a8a7a); /* (marked by a tint: no scaling, the pixels stay whole) */
+        this.time.delayedCall(1800 + i * 300, () => { if (a.sprite.active && a.state !== "dead") a.charge(60); });
+      }
       if (st.arrive) this.time.delayedCall(800, () => G.say(kitFill(st.arrive!, V)));
       return;
     }
     const sp = st.sprite ?? "";
     if (sp.startsWith("folk:")) obj = person(sp, [x, y], st.at === "wild" || st.at === "well" ? String(V.bName ?? "") : undefined).sprite;
+    else if (sp.startsWith("beast:")) { const [, kind, coat] = sp.split(":"), a = this.makeCreatureAt(kind, x, y); if (a) { a.appeased = true; a.rolled = true; a.held = 1e9; obj = a.sprite; if (coat === "white") a.sprite.setTexture(this.whiteCoat(kind), 0); else if (coat) a.sprite.setTint(parseInt(coat, 16)); } }
     else if (sp) obj = this.add.image(x, y, sp).setOrigin(0.5, 1).setDepth(footDepth(y));
     this.targets.push({ get x() { return obj?.active ? obj.x : x; }, get y() { return (obj?.active ? obj.y : y) + 2; }, get label() {
       const T = sc.champNow(god);
@@ -8111,6 +8120,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** The great beast of a trial is dead: the trial moves on. */
   champSlain(god: string) {
     const k = this.champNow(god); if (!k || !k.st.slay) return;
+    const V = k.r.vars; V.slain = Number(V.slain ?? 0) + 1; if (Number(V.slain) < (k.st.slay.n ?? 1)) return; // (a pack: all of them)
     const u = ui(this); this.time.delayedCall(700, () => this.champAdvance(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])));
   }
   /** In the village: champion steps at the shrine or the well. */
@@ -8133,7 +8143,7 @@ abstract class PlayScene extends Phaser.Scene {
       const k = this.champNow(god); if (!k || !k.open || k.st.at !== "hall" || k.r.vars.city !== s.name) continue;
       const u = ui(this), back = (t: string) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }]);
       TALKING.name = `King ${s.king}`;
-      u.showTalk(`King ${s.king}`, `wanax of ${s.name}`, `The hall is hung with myrtle and roses, and crowded: it's the games of ${god}.`, [
+      u.showTalk(`King ${s.king}`, `wanax of ${s.name}`, k.st.arrive ? kitFill(k.st.arrive, k.r.vars) : `The king receives you, for ${poss(god)} sake.`, [
         { label: kitFill(k.st.label, k.r.vars), fn: () => this.champTry(god, back) },
         { label: "Speak with the king", fn: () => { this.champHallSkip = true; (this as unknown as WildScene).kingTalk(s); } },
       ]);
@@ -8160,6 +8170,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (r.used === G.dayNumber) { G.say(`${CHAMPIONS[god].gift.name} has done what it will do today.`); return true; }
     const buff = G.data.songBuff, until = G.absHour + 14;
     switch (god) {
+      case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
       default: return false;
     }
@@ -10739,6 +10750,7 @@ class FarmScene extends PlayScene {
   maybeFox() {
     if (this.fox || G.data.clock < G.daylight - 1.2) return;
     if (G.data.boundShade?.to === "farm" && !G.isDay) return; // the shade bound to the farm keeps the fox off
+    if (G.data.champ?.Artemis?.home) return; // Artemis' quiver on your altar: no beast raids here
     for (let tries = 0; tries < 40; tries++) {
       const tx = 38 + Math.floor(Math.random() * 7), ty = 6 + Math.floor(Math.random() * 24);
       if (!this.free(tx * TILE + 8, ty * TILE + 8)) continue;
