@@ -34,7 +34,7 @@ async def main():
         pg, errs = await setup(b, 3, 3); bad = []
         KIND = "window._r = Math.random; let n = 3; Math.random = () => n-- > 0 ? 0.05 : window._r(); 0"  # three kind dice
         UNKIND = "Math.random = window._r; 0"
-        await pg.evaluate("(()=>{ const P = Object.getPrototypeOf(Object.getPrototypeOf(game.scene.getScene('Wild'))); P.maybeChallenge = () => false; })()")
+        await pg.evaluate("(()=>{ const P = Object.getPrototypeOf(Object.getPrototypeOf(game.scene.getScene('Wild'))); P.maybeChallenge = () => false; for (const a of ['Oikos','Logos','Pneuma','Kratos','Gnosis']) G.data.aretai[a] = 40; })()")
         r = await pg.evaluate("(()=>{ G.data.favor.Athena = 6; G.data.favor.Poseidon = 3; G.data.clock = G.daylight + 3; const n = G.sleep(false); return n.notes.filter(x=>/loom as tall/.test(x)).length; })()")
         print("calling:", r)
         if r != 1: bad.append("no calling")

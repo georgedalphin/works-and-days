@@ -136,7 +136,7 @@ function compassWord(dx: number, dy: number): string {
 /** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
 const ROCK_TILES = new Set<number>([T.STONE, T.BOULDER, T.CLIFF, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.CYCLO, T.COLUMN, T.WALL, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2]);
 /** What has no blood to spill: the dead, spirits, bronze, and things with shells (bloodSplash, bloodPool). */
-const BLOODLESS = new Set<string>(["talos", "skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
+const BLOODLESS = new Set<string>(["python", "talos", "skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
 const bleeds = (k: string) => !BLOODLESS.has(k);
 /** What a brigand fights with, as an item (rout, brigandLoot). */
 const BRIGAND_WEAPON: Record<string, string> = { club: "Club", spear: "spear", bow: "bow", sword: "sword" };
@@ -1224,7 +1224,7 @@ const GIANT_SIGN: Record<string, string> = {
 };
 /** What a venomous bite or sting takes from your Energy, besides the blow. */
 const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15 };
-const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4 };
+const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -1256,7 +1256,7 @@ const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vag
 /** A creature as you would name it: "wild boar" once you know it, "dark, bristling beast" before. */
 /** Monsters, and men, turn on you when hurt; beasts usually run. */
 const fightsBack = (k: string) => isMonster(k) || k === "brigand" || k === "minotaur";
-const beast = (id: string) => id === "madhound" ? "maddened hound" : id === "talos" ? "bronze man" : id === "porphyrion" ? "giant" : id === "erinys" ? (G.lore("erinys") >= 1 ? "Erinys" : "winged woman") : id === "mormolyke" && G.lore("mormolyke") >= 1 ? "Mormolyke" : id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
+const beast = (id: string) => id === "python" ? (G.lore("python") >= 1 ? "Python" : "dead serpent") : id === "madhound" ? "maddened hound" : id === "talos" ? "bronze man" : id === "porphyrion" ? "giant" : id === "erinys" ? (G.lore("erinys") >= 1 ? "Erinys" : "winged woman") : id === "mormolyke" && G.lore("mormolyke") >= 1 ? "Mormolyke" : id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
 
 /**
  * Investigate a kind of thing: a Gnosis check (d12 ≤ Gnosis + modifiers) that may teach you one thing more about it
@@ -8050,7 +8050,7 @@ abstract class PlayScene extends Phaser.Scene {
     const k = this.champNow(god); if (!k) return;
     const { r, st, trial } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
-    if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
+    if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st as unknown as KitStep, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
     { const lack = this.champNeed(st); if (lack) { show(f(lack)); return; } }
     if (!this.champHas(st)) { show(`Not yet: ${this.champHint(god)}`); return; }
     const take = () => { for (const [ids, n] of st.bring ?? []) { if (st.minQ) UIScene.takeQ(this.champPick(ids, n, st.minQ), n, st.minQ); else G.removeItem(kitPick(G, ids, n), n); } };
@@ -8075,7 +8075,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (r.stage >= trial.steps.length - 1) {
       const i = r.trial; r.trial++; r.stage = 0; r.tries = 0; r.gate = G.dayNumber + 1;
       const v = G.addFavor(god, TRIAL_FAVOR[i]); G.addFavor(def.rival, -RIVAL_COOL);
-      G.earn("Kleos", 1, `${poss(god)} trial: ${trial.title.toLowerCase()}`); G.moved(0.5, `${god} near`); G.note(`champ:${god}`);
+      G.earn("Kleos", 1, `${poss(god)} trial: ${trial.title}`); G.moved(0.5, `${god} near`); G.note(`champ:${god}`);
       if (V.hId && i === 0) ui(this).changeRel(String(V.hId), 2);
       TALKING.name = god;
       const next = r.trial < 3 ? `The next trial waits for ${poss(god)} favor to reach ${def.trials[r.trial].favor}.` : `The three trials are done. When ${poss(god)} favor stands at ${GIFT_FAVOR}, ${god} will come.`;
@@ -8084,6 +8084,13 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (st.far) Object.assign(V, this.threadFar(st.far[0], st.far[1]));
     if (st.city) this.usurperPlan(r as unknown as ThreadRec);
+    { const next = trial.steps[r.stage + 1], dk = G.data.anchors.delphi; // Delphi: how to find it; the road outside it
+      if (dk && (st.toDelphi || next?.at === "delphi")) { const [x, y] = dk.split(",").map(Number); Object.assign(V, { dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) }); }
+      if (dk && next?.nearDelphi) {
+        const [x0, y0] = dk.split(",").map(Number), wide = Math.abs(x0) >= Math.abs(y0);
+        const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2);
+        Object.assign(V, { hx, hy, dir: compassWord(hx, hy), dist: Math.max(Math.abs(hx), Math.abs(hy)) });
+      } }
     if (trial.steps[r.stage + 1]?.at === "coast" && st.at !== "coast") { delete V.cx; delete V.cy; } // (a shore chosen afresh)
     r.stage++; r.gate = G.dayNumber + (st.wait ?? 0);
     show(`${f(st.text)}${note}\n\n(${this.champHint(god)})`);
@@ -8151,10 +8158,14 @@ abstract class PlayScene extends Phaser.Scene {
     }, act: () => { TALKING.name = god; sc.champTry(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])); } });
     if (st.arrive) this.time.delayedCall(800, () => { if (live()) G.say(kitFill(st.arrive!, V)); });
   }
-  /** A song just sung: a champion's beast out here that waited on it rises now. */
-  champSung(id: string) {
+  /** A song just sung, a crown just put on: a champion's beast out here that waited on it rises now (if it hasn't). */
+  champRecheck() {
     if (this.scene.key !== "Wild") return;
-    for (const god of CHAMP_ORDER) { const k = this.champNow(god); if (k?.open && k.st.slay && k.st.need?.song?.split("|").includes(id) && !this.champNeed(k.st)) (this as unknown as WildScene).champWild(god); }
+    for (const god of CHAMP_ORDER) {
+      const k = this.champNow(god); if (!k?.open || !k.st.slay || !k.st.need || this.champNeed(k.st)) continue;
+      if (this.animals.some((a) => (a as Animal & { champ?: string }).champ === god && a.sprite.active && a.state !== "dead")) continue;
+      (this as unknown as WildScene).champWild(god);
+    }
   }
   /** The great beast of a trial is dead: the trial moves on. */
   champSlain(god: string) {
@@ -8235,6 +8246,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
+      case "Apollo": buff.lyre = until; G.say("You play a chord on the golden strings, and the whole world seems to lean in to listen. For the rest of the day every song you play rings true."); break;
       case "Athena": buff.owl = until; G.say("You ask the owl's counsel. She looks at your hands a long while, the way the goddess does, and then hoots, once, softly. For the rest of the day all you make comes out a step finer."); break;
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
@@ -12703,6 +12715,13 @@ class WildScene extends PlayScene {
       const next = persesOn(pr!);
       this.oracle(`An old priest of the god hears you out, and nods. "A man with your look about the eyes, and a laugh you could hear across the sanctuary? He was here. He washed in Castalia and paid for the cake like everyone, and asked the god whether his luck would ever turn. The Pythia told him: 'The luck you seek is the debt you flee.' He didn't like that." The priest shrugs. "${persesTold("delphi", next)}."\n\n(Your map and your quests mark the way.)`);
     } });
+    for (const god of CHAMP_ORDER) { // a champion's question for the god's own oracle (no fee: it's his business)
+      const k = this.champNow(god); if (!k || !k.open || k.st.at !== "delphi") continue;
+      opts.push({ label: kitFill(k.st.label, k.r.vars), fn: () => {
+        if (!pure) { this.oracle("The priest stops you at the door of the inner room. \"Have you washed in Castalia? No? Then the god will not hear you. Go and wash.\""); return; }
+        TALKING.name = "The Pythia"; this.champTry(god, (t) => this.oracle(t));
+      } });
+    }
     if (!asked) {
       opts.push({ label: "Ask where you should go", fn: ask(() => this.prophecyPlace()) });
       opts.push({ label: "Ask how the gods regard you", fn: ask(() => this.prophecyGods()) });
@@ -21961,13 +21980,13 @@ class UIScene extends Phaser.Scene {
     if (G.data.songUsed[m.id] === today) { G.say(`You ${verb} ${songName(m)}. Today it is only a tune: its power is spent until tomorrow.`); return; }
     const b = labor(EFFORT.hand, 1, "Pneuma"); if (b === null) return;
     const skill = UIScene.songSkill(m, inst); G.practice("music", 1);
-    const roll = d12();
+    const roll = G.songOn("lyre") ? 1 : d12(); // Apollo's lyre: every song rings true today
     if (roll > skill) { G.say(`You ${verb} ${songName(m)}, but it doesn't quite come together (Pneuma d12 ${roll}, needed 1–${skill}). Try again.${b}`); return; }
     const strong = roll <= Math.ceil(skill / 2);
     const out = this.play()?.songEffect(m.id, strong) ?? null;
     if (out === null) { G.say(`You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
     G.data.songUsed[m.id] = today; G.note("song"); G.note(`song:${m.id}`);
-    this.play()?.champSung(m.id); // (a champion's beast that waited on this song)
+    this.play()?.champRecheck(); // (a champion's beast that waited on this song)
     const sc = this.play(); if (strong && sc && (sc.scene.key === "Village" || sc.scene.key === "Gym" || festToday())) this.time.delayedCall(400, () => G.moved(0.5, "your song brought tears to their eyes", false, "songTears"));
     G.say(`You ${verb} ${songName(m)}${strong ? ", and it rings true" : ""} (d12 ${roll}, needed 1–${skill}). ${out}${b}`);
   }
@@ -24249,7 +24268,7 @@ class UIScene extends Phaser.Scene {
     } else if (kind === "crown") {
       const gains: [string, number][] = [];
       for (const m of sel) for (const [ar, n] of m.crown.gains) { const e = gains.find((g) => g[0] === ar); if (e) e[1] += n; else gains.push([ar, n]); }
-      G.wearCrown(sel.map((m) => m.id), gains, plan.days * 24);
+      G.wearCrown(sel.map((m) => m.id), gains, plan.days * 24); this.play()?.champRecheck(); // (a champion's beast that waited on this crown)
       dressPlayer(this); SOUND.sfx("find");
       G.say(`You weave a crown of ${names}, speak its purpose aloud, and set it on your head. ${sel.map((m) => m.crown.text).join("; ")}. It will keep ${plan.days} day${plan.days > 1 ? "s" : ""}. (${shown})${b0}`);
     } else {

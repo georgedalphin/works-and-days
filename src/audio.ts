@@ -429,6 +429,7 @@ export class SoundScape {
       case "hare": this.noiseHit(t, 300, 0.06, g(0.2), fx, "lowpass"); this.noiseHit(t + 0.12, 300, 0.05, g(0.16), fx, "lowpass"); break; // a thump of the hind feet
       case "fox": this.call(t, 900 * k + 500, 700, 0.12, g(0.035), "sawtooth", 0, 0, 2600); if (r() < 0.5) this.call(t + 0.2, 1200, 800, 0.1, g(0.03), "sawtooth", 0, 0, 2600); break; // a yip
       case "jackal": for (let i = 0; i < 3; i++) this.call(t + i * 0.13, 1100 + i * 120, 1500, 0.1, g(0.025), "sawtooth", 0.02, 25, 2800); break;
+      case "python": this.noiseHit(t, 2500, 1.4, g(0.05), fx, "bandpass", 0.6); this.call(t + 0.2, 55 * k + 35, 30, 1.0, g(0.04), "triangle", 0, 0, 300); break; // a long rotten hiss, and something like a groan
       case "porphyrion": this.call(t, 70 * k + 50, 40, 1.1, g(0.07), "sawtooth", 0, 0, 400); this.call(t + 0.3, 60 * k + 40, 35, 0.8, g(0.05), "square", 0, 0, 300); break; // a roar out of the ground
       case "ketos": this.call(t, 90 * k + 60, 50, 0.9, g(0.06), "sawtooth", 0, 0, 500); this.noiseHit(t + 0.1, 800, 0.8, g(0.03), fx, "lowpass", 0.5); break; // a bellow, and the hiss of surf
       case "madhound": for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.call(t + i * 0.22, 420 * k + 220, 260, 0.12, g(0.04), "sawtooth", 0, 0, 1600); break; // baying, hoarse

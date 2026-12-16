@@ -79,7 +79,7 @@ async def main():
         await pg.wait_for_timeout(1000)
         g0 = await pg.evaluate(f"{Wd}.animals.filter(a=>a.champ).length"); print(" before the Paean, giants:", g0, "|", await pg.evaluate("window._log ? window._log.slice(-1)[0].slice(0,120) : ''"))
         if g0: bad.append("the giant rose before the Paean")
-        await pg.evaluate(f"(()=>{{ {U}.closeTalk(); G.data.songUsed.paean = G.dayNumber; {Wd}.champSung('paean'); }})()"); await pg.wait_for_timeout(600)
+        await pg.evaluate(f"(()=>{{ {U}.closeTalk(); G.data.songUsed.paean = G.dayNumber; {Wd}.champRecheck(); }})()"); await pg.wait_for_timeout(600)
         k = await pg.evaluate(f"{Wd}.animals.filter(a=>a.champ).map(a=>a.kind+':'+a.hp)"); print(" after the Paean:", k)
         if not k: bad.append("no giant after the Paean")
         else:

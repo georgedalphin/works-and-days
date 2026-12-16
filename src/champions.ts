@@ -15,7 +15,9 @@ import type { GameState } from "./state";
 import type { KitStep, KitDef } from "./threadkit";
 import { ITEMS } from "./data";
 
-export interface ChampStep extends KitStep {
+export interface ChampStep extends Omit<KitStep, "at"> {
+  /** Where it happens: where a thread's step may be, or at Delphi (the Pythia, once you have washed in Castalia). */
+  at: KitStep["at"] | "delphi";
   /** Out in the country: a beast that must die (its kind, what it's called, its strength over the usual), with someone to save beside it. */
   slay?: { kind: string; name: string; hp: number; n?: number; tint?: number; save?: string; saveName?: string };
   /** What's brought must be at least this good (2 fine, 3 excellent). */
@@ -24,6 +26,10 @@ export interface ChampStep extends KitStep {
   prop?: string;
   /** Whose name the person there bears (a var: "bName", "kName"). */
   named?: string;
+  /** This step (a shrine's) points you to Delphi: {dist}/{dir} are Delphi's. */
+  toDelphi?: boolean;
+  /** Out in the country, on the road just outside Delphi, on your home side. */
+  nearDelphi?: boolean;
   /**
    * What the gods' own ways ask before this can be done: a crown worn ("A|B": Wreaths and Crowns), a song sung today ("A|B"),
    * a rite done well in the last few days (the Arts), purity (the herb-Art's purifying draught, or sulphur), a great
@@ -390,6 +396,51 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Ask her counsel once a day: for the rest of the day, all you make comes out a step finer.",
       home: "Set at your altar, she watches your hands: nothing you make ever comes out poor." },
     epiphany: `You wake in the grey before dawn to find an owl on the foot of your bed, looking at you, and a woman sitting by your cold hearth with her helmet in her lap, turning a spindle. She's been there some time. "Champion," says Athena, without looking up. "You thought, every time, before you struck. That's rarer than courage." She holds out her wrist, and the owl goes to it, and then she holds it out to you, and the owl comes to yours. "She'll tell you when your work is good," she says. "She won't flatter you. Neither do I."`,
+  },
+  Apollo: {
+    god: "Apollo", rival: "Hermes", title: "Champion of Apollo",
+    names: { aName: ["Asclepius"] },
+    calling: `You dream of a mountain meadow at dawn, and music: a lyre, and nine women's voices over it, so clear that the birds have stopped to listen. A young man with the sun behind him is playing, and he looks up, and his face is too bright to see. "You hear it," he says, surprised and pleased. "Most of them only listen. You hear." He plays a last chord, and it goes on ringing after you wake, a long time, in the empty room. (Apollo has marked you as a possible champion. His trials begin at the village shrine: see your quests, O.)`,
+    trials: [
+      { title: "The Muses' festival", favor: 6, end: `When the last chord dies away nobody in the hall moves. Then {city} roars. They crown you again over your laurel, and the old king weeps openly. Afterwards, slipping out into the night for air, you find nine women sitting on the steps, and a young man with a lyre among them, and they're arguing, amiably, about your third verse. "Too many notes," says one. "Not enough," says another. Apollo laughs. "It was true," he says. "That's the only rule." When you look again the steps are empty, and the night smells of laurel.`,
+        steps: [
+          { at: "shrine", label: "Pray to Apollo", hint: "Apollo's first trial: pray at the village shrine at dawn.", when: "dawn", city: true,
+            text: `As the sun clears the hill the altar flame goes gold, and you hear the music from your dream. You see {city}, {dist} stadia {dir}, where King {old} is holding games for the Muses, the nine daughters of Memory, with a contest of choruses, and no village has ever won it. Apollo leads the Muses' own choir on Helicon. He wants a mortal to lead one in his name. "Go crowned in my laurel," the music seems to say, "with my hymn already in your throat. Sing it that morning, before you go in."` },
+          { at: "hall", arrive: "The hall is full of singers and their friends, and garlands, and nerves. A choir from the coast is warming up in a corner, very good, and they know it.", label: "Lead the chorus at the games of the Muses (Pneuma)", hint: "Go to {city}, {dist} stadia {dir}, crowned in laurel, having sung Apollo's Paean or the cicadas' song that day, and lead the chorus at the games of the Muses (Pneuma).",
+            need: { crown: "laurel", song: "paean|cicadas", words: "You stand before the chorus, and your mouth is dry. Apollo's chorus-leader goes crowned in his laurel (R: Wreaths and Crowns), with his hymn already sung that day: the Paean (Myrrhine teaches it) or the cicadas' song (hold V). Then lead them." },
+            check: { arete: "Pneuma", ex: "music", bouts: true, base: -1, fail: "The coast choir sings like the sea itself, and the crown goes to them. Your singers shrug: there'll be another festival. Come back another day, and sing better." },
+            text: "" },
+        ] },
+      { title: "Asclepius", favor: 8, end: `{aName} stands over the little bier a long time with the vial in his hand. Then he puts it away, and kneels, and helps the mother close her daughter's eyes. Far off over the mountains thunder rolls, and comes no nearer, and goes away. That night at the shrine a young man with the sun behind him is waiting for you, and he doesn't look like a god: he looks like a father. "My father burned him for that once," says Apollo. "In another telling of the world, he did it, and the bolt came down, and I killed the Cyclopes for it, and served a mortal a year for that. Not this time." He takes your hand in both of his. "Not this time. Thank you."`,
+        steps: [
+          { at: "talk", who: "eudora", label: "Ask about the fever in the village", hint: "Apollo's second trial: ask Eudora at the inn about the fever going round.",
+            text: `Eudora looks tired. "Half the households have it: fever, and a cough that rattles. Apollo's arrows, the old women say." She brightens a little. "But there's a stranger come, a young man with a staff, a snake wound round it, going house to house. He won't take payment. He's asking for someone who knows the herbs, to help him. He sits at the well at dusk. Asclepius, he says his name is."` },
+          { at: "well", label: "Help Asclepius tend the sick (Oikos)", hint: "Brew 2 healing salves (the herb-Art: the mortar), and bring them to Asclepius at the village well at dusk, to tend the sick with him (Oikos).", when: "dusk", sprite: "folk:adult:m:#e8e4d8", named: "aName",
+            bring: [["pharm_healing", 2]], check: { arete: "Oikos", ex: "healing", bouts: true, fail: "You do what you can, but the fever burns on in the house you sat up with. {aName} touches your shoulder. \"Tomorrow. We'll go again tomorrow.\"" },
+            text: `All night you go from house to house with him, and by dawn the fevers are breaking. He's easy company: Apollo's son, it turns out, cut from his dead mother's body on her funeral pyre, and raised by the centaur Chiron on his mountain, who taught him every plant. "And Athena gave me two drops of the Gorgon's blood," he says, turning a little vial in his fingers. "From her left side it kills. From her right it..." He stops. A boy is running up the lane. A child has died in the night, at a steading {dist} stadia {dir}, before anyone could reach her. {aName} is on his feet, the vial in his fist. "I can bring her back," he says, and goes. And you remember, cold, what happened to Asclepius when he brought back the dead.`,
+            far: [2, 4] },
+          { at: "wild", label: "Stop Asclepius raising the dead (Pneuma)", hint: "Hurry {dist} stadia {dir} of home, to the steading where the child died, and stop {aName} using the Gorgon's blood (Pneuma).", sprite: "folk:adult:m:#e8e4d8", named: "aName",
+            check: { arete: "Pneuma", bouts: true, fail: "He shakes you off. \"You'd let her lie there?\" He isn't ready to listen. Try again, gently, tomorrow: he's waiting for the night, when the gods sleep." },
+            arrive: "A farmhouse with the door open, and women wailing inside. {aName} is kneeling by a small bier, the vial already unstoppered.",
+            text: "" },
+        ] },
+      { title: "Python's revenant", favor: 10, end: `It comes apart under the hymn like smoke in wind: coil by coil, the rotted hide falling away, the great bones going to dust, until there's only a smell of old earth and then not even that. Pilgrims come down the road toward Delphi again that same day, singing. On the rocks above the road a young man is leaning, bow in hand, the sun behind him, laughing. "My first kill," says Apollo. "I was four days old. I left him to rot, and that's why they called the place Pytho: the rotting. It seems he took his time about it." He tosses you a laurel leaf, and it's gold.`,
+        steps: [
+          { at: "shrine", label: "Pray to Apollo for his third trial", hint: "Apollo's third trial: pray at the village shrine.", toDelphi: true,
+            text: `The altar flame goes out, all at once, and for a moment there's only cold and dark and a smell of rot. Then you see the road to Delphi, Apollo's sanctuary where the mountain shoulders the sky, far off {dir}, and pilgrims turning back on it, white-faced. Something huge lies coiled across that road: Python, the great serpent Apollo shot with his first arrows, which rotted where it fell. It has come back, not alive. "Go to Delphi," says the god's voice, strained. "Ask my Pythia. She sits over its old lair; she'll know how it can be laid."` },
+          { at: "delphi", label: "Ask the Pythia how Python can be laid", hint: "Find Delphi, far off {dir}, where the mountain shoulders the sky. Wash in the Castalian spring, and ask the Pythia how Python's revenant can be laid.",
+            text: `The Pythia goes still on her tripod, and when she speaks it's in a voice like a cracked bell. "Bronze will not bite what has already rotted. When the god killed it he went away to the vale of Tempe to be cleansed of its blood, and came back crowned in laurel, singing. Go as he came back. Wear his laurel. Sing his hymn. And meet it on the road where it waits, {dist} stadia {dir} of your home, outside these walls." Her head drops, and she's an old woman again, shivering.` },
+          { at: "wild", label: "Face Python's revenant", hint: "On the road outside Delphi, {dist} stadia {dir} of home: crowned in laurel, with the Paean sung that day, face Python's revenant.", nearDelphi: true,
+            need: { crown: "laurel", song: "paean", words: "The road is empty, and too quiet, and the ground under it shifts. Something is down there, and it won't rise for you yet. Go as Apollo came back from Tempe: crowned in his laurel (R: Wreaths and Crowns), with his hymn, the Paean, sung that day (hold V)." },
+            slay: { kind: "python", name: "Python's revenant", hp: 1, tint: 0xffffff },
+            arrive: "The ground splits and it comes up out of the road, coil after coil, rotten and enormous, ribs showing through the hide, and its eyes burn pale green, like marsh-light.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "ApolloLyre", name: "Apollo's lyre", greek: "lyra Apollonos", desc: "A tortoise-shell lyre with strings of gold. Hermes made the first one, as a baby, and gave it to Apollo to make peace over some stolen cattle.",
+      carry: "Played once a day: for the rest of the day every song you play rings true.",
+      home: "Set at your altar, it plays itself softly at dawn, and you wake whole: every wound healed (Vitality full) and rested (Energy +20)." },
+    epiphany: `You wake to music. Someone is playing in your house, softly, so as not to wake you, and it's the most beautiful thing you've ever heard. He's sitting on your doorstep with his back to you, in the first sun, a lyre on his knee: Apollo, and beside him, grinning at you, a young man with a staff and a snake round it. "My son wanted to see you again," says Apollo. "And I wanted to give you this." He plays one last chord, and holds out the lyre. "Champion. Play it badly at first. Everyone does."`,
   },
 };
 

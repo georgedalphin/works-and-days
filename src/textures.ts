@@ -1917,6 +1917,37 @@ export function makeTextures(scene: Phaser.Scene) {
     for (const [x, y, w] of [[0, 5, 4], [8, 5, 4], [2, 3, 3], [7, 3, 3], [4, 6, 4], [3, 1, 2], [7, 1, 2]] as [number, number, number][]) { px(c, x, y, w, 3, "#7a8a6a"); px(c, x, y, w, 1, "#a8b498"); }
     px(c, 5, 3, 2, 3, "#8a2030"); px(c, 5, 3, 1, 1, "#d04858"); px(c, 6, 6, 1, 2, "#5a6a4a");
   });
+  // Python's revenant (Apollo's champion): the great serpent Apollo shot at Delphi and left to rot, come back. A heap
+  // of rotten coils, grey-green, the ribs showing white through the hide, a skull-headed snout with the jaw hanging
+  // open on bone, and eyes like marsh-light. Two frames: the coils heave, the jaw drops, the eyes flicker.
+  { const YW = 64, YH = 38;
+    const t = canvasTex(scene, "python", YW * 2, YH, (c) => { for (const f of [0, 1]) {
+      const o = f * YW, B = "#7a8a6c", L = "#a8b490", D = "#3a4434", P = "#e6dcc0", R = "#6a4a48", K = "#101410", E = f ? "#d8ffe0" : "#a0f0b0";
+      px(c, o + 2, 35, 58, 3, "rgba(0,0,0,0.28)");
+      // the back coil, heaped behind
+      for (let x = 10; x <= 42; x++) { const h = Math.round(Math.max(0, Math.sin((x - 2 + f * 2) * 0.24)) * 9), y = 22 - h; if (h < 2) continue; px(c, o + x, y, 1, 7, "#5e6c52"); px(c, o + x, y, 1, 1, "#86947a"); px(c, o + x, y + 6, 1, 1, D); }
+      // the front coil, the ribs showing through the rot
+      for (let x = 4; x <= 47; x++) {
+        const h = x > 43 ? 0 : Math.round(Math.max(0, Math.sin((x - 4 - f * 2) * 0.24)) * 8), y = 25 - h;
+        px(c, o + x, y, 1, 9, B); px(c, o + x, y, 1, 1, L); px(c, o + x, y + 8, 1, 1, D); if (h > 2) px(c, o + x, y + 7, 1, 1, D);
+        if (x >= 18 && x <= 28) { px(c, o + x, y + 2, 1, 5, "#4a2e2c"); if (x % 3 === 0) { px(c, o + x, y + 2, 1, 5, P); px(c, o + x + 1, y + 6, 1, 1, P); } if (x === 18 || x === 28) px(c, o + x, y + 2, 1, 5, R); } // the hide torn open, the ribs bare
+        else if (x % 7 === 3) px(c, o + x, y + 3, 2, 2, R); // rot
+      }
+      px(c, o + 1, 30, 4, 3, B); px(c, o, 31, 2, 2, D); // the tail's end
+      // the neck, rearing
+      for (const [x, y] of [[44, 21], [46, 17], [48, 13], [50, 9]]) { px(c, o + x, y, 6, 6, B); px(c, o + x, y, 1, 6, L); px(c, o + x + 5, y + 1, 1, 4, D); px(c, o + x + 2, y + 2, 2, 1, P); }
+      // the head: skull-like, jaw hanging open on bone, eyes like marsh-light
+      const g = f, hx = 50, hy = 1;
+      px(c, o + hx, hy, 10, 7, B); px(c, o + hx + 1, hy, 8, 1, L); px(c, o + hx + 9, hy + 2, 4, 4, B); px(c, o + hx + 10, hy + 2, 3, 1, L); // the skull, the snout
+      px(c, o + hx + 5, hy + 1, 3, 2, P); px(c, o + hx + 10, hy + 3, 2, 1, P); // bone through the hide
+      px(c, o + hx + 3, hy + 2, 3, 3, K); px(c, o + hx + 4, hy + 3, 1, 1, E); // the eye socket, and the light in it
+      px(c, o + hx + 5, hy + 6, 8, 2 + g, "#2a1a1a"); // the gullet
+      for (const x of [6, 8, 10, 12]) px(c, o + hx + x, hy + 6, 1, 1, P); // fangs
+      px(c, o + hx + 3, hy + 8 + g, 10, 2, P); px(c, o + hx + 3, hy + 9 + g, 10, 1, "#b0a890"); for (const x of [7, 11]) px(c, o + hx + x, hy + 7 + g, 1, 1, P); // the jaw, bare bone
+      // grave-mist about it
+      for (const [x, y] of f ? [[12, 6], [30, 3], [38, 9], [58, 16]] : [[16, 8], [26, 5], [41, 6], [60, 13]]) px(c, o + x, y, 1, 1, "#c8e8d0");
+    } });
+    t.add(0, 0, 0, 0, YW, YH); t.add(1, 0, YW, 0, YW, YH); }
   // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
   giant("gcrab", (c, o, f) => {
     const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
@@ -2256,6 +2287,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
     case "GoldenEar": px(c, o + 7, 6, 2, 9, "#c8a030"); for (let y = 2; y < 10; y += 2) { px(c, o + 5, y, 2, 2, "#f2d060"); px(c, o + 9, y + 1, 2, 2, "#e8c048"); } px(c, o + 7, 1, 2, 2, "#f2d060"); for (const x of [4, 11]) px(c, o + x, 0, 1, 4, "#e0c060"); return true;
     case "PersephoneSeed": px(c, o + 6, 6, 4, 5, "#a01828"); px(c, o + 7, 5, 2, 7, "#a01828"); px(c, o + 7, 6, 1, 2, "#e05060"); return true;
     case "SilverQuiver": px(c, o + 5, 4, 6, 11, "#c8ccd4"); px(c, o + 5, 4, 1, 11, "#e8ecf2"); px(c, o + 10, 4, 1, 11, "#9aa0aa"); px(c, o + 5, 8, 6, 1, "#9aa0aa"); for (const x of [6, 8, 10]) { px(c, o + x - 1, 1, 1, 4, "#8a6440"); px(c, o + x - 1, 1, 2, 1, "#e8ecf2"); } return true;
+    case "ApolloLyre": px(c, o + 4, 2, 2, 10, "#c8a040"); px(c, o + 10, 2, 2, 10, "#c8a040"); px(c, o + 3, 2, 10, 2, "#e0b850"); px(c, o + 4, 10, 8, 4, "#7a5a3a"); px(c, o + 5, 11, 6, 2, "#9a7a50"); for (const x of [6, 7, 8, 9]) px(c, o + x, 4, 1, 7, "#f2e2a0"); px(c, o + 5, 13, 6, 1, "#5a3a20"); return true;
     case "AthenaOwl": px(c, o + 4, 3, 8, 11, "#8a7a5a"); px(c, o + 5, 2, 6, 2, "#8a7a5a"); px(c, o + 4, 1, 1, 2, "#6a5a40"); px(c, o + 11, 1, 1, 2, "#6a5a40"); px(c, o + 5, 4, 6, 4, "#c8b890"); px(c, o + 5, 5, 2, 2, "#e8e0c8"); px(c, o + 9, 5, 2, 2, "#e8e0c8"); px(c, o + 6, 6, 1, 1, "#3a3a3a"); px(c, o + 9, 6, 1, 1, "#3a3a3a"); px(c, o + 8, 7, 1, 1, "#c89030"); for (const [x, y] of [[5, 9], [8, 10], [6, 11], [9, 12]]) px(c, o + x, y, 1, 1, "#e8e0c8"); px(c, o + 5, 14, 2, 1, "#c89030"); px(c, o + 9, 14, 2, 1, "#c89030"); return true;
     case "HeraPeacock": px(c, o + 1, 3, 9, 9, "#2a6a5a"); px(c, o + 2, 4, 7, 7, "#3a8a6a"); for (const [x, y] of [[2, 5], [5, 3], [8, 5], [3, 9], [7, 9]]) { px(c, o + x, y, 2, 2, "#e8c040"); px(c, o + x, y, 1, 1, "#1a3a8a"); } px(c, o + 9, 6, 4, 6, "#2a5aa8"); px(c, o + 11, 2, 2, 5, "#2a5aa8"); px(c, o + 12, 3, 1, 1, "#f0f0f0"); px(c, o + 13, 4, 2, 1, "#c8a040"); px(c, o + 11, 1, 1, 1, "#2a5aa8"); px(c, o + 12, 0, 1, 1, "#2a5aa8"); px(c, o + 10, 12, 1, 3, "#8a7050"); px(c, o + 12, 12, 1, 3, "#8a7050"); return true;
     case "GaiaHerb": px(c, o + 7, 8, 2, 7, "#8a6a4a"); px(c, o + 5, 13, 2, 2, "#8a6a4a"); px(c, o + 9, 13, 2, 2, "#8a6a4a"); for (const [x, y] of [[3, 5], [9, 5], [5, 2], [8, 3]]) { px(c, o + x, y, 4, 3, "#7a8a6a"); px(c, o + x, y, 4, 1, "#a8b498"); } px(c, o + 7, 4, 2, 3, "#8a2030"); px(c, o + 7, 4, 1, 1, "#d04858"); return true;

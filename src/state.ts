@@ -87,7 +87,7 @@ const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divi
  */
 const KHARIS_GIFT = 40, KHARIS_MORE = 20, KHARIS_BANK = 20;
 /** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
-export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3 };
+export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
@@ -1236,6 +1236,7 @@ export class GameState {
       this.data.friends = (this.data.friends ?? []).filter((x) => x !== f);
       notes.push(`${f.name} was gone at first light, back to the road, as wanderers go. ${f.female ? "She" : "He"} left a word for you with the morning: luck on your road.`);
     }
+    if (this.data.champ?.Apollo?.home) { this.heal(this.vitalityMax); this.addFatigue(-20); notes.push("Apollo's lyre plays itself softly on the altar as the sun comes up, and you wake whole."); }
     for (const f of this.data.friends ?? []) {
       if (f.role === "follow") continue;
       if (this.data.champ?.Hera?.home) this.addRel(f.id, 1); /* Hera's peacock on your altar: those under your roof grow fonder each morning */
