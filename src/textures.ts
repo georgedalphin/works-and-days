@@ -1985,6 +1985,50 @@ export function makeTextures(scene: Phaser.Scene) {
     for (const x of [1, 42]) { px(c, x + 1, 2, 3, 34, "#1e3a26"); px(c, x, 6, 5, 26, "#1e3a26"); px(c, x + 2, 0, 1, 3, "#1e3a26"); px(c, x + 2, 32, 1, 6, "#3a2a1a"); px(c, x + 1, 8, 1, 20, "#2e5236"); } // cypresses, dark and narrow
     for (const [x, y] of [[8, 34], [15, 36], [30, 35], [38, 33], [22, 37], [26, 36]]) { px(c, x, y, 1, 3, "#5a6a4a"); px(c, x - 1, y - 1, 3, 1, "#e8e4d8"); px(c, x, y - 2, 1, 1, "#f4f2ea"); } // asphodel, pale
   });
+  // The enemy's champion (Ares' champion): a huge man in full panoply, a head taller than any other. A bronze Corinthian
+  // helmet with a red horsehair crest, a bronze bell-cuirass, greaves, and the great round shield (a black scorpion on
+  // it) on his left arm; his spear raised overhand in his right. Two frames: a stride, the spear drawn back.
+  { const HW = 26, HH = 38;
+    const t = canvasTex(scene, "hoplite", HW * 2, HH, (c) => { for (const f of [0, 1]) {
+      const o = f * HW, Br = "#b07a34", BrL = "#d8a050", BrD = "#6a4418", Sk = "#a8744a", R = "#a82a22", RL = "#d04a3a", K = "#1a1410";
+      px(c, o + 3, 35, 20, 3, "rgba(0,0,0,0.25)");
+      // legs, greaved, striding
+      const st = f ? 2 : 0;
+      px(c, o + 9 - st, 26, 3, 9, Sk); px(c, o + 9 - st, 28, 3, 6, Br); px(c, o + 9 - st, 28, 1, 6, BrL); px(c, o + 8 - st, 34, 4, 1, "#5a3a20");
+      px(c, o + 14 + st, 26, 3, 9, Sk); px(c, o + 14 + st, 28, 3, 6, Br); px(c, o + 14 + st, 28, 1, 6, BrL); px(c, o + 14 + st, 34, 4, 1, "#5a3a20");
+      // the tunic's hem, and the bronze bell-cuirass
+      px(c, o + 8, 23, 10, 4, R); for (const x of [8, 10, 12, 14, 16]) px(c, o + x, 25, 1, 2, "#7a1e18");
+      px(c, o + 8, 13, 10, 10, "#c89048"); px(c, o + 8, 13, 10, 1, BrL); px(c, o + 9, 15, 3, 1, BrD); px(c, o + 14, 15, 3, 1, BrD); px(c, o + 12, 17, 2, 5, BrD); px(c, o + 17, 14, 1, 9, BrD);
+      // the right arm raised, the spear overhand, drawn back on frame 1
+      const sb = f ? -2 : 0;
+      px(c, o + 18, 10 + 0, 3, 5, Sk); px(c, o + 19, 7, 3, 4, Sk);
+      px(c, o + 2 + sb, 6, 24, 1, "#6a4a2a"); px(c, o + 24 + sb, 5, 2, 3, "#c8c8c0"); px(c, o + 25 + sb, 6, 1, 1, "#f0f0e8"); px(c, o + 2 + sb, 6, 1, 2, "#8a8a80"); // the spear: ash shaft, bronze head, butt-spike
+      // the helmet: Corinthian, a domed crown, cheek-pieces down past the jaw, the T of the eye-slits; the crest on a stilt
+      for (const [i, w] of [6, 8, 8, 8, 8, 8, 8, 8, 7].entries()) px(c, o + 13 - Math.floor(w / 2), 3 + i, w, 1, i < 1 ? BrL : Br);
+      px(c, o + 9, 4, 1, 7, BrL); px(c, o + 16, 5, 1, 7, BrD); px(c, o + 10, 6, 6, 1, BrD); // its brow-ridge
+      px(c, o + 10, 7, 2, 1, K); px(c, o + 14, 7, 2, 1, K); px(c, o + 12, 7, 2, 5, K); // eye-slits and the gap between the cheek-pieces
+      px(c, o + 12, 1, 2, 2, BrD); // the crest-stilt
+      px(c, o + 6, 0, 13, 1, RL); px(c, o + 5, 1, 7, 1, R); px(c, o + 14, 1, 5, 1, R); px(c, o + 4, 2, 4, 2, R); px(c, o + 4, 4, 2, 2, "#7a1e18"); // the horsehair crest, sweeping down behind
+      // the great round shield on his left arm (in front of him): bronze, a dark rim, a black lambda for Lakedaimon
+      const half = [3, 5, 6, 7, 7, 8, 8, 8, 8, 8, 8, 7, 7, 6, 5, 3];
+      for (const [i, h] of half.entries()) { const y = 12 + i; px(c, o + 8 - h, y, h * 2, 1, Br); px(c, o + 8 - h, y, 1, 1, BrD); px(c, o + 8 + h - 1, y, 1, 1, BrD); if (i < 5) px(c, o + 9 - h, y, 2, 1, BrL); }
+      px(c, o + 5, 12, 6, 1, BrD); px(c, o + 5, 27, 6, 1, BrD);
+      for (let i = 0; i < 8; i++) { px(c, o + 8 - Math.floor(i / 2) - 1, 16 + i, 2, 1, K); px(c, o + 8 + Math.floor(i / 2), 16 + i, 2, 1, K); } // Λ
+    } });
+    t.add(0, 0, 0, 0, HW, HH); t.add(1, 0, HW, 0, HW, HH); }
+  // Ares' dragon, dead across its spring (Ares' champion): a great crested serpent lying in long coils, bronze-scaled,
+  // its jaws gaping with the teeth wrenched out, its eye filmed.
+  canvasTex(scene, "deaddrakon", 60, 24, (c) => {
+    const S = "#4a6a3a", SL = "#7a9a5a", SD = "#2a3a22", B = "#c8a050";
+    px(c, 2, 21, 56, 3, "rgba(0,0,0,0.25)");
+    for (let x = 2; x <= 44; x++) { const y = 13 + Math.round(Math.sin(x * 0.28) * 3); px(c, x, y, 1, 7, S); px(c, x, y, 1, 1, SL); px(c, x, y + 6, 1, 1, "#c8c090"); if (x % 3 === 0) px(c, x, y + 3, 1, 1, SD); if (x % 4 === 1 && x < 42) { px(c, x, y - 2, 1, 2, B); } } // the body, scaled, crest of bronze spines
+    px(c, 0, 16, 3, 2, S); // the tail's tip
+    px(c, 44, 9, 12, 8, S); px(c, 44, 9, 12, 1, SL); px(c, 55, 11, 5, 4, S); // the head, the snout
+    px(c, 46, 5, 1, 4, B); px(c, 48, 4, 1, 5, B); px(c, 50, 5, 1, 4, B); // its crest
+    px(c, 50, 15, 10, 4, "#5a1418"); px(c, 50, 18, 10, 2, S); for (const x of [51, 57]) px(c, x, 15, 1, 1, "#f0ece0"); for (const x of [53, 55, 59]) px(c, x, 15, 1, 1, "#8a2a24"); // the jaw, gaping, two teeth left and the sockets raw
+    px(c, 48, 11, 2, 2, "#a8a890"); px(c, 49, 12, 1, 1, "#6a6a5a"); // the eye, filmed
+    px(c, 20, 9, 1, 3, "#5a3a20"); px(c, 21, 8, 1, 1, "#d8d8d0"); px(c, 33, 10, 1, 3, "#5a3a20"); px(c, 34, 9, 1, 1, "#d8d8d0"); // arrows in it
+  });
   // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
   giant("gcrab", (c, o, f) => {
     const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
@@ -2324,6 +2368,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
     case "GoldenEar": px(c, o + 7, 6, 2, 9, "#c8a030"); for (let y = 2; y < 10; y += 2) { px(c, o + 5, y, 2, 2, "#f2d060"); px(c, o + 9, y + 1, 2, 2, "#e8c048"); } px(c, o + 7, 1, 2, 2, "#f2d060"); for (const x of [4, 11]) px(c, o + x, 0, 1, 4, "#e0c060"); return true;
     case "PersephoneSeed": px(c, o + 6, 6, 4, 5, "#a01828"); px(c, o + 7, 5, 2, 7, "#a01828"); px(c, o + 7, 6, 1, 2, "#e05060"); return true;
     case "SilverQuiver": px(c, o + 5, 4, 6, 11, "#c8ccd4"); px(c, o + 5, 4, 1, 11, "#e8ecf2"); px(c, o + 10, 4, 1, 11, "#9aa0aa"); px(c, o + 5, 8, 6, 1, "#9aa0aa"); for (const x of [6, 8, 10]) { px(c, o + x - 1, 1, 1, 4, "#8a6440"); px(c, o + x - 1, 1, 2, 1, "#e8ecf2"); } return true;
+    case "AresHelm": px(c, o + 4, 4, 8, 9, "#b07a34"); px(c, o + 4, 4, 8, 1, "#d8a050"); px(c, o + 4, 5, 1, 7, "#d8a050"); px(c, o + 6, 8, 2, 1, "#1a1410"); px(c, o + 9, 8, 2, 1, "#1a1410"); px(c, o + 8, 9, 1, 4, "#1a1410"); px(c, o + 3, 1, 10, 3, "#a82a22"); px(c, o + 3, 1, 10, 1, "#d04a3a"); px(c, o + 1, 2, 3, 3, "#a82a22"); px(c, o + 4, 13, 8, 1, "#6a4418"); return true;
     case "HermesSandals": for (const ox of [0, 7]) { px(c, o + 2 + ox, 9, 6, 3, "#d4a840"); px(c, o + 2 + ox, 9, 6, 1, "#f0cc60"); px(c, o + 3 + ox, 7, 2, 2, "#b08830"); px(c, o + ox, 6, 3, 2, "#f4f2ea"); px(c, o + ox, 4, 2, 2, "#f4f2ea"); px(c, o + ox + 1, 5, 1, 1, "#c8c0b0"); } px(c, o + 2, 13, 13, 1, "#8a6a2a"); return true;
     case "DionysusThyrsus": px(c, o + 7, 4, 2, 11, "#c8b070"); px(c, o + 7, 4, 1, 11, "#e0cc90"); px(c, o + 6, 0, 4, 5, "#8a5a2a"); px(c, o + 7, 1, 1, 1, "#aa7a3a"); px(c, o + 8, 3, 1, 1, "#aa7a3a"); for (const [x, y] of [[4, 5], [9, 6], [5, 8], [9, 9], [4, 11], [9, 12]]) { px(c, o + x, y, 3, 2, "#3a7a3a"); px(c, o + x, y, 1, 1, "#5a9a4a"); } return true;
     case "ApolloLyre": px(c, o + 4, 2, 2, 10, "#c8a040"); px(c, o + 10, 2, 2, 10, "#c8a040"); px(c, o + 3, 2, 10, 2, "#e0b850"); px(c, o + 4, 10, 8, 4, "#7a5a3a"); px(c, o + 5, 11, 6, 2, "#9a7a50"); for (const x of [6, 7, 8, 9]) px(c, o + x, 4, 1, 7, "#f2e2a0"); px(c, o + 5, 13, 6, 1, "#5a3a20"); return true;

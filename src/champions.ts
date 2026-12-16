@@ -36,6 +36,8 @@ export interface ChampStep extends Omit<KitStep, "at"> {
   gather?: number;
   /** Out in the country, on the road just outside Delphi, on your home side. */
   nearDelphi?: boolean;
+  /** Out on the plain just outside the city of the trial ({city}), on your home side (the next step's place). */
+  nearCity?: boolean;
   /**
    * What the gods' own ways ask before this can be done: a crown worn ("A|B": Wreaths and Crowns), a song sung today ("A|B"),
    * a rite done well in the last few days (the Arts), purity (the herb-Art's purifying draught, or sulphur), a great
@@ -542,6 +544,52 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Bind them on once a day: for the rest of the day you walk half again as fast, and running costs you nothing.",
       home: "Set at your altar, they bring luck to trade: whatever you sell fetches a fifth more." },
     epiphany: `You wake because someone is going through your things. A young man in a broad hat is sitting on your floor among your goods, weighing your coins, holding your best cup up to the light. He doesn't look in the least embarrassed. "Not bad," says Hermes. "Not bad at all. You've a good eye." He puts everything back exactly where it was, which is somehow worse. Then he unbinds the sandals from his own feet, and holds them out, wings fluttering. "Champion. Roads, thieves, the dead. You did it all and asked nobody to watch. That's the highest praise I have."`,
+  },
+  Ares: {
+    god: "Ares", rival: "Hephaestus", title: "Champion of Ares",
+    names: { eName: ["Eurytos", "Orsilochos", "Thersandros", "Molion", "Kebriones"] },
+    calling: `You dream of a battle line in the dust, shield on shield, and you're in it, and across the field the enemy is coming, and the man beside you starts to shake. Then someone huge walks along the front of the line, unhurried, in bronze that's been through a fire, with blood to the elbows and a helmet pushed back, and he's grinning. He stops in front of you. "Everyone's afraid," says Ares. "The ones I like stay anyway." He claps you on the shoulder hard enough to bruise, and you wake with the bruise still there. (Ares has marked you as a possible champion. His trials begin with Lykos the smith: see your quests, O.)`,
+    trials: [
+      { title: "Fear and Rout", favor: 6, end: `The chariot comes on, and on, and the black horses scream, and you don't move. At the last breath it splits round you like water round a rock, and is gone, and the two youths in it look back over their shoulders at you as they go, astonished. The night is quiet again. Out of it, laughing, walks Ares, and drops onto the war-shrine's step beside you as if he'd been watching from the next field, which he had. "My sons," he says. "Phobos and Deimos: Fear and Rout. They ride ahead of me into every battle, and men run from them before I've even arrived." He looks at you sidelong. "Not you. Good."`,
+        steps: [
+          { at: "talk", who: "lykos", label: "Ask Lykos about the war-shrine", hint: "Ares' first trial: ask Lykos the smith about the war-shrine.", far: [2, 4],
+            text: `Lykos sets down his hammer. "I made spears for the last war. I saw who came home." He's quiet a moment. "There's an old war-shrine out {dist} stadia {dir}. They say at night two of Ares' sons ride past it in a chariot: Fear and Rout. Whoever runs from them runs from everything, the rest of their life. Whoever stands," he shrugs, "Ares remembers them." He goes back to his anvil, then adds, without looking up: "Soldiers wore a crown of his white poplar for the night watch. To keep them steady."` },
+          { at: "wild", label: "Stand your ground before Phobos and Deimos (Thymos)", hint: "By night, go to the war-shrine {dist} stadia {dir} of home, crowned in white poplar, and stand your ground before Ares' sons (Thymos).", when: "night", prop: "spears",
+            need: { crown: "poplar", words: "Far off, hooves, and a scream that isn't a horse's. Your knees go to water. You'd never stand like this: go crowned in Ares' white poplar, as the watchmen did (R: Wreaths and Crowns), and come back." },
+            check: { arete: "Thymos", ex: "bravery", bouts: true, hurt: 3, fail: "The chariot comes out of the dark at you, and you run, and you don't stop running until the shrine is out of sight. (Vitality −3) Shame burns worse than the bruises. Come back another night." },
+            arrive: "An old war-shrine of piled spears, rusted, and a rough altar black with old sacrifice. The night is very still. Then, far off, hoofbeats.",
+            text: "" },
+        ] },
+      { title: "The dragon's teeth", favor: 8, end: `The men who come up out of the furrow are full-grown and armed, bronze-helmed, spear in hand, and the first thing every one of them does is look for someone to kill. You throw the stone, as Cadmus did. It strikes one helmet, and that man turns on his neighbour, roaring, and in a breath they're all at each other's throats, and you stand back and watch them cut each other down. When it's over, five are left standing, panting, bloody, looking at you. Then, one by one, they kneel. "The Spartoi," says Ares, beside you, very pleased. "The sown men. Five of them founded Thebes' noblest houses. Cadmus served me eight years for killing my dragon, you know, and I gave him my daughter at the end of it." He grins. "These five are yours. Send them to guard someone worth guarding."`,
+        steps: [
+          { at: "shrine", label: "Pray to Ares for his second trial", hint: "Ares' second trial: pray at the village shrine at dawn.", when: "dawn", far: [4, 6],
+            text: `In the smoke you see a spring among rocks, {dist} stadia {dir}, and lying across it a great dead serpent, crested, bronze-scaled: Ares' dragon, that guarded his spring, killed at last by greed and arrows. And three men with sacks and pry-bars are wrenching out its teeth. Every tooth, sown in a furrow, grows an armed man. "Cadmus sowed my dragon's teeth once," says a voice like a war-horn. "He knew what to do with what came up. These thieves don't. Take the teeth off them. Then sow them yourself, and master what grows."` },
+          { at: "wild", label: "", hint: "Go to Ares' spring {dist} stadia {dir} of home, and stop the three men robbing his dragon of its teeth.",
+            slay: { kind: "brigand", name: "the tooth-robbers", hp: 1.5, n: 3, tint: 0xffffff },
+            arrive: "A spring among rocks, and lying across it a dead serpent as long as a ship, bronze-scaled and crested. Three men with sacks and pry-bars look up from its open jaws, and reach for their clubs.",
+            text: `The last robber goes down. Their sacks are heavy with teeth, long and curved and sharp as bronze. Ares' dragon lies with its jaws open over the spring. The teeth are yours now, to sow, here, where the dragon fell.` },
+          { at: "wild", label: "Sow the dragon's teeth, and master the sown men (Metis)", hint: "At Ares' spring {dist} stadia {dir} of home, sow the dragon's teeth in a furrow, and master the armed men who spring up (Metis).", prop: "deaddrakon",
+            check: { arete: "Metis", bouts: true, hurt: 5, fail: "The men come up out of the furrow armed and furious, and every one of them comes for you. You run. (Vitality −5) When you creep back, the earth is closed and smooth, and the teeth are back in the sacks as if nothing had happened. Try again tomorrow, and think first." },
+            text: "" },
+        ] },
+      { title: "The duel of champions", favor: 10, end: `{eName} goes down in the dust between the two armies, and doesn't get up, and for a heartbeat there's no sound at all on the whole plain. Then {poss_city} walls roar. The besiegers break camp that same day, honour satisfied, as the old agreement says, and nobody else has to die. You lean on your spear, shaking, and someone huge stands beside you, and the shaking stops. "Every bard sings Achilles," says Ares. "Nobody sings the ones who stood up so that two armies didn't have to. I do." He looks at {eName}, lying there, with something like respect. "He was good. You were better. Come here." He takes your face in his scarred hands, and kisses your forehead, like a father, hard.`,
+        steps: [
+          { at: "shrine", label: "Pray to Ares for his third trial", hint: "Ares' third trial: pray at the village shrine.", city: true,
+            text: `The flame roars up red. You see {city}, {dist} stadia {dir}, with an army camped round its walls, and the two sides agreeing, as the old custom allows, to settle the war by single combat of champions. The enemy's is {eName}, a huge man in bronze who has killed nine champions in nine wars. {city} has no one who'll face him. "Offer yourself," says Ares. "That's all courage is: going out when nobody else will."` },
+          { at: "hall", arrive: "The hall is full of grim men in armour, and nobody is meeting anybody's eyes.", label: "Offer yourself as {poss_city} champion (Logos)", hint: "Go to {city}, {dist} stadia {dir}, and persuade King {old} to let you fight for the city (Logos).", nearCity: true,
+            check: { arete: "Logos", bouts: true, fail: "King {old} looks at you, a stranger, and laughs, not unkindly. \"I'll not send a farmer out to die in front of my walls.\" Come back when you can convince him." },
+            text: `King {old} looks at you a long while. Then he takes off his own sword and gives it to you. The duel is to be on the plain outside the walls, {dist} stadia {dir} of your home. Go out to it singing the war-paean, as the lines do when they advance, so that the enemy hears you coming and isn't sure.` },
+          { at: "wild", label: "", hint: "On the plain outside {city}, {dist} stadia {dir} of home, with the Paean sung that day, face {eName} in single combat.",
+            need: { song: "paean", words: "Both armies are watching from the walls and the camp, and {eName} is waiting in the middle of the plain, leaning on his spear. You can't walk out there in silence: sing the war-paean as you go, as the lines do (hold V), and then face him." },
+            slay: { kind: "hoplite", name: "{eName}", hp: 1, tint: 0xffffff },
+            arrive: "The plain between the city and the camp. Two armies are watching from either side, silent. In the middle of it, {eName} straightens up, and lifts his great round shield, and walks toward you.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "AresHelm", name: "Ares' helmet", greek: "kranos Areos", desc: "A bronze helmet with a high crest of red horsehair, battered and scorched. It still smells of smoke.",
+      carry: "Put it on once a day: for the rest of the day your blows land half again as hard.",
+      home: "Set at your altar, it hardens you: your Vitality is greater by 6." },
+    epiphany: `You wake to the smell of smoke and horses. Ares is sitting on your doorstep with his back to the morning, a great helmet in his lap, polishing it with his thumb. He's smaller than in the dreams, almost a man's size, and he looks tired. "They all hate me, up there," he says, not turning round. "Athena gets the clever wars and the thanks. I get the blood and the blame." Then he turns, and grins, and the tiredness is gone. "But you know what it is now. Standing there. Not running." He puts the helmet on your head himself, and taps it, clang. "Champion. It suits you."`,
   },
 };
 

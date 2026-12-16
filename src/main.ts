@@ -1224,7 +1224,7 @@ const GIANT_SIGN: Record<string, string> = {
 };
 /** What a venomous bite or sting takes from your Energy, besides the blow. */
 const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15 };
-const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4 };
+const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -4324,6 +4324,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (unseen) dmg += 1;
     if (tool && tool !== "torch" && G.selectedItem?.id === tool && G.selectedItem.q === 3) dmg += 1; // an excellent weapon
     dmg *= pw?.mult ?? 1;
+    if (G.songOn("aresHelm")) dmg *= 1.5; // Ares' helmet on your head today
     if (strong && !pw) dmg *= 2; else if (glance) dmg *= 0.5;
     a.hp -= Math.max(0.5, Math.round(dmg * UNIT * 2) / 2);
     SOUND.sfx("hit"); this.showHp(a);
@@ -8096,6 +8097,11 @@ abstract class PlayScene extends Phaser.Scene {
         const souls = [`${fx},${fy}`, `${fx},${fy}`, ...ring.map(([dx, dy]) => `${fx + dx},${fy + dy}`)]; while (souls.length < next.gather) souls.push(`${fx},${fy}`);
         Object.assign(V, { souls: souls.join("|"), called: "", got: 0, n: next.gather });
       }
+      if (st.nearCity && V.cx !== undefined) { // the plain outside the city, on your home side
+        const x0 = Number(V.cx), y0 = Number(V.cy), wide = Math.abs(x0) >= Math.abs(y0);
+        const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2); // (a citadel is two screens by two: step off it toward home)
+        Object.assign(V, { hx, hy, dir: compassWord(hx, hy), dist: Math.max(Math.abs(hx), Math.abs(hy)) });
+      }
       if (dk && next?.nearDelphi) {
         const [x0, y0] = dk.split(",").map(Number), wide = Math.abs(x0) >= Math.abs(y0);
         const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2);
@@ -8314,6 +8320,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
+      case "Ares": buff.aresHelm = until; G.say("You put on the war-god's helmet, and the world goes narrow and clear and red at the edges. For the rest of the day your blows land half again as hard."); break;
       case "Hermes": buff.talaria = until; G.say("You bind on the winged sandals, and the little wings at your heels flutter and catch. For the rest of the day you walk half again as fast, and running costs you nothing."); break;
       case "Dionysus": G.addOrDrop("Wine", 1); G.addOrDrop("Milk", 1); G.addOrDrop("Honey", 1); G.say("You strike the earth with the thyrsus, and it answers: wine wells up dark where the staff went in, milk where your fingers scratch the soil, and honey drips from the ivy. (+1 Wine, Milk, Honey)"); break;
       case "Apollo": buff.lyre = until; G.say("You play a chord on the golden strings, and the whole world seems to lean in to listen. For the rest of the day every song you play rings true."); break;
