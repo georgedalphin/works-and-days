@@ -599,6 +599,7 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   // At the kiln.
   { out: "Amphora", qty: 1, needs: [["Clay", 3]], desc: "A two-handled jar for wine.", at: "kiln", quality: true },
   { out: "jar", qty: 1, needs: [["Clay", 3]], desc: "A new water jar, to carry water to the fields.", at: "kiln", label: "Water jar (a new one)" },
+  { out: "jar", qty: 1, needs: [["Clay", 6], ["Fiber", 2]], desc: "A great three-handled jar, broad-shouldered: it holds twice the water (40 waterings) before you go back to the well.", at: "kiln", upgrade: 2, label: "Great water jar" },
   { out: "Lamp", qty: 1, needs: [["Clay", 1], ["Wax", 1]], desc: "A wax lamp: lights caves wide, and never burns out.", at: "kiln", quality: true },
   { out: "Vase", qty: 1, needs: [["Clay", 3], ["Flowers", 2]], desc: "A painted jug, filled with wildflowers.", at: "kiln" },
   { out: "Figurine", qty: 1, needs: [["Clay", 3], ["Ochre", 1]], desc: "A votive, painted with ochre: an excellent offering.", at: "kiln", quality: true },

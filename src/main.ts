@@ -1339,7 +1339,8 @@ const festUpcoming = (n: number) => villageFests().map((f) => ({ f, d: daysUntil
 const noumeniaNight = () => G.data.day === G.month.days && !G.isDay;
 
 /** Poseidon's favor deepens your water jar. */
-const jarCap = () => Math.max(10, JAR_CAPACITY + 5 * G.boon("Poseidon"));
+const jarCap = () => Math.max(10, (G.toolLevel("jar") >= 2 ? GREAT_JAR : JAR_CAPACITY) + 5 * G.boon("Poseidon")); // the great jar, from the kiln, holds twice as much
+const GREAT_JAR = 40;
 
 /** Maybe turn up a rare find from one of the find tables. Finds come excellent, so the gods value them as offerings. */
 function rollFind(table: keyof typeof FIND_TABLES, chance: number): boolean {
@@ -1520,6 +1521,7 @@ abstract class PlayScene extends Phaser.Scene {
   goTo(key: string) {
     if (this.leaving) return;
     this.leaving = true;
+    if (G.data.vitality > 0) G.save(); // every change of place is saved: where you're going, and the day so far
     this.player.setVelocity(0, 0);
     this.cameras.main.fadeOut(180);
     this.time.delayedCall(200, () => this.scene.start(key));
@@ -20169,6 +20171,12 @@ class VillageScene extends PlayScene {
       }
     }
     prop("herm", 440, 286, 6, 4);
+    this.targets.push({ x: 440, y: 290, label: "The herm", act: () => { // Hermes' stone in the agora: a stone on its heap by day, once a day (the same day's count as any herm)
+      if (!G.isDay) { G.say("The herm stands in the dark agora, grinning. Hermes is out on the roads at night; come back by day to add your stone."); return; }
+      if (G.data.offered.herm === G.dayNumber) { G.say("You've added your stone today. Hermes keeps count."); return; }
+      G.data.offered.herm = G.dayNumber; G.note("herm"); G.addFavor("Hermes", 1, 4);
+      G.say("You pick a pebble out of the agora's dust and set it on the little heap at the herm's foot, as every traveller does. The stone face grins down at you. (Hermes, up to +4)");
+    } });
     // The plane tree, with benches in its shade.
     prop("v_plane", 176, 288, 8, 6); prop("v_bench", 150, 292, 18, 4); prop("v_bench", 204, 294, 18, 4);
     // The mill: a cart of sacks, more sacks, an old millstone. The smithy: its woodpile and the quenching trough.
@@ -20836,6 +20844,7 @@ class UIScene extends Phaser.Scene {
 
   create() {
     UI_NOW = this;
+    this.time.addEvent({ delay: 90_000, loop: true, callback: () => this.autosave() }); // so a freeze never takes the whole day with it
     // A scene object is reused when it restarts: start every list and panel fresh.
     this.hotbar = []; this.labels = {}; this.log = []; this.modal = false;
     this.inv = undefined; this.market = undefined; this.loreBook = undefined; this.craft = undefined; this.talkPanel = undefined; this.talkOpts = []; this.vitText = undefined; this.hudScene = "";
@@ -21166,12 +21175,14 @@ class UIScene extends Phaser.Scene {
       else if (this.craft && this.craftAt !== "hand") { this.closeCraft(); this.closedByE = performance.now(); }
     });
     for (const k of ["ESC", "ENTER", "SPACE"]) this.input.keyboard!.on(`keydown-${k}`, () => {
+      if (this.countAsk) return; // the "how many?" box has these
       if (this.ritual && k === "SPACE") return; else if (this.sheetPanel && k === "ESC") this.closeSheet(); else if (this.talkPanel && k === "ESC" && !this.ritual) this.closeTalk(); else if (this.craft && (k === "ESC" || (k === "E" && this.craftAt !== "hand"))) this.closeCraft(); else if (this.chestPanel && (k === "ESC" || k === "E")) this.closeChest(); else if (this.devPanel && k === "ESC") this.closeDev(); else if (this.loreBook && k !== "SPACE") this.closeLore(); else if (this.market && k === "ESC") this.closeMarket(); else if (this.inv && k === "ESC") this.toggleInventory(); else if (k === "ESC" && !this.help.visible && !this.dialog && !this.ritual && this.playScene()) this.openPause(); else closeHelp();
     });
     this.input.keyboard!.on("keydown-E", () => { if (this.market) this.closeMarket(); else if (this.talkPanel) this.closeTalk(); });
     // A right click closes whatever window is open, as Esc does (but never opens the pause menu).
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      if (!p.rightButtonDown() || this.dialog || this.ritual) return;
+      if (!p.rightButtonDown() || this.dialog || this.ritual || this.countAsk || performance.now() - this.stackRight < 120) return;
+      if (this.rightOnStack(p.x, p.y)) return; // a right click on a stack takes one, and leaves the window open
       const closed = this.sheetPanel ? (this.closeSheet(), true) : this.talkPanel ? (this.closeTalk(), true) : this.craft ? (this.closeCraft(), true)
         : this.chestPanel ? (this.closeChest(), true) : this.devPanel ? (this.closeDev(), true) : this.loreBook ? (this.closeLore(), true)
         : this.market ? (this.closeMarket(), true) : this.inv ? (this.toggleInventory(), true) : this.help.visible ? (closeHelp(), true) : false;
@@ -21515,7 +21526,7 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(22);
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 14, "Belongings", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 40, "The top row is your hotbar (keys 1–0). Click a slot, then another to swap or join them, or Drop it. Shift-click splits a stack.", { ...font, fontSize: "13px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 40, "Top row: hotbar (1–0) · click to move · right-click: take one · shift-click: how many", { ...font, fontSize: "13px", color: "#c9b48f", align: "center", wordWrap: { width: w - 40 } }).setOrigin(0.5, 0));
     const cells = [];
     for (let i = 0; i < size; i++) {
       const cx = x0 + 20 + (i % 10) * (SLOT + GAP), cy = y0 + 66 + Math.floor(i / 10) * (SLOT + GAP) + (i >= 10 ? 8 : 0);
@@ -21523,7 +21534,12 @@ class UIScene extends Phaser.Scene {
       const icon = this.add.image(cx + SLOT / 2, cy + SLOT / 2, "items", "hoe").setScale(2);
       const qty = this.add.text(cx + SLOT - 3, cy + SLOT - 2, "", { ...font, fontSize: "12px", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 1);
       const star = this.add.text(cx + SLOT - 3, cy + 1, "", { ...font, fontSize: "12px", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 0);
-      bg.on("pointerdown", (ptr: Phaser.Input.Pointer) => { if (ptr.event?.shiftKey) { this.held = null; if (!UIScene.splitStack(G.data.slots, i)) G.say("No room to split it: free a place in your pack first."); } else this.clickSlot(i); });
+      bg.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
+        if (this.countAsk) return;
+        if (ptr.rightButtonDown()) { if (performance.now() - this.stackRight > 120) { this.stackRight = performance.now(); this.takeOne(i); } return; } // one at a time
+        if (ptr.event?.shiftKey) { this.takeSome(i); return; } // as many as you say
+        this.clickSlot(i);
+      });
       bg.on("pointerover", () => { if (this.inv) this.inv.info.setText(this.describe(i)); });
       root.add([bg, icon, qty, star]);
       cells.push({ bg, icon, qty, star });
@@ -22324,6 +22340,14 @@ class UIScene extends Phaser.Scene {
   closeDev() { this.devPanel?.destroy(); this.devPanel = undefined; this.modal = this.help.visible || !!this.inv || !!this.market || !!this.loreBook || !!this.craft || !!this.chestPanel; }
   /** The active play scene, if any. */
   playScene() { return this.scene.manager.getScenes(true).find((s) => s instanceof PlayScene) as PlayScene | undefined; }
+  /** Save quietly where you stand (a small "Saved" in the corner): every 90 seconds of play. */
+  autosave() {
+    const ps = this.playScene(); if (!ps || ps.leaving || !ps.player?.active || G.data.vitality <= 0 || this.ritual || this.dialog) return;
+    G.data.px = ps.player.x; G.data.py = ps.player.y;
+    if (!G.save()) return;
+    const t = this.add.text(W - 10, H - 64, "Saved", { fontFamily: FONT, fontSize: "12px", color: "#c9b48f", stroke: "#1f1712", strokeThickness: 3 }).setOrigin(1, 1).setDepth(70).setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 0.9, duration: 300, yoyo: true, hold: 1200, onComplete: () => t.destroy() });
+  }
   /**
    * A tool for testing (the ` key): jump to the start of any month (always forward, into next year if need be),
    * see which of Hesiod's signs fall in it, and call up this month's sign at once.
@@ -24037,7 +24061,8 @@ class UIScene extends Phaser.Scene {
     G.note("craft"); G.note(`craft:${r.out}`); if (xid) G.practice(xid, heavy ? 2 : 1);
     if (r.upgrade) {
       G.data.tools[r.out] = r.upgrade; SOUND.sfx("chop");
-      G.say(`${STATION_NAME[r.at ?? "hand"]}: you heat, hammer and quench. Your ${ITEMS[r.out].name.toLowerCase()} is now a ${toolName(r.out, r.upgrade, ITEMS[r.out].name).toLowerCase()}.`);
+      if (r.out === "jar") { G.data.jarWater = Math.min(G.data.jarWater, jarCap()); G.say(`${STATION_NAME[r.at ?? "hand"]}: you throw a great jar on the wheel, broad-shouldered, with three handles, and fire it hard. It holds twice what your old one did (${jarCap()} waterings): you leave the old one by the kiln.`); }
+      else G.say(`${STATION_NAME[r.at ?? "hand"]}: you heat, hammer and quench. Your ${ITEMS[r.out].name.toLowerCase()} is now a ${toolName(r.out, r.upgrade, ITEMS[r.out].name).toLowerCase()}.`);
       this.buildCraft(); return;
     }
     const qty = Math.max(1, r.qty + (r.out === "Arrow" ? G.boon("Hephaestus") : 0));
@@ -24698,7 +24723,7 @@ class UIScene extends Phaser.Scene {
     for (let i = 0; i < store.length; i++) store[i] = all[i] ?? null;
   }
   buildChest() {
-    this.chestPanel?.destroy();
+    this.chestPanel?.destroy(); this.chestCells = [];
     const p = this.chestOf!; const store = p.store!;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const cell = 40, cols = 10, w = cols * cell + 60, h = 58 + Math.ceil(store.length / cols) * cell + 28 + Math.ceil(G.data.slots.length / cols) * cell + 54, x0 = (W - w) / 2, y0 = (H - h) / 2 - 20;
@@ -24711,12 +24736,16 @@ class UIScene extends Phaser.Scene {
         const box = this.add.rectangle(cx, cy, cell - 4, cell - 4, 0x2c221a).setStrokeStyle(1, 0x5e4a36);
         root.add(box);
         const s = arr[i]; if (!s) continue;
+        this.chestCells.push({ box, arr, i, other });
         root.add(this.add.image(cx, cy - 2, "items", wearFrame(s.id, s.w)).setScale(2));
         if (s.qty > 1) root.add(this.add.text(cx + 16, cy + 16, `${s.qty}`, { ...font, fontSize: "11px" }).setOrigin(1, 1));
         if (s.q !== undefined && s.q !== 1) root.add(this.add.text(cx - 16, cy - 18, s.q === 0 ? "☆" : "★", { ...font, fontSize: "11px", color: s.q === 3 ? "#f2c14e" : s.q === 0 ? "#9a7a5a" : "#d8d8e0" }));
         box.setInteractive({ useHandCursor: true }).on("pointerover", () => { box.setStrokeStyle(2, 0xf2c14e); hint.setText(`${s.q !== undefined && s.q !== 1 ? QUALITY[s.q] + " " : ""}${ITEMS[s.id].name} × ${s.qty}`); })
           .on("pointerout", () => box.setStrokeStyle(1, 0x5e4a36)).on("pointerdown", (ptr: Phaser.Input.Pointer) => {
-            if (ptr.event?.shiftKey) { if (!UIScene.splitStack(arr, i)) G.say("No room there to split it."); } else UIScene.moveStack(arr, i, other);
+            if (this.countAsk) return;
+            if (ptr.rightButtonDown()) { if (performance.now() - this.stackRight < 120) return; this.stackRight = performance.now(); UIScene.moveSome(arr, i, other, 1); }
+            else if (ptr.event?.shiftKey) { if (s.qty < 2) UIScene.moveStack(arr, i, other); else { this.askCount(ITEMS[s.id].name, s.qty, (n) => UIScene.moveSome(arr, i, other, n)); return; } }
+            else UIScene.moveStack(arr, i, other);
             this.buildChest();
           });
       }
@@ -24735,7 +24764,7 @@ class UIScene extends Phaser.Scene {
     };
     const sortBtn = btn("Sort", x0 + w - 30, () => UIScene.sortStore(store), "Join the stacks kept here and put them in order.");
     btn("Put away matching", sortBtn.x - sortBtn.width - 10, () => { const n = UIScene.putMatching(store); G.say(n ? `You put away ${n} thing${n === 1 ? "" : "s"} that ${n === 1 ? "matches" : "match"} what's kept here.` : "Nothing you carry matches what's kept here."); }, "Put away everything in your pack that matches something kept here (not tools or what you wear).");
-    const hint = this.add.text(W / 2, y0 + h - 26, "Shift-click splits a stack · E or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
+    const hint = this.add.text(W / 2, y0 + h - 26, "Click moves a stack · right-click moves one · shift-click moves as many as you say · E or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
     root.add(hint);
   }
 
@@ -25173,6 +25202,89 @@ class UIScene extends Phaser.Scene {
     if (this.held === null) { if (G.data.slots[i]) this.held = i; return; }
     if (this.held !== i && !UIScene.joinStacks(G.data.slots, this.held, i)) G.swapSlots(this.held, i);
     this.held = null;
+  }
+  /** A free place in the pack for a stack you've taken from another (off the hotbar if it can be), or -1. */
+  static freeSlot(arr: (Slot | null)[]) { const j = arr.findIndex((t, k) => !t && k >= (arr === G.data.slots ? 10 : 0)); return j >= 0 ? j : arr.findIndex((t) => !t); }
+  /** Right-click in the pack: with nothing held, pick up one from the stack; holding a stack, set one of it down here. */
+  takeOne(i: number) {
+    const arr = G.data.slots, s = arr[i];
+    if (this.held === null || this.held === i) {
+      if (!s) return;
+      if (s.qty < 2 || ITEMS[s.id].kind === "tool") { this.held = i; return; }
+      const k = UIScene.freeSlot(arr); if (k < 0) { G.say("No room to take one: free a place in your pack first."); return; }
+      s.qty--; arr[k] = { ...s, qty: 1 }; this.held = k; SOUND.sfx("pickup"); return;
+    }
+    const a = arr[this.held]; if (!a) { this.held = null; return; }
+    if (!s) { arr[i] = { ...a, qty: 1 }; a.qty--; }
+    else if (UIScene.stackable(a, s) && s.qty < STACK_MAX) { s.qty++; a.qty--; }
+    else return;
+    if (a.qty <= 0) { arr[this.held] = null; this.held = null; }
+    SOUND.sfx("pickup");
+  }
+  /** Shift-click in the pack: pick up as many from the stack as you say. */
+  takeSome(i: number) {
+    const arr = G.data.slots, s = arr[i];
+    if (!s || s.qty < 2) { this.held = null; this.clickSlot(i); return; }
+    this.held = null;
+    this.askCount(ITEMS[s.id].name, s.qty, (n) => {
+      if (arr[i] !== s) return;
+      if (n >= s.qty) { this.held = i; return; }
+      const k = UIScene.freeSlot(arr); if (k < 0) { G.say("No room to split it: free a place in your pack first."); return; }
+      s.qty -= n; arr[k] = { ...s, qty: n }; this.held = k; SOUND.sfx("pickup");
+    });
+  }
+  /** Move up to n of a stack from one store to another (as many as fit). */
+  static moveSome(from: (Slot | null)[], i: number, to: (Slot | null)[], n: number) {
+    const s = from[i]; if (!s) return;
+    if (n >= s.qty) { UIScene.moveStack(from, i, to); return; }
+    const part: (Slot | null)[] = [{ ...s, qty: n }]; UIScene.moveStack(part, 0, to);
+    s.qty -= n - (part[0]?.qty ?? 0); if (s.qty <= 0) from[i] = null;
+  }
+  countAsk?: { root: Phaser.GameObjects.Container; off: () => void };
+  /** The chest window's places, as they're drawn (for a right click on one). */
+  chestCells: { box: Phaser.GameObjects.Rectangle; arr: (Slot | null)[]; i: number; other: (Slot | null)[] }[] = [];
+  /** A right click at (x, y): over a stack in the pack or the chest window, take one. True if it was. */
+  rightOnStack(x: number, y: number) {
+    if (this.inv) {
+      const i = this.inv.cells.findIndex((c) => c.bg.getBounds().contains(x, y));
+      if (i >= 0) { this.stackRight = performance.now(); this.takeOne(i); this.drawInventory(); return true; }
+    }
+    if (this.chestPanel) {
+      const c = this.chestCells.find((c) => c.box.active && c.box.getBounds().contains(x, y));
+      if (c) { this.stackRight = performance.now(); if (c.arr[c.i]) UIScene.moveSome(c.arr, c.i, c.other, 1); this.buildChest(); return true; }
+    }
+    return false;
+  }
+  stackRight = 0; // when a right-click last took one from a stack (so it doesn't also close the window)
+  /** "How many?": type a number, or step it with the arrows, the wheel or the buttons; Enter takes them, Esc doesn't. */
+  askCount(what: string, max: number, done: (n: number) => void) {
+    this.countAsk?.off();
+    let n = Math.max(1, Math.floor(max / 2)), typed = "";
+    const font = { fontFamily: FONT, color: "#f2e6c9" }, x = W / 2, y = H / 2;
+    const root = this.add.container(0, 0).setDepth(60);
+    const back = this.add.rectangle(x, y, 300, 128, 0x1f1712, 0.98).setStrokeStyle(2, 0xf2c14e).setInteractive();
+    const title = this.add.text(x, y - 46, `Take how many ${what.toLowerCase()}?`, { ...font, fontSize: "15px" }).setOrigin(0.5);
+    const num = this.add.text(x, y - 12, "", { ...font, fontSize: "26px", color: "#fbe39a" }).setOrigin(0.5);
+    const help = this.add.text(x, y + 16, "type a number · ↑↓ or the wheel · Enter · Esc", { ...font, fontSize: "11px", color: "#a8957a" }).setOrigin(0.5);
+    const show = () => num.setText(`${n} of ${max}`);
+    const set = (v: number) => { n = Math.max(1, Math.min(max, v)); show(); };
+    const btn = (bx: number, label: string, fn: () => void) => { const t = this.add.text(bx, y + 42, label, { ...font, fontSize: "15px", backgroundColor: "#3a2a1c", padding: { x: 8, y: 3 } }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { if (!p.rightButtonDown()) fn(); }); root.add(t); };
+    root.add([back, title, num, help]);
+    const finish = (ok: boolean) => { off(); if (ok) done(n); };
+    btn(x - 110, "−", () => set(n - 1)); btn(x - 70, "+", () => set(n + 1)); btn(x - 18, "All", () => set(max)); btn(x + 50, "Take", () => finish(true)); btn(x + 112, "Cancel", () => finish(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) { typed = (typed + e.key).replace(/^0+/, ""); set(Number(typed || "1")); }
+      else if (e.key === "Backspace") { typed = typed.slice(0, -1); set(Number(typed || "1")); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowRight") set(n + 1);
+      else if (e.key === "ArrowDown" || e.key === "ArrowLeft") set(n - 1);
+      else if (e.key === "Enter") finish(true);
+      else if (e.key === "Escape") finish(false);
+    };
+    const onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number) => set(n + (dy < 0 ? 1 : -1));
+    const kb = this.input.keyboard!; kb.on("keydown", onKey); this.input.on("wheel", onWheel);
+    const off = () => { kb.off("keydown", onKey); this.input.off("wheel", onWheel); root.destroy(); if (this.countAsk?.root === root) this.countAsk = undefined; this.time.delayedCall(0, () => { if (this.inv) this.drawInventory(); if (this.chestPanel) this.buildChest(); }); };
+    this.countAsk = { root, off };
+    show();
   }
   /** Can these two lie in one stack? (Same thing and quality; tools never stack.) */
   static stackable(a: Slot | null, b: Slot | null) { return !!a && !!b && a.id === b.id && (a.q ?? 1) === (b.q ?? 1) && a.from === b.from && ITEMS[a.id].kind !== "tool"; }

@@ -96,7 +96,9 @@ export const UPGRADES: Upgrade[] = [
   // Not an upgrade: a sword forged to order (see smithOptions). Level 1, so it never shows as an upgrade.
   { tool: "sword", level: 1, name: "Bronze sword", cost: 80, wood: 0, desc: "Close in, but it hits hardest." },
 ];
-export const toolName = (id: string, level: number, base: string) => UPGRADES.find((u) => u.tool === id && u.level === level)?.name ?? base;
+/** Names for tools made better elsewhere than the smithy (so the smith never offers them). */
+const MADE_BETTER: { tool: string; level: number; name: string }[] = [{ tool: "jar", level: 2, name: "Great water jar" }];
+export const toolName = (id: string, level: number, base: string) => [...UPGRADES, ...MADE_BETTER].find((u) => u.tool === id && u.level === level)?.name ?? base;
 
 // ---- strangers at the inn ----
 /** Any stranger has a small chance (1 in 12) of being a god in disguise. */
