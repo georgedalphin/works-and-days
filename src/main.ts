@@ -3780,6 +3780,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water;
         return "Water answers the song: your jar is full, and your Water restored.";
       }
+      case "dithyramb": { G.essence.Fire = G.essenceMax.Fire; G.addFatigue(-10); buff["favor:Dionysus"] = until(strong ? 6 : 3); return `Your blood runs hot and loud. Fire floods back, and for ${strong ? 6 : 3} hours the god is near you.`; }
       case "revel": { G.essence.Fire = G.essenceMax.Fire; G.essence.Air = G.essenceMax.Air; G.addFatigue(-15); buff["favor:Dionysus"] = until(strong ? 8 : 4); return `Joy runs through you like wine: Fire and Air full, weariness gone (Energy +15), and Dionysus near you for ${strong ? 8 : 4} hours.`; }
       case "nightingale": buff.charm = until(12); return "Something sweet lingers about you: for half a day, people will warm to you more (+1 when you chat or give).";
       case "lark": buff.lark = until(strong ? 6 : 3); return `Your feet feel light: running costs half the breath for ${strong ? 6 : 3} hours.`;
@@ -8065,6 +8066,7 @@ abstract class PlayScene extends Phaser.Scene {
       note = ` (${words}.)`;
     }
     take(); if (st.give) G.addOrDrop(st.give, 1);
+    if (st.teach && !G.data.songs.includes(st.teach)) G.data.songs.push(st.teach); // a song the step teaches
     this.champAdvance(god, show, note);
     void trial;
   }
@@ -8246,6 +8248,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
+      case "Dionysus": G.addOrDrop("Wine", 1); G.addOrDrop("Milk", 1); G.addOrDrop("Honey", 1); G.say("You strike the earth with the thyrsus, and it answers: wine wells up dark where the staff went in, milk where your fingers scratch the soil, and honey drips from the ivy. (+1 Wine, Milk, Honey)"); break;
       case "Apollo": buff.lyre = until; G.say("You play a chord on the golden strings, and the whole world seems to lean in to listen. For the rest of the day every song you play rings true."); break;
       case "Athena": buff.owl = until; G.say("You ask the owl's counsel. She looks at your hands a long while, the way the goddess does, and then hoots, once, softly. For the rest of the day all you make comes out a step finer."); break;
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
@@ -11173,7 +11176,7 @@ class FarmScene extends PlayScene {
   vatLabel() {
     const v = G.data.vat;
     if (!v.repaired) return `Repair the treading vat (${VAT_REPAIR.map(([i, n]) => `${n} ${ITEMS[i].name.toLowerCase()}`).join(", ")})`;
-    if (v.sealed >= 0) { const left = FERMENT_DAYS - (G.dayNumber - v.sealed); return left > 0 ? `The wine is working (${left} day${left > 1 ? "s" : ""})` : "Draw off the wine"; }
+    if (v.sealed >= 0) { const left = (G.data.champ?.Dionysus?.home ? 1 : FERMENT_DAYS) - (G.dayNumber - v.sealed) /* Dionysus' thyrsus on the altar: one night */; return left > 0 ? `The wine is working (${left} day${left > 1 ? "s" : ""})` : "Draw off the wine"; }
     return G.count("Grapes") + G.count("WildGrapes") >= GRAPES_PER_MUST ? "Tread your grapes in the vat" : "The treading vat (bring grapes)";
   }
 
@@ -11189,7 +11192,7 @@ class FarmScene extends PlayScene {
       return;
     }
     if (v.sealed >= 0) {
-      const left = FERMENT_DAYS - (G.dayNumber - v.sealed);
+      const left = (G.data.champ?.Dionysus?.home ? 1 : FERMENT_DAYS) - (G.dayNumber - v.sealed) /* Dionysus' thyrsus on the altar: one night */;
       if (left > 0) { G.say(`The must is working in the sealed jars. ${left} more day${left > 1 ? "s" : ""}. You can hear it, faintly, if you lean close.`); return; }
       const got = give("Wine", v.must, v.q);
       v.must = 0; v.sealed = -1;

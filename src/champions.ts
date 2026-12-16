@@ -28,6 +28,8 @@ export interface ChampStep extends Omit<KitStep, "at"> {
   named?: string;
   /** This step (a shrine's) points you to Delphi: {dist}/{dir} are Delphi's. */
   toDelphi?: boolean;
+  /** A song the step teaches you, when it's done (a song id). */
+  teach?: string;
   /** Out in the country, on the road just outside Delphi, on your home side. */
   nearDelphi?: boolean;
   /**
@@ -441,6 +443,51 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Played once a day: for the rest of the day every song you play rings true.",
       home: "Set at your altar, it plays itself softly at dawn, and you wake whole: every wound healed (Vitality full) and rested (Energy +20)." },
     epiphany: `You wake to music. Someone is playing in your house, softly, so as not to wake you, and it's the most beautiful thing you've ever heard. He's sitting on your doorstep with his back to you, in the first sun, a lyre on his knee: Apollo, and beside him, grinning at you, a young man with a staff and a snake round it. "My son wanted to see you again," says Apollo. "And I wanted to give you this." He plays one last chord, and holds out the lyre. "Champion. Play it badly at first. Everyone does."`,
+  },
+  Dionysus: {
+    god: "Dionysus", rival: "Hera", title: "Champion of Dionysus",
+    names: { sName: ["Lykon", "Thyrsis", "Daphnis", "Komatas", "Menalkas"] },
+    calling: `You dream that a vine grows up through your bed, all at once, leaves unrolling, grapes swelling and darkening, and ivy behind it, and a smell of crushed fruit and pine-resin and something wild. Somewhere drums. A young man with long hair crowned in ivy is sitting on the end of your bed, a two-handled cup in his hand, laughing at you, not unkindly. A panther yawns at his feet. "Everyone keeps so careful," he says. "You too. But you might let go, if it was for something. I wonder." You wake with your mouth tasting of wine, and a leaf of ivy on the pillow. (Dionysus has marked you as a possible champion. His trials begin with Theron: see your quests, O.)`,
+    trials: [
+      { title: "Ikarios' gift", favor: 6, end: `By moonrise the shepherds are dancing, clumsily, laughing at themselves, arms round each other's shoulders, and the oldest of them is weeping happily into his beard about his mother. Nobody is dead. Nobody thinks they've been poisoned. Among them, dancing better than any of them, is a long-haired stranger you didn't see arrive. He catches your eye over the fire and lifts his cup to you. "Ikarios died for this," says Dionysus. "They thought he'd poisoned them, and they killed him, and his dog led his daughter to the body, and she hanged herself for grief. I drove half of Attica mad over it." He drinks. "You made them laugh instead. That's the whole of it, you know. That's all I ever wanted."`,
+        steps: [
+          { at: "talk", who: "theron", label: "Ask Theron about the god of the vine", hint: "Dionysus' first trial: ask Theron about the god of the vine.", far: [2, 4], teach: "dithyramb",
+            text: `Theron scratches his beard. "The shepherds up in the hills, {dist} stadia {dir}: they've never tasted wine, and they laugh at the vine-god. Thin milk and sour cheese, and they think that's living." He grows serious. "You know about Ikarios? Dionysus gave him the first vine. He took the wine to the shepherds, and they drank it neat, like barbarians, and got drunk, and thought he'd poisoned them, and beat him to death." He shakes his head. "Take them wine the proper way: mixed, three of water to one of wine. Wear ivy, which keeps the head clear. And sing them the god's own hymn first. Here, my father sang this at every vintage." He sings it, badly and gladly: the dithyramb, the goat-song, wild and rising. (You learn the Dithyramb.)` },
+          { at: "wild", label: "Share your wine with the shepherds (Phoenix)", hint: "At dusk, take 2 measures of wine to the shepherds in the hills, {dist} stadia {dir} of home, crowned in ivy, and share it with them the god's way (Phoenix).", when: "dusk", sprite: "folk:adult:m:#8a7a5a", named: "sName",
+            bring: [["Wine", 2]],
+            need: { crown: "ivy", words: "The shepherds watch you come up to their fire, wary. You remember Theron: wear the god's ivy, which keeps the head clear (R: Wreaths and Crowns), before you pour for men who've never tasted wine." },
+            check: { arete: "Phoenix", bouts: true, hurt: 2, lose: true, fail: "One of them drinks his neat behind your back and falls down in the fire. The others think you've poisoned him, and you leave under a shower of stones. (Vitality −2) Bring more wine another dusk." },
+            arrive: "A shepherds' fire on a hillside, and goats bedded down around it. The men look up at you without smiling.",
+            text: "" },
+        ] },
+      { title: "The Tyrrhenian pirates", favor: 8, end: `As you kneel, the ropes fall off him. Then a vine comes up out of the deck, and runs up the mast, and another, heavy with grapes, and ivy over the oars, and wine, sweet and dark, starts running out of the timbers and over the shingle. The pirates shout and grab their swords, and the youth is not there: a lion is, roaring, and a bear behind it, and the pirates go over the side into the sea, every one, and as they hit the water they curl, and flatten, and are dolphins, and swim away. Only you are left, kneeling, and the youth, laughing, picking ivy out of his hair. "The helmsman Acoetes knelt to me, when they took me," says Dionysus. "He was the only one who saw. Now you." He pulls you up. "The dolphins will be kind to drowning men forever, for shame. That's something."`,
+        steps: [
+          { at: "shrine", label: "Pray to Dionysus for his second trial", hint: "Dionysus' second trial: pray at the village shrine at dusk.", when: "dusk",
+            text: `The smoke smells of wine. In it you see a black ship drawn up on a beach, and men with knives, Tyrrhenian pirates, and tied to their mast a youth in a purple cloak, long-haired, beautiful, sulky. They took him off a headland for the ransom he'll fetch. The ropes keep falling off him. They keep tying them again. "Go and see," says a voice that's half laughing. "Go and see who they've tied up."` },
+          { at: "coast", label: "Kneel to the youth the pirates have bound (Pneuma)", hint: "Find the pirates' ship on a shore 3 or more stadia out, pour a libation of wine, and kneel to the youth they've bound (Pneuma).", sprite: "folk:adult:m:#6a2a6a", prop: "pirateship",
+            bring: [["Wine", 1]],
+            check: { arete: "Pneuma", bouts: true, fail: "You look, and see a pretty, sulky boy in a good cloak, and nothing more. The pirates laugh at you and wave their knives. Come back when your eyes are clearer." },
+            arrive: "A black ship is drawn up on the shingle, and pirates drinking round a fire. Tied to the mast, a youth in purple watches you come, smiling a little.",
+            text: "" },
+        ] },
+      { title: "The madness on the mountain", favor: 10, end: `You dance with them all night on the mountain, and you never knew you could dance like that. Toward dawn the drums slow, and the women begin to blink at each other, and at their torn clothes and bloody hands, and at the dead fawn, and they come down the mountain with you in the grey light, quiet, hand in hand, ivy in their hair, to the city where the king waits at the gate, alive. His mother is among them, and runs to him. "In Thebes," says Dionysus, beside you, eating a grape, "Pentheus' mother tore off his head, and carried it home on her thyrsus, singing, thinking it a lion's." He offers you a grape. "This time they brought home only flowers. You did that. I wouldn't have."`,
+        steps: [
+          { at: "shrine", label: "Pray to Dionysus for his third trial", hint: "Dionysus' third trial: pray at the village shrine.", city: true,
+            text: `You see {city}, {dist} stadia {dir}, and its King {old}, who has forbidden the god's rites, and jailed his followers. Now the god has sent the city's women raving onto the mountain, drunk without wine, tearing fawns apart with their bare hands, and the king means to climb up and spy on them, as Pentheus did in Thebes, and his own mother will tear him to pieces. "I'm a god," says Dionysus, close, and not laughing now. "I don't stop. You might."` },
+          { at: "hall", arrive: "The hall is shut up and armed. The king sits in it alone, very pale, and somewhere a door bangs open on its own, and nobody goes to shut it.", label: "Persuade King {old} to honor the god (Logos)", hint: "Go to {city}, {dist} stadia {dir}, and persuade King {old} to honor Dionysus (Logos).", far: [4, 6],
+            check: { arete: "Logos", ex: "oratory", bouts: true, fail: "\"A wine-god? A woman's god, for drunks and slaves?\" He won't hear it. Come back when he's more frightened, or you're more persuasive." },
+            text: `The king hears you out. Then, very slowly, he takes off his crown, and puts it down, and tells his men to let the god's followers go, though the prison doors, they say, opened on their own last night. But the women are still on the mountain, {dist} stadia {dir} of your home, and they'll tear anything that comes near them. Only someone who belongs to the god could walk among them: go by night, crowned in his ivy, with his song in your throat, the dithyramb or the satyrs' revel.` },
+          { at: "wild", label: "Dance with the maenads and lead them home (Kardia)", hint: "By night, go {dist} stadia {dir} of home, crowned in ivy, having sung the Dithyramb or the satyrs' revel that day, and dance with the maenads till they'll follow you home (Kardia).", when: "night", sprite: "folk:adult:f:#5a2a4a",
+            need: { crown: "ivy", song: "dithyramb|revel", words: "Drums, and screaming laughter, and torches going round in circles in the trees. If you go in among them like this, a stranger, they'll tear you apart. Go as one of the god's: crowned in his ivy (R: Wreaths and Crowns), with his song sung that day, the Dithyramb or the satyrs' revel (hold V)." },
+            check: { arete: "Kardia", bouts: true, hurt: 4, fail: "Your heart fails you in the middle of the dance, and they feel it, and turn on you, laughing, all hands and nails. You get away, bleeding. (Vitality −4) Come back another night." },
+            arrive: "Torches whirl in the dark between the trees. Women with ivy in their hair and fawnskins on their shoulders are dancing, barefoot, faster than anyone can dance, and singing something with no words.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "DionysusThyrsus", name: "Dionysus' thyrsus", greek: "thyrsos", desc: "A fennel staff wound with ivy, a pine cone on its tip. The maenads struck the ground with them, and wine welled up.",
+      carry: "Strike the earth with it once a day, and springs of wine, milk and honey well up for you (a measure of each).",
+      home: "Set at your altar, it hurries the god's work: wine in your vat finishes working in a single night." },
+    epiphany: `You wake to drums. Your yard is full of ivy, overnight, and a vine has grown up your doorpost and hangs heavy with grapes out of season, and a panther is asleep across your threshold, and on your bench, drinking your wine, is Dionysus, ivy in his hair. "I've drunk most of it," he says. "I'll make more." He strikes the ground with the staff in his hand, and wine wells up out of your doorstep. He laughs, and tosses you the staff. "Champion. You let go, every time, and every time you brought them home. That's rarer than you know."`,
   },
 };
 

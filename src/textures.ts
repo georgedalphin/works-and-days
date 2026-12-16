@@ -1948,6 +1948,20 @@ export function makeTextures(scene: Phaser.Scene) {
       for (const [x, y] of f ? [[12, 6], [30, 3], [38, 9], [58, 16]] : [[16, 8], [26, 5], [41, 6], [60, 13]]) px(c, o + x, y, 1, 1, "#c8e8d0");
     } });
     t.add(0, 0, 0, 0, YW, YH); t.add(1, 0, YW, 0, YW, YH); }
+  // The pirates' black ship, drawn up on the shingle (Dionysus' champion): a dark hull with an eye painted at the prow
+  // and a bronze ram, the stern curling up like a scorpion's tail, oars shipped, the sail furled on its yard.
+  canvasTex(scene, "pirateship", 60, 40, (c) => {
+    const H = "#1e1a18", HL = "#3a302a";
+    px(c, 2, 36, 56, 4, "rgba(0,0,0,0.25)");
+    px(c, 6, 26, 46, 10, H); px(c, 6, 26, 46, 2, HL); px(c, 4, 28, 3, 6, H); px(c, 51, 27, 4, 7, H); // the hull
+    px(c, 2, 18, 3, 10, H); px(c, 1, 15, 3, 4, H); px(c, 3, 13, 3, 2, H); px(c, 2, 18, 1, 10, HL); // the stern, curling up
+    px(c, 54, 32, 6, 3, "#b07a3a"); px(c, 54, 32, 6, 1, "#d8a050"); // the bronze ram
+    px(c, 46, 28, 4, 3, "#e8e0d0"); px(c, 47, 29, 2, 2, "#1a1a3a"); px(c, 46, 28, 4, 1, "#8a2a20"); // the eye at the prow
+    for (let x = 10; x <= 44; x += 5) { px(c, x, 31, 1, 7, "#6a4a2a"); px(c, x - 1, 37, 2, 1, "#6a4a2a"); } // oars, shipped
+    px(c, 28, 2, 2, 24, "#5a3a20"); px(c, 28, 2, 1, 24, "#7a5432"); // the mast
+    px(c, 17, 4, 24, 2, "#5a3a20"); px(c, 18, 6, 22, 3, "#d8ccaa"); for (const x of [21, 26, 31, 36]) px(c, x, 6, 1, 3, "#a89a78"); // the yard, the furled sail
+    px(c, 18, 9, 1, 3, "#a89a78"); px(c, 39, 9, 1, 3, "#a89a78"); // the brails hanging
+  });
   // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
   giant("gcrab", (c, o, f) => {
     const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
@@ -2287,6 +2301,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
     case "GoldenEar": px(c, o + 7, 6, 2, 9, "#c8a030"); for (let y = 2; y < 10; y += 2) { px(c, o + 5, y, 2, 2, "#f2d060"); px(c, o + 9, y + 1, 2, 2, "#e8c048"); } px(c, o + 7, 1, 2, 2, "#f2d060"); for (const x of [4, 11]) px(c, o + x, 0, 1, 4, "#e0c060"); return true;
     case "PersephoneSeed": px(c, o + 6, 6, 4, 5, "#a01828"); px(c, o + 7, 5, 2, 7, "#a01828"); px(c, o + 7, 6, 1, 2, "#e05060"); return true;
     case "SilverQuiver": px(c, o + 5, 4, 6, 11, "#c8ccd4"); px(c, o + 5, 4, 1, 11, "#e8ecf2"); px(c, o + 10, 4, 1, 11, "#9aa0aa"); px(c, o + 5, 8, 6, 1, "#9aa0aa"); for (const x of [6, 8, 10]) { px(c, o + x - 1, 1, 1, 4, "#8a6440"); px(c, o + x - 1, 1, 2, 1, "#e8ecf2"); } return true;
+    case "DionysusThyrsus": px(c, o + 7, 4, 2, 11, "#c8b070"); px(c, o + 7, 4, 1, 11, "#e0cc90"); px(c, o + 6, 0, 4, 5, "#8a5a2a"); px(c, o + 7, 1, 1, 1, "#aa7a3a"); px(c, o + 8, 3, 1, 1, "#aa7a3a"); for (const [x, y] of [[4, 5], [9, 6], [5, 8], [9, 9], [4, 11], [9, 12]]) { px(c, o + x, y, 3, 2, "#3a7a3a"); px(c, o + x, y, 1, 1, "#5a9a4a"); } return true;
     case "ApolloLyre": px(c, o + 4, 2, 2, 10, "#c8a040"); px(c, o + 10, 2, 2, 10, "#c8a040"); px(c, o + 3, 2, 10, 2, "#e0b850"); px(c, o + 4, 10, 8, 4, "#7a5a3a"); px(c, o + 5, 11, 6, 2, "#9a7a50"); for (const x of [6, 7, 8, 9]) px(c, o + x, 4, 1, 7, "#f2e2a0"); px(c, o + 5, 13, 6, 1, "#5a3a20"); return true;
     case "AthenaOwl": px(c, o + 4, 3, 8, 11, "#8a7a5a"); px(c, o + 5, 2, 6, 2, "#8a7a5a"); px(c, o + 4, 1, 1, 2, "#6a5a40"); px(c, o + 11, 1, 1, 2, "#6a5a40"); px(c, o + 5, 4, 6, 4, "#c8b890"); px(c, o + 5, 5, 2, 2, "#e8e0c8"); px(c, o + 9, 5, 2, 2, "#e8e0c8"); px(c, o + 6, 6, 1, 1, "#3a3a3a"); px(c, o + 9, 6, 1, 1, "#3a3a3a"); px(c, o + 8, 7, 1, 1, "#c89030"); for (const [x, y] of [[5, 9], [8, 10], [6, 11], [9, 12]]) px(c, o + x, y, 1, 1, "#e8e0c8"); px(c, o + 5, 14, 2, 1, "#c89030"); px(c, o + 9, 14, 2, 1, "#c89030"); return true;
     case "HeraPeacock": px(c, o + 1, 3, 9, 9, "#2a6a5a"); px(c, o + 2, 4, 7, 7, "#3a8a6a"); for (const [x, y] of [[2, 5], [5, 3], [8, 5], [3, 9], [7, 9]]) { px(c, o + x, y, 2, 2, "#e8c040"); px(c, o + x, y, 1, 1, "#1a3a8a"); } px(c, o + 9, 6, 4, 6, "#2a5aa8"); px(c, o + 11, 2, 2, 5, "#2a5aa8"); px(c, o + 12, 3, 1, 1, "#f0f0f0"); px(c, o + 13, 4, 2, 1, "#c8a040"); px(c, o + 11, 1, 1, 1, "#2a5aa8"); px(c, o + 12, 0, 1, 1, "#2a5aa8"); px(c, o + 10, 12, 1, 3, "#8a7050"); px(c, o + 12, 12, 1, 3, "#8a7050"); return true;
