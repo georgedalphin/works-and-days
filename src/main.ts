@@ -4,6 +4,7 @@ import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
+import { seaField } from "./seaplan";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
@@ -13,7 +14,7 @@ import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
 import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
-import { fillShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
+import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
@@ -12380,35 +12381,13 @@ class WildScene extends PlayScene {
    */
   shoreFor(wx: number, wy: number, r: () => number, forceCoast = false): { kind: "ocean" | "coast" | "land" | "roll"; shore?: Shore; free?: Side } {
     const { known, from } = this.knownSides(wx, wy), sides = ["N", "S", "E", "W"] as Side[];
-    const partial = sides.some((sd) => known[sd] !== undefined && known[sd] !== "0" && known[sd] !== "1");
-    const full = sides.filter((sd) => known[sd] === "1"), dry = sides.filter((sd) => known[sd] === "0");
-    const fullFromCoast = full.some((sd) => from[sd] === "coast"), coastDry = dry.some((sd) => from[sd] === "coast");
-    const unknown = sides.filter((sd) => known[sd] === undefined);
-    // Where a new shore may put its sea: only toward open, unwalked country, judged two screens out and to either side,
-    // so the sea isn't penned in by land already found. The way you're walking wins a tie.
-    const ahead = ({ N: "S", S: "N", E: "W", W: "E", "": undefined } as Record<string, Side | undefined>)[G.data.entry];
-    const reservedSide = G.data.seaReserved?.[`${wx},${wy}`];
-    const scored = unknown.map((sd) => [sd, this.seaRoom(wx, wy, sd) + (sd === ahead ? 0.5 : 0) + (sd === reservedSide ? 3 : 0) + r() * 0.3] as [Side, number]).sort((a, b) => b[1] - a[1]);
-    const free = scored.length && scored[0][1] >= 2 ? scored[0][0] : undefined;
-    // A screen a coast's open sea has claimed: reached from the land, it is a shore with its sea toward that sea.
-    if (reservedSide && !forceCoast && known[reservedSide] === undefined && !sides.some((sd) => known[sd] !== undefined && known[sd] !== "0")) {
-      const sh = fillShore(known, WW, WH, r, "free", reservedSide);
+    { // The world's sea plan (seaplan.ts): the shore runs where the sea field crosses nothing, and nowhere else.
+      const plan = G.seaPlan, sh = fieldShore(known, WW, WH, (u, v) => seaField(plan, wx - 0.5 + u, wy - 0.5 + v));
+      if (allSea(sh)) return { kind: "ocean" };
       if (sides.some((sd) => someSea(sh[sd]))) return { kind: "coast", shore: sh };
+      if (forceCoast) return { kind: "coast", shore: fillShore(known, WW, WH, r, "free") }; // (a coast that must be one, though the plan puts it inland: a pool of a bay)
+      return { kind: "land" };
     }
-    const coast = (intent: Intent) => {
-      const sh = fillShore(known, WW, WH, r, intent, free);
-      return allSea(sh) ? { kind: "ocean" as const } : sides.some((sd) => someSea(sh[sd])) ? { kind: "coast" as const, shore: sh } : { kind: "land" as const };
-    };
-    if (forceCoast) return coast(partial ? "coast" : full.length ? "fromSea" : "free");
-    if (partial) return coast("coast");
-    if (full.length) {
-      if (dry.length) return coast("fromSea");
-      if (fullFromCoast) return { kind: "ocean" };
-      if (isleAt(G.data.seed, wx, wy)) return { kind: "ocean" }; // where an isle lies, the sea stays open round it
-      return r() < 0.82 ? { kind: "ocean" } : coast("fromSea");
-    }
-    if (coastDry) return { kind: "land" };
-    return { kind: "roll", free };
   }
   /**
    * How much open room lies beyond a side for a sea: the screens one and two out, and to either side of them.
@@ -12707,6 +12686,7 @@ class WildScene extends PlayScene {
         const k = `${x},${y}`;
         if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y) || (x === 0 && (y === 0 || y === 1))) return false;
       }
+      if ([[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].some(([x, y]) => seaField(G.seaPlan, x, y) > -1.5)) return false; // Delphi: inland, in the mountains
       return spaced(x0, y0, 2, 2, "delphi");
     };
     // Far out, so they take finding: no part of Delphi nearer than 10 screens to the homestead, nor of Knossos than 16.
@@ -12722,6 +12702,7 @@ class WildScene extends PlayScene {
         if (Math.min(...big) < KNOSSOS_FAR) return false;
         if (a.delphi) { const [dx0, dy0] = a.delphi.split(",").map(Number); if (dx0 > x0 - 5 && dx0 < x0 + 10 && dy0 > y0 - 5 && dy0 < y0 + 7) return false; }
         for (let y = y0 - 2; y <= y0 + 4; y++) for (let x = x0 - 2; x <= x0 + 7; x++) { const k = `${x},${y}`; if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y)) return false; }
+        for (let y = y0 - 1; y <= y0 + 3; y++) for (let x = x0 - 1; x <= x0 + 6; x++) if (seaField(G.seaPlan, x, y) < 1) return false; // Crete: out on the open sea
         return spaced(x0, y0, 6, 3, "crete");
       };
       a.crete = pickUniqueSpot(G.data.seed, 3, KNOSSOS_FAR + 2, KNOSSOS_FAR + 9, (x, y) => clear(x - 3, y - 1)) ?? undefined;

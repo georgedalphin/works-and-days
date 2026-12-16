@@ -25,7 +25,8 @@ export type Intent = "coast" | "fromSea" | "free";
  * Fill in the sides no neighbour has settled. Known sides come exactly as their neighbours have them; corners agree
  * between the two sides that share them; the rest are chosen to make a plausible shore.
  */
-export function fillShore(known: Partial<Record<Side, string>>, W: number, H: number, r: () => number, intent: Intent, seaSide?: Side): Shore {
+export function fillShore(known: Partial<Record<Side, string>>, W: number, H: number, r: () => number, intent: Intent, seaSide?: Side, field?: (u: number, v: number) => number): Shore {
+  if (field) return fieldShore(known, W, H, field);
   const len = (sd: Side) => sideLen(sd, W, H);
   const full: Partial<Record<Side, string[]>> = {};
   for (const sd of SIDES) if (known[sd] !== undefined) full[sd] = unpack(known[sd]!, len(sd)).split("");
@@ -75,6 +76,28 @@ export function fillShore(known: Partial<Record<Side, string>>, W: number, H: nu
   const free = SIDES.filter((sd) => known[sd] === undefined), put = seaSide && free.includes(seaSide) ? seaSide : free[0];
   if (intent !== "fromSea" && put && SIDES.every((sd) => !someSea(out[sd]))) out[put] = runOf(len(put), Math.floor(len(put) * 0.3), Math.floor(len(put) * 0.7), "1", "0").join(""); // (with no free side, it stays dry land)
   for (const sd of SIDES) out[sd] = pack(out[sd]);
+  return out;
+}
+
+/**
+ * The sea plan's shore (seaplan.ts): what the neighbours have settled, exactly; the rest where the world's sea field
+ * says, tile by tile along each side (u east, v south, 0 to 1 across the screen). Corners agree between the two sides
+ * that share them, a settled side's corner winning.
+ */
+export function fieldShore(known: Partial<Record<Side, string>>, W: number, H: number, field: (u: number, v: number) => number): Shore {
+  const len = (sd: Side) => sideLen(sd, W, H);
+  const at = (sd: Side, i: number): [number, number] => { const n = len(sd), t = (i + 0.5) / n; return sd === "N" ? [t, 0] : sd === "S" ? [t, 1] : sd === "W" ? [0, t] : [1, t]; };
+  const full: Partial<Record<Side, string[]>> = {};
+  for (const sd of SIDES) if (known[sd] !== undefined) full[sd] = unpack(known[sd]!, len(sd)).split("");
+  const CORNERS: [Side, number, Side, number, number, number][] = [["N", 0, "W", 0, 0, 0], ["N", W - 1, "E", 0, 1, 0], ["S", 0, "W", H - 1, 0, 1], ["S", W - 1, "E", H - 1, 1, 1]];
+  for (const sd of SIDES) if (!full[sd]) full[sd] = Array.from({ length: len(sd) }, (_, i) => (field(...at(sd, i)) > 0 ? "1" : "0"));
+  for (const [a, ia, b, ib, u, v] of CORNERS) { // a corner: a settled side says; else the field at the very corner
+    const ka = known[a] !== undefined, kb = known[b] !== undefined;
+    const c = ka && kb ? (full[a]![ia] !== full[b]![ib] ? "1" : full[a]![ia]) : ka ? full[a]![ia] : kb ? full[b]![ib] : field(u, v) > 0 ? "1" : "0";
+    full[a]![ia] = c; full[b]![ib] = c;
+  }
+  const out = {} as Shore;
+  for (const sd of SIDES) out[sd] = pack(full[sd]!.join(""));
   return out;
 }
 

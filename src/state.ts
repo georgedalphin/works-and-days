@@ -1,3 +1,4 @@
+import { fitSeaPlan, type SeaPlan } from "./seaplan";
 import { LAND_SKILL, tend, witherChance } from "./tending";
 import { type TheftRec, rustleDawn } from "./theft";
 import { type ChampRec, champDawn } from "./champions";
@@ -461,6 +462,7 @@ export interface SaveData {
   /** The day a dream came, if one did. */
   dreamDay?: number;
   jarSpring: boolean; // the jar holds the Naiad's water
+  seaPlan?: SeaPlan; // where this world's sea lies (seaplan.ts)
   vat: { repaired: boolean; must: number; q: number; sealed: number }; // sealed: day the must was sealed to work, or -1
   vines: Record<string, { planted: number; picked: number }>; // young vines on the homestead: picked = year last picked
   cuttings: Record<string, number>; // wild vines you have taken a cutting from ("screen:x,y" -> day) // forage gathered on the homestead: "x,y" -> day number
@@ -506,6 +508,8 @@ export class GameState {
 
   /** Bring saves from earlier builds up to date. */
   /** Your full Vitality: 6 for each point of Health. */
+  /** Where this world's sea lies: its seed's, or (an older world) fitted to the sea already found. */
+  get seaPlan(): SeaPlan { return (this.data.seaPlan ??= fitSeaPlan(this.data.seed, this.data.screens as Record<string, { terrain: number; shore?: Record<string, string> }>)); }
   get vitalityMax() { return Math.max(6, 6 * Math.max(2, this.data.health) + this.stage.vit) + (this.data.champ?.Ares?.home ? 6 : 0); } // (Ares' helmet on your altar)
   /** Your Life Stage, and how old you are now (a year older every new year). */
   get stage() { return LIFE_STAGES[this.data.lifeStage] ?? LIFE_STAGES[DEFAULT_STAGE]; }
