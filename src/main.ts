@@ -136,7 +136,7 @@ function compassWord(dx: number, dy: number): string {
 /** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
 const ROCK_TILES = new Set<number>([T.STONE, T.BOULDER, T.CLIFF, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.CYCLO, T.COLUMN, T.WALL, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2]);
 /** What has no blood to spill: the dead, spirits, bronze, and things with shells (bloodSplash, bloodPool). */
-const BLOODLESS = new Set<string>(["skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
+const BLOODLESS = new Set<string>(["talos", "skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
 const bleeds = (k: string) => !BLOODLESS.has(k);
 /** What a brigand fights with, as an item (rout, brigandLoot). */
 const BRIGAND_WEAPON: Record<string, string> = { club: "Club", spear: "spear", bow: "bow", sword: "sword" };
@@ -1256,7 +1256,7 @@ const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vag
 /** A creature as you would name it: "wild boar" once you know it, "dark, bristling beast" before. */
 /** Monsters, and men, turn on you when hurt; beasts usually run. */
 const fightsBack = (k: string) => isMonster(k) || k === "brigand" || k === "minotaur";
-const beast = (id: string) => id === "madhound" ? "maddened hound" : id === "erinys" ? (G.lore("erinys") >= 1 ? "Erinys" : "winged woman") : id === "mormolyke" && G.lore("mormolyke") >= 1 ? "Mormolyke" : id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
+const beast = (id: string) => id === "madhound" ? "maddened hound" : id === "talos" ? "bronze man" : id === "erinys" ? (G.lore("erinys") >= 1 ? "Erinys" : "winged woman") : id === "mormolyke" && G.lore("mormolyke") >= 1 ? "Mormolyke" : id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
 
 /**
  * Investigate a kind of thing: a Gnosis check (d12 ≤ Gnosis + modifiers) that may teach you one thing more about it
@@ -8105,9 +8105,27 @@ abstract class PlayScene extends Phaser.Scene {
         if (!a) continue;
         a.hp = (QUARRY[sl.kind]?.hp ?? 6) * sl.hp; (a as Animal & { champ?: string }).champ = god; a.sprite.setTint(sl.tint ?? 0x9a8a7a); /* (marked by a tint: no scaling, the pixels stay whole) */
         this.time.delayedCall(1800 + i * 300, () => { if (a.sprite.active && a.state !== "dead") a.charge(60); });
+        if (sl.kind === "talos") { // his one vein, stopped at the ankle with a bronze nail: draw it, as Medea did, and the ichor runs out
+          const sc = this;
+          this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 6; }, get label() { return a.sprite.active && a.state !== "dead" && Math.hypot(a.sprite.x - sc.player.x, a.sprite.y - sc.player.y) < 28 ? "Draw the bronze nail from its ankle (Metis)" : ""; }, act: () => {
+            if (!a.sprite.active || a.state === "dead") return;
+            const need = (G.data.aretai.Metis ?? 3) + 2 + (SNEAK.on ? 2 : 0) + (["recoil", "stagger", "reel"].includes(String(a.state)) || a.fightPhase === "back" ? 3 : 0), r = d12();
+            if (r <= need) { G.say(`You get your fingers on the nail at its heel and wrench it out. Ichor runs from the hole like molten lead, golden and smoking, and the bronze man sways... (Metis: d12 ${r}, needed 1–${need})`); this.slay(a); }
+            else { G.data.vitality = Math.max(1, G.data.vitality - 3); G.say(`Your hand closes on the nail, but it kicks, and a bronze heel sends you sprawling. (Vitality −3; Metis: d12 ${r}, needed 1–${need}) Come at it from behind, or while it's off balance.`); }
+          } });
+        }
       }
       if (st.arrive) this.time.delayedCall(800, () => G.say(kitFill(st.arrive!, V)));
       return;
+    }
+    if (st.prop) { // the place itself, breathing frost or embers out of the split while the step lasts
+      const im = this.add.image(x - 18, y + 2, st.prop).setOrigin(0.5, 1).setDepth(footDepth(y + 2)), fire = st.prop === "firevent";
+      x += 18;
+      const breathe = this.time.addEvent({ delay: fire ? 260 : 420, loop: true, callback: () => {
+        if (!im.active) { breathe.remove(); return; }
+        const p = this.add.rectangle(im.x + Math.round(Math.random() * 6 - 3), im.y - 14, 1, fire ? 1 : 2, fire ? (Math.random() < 0.5 ? 0xffc040 : 0xe86020) : 0xd8e4ee, fire ? 1 : 0.7).setDepth(im.depth + 1);
+        this.tweens.add({ targets: p, y: p.y - 10 - Math.random() * 8, x: p.x + Math.random() * 6 - 3, alpha: 0, duration: fire ? 700 : 1600, onComplete: () => p.destroy() });
+      } });
     }
     const sp = st.sprite ?? "";
     if (sp.startsWith("folk:")) obj = person(sp, [x, y], st.at === "wild" || st.at === "well" ? String(V.bName ?? "") : undefined).sprite;
@@ -8158,6 +8176,15 @@ abstract class PlayScene extends Phaser.Scene {
   champWild() {
     const ws = this as unknown as WildScene, wx = G.data.wx, wy = G.data.wy;
     const spot = (inset: number): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (ws.free(x, y) && ws.free(x + 30, y) && ws.free(x - 20, y) && Math.hypot(x - this.player.x, y - this.player.y) > 120) return [x, y]; } return null; };
+    for (const god of CHAMP_ORDER) { // a step on the shore: any coast three stadia or more from home, the first you come to
+      const k = this.champNow(god); if (!k || !k.open || k.st.at !== "coast") continue;
+      const V = k.r.vars, home = Math.max(Math.abs(wx), Math.abs(wy));
+      if (V.cx === undefined) { if (!ws.seaCoast || ws.site || home < 3) continue; Object.assign(V, { cx: wx, cy: wy }); }
+      if (Number(V.cx) !== wx || Number(V.cy) !== wy) continue;
+      let at: [number, number] | null = null;
+      for (let i = 0; i < 400 && !at; i++) { const x = (3 + Math.random() * (WW - 6)) * TILE, y = (3 + Math.random() * (WH - 6)) * TILE; if (ws.free(x, y) && this.depthAt(x, y) === 0 && [[24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => this.depthAt(x + dx, y + dy) > 0)) at = [x, y]; }
+      at ??= spot(3); if (at) this.champSpot(god, at[0], at[1]);
+    }
     for (const god of CHAMP_ORDER) {
       const k = this.champNow(god); if (!k || !k.open || k.st.at !== "wild") continue;
       const V = k.r.vars; if (V.hx === undefined) continue;
@@ -8181,6 +8208,10 @@ abstract class PlayScene extends Phaser.Scene {
         near.c.growth = f.ripeAt(near.c); f.drawCrop(near.k);
         G.say(`You hold the golden ear over the ${CROPS[near.c.id].name.toLowerCase()}, and it grows as you watch, up and out and heavy, ripe in a breath.`); break;
       }
+      case "Hephaestus": { let n = 0; for (const k of Object.keys(G.data.ground)) if (G.data.ground[k] === "tilled") { G.data.ground[k] = "wet"; n++; }
+        if (!n) { G.say("Every bed on your farm is watered already: the golden handmaid has nothing to do."); return true; }
+        const f = this.scene.key === "Farm" ? this as unknown as FarmScene : null; if (f) for (const k of Object.keys(G.data.ground)) { const [x, y] = k.split(",").map(Number); f.setGround(x, y, "wet"); }
+        G.say(`"I'll see to it," says the golden handmaid, and goes. ${n} beds watered on your farm.`); break; }
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
       default: return false;

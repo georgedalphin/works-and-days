@@ -515,6 +515,38 @@ export function makeTextures(scene: Phaser.Scene) {
     for (const [x, h] of [[3, 14], [11, 11], [19, 15]] as [number, number][]) { px(c, x, 26 - h, 5, h, "#c4bcaa"); px(c, x, 26 - h, 5, 1, "#e0d8c6"); px(c, x + 1, 26 - h - 2, 3, 2, "#c4bcaa"); px(c, x + 1, 26 - h + 4, 3, 1, "#8a8270"); }
     px(c, 0, 26, 48, 2, "#8a8780"); for (let x = 0; x < 48; x += 6) px(c, x, 25, 4, 1, "#a49e91");
   });
+  // A cleft of the dead (Demeter's champion: Persephone's word), and a fire-vent of a burning mountain (Hephaestus'):
+  // the same split in the earth between two rocks, one breathing frost, the other breathing fire.
+  const cleft = (key: string, P: { ground: string[]; rock: [string, string, string]; slit: string[]; bloom: boolean; dust: string }) => canvasTex(scene, key, 48, 32, (c) => {
+    let sd = key.length * 977 + 13; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let i = 0; i < 160; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()), x = Math.round(24 + Math.cos(a) * d * 23), y = Math.round(24 + Math.sin(a) * d * 7); px(c, x, y, 1, 1, P.ground[Math.floor(r() * P.ground.length)]); }
+    px(c, 4, 29, 40, 2, "rgba(0,0,0,0.25)");
+    // the split: widest at its mouth, narrowing as it goes back into the hill, a band of shade at each lip
+    for (let y = 12; y <= 28; y++) {
+      const t = (y - 12) / 16, half = Math.round(1 + t * 5 + (y % 3 === 0 ? 1 : 0)), cx = 24 + (y % 4 < 2 ? 0 : 1);
+      px(c, cx - half - 1, y, 2 * half + 2, 1, P.slit[P.slit.length - 1]);
+      for (let k = 0; k < P.slit.length - 1; k++) { const w = Math.max(0, half - k * 2); if (w) px(c, cx - w, y, 2 * w, 1, P.slit[k]); }
+    }
+    // the rocks on either side
+    const rock = (x: number, y: number, w: number, h: number, lean: number) => { /* a rough boulder: rounded at the top, broad at the foot, lit from the upper left */
+      for (let j = 0; j < h; j++) {
+        const t = j / h, inset = t < 0.4 ? Math.round(Math.pow(1 - t / 0.4, 1.6) * w * 0.38) : t > 0.88 ? 1 : 0, l = x + inset + (t < 0.4 ? lean : 0), wd = w - 2 * inset;
+        px(c, l, y + j, wd, 1, P.rock[1]);
+        px(c, l, y + j, Math.max(1, Math.round(wd * (t < 0.3 ? 0.6 : 0.3))), 1, P.rock[0]);
+        px(c, l + wd - Math.max(1, Math.round(wd * 0.25)), y + j, Math.max(1, Math.round(wd * 0.25)), 1, P.rock[2]);
+      }
+      px(c, x + 1, y + h - 1, w - 2, 1, P.rock[2]); px(c, x + Math.round(w * 0.45), y + Math.round(h * 0.45), 2, 1, P.rock[2]); px(c, x + Math.round(w * 0.3), y + Math.round(h * 0.7), 3, 1, P.rock[2]);
+    };
+    rock(6, 9, 14, 20, 1); rock(29, 11, 13, 18, -1); rock(1, 21, 8, 8, 0); rock(39, 22, 7, 7, 0);
+    if (P.bloom) for (const [x, y] of [[10, 22], [36, 25], [15, 27], [42, 18]] as [number, number][]) { // asphodel, the flower of the dead
+      px(c, x, y - 5, 1, 5, "#7a8a5a"); px(c, x - 1, y - 7, 3, 1, "#f0ece0"); px(c, x, y - 8, 1, 3, "#f0ece0"); px(c, x, y - 7, 1, 1, "#c8a0a8");
+    }
+    for (const [x, y] of [[20, 29], [27, 30], [33, 28]] as [number, number][]) px(c, x, y, 2, 1, P.dust);
+  });
+  // Talos, the bronze man Hephaestus made: a figure all of bronze (Hephaestus' champion).
+  if (!scene.textures.exists("talos")) makeFigureTexture(scene, "talos", { tunic: "#b8903a", hair: "#7a5a22", skin: "#c89a40" }, { beard: true });
+  cleft("cleft_dead", { ground: ["#d8e4ec", "#c4d4de", "#eef4f8", "#a8b8c4"], rock: ["#8a8890", "#6c6a72", "#48464e"], slit: ["#050308", "#0e0a14", "#1c1826", "#2e2a38"], bloom: true, dust: "#e8e0d0" });
+  cleft("firevent", { ground: ["#4a3a30", "#3a2c24", "#d8c040", "#5a4636"], rock: ["#5a4a42", "#3a2e2a", "#241c1a"], slit: ["#fff0a0", "#ffc040", "#e86020", "#8a2010"], bloom: false, dust: "#d8c040" });
   // A ripple on water: three frames, a ring of pixels spreading.
   if (!scene.textures.exists("ripple")) {
     const t = scene.textures.createCanvas("ripple", 42, 8)!, c = t.getContext();
@@ -2098,6 +2130,8 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
     case "Sandals": for (const x of [2, 9]) { px(c, o + x, 5, 5, 10, "#8a6440"); px(c, o + x + 1, 7, 3, 1, "#4a3220"); px(c, o + x + 1, 10, 3, 1, "#4a3220"); } return true;
     case "LoveRibbon": px(c, o + 3, 6, 10, 2, "#c8303a"); px(c, o + 6, 4, 4, 6, "#c8303a"); px(c, o + 7, 5, 2, 4, "#e85a5a"); px(c, o + 5, 10, 2, 5, "#c8303a"); px(c, o + 9, 10, 2, 5, "#a82030"); return true;
     case "LoveToken": px(c, o + 7, 3, 2, 11, "#6a8a3a"); for (const [x, y] of [[5, 4], [9, 5], [5, 7], [9, 8], [6, 10]] as [number, number][]) px(c, o + x, y, 2, 1, "#8aa84a"); px(c, o + 5, 11, 6, 2, "#c8303a"); return true;
+    case "GoldenMaid": px(c, o + 6, 1, 4, 4, "#e8c040"); px(c, o + 6, 1, 4, 1, "#a87a20"); px(c, o + 5, 5, 6, 6, "#d8b030"); px(c, o + 4, 11, 8, 4, "#c8a028"); px(c, o + 6, 5, 1, 6, "#f8e080"); px(c, o + 7, 2, 1, 1, "#5a3a10"); px(c, o + 9, 2, 1, 1, "#5a3a10"); return true;
+    case "FireOre": px(c, o + 4, 6, 8, 6, "#8a2010"); px(c, o + 5, 5, 6, 8, "#c83818"); px(c, o + 6, 6, 4, 5, "#f08030"); px(c, o + 7, 7, 2, 2, "#ffe080"); return true;
     case "GoldenEar": px(c, o + 7, 6, 2, 9, "#c8a030"); for (let y = 2; y < 10; y += 2) { px(c, o + 5, y, 2, 2, "#f2d060"); px(c, o + 9, y + 1, 2, 2, "#e8c048"); } px(c, o + 7, 1, 2, 2, "#f2d060"); for (const x of [4, 11]) px(c, o + x, 0, 1, 4, "#e0c060"); return true;
     case "PersephoneSeed": px(c, o + 6, 6, 4, 5, "#a01828"); px(c, o + 7, 5, 2, 7, "#a01828"); px(c, o + 7, 6, 1, 2, "#e05060"); return true;
     case "SilverQuiver": px(c, o + 5, 4, 6, 11, "#c8ccd4"); px(c, o + 5, 4, 1, 11, "#e8ecf2"); px(c, o + 10, 4, 1, 11, "#9aa0aa"); px(c, o + 5, 8, 6, 1, "#9aa0aa"); for (const x of [6, 8, 10]) { px(c, o + x - 1, 1, 1, 4, "#8a6440"); px(c, o + x - 1, 1, 2, 1, "#e8ecf2"); } return true;

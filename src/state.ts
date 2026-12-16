@@ -1364,6 +1364,7 @@ export class GameState {
       this.data.orders = [];
     }
     for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "wet") this.data.ground[k] = "tilled";
+    if (this.data.champ?.Hephaestus?.home) { let n = 0; for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "tilled") { this.data.ground[k] = "wet"; n++; } if (n) notes.push("Before you were up, your golden handmaid went down the furrows with the jar: every bed is watered."); }
     // The new day's weather. Rain waters every tilled bed for you.
     this.data.weather = this.data.nextWeather ?? rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));
     this.data.nextWeather = this.data.forecast?.shift() ?? rollWeather(this.month.season, 1 + Math.floor(Math.random() * 12));

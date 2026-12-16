@@ -20,6 +20,8 @@ export interface ChampStep extends KitStep {
   slay?: { kind: string; name: string; hp: number; n?: number; tint?: number; save?: string; saveName?: string };
   /** What's brought must be at least this good (2 fine, 3 excellent). */
   minQ?: number;
+  /** A place drawn there, beside the step's sprite ("cleft_dead", "firevent"): it breathes frost or embers. */
+  prop?: string;
 }
 export interface ChampTrial { title: string; favor: number; steps: ChampStep[]; end: string }
 export interface ChampGift { id: string; name: string; greek: string; desc: string; carry: string; home: string }
@@ -188,7 +190,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
           { at: "shrine", label: "Pray to Demeter for her third trial", hint: "Demeter's third trial: pray at the village shrine by night.", when: "night",
             text: `The altar flame burns blue. You see torches coming toward you down a long dark road, two of them, and the woman who carries them has three faces: Hecate, who heard the girl scream. "There is a cleft," says Hecate's voice, "{dist} stadia {dir} of here, where the earth breathes cold, and the dead go down. Go there by night. Call to the Queen below. Her mother has a word for her." The torches go out.`,
             far: [5, 7] },
-          { at: "wild", label: "Call down to Persephone", hint: "Go by night to the cleft of the dead, {dist} stadia {dir} of home, with an armful of wheat for the Queen below (3 wheat), and call to her (Pneuma).", when: "night", sprite: "folk:adult:f:#b8b8e0",
+          { at: "wild", label: "Call down to Persephone", hint: "Go by night to the cleft of the dead, {dist} stadia {dir} of home, with an armful of wheat for the Queen below (3 wheat), and call to her (Pneuma).", when: "night", sprite: "folk:adult:f:#b8b8e0", prop: "cleft_dead",
             bring: [["Wheat", 3]], check: { arete: "Pneuma", bouts: true, hurt: 2, fail: "Only the cold answers, out of the cleft: a cold that gets into your bones. (Vitality −2) Come back another night." },
             arrive: "The ground opens in a dark cleft between two rocks, and cold breathes out of it, and the grass around it is white with frost in summer.",
             text: `A woman rises out of the dark, pale as a root that has never seen the sun, crowned, with asphodel in her hair: {pName}, Queen of the dead. She takes the wheat from you and holds it against her face. "It smells of her," she says. "Tell my mother I'm well. Tell her I'll come up when the swallows come. Tell her..." She presses something into your hand: a single pomegranate seed, red as a drop of blood. "Tell her I'm sorry. I ate them because I was hungry. Take her this, at dawn."`,
@@ -201,6 +203,48 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Carried, once a day it ripens the growing crop nearest you, there and then.",
       home: "Set at your altar, your fields never sicken: a crop of yours can still dry out, but never wither from neglect of tending." },
     epiphany: `You wake at dawn to the smell of bread baking, though no one is baking it, and go out. Every crop on your farm is standing taller than it did last night, and in the middle of your field, among the furrows, a tall woman with barley-colored hair is kneeling with her hands in the soil. "Champion," Demeter says, without looking up. "Here." She holds out an ear of wheat, and as you take it, it's gold. "My daughter sends her love. So do I. Feed them, all of them, as long as you live."`,
+  },
+
+  Hephaestus: {
+    god: "Hephaestus", rival: "Ares", title: "Champion of Hephaestus",
+    calling: `You dream of a forge so deep under a mountain that the fire in it is older than the gods. A broad-shouldered man works at the anvil, sweating, his twisted legs braced in iron, and every blow of his hammer is a heartbeat. He doesn't stop to look at you. "Good hands," he says, to the iron. "Slow. Careful. I could use those." You wake to the smell of hot metal, with your palms tingling. (Hephaestus has marked you as a possible champion. His trials begin with Lykos at the smithy: see your quests, O.)`,
+    trials: [
+      { title: "A gift for Thetis", favor: 6, end: `You set the brooch on a sea-rock and step back. A wave comes in, higher than the others, and when it goes out a hand comes with it, silver to the wrist, and takes the brooch, and is gone. Out beyond the breakers something flashes in the sun like a turned fish. That night you dream of the lame god again, and this time he looks up from his anvil. "She wore it," he says, and his face does something unaccustomed. "She'll wear it. Good."`,
+        steps: [
+          { at: "talk", who: "lykos", label: "Ask Lykos about the lame god", hint: "Hephaestus' first trial: ask Lykos at the smithy about the god of the forge.",
+            text: `Lykos sets his hammer down. "When he was born, his mother Hera saw his crooked legs and threw him off Olympus. He fell for a day into the sea. Thetis and Eurynome caught him, and hid him nine years in a cave under the waves, and he made them brooches and chains and cups, the first things he ever made." He looks at you sidelong. "A smith who wants his notice makes something fine and gives it back to the sea, for Thetis. A bronze fibula, the best you can make: excellent work, no less. Leave it on a sea-rock, on any shore three stadia or more from here."` },
+          { at: "coast", label: "Leave the brooch on the sea-rock for Thetis", hint: "Forge an excellent bronze fibula (at a forge, with a fine Techne roll) and leave it on a sea-rock on any shore three stadia or more from home.",
+            bring: [["Fibula", 1]], minQ: 3, text: "" },
+        ] },
+      { title: "Fire from the mountain", favor: 8, end: `The fire-ore goes into Lykos' furnace and the coals go white, then blue, then a color you have no word for, and the whole smithy rings like a struck bell. Lykos drops his tongs. A broad, sooty man with crooked legs is standing at the anvil, where Lykos was, smiling at the work in a way that makes his ugly face handsome. "There," says Hephaestus. "That's my fire. You fetched it well." He wipes his hands, and goes out through the wall.`,
+        steps: [
+          { at: "shrine", label: "Pray to Hephaestus for his second trial", hint: "Hephaestus' second trial: pray at the village shrine by night.", when: "night",
+            text: `The altar's flame gutters, and in it you see the forge under the mountain, cold, and the one-eyed smiths sitting idle at the bellows. The god's fire has gone out. But there is a place, {dist} stadia {dir}, where the mountain's fire still breathes up out of the rock: fetch him some, the ore that grows in it. Bring clay to carry it in.`,
+            far: [4, 6] },
+          { at: "wild", label: "Draw fire-ore from the vent (Kratos)", hint: "Go to the burning vent {dist} stadia {dir} of home with 2 clay for a crucible, and draw out fire-ore (Kratos).", prop: "firevent",
+            bring: [["Clay", 2]], check: { arete: "Kratos", bouts: true, hurt: 3, fail: "The heat drives you back with your eyebrows smoking. (Vitality −3) Try again another day.", lose: false },
+            arrive: "The ground is hot underfoot. Between two black rocks the earth is split, and the split glows, and the air above it shakes.",
+            text: `You shape a crucible from the clay right there, and reach in with it, into heat like the inside of the sun, and pull out a lump of ore that glows on its own, red and gold, like a coal that will never go out.`,
+            give: "FireOre" },
+          { at: "talk", who: "lykos", label: "Bring the fire-ore to Lykos' forge", hint: "Bring the fire-ore and 2 copper to Lykos at the smithy, and work it there with him (Techne).",
+            bring: [["FireOre", 1], ["Copper", 2]], check: { arete: "Techne", ex: "armorsmith", bouts: true, fail: "The ore cracks the mold, and the bronze runs everywhere but where you want it. Lykos swears. Try again another day: the fire-ore isn't spent." },
+            text: "" },
+        ] },
+      { title: "The bronze man", favor: 10, end: `Talos stands a long moment with the golden ichor running out of his heel. Then he kneels, slowly, the way an old man kneels, and the light goes out of his eyes, and he is only bronze. The ground shakes, once. When you look up, Hephaestus is there, his hand on the bronze head. "I made him to guard Crete," he says. "I made him well. I didn't make him to stop." He looks at you. "Medea did this once. She used a spell. You used your hands. I like yours better."`,
+        steps: [
+          { at: "shrine", label: "Pray to Hephaestus for his third trial", hint: "Hephaestus' third trial: pray at the village shrine.",
+            text: `In the altar's smoke you see a man all of bronze, heavy as a hill, striding over the hills {dist} stadia {dir}, tearing up boulders and throwing them at anything that moves. Talos, whom Hephaestus made to walk the shores of Crete three times a day. His maker's voice is heavy. "He's walked off his island, and he won't stop. One vein runs through him, neck to heel, stopped at the ankle with a bronze nail. Draw the nail, and let him rest."`,
+            far: [5, 7] },
+          { at: "wild", label: "Stop the bronze man", hint: "Find Talos, {dist} stadia {dir} of home, and draw the bronze nail from his ankle (come at him from behind, or while he's off balance).",
+            slay: { kind: "talos", name: "Talos", hp: 1, tint: 0xffffff }, trail: "hoofprint", trailWords: "Footprints in the rock itself, a man's shape but deep as a plough-furrow, and boulders torn out of the ground.",
+            arrive: "The earth shakes with each step. A man of bronze, eyes like coals, turns toward you, and lifts a boulder. At his heel something glints: the nail.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "GoldenMaid", name: "The golden handmaid", greek: "chryseie therapaina", desc: "A maiden of gold, made by Hephaestus like the ones who help him walk: she thinks, and speaks a little, and works without tiring.",
+      carry: "With you, once a day, she'll go and water every tilled bed on your farm, wherever you are.",
+      home: "Set at your altar, she lives on your farm and waters every bed each morning before you wake." },
+    epiphany: `You wake to the sound of someone working: a light, quick sound, metal on stone. At your hearth a young woman is sweeping the ashes, and when she turns, her face is gold, and her eyes are gold, and she smiles. Behind her, leaning in your doorway with the sun behind him, is the lame god. "She's yours," says Hephaestus. "I made two to help me walk. I made her for you. Champion." He limps away down your path, and every bit of bronze in your house rings softly as he goes.`,
   },
 };
 
@@ -238,5 +282,6 @@ export function champDawn(G: GameState): string[] {
 ITEMS.LoveRibbon = { id: "LoveRibbon", name: "Lover's ribbon", kind: "find", desc: "A red ribbon, a little frayed, given to carry to a beloved." };
 ITEMS.LoveToken = { id: "LoveToken", name: "Love token", kind: "find", desc: "A sprig of thyme bound with a red ribbon: a beloved's answer." };
 for (const def of Object.values(CHAMPIONS)) ITEMS[def.gift.id] = { id: def.gift.id, name: def.gift.name, greek: def.gift.greek, kind: "find", value: 0, desc: `${def.gift.desc} ${def.gift.carry} ${def.gift.home}` };
+ITEMS.FireOre = { id: "FireOre", name: "Fire-ore", kind: "find", desc: "A lump of ore that glows red and gold on its own, from the mountain's fire, like a coal that will never go out." };
 ITEMS.PersephoneSeed = { id: "PersephoneSeed", name: "Pomegranate seed", kind: "find", desc: "A single seed, red as a drop of blood, from the Queen of the dead, for her mother." };
-export const CHAMP_ICON_IDS = ["LoveRibbon", "LoveToken", "PersephoneSeed", ...Object.values(CHAMPIONS).map((d) => d.gift.id)];
+export const CHAMP_ICON_IDS = ["LoveRibbon", "LoveToken", "PersephoneSeed", "FireOre", ...Object.values(CHAMPIONS).map((d) => d.gift.id)];
