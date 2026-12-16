@@ -1533,6 +1533,39 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 34, 6, 2, 22, "#6b4a2b"); px(c, 31, 8, 9, 1, "#8a5f35"); px(c, 37, 6, 1, 14, "#8a5f35"); px(c, 38, 7, 1, 12, "#e9e1cf"); px(c, 32, 9, 1, 12, "#8a6a4a"); px(c, 32, 8, 1, 1, "#c8c0b0"); // a rack: a bow and a spear
     px(c, 38, 24, 8, 3, "#5a5248"); px(c, 39, 22, 2, 2, "#8a5f35"); px(c, 43, 22, 2, 2, "#8a5f35"); px(c, 40, 19, 4, 4, "#e8742a"); px(c, 41, 17, 2, 3, "#f2c14e"); // the fire
   });
+  // The centaurs' glade (Dec 15): great oaks bent and woven, living, into a green hall; hides between the trunks, a rack of bows and spears, a spring under the roots.
+  canvasTex(scene, "lair_glade", 56, 40, (c) => {
+    px(c, 2, 36, 52, 4, "rgba(0,0,0,0.2)");
+    for (const x of [4, 48]) { px(c, x, 10, 5, 28, "#5a4430"); px(c, x + 1, 12, 1, 24, "#6e5640"); px(c, x + 3, 16, 1, 6, "#4a3624"); } // the two great trunks
+    px(c, 6, 6, 44, 6, "#4a3624"); px(c, 10, 4, 36, 3, "#5a4430"); // the bent boughs, woven overhead
+    for (const [x, y, w, h] of [[0, 0, 22, 9], [18, 0, 20, 6], [34, 0, 22, 9], [2, 7, 10, 6], [44, 7, 12, 6]]) px(c, x, y, w, h, "#3e6a2a");
+    for (const [x, y] of [[4, 2], [12, 1], [22, 2], [30, 1], [40, 3], [50, 2], [7, 9], [47, 9]]) px(c, x, y, 3, 2, "#5e8a3a"); // the leaves' light
+    px(c, 10, 12, 36, 24, "#2e2418"); // the dim hall
+    px(c, 12, 14, 9, 14, "#a88a5a"); px(c, 13, 15, 7, 1, "#c8a878"); px(c, 14, 20, 3, 2, "#8a6a42"); // a hide hung up
+    px(c, 36, 14, 8, 12, "#8a6a42"); px(c, 37, 15, 6, 1, "#a88a5a");
+    px(c, 24, 16, 1, 18, "#6b4a2b"); px(c, 23, 17, 5, 1, "#8a5f35"); px(c, 26, 16, 1, 12, "#e9e1cf"); px(c, 29, 15, 1, 19, "#6b4a2b"); px(c, 29, 14, 1, 2, "#c8c0b0"); // the rack: a bow and a spear
+    px(c, 20, 34, 16, 3, "#4a7a9a"); px(c, 22, 34, 6, 1, "#9ac8e0"); px(c, 18, 33, 2, 3, "#5a4430"); px(c, 36, 33, 2, 3, "#5a4430"); // the spring under the roots
+    px(c, 10, 36, 36, 1, "#4a3624");
+  });
+  // A centauride: a chestnut mare's body, long dark hair, a fillet of flowers; a bow like her brothers'.
+  const cnd = canvasTex(scene, "centauride", 48, 24, (c) => {
+    for (const o of [0, 24]) { const f = o ? 1 : 0, H = "#9a5a30", D = "#5a3418";
+      px(c, o + 3, 21, 18, 3, "rgba(0,0,0,0.25)");
+      px(c, o + 2, 11, 14, 7, H); px(c, o + 1, 12, 2, 4, D); px(c, o + 0, 13, 2, 7, D);
+      for (const [x, k] of [[3, f], [6, -f], [12, -f], [15, f]] as [number, number][]) px(c, o + x + k, 18, 2, 4, D);
+      px(c, o + 13, 4, 6, 8, "#d8a070"); px(c, o + 14, 0, 4, 4, "#d8a070"); px(c, o + 13, 0, 6, 1, "#2a1810"); px(c, o + 12, 1, 2, 8, "#2a1810"); // long hair down her back
+      px(c, o + 17, 2, 1, 1, "#1a1210"); px(c, o + 14, 0, 4, 1, "#e8a0b0"); // eye, a fillet of flowers
+      px(c, o + 13, 7, 6, 3, "#c8b890"); // a short chiton
+      px(c, o + 19, 3 + f, 1, 10, "#8a5f35"); px(c, o + 20, 4 + f, 1, 8, "#e9e1cf");
+    }
+  });
+  cnd.add(0, 0, 0, 0, 24, 24); cnd.add(1, 0, 24, 0, 24, 24);
+  // Inside the satyrs' den: garlands hung on the rock, and the heap of other people's things.
+  canvasTex(scene, "den_garland", 20, 8, (c) => { for (let i = 0; i < 20; i++) px(c, i, 2 + Math.round(Math.sin(i * 0.5) * 2), 1, 2, i % 3 ? "#5e7f34" : "#c8a040"); px(c, 4, 5, 2, 2, "#d86a8a"); px(c, 13, 4, 2, 2, "#e8d060"); });
+  canvasTex(scene, "den_heap", 24, 14, (c) => {
+    px(c, 1, 12, 22, 2, "rgba(0,0,0,0.25)"); px(c, 2, 6, 20, 7, "#6b4a2b"); px(c, 5, 3, 13, 4, "#7a5a3a");
+    px(c, 6, 5, 3, 3, "#9c5532"); px(c, 12, 2, 2, 4, "#c8a050"); px(c, 16, 6, 4, 2, "#a8a8a0"); px(c, 3, 9, 4, 2, "#e9e1cf"); px(c, 10, 8, 2, 2, "#f2c14e"); px(c, 18, 9, 3, 2, "#5a6a8a");
+  });
   canvasTex(scene, "lair_den", 40, 32, (c) => {
     px(c, 0, 8, 40, 24, "#8a7a68"); px(c, 3, 3, 34, 7, "#9a8a76"); px(c, 9, 0, 22, 4, "#a49482");
     px(c, 11, 10, 18, 22, "#1a1410"); px(c, 13, 8, 14, 3, "#1a1410");

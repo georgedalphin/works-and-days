@@ -5,6 +5,7 @@ import { th, thUse, newThaum } from "./thaumata";
 import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { KEEP_EX } from "./threadkit";
 import { dreamFor } from "./dreams";
+import { SATYR_GIFTS } from "./wildfolk";
 import { WEARS, wears, RECIPES_MADE } from "./wear";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
@@ -98,7 +99,7 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   /** A lair of the wild folk (wildfolk.ts), rolled once. */
   /** A nymph who lives here (rolled once: null means none). */
   nymph?: import("./nymphs").NymphRec | null;
-  lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string; folk?: import("./wildfolk").FolkRec[] } | null;
+  lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string; folk?: import("./wildfolk").FolkRec[]; /** the day the satyrs had wine, or the centaurs did (wildfolk.ts KIN) */ wineDay?: number } | null;
   /** Roads through this screen (the sides whose gaps carry a track), a crossroads where three or more meet, a graveyard, a shrine. */
   /** The landmark: what has been taken from it this season, and whether its cache has been searched. */
   lmTook?: Record<number, string>; lmCache?: string; lmSeen?: boolean; boatRolled?: boolean;
@@ -467,7 +468,7 @@ export function cartValue(goods: { id: string; qty: number; q?: number }[], herm
 }
 
 /** A little cave off a landmark (a beast's den, a hollow, an old working): who lies up in it, and where you came in. */
-export interface HollowRec { kind: "den" | "hollow" | "mine"; beasts?: [string, number]; out: [number, number]; empty?: number; name: string }
+export interface HollowRec { kind: "den" | "hollow" | "mine" | "satyrs"; beasts?: [string, number]; out: [number, number]; empty?: number; name: string; /** the satyrs' den: its wild screen (the lair's record) */ lair?: string }
 
 export class GameState {
   data: SaveData;
@@ -1226,6 +1227,19 @@ export class GameState {
         const g: Record<string, [string, number, string]> = { dryad: ["Honey", 1, "left honey from her tree's bees on the doorstep"], naiad: ["Milk", 1, "drew you the coldest water of the well, and a cup of milk beside it"], nereid: ["Salt", 1, "came up from the shore with sea salt in a shell"], oread: ["Thyme", 2, "brought wild thyme down from the hills at dawn"] };
         if (away) notes.push(`${f.name} is with her sisters in the sea today. The house smells faintly of salt.`);
         else { const [id, n, what] = g[f.nymph]; const left = this.addOrDrop(id, n); notes.push(`${f.name} ${what}: +${n} ${ITEMS[id].name.toLowerCase()}${left ? " (by your feet)" : ""}.`); }
+        continue;
+      }
+      if (f.wildkin) { // a satyr or centaur spouse: their own mornings, generous and not always tidy
+        this.heal(1);
+        const he = f.female ? "she" : "he", He = f.female ? "She" : "He";
+        if (f.wildkin === "satyr") {
+          if (Math.random() < 0.15 && this.count("Wine") > 0) { this.removeItem("Wine", 1); notes.push(`${f.name} found the wine you were keeping. ${He}'s asleep in the vines, smiling. (−1 wine)`); }
+          else if (Math.random() < 0.5) { const [id, n] = SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)]; const left = this.addOrDrop(id, n); notes.push(`${f.name} came home at dawn with something for you, and wouldn't say where from: +${n} ${ITEMS[id].name.toLowerCase()}${left ? " (by your feet)" : ""}.`); }
+          else notes.push(`${f.name} danced the sun up in the yard. The goats watched.`);
+        } else {
+          if (this.dayNumber % 2 === 0) { const left = this.addOrDrop("Meat", 1); notes.push(`${f.name} hunted the hills at first light and brought back meat: +1 meat${left ? " (by your feet)" : ""}.`); }
+          else notes.push(`${f.name} walked the bounds of the farm before dawn. Nothing came near that ${he} didn't know about.`);
+        }
         continue;
       }
       const c = f.chore ?? (f.role === "spouse" ? "hearth" : "trade");

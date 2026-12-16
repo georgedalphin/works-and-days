@@ -79,6 +79,8 @@ export const CENTAUR_SEEN: Record<CentaurMood, string> = {
 export type LairId = "grotto" | "camp" | "den" | "seacave";
 export interface LairDef {
   id: LairId; title: string; folk: string; god: string; terrains: number[]; coast?: boolean; tex: string; w: number; h: number;
+  /** Very rare, and only far out (RARE_LAIR_CHANCE, from RARE_LAIR_DEPTH stadia). */
+  rare?: boolean;
   first: string; // the arrival line, first time
   again: string;
   greet: string[]; // by rung (0..4)
@@ -94,17 +96,17 @@ export const LAIRS: Record<LairId, LairDef> = {
       "\"Friend of the grotto. We've told the springs about you.\"",
       "\"You are one of ours now, near enough. The woods will know you.\"",
     ] },
-  camp: { id: "camp", title: "A centaur camp", folk: "centaurs", god: "Poseidon", terrains: [2, 9, 10], tex: "lair_camp", w: 48, h: 32,
-    first: "Hides stretched over poles, a fire, bows and spears racked against a tree, and the smell of roasting meat: a centaur camp.",
-    again: "The centaur camp: smoke, hides and hoofprints.",
+  camp: { id: "camp", title: "The centaurs' glade", folk: "centaurs", god: "Poseidon", terrains: [2, 9], tex: "lair_glade", w: 56, h: 40, rare: true,
+    first: "Deep in the trees, a ring of great old oaks has been bent and woven, living, into a high green hall. Hides hang between the trunks, bows and spears are racked against the bark, and a spring runs out under the roots. Hoofprints everywhere: the centaurs' glade.",
+    again: "The centaurs' glade, under its woven oaks.",
     greet: [
       "The centaurs stop what they're doing and look at you, hands near their bows. \"Two-legs. What do you want here?\"",
-      "\"The two-legs who brought wine. Sit by the fire, then.\"",
+      "\"The two-legs who brought gifts. Sit by the spring, then.\"",
       "\"Come, eat. Bring your bow; we'll see if you've learned anything.\"",
-      "\"Friend! The fire's yours as much as ours.\"",
+      "\"Friend! The glade is yours as much as ours.\"",
       "\"You ride with the herd now, in all but legs. Old Pholos says so, and he's never wrong.\"",
     ] },
-  den: { id: "den", title: "A satyrs' den", folk: "satyrs", god: "Dionysus", terrains: [1, 2, 4], tex: "lair_den", w: 40, h: 32,
+  den: { id: "den", title: "A satyrs' den", folk: "satyrs", god: "Dionysus", terrains: [1, 2, 4], tex: "lair_den", w: 40, h: 32, rare: true,
     first: "A cave mouth littered with broken jars and wilted garlands, and inside, snoring, giggling and a heap of things that clearly belong to other people: a satyrs' den.",
     again: "The satyrs' den, as loud as ever.",
     greet: [
@@ -126,8 +128,14 @@ export const LAIRS: Record<LairId, LairDef> = {
     ] },
 };
 export const LAIR_CHANCE = 0.05;
+/** The satyrs' den and the centaurs' glade: very rare, and only far out. */
+export const RARE_LAIR_CHANCE = 0.012, RARE_LAIR_DEPTH = 6;
 /** One of a lair's or revel's folk, known one by one (George, Dec 9): their own name and their own feeling for you. */
-export interface FolkRec { name: string; rel: number; met?: boolean; talkDay: number; giftDay: number; favorDay: number; kickAt?: number }
+export interface FolkRec {
+  name: string; rel: number; met?: boolean; talkDay: number; giftDay: number; favorDay: number; kickAt?: number;
+  /** Satyrs and centaurs (KIN): who they are, what they love (2), like (3) and hate (2), what they've let you know, when you last came, the day they went wild, their wedding. */
+  female?: boolean; loves?: string[]; likes?: string[]; hates?: string[]; told?: number; known?: string[]; sawDay?: number; wildDay?: number; courtDay?: number; wed?: boolean; slain?: boolean;
+}
 /** A satyr this sore at you dances at you and kicks out wildly; a nymph this hurt turns her back. */
 export const WILD_REL = -3, FOLK_FRIEND = 3;
 export const folkWord = (rel: number) => rel <= WILD_REL ? "furious with you" : rel < 0 ? "cool toward you" : rel >= 6 ? "fond of you" : rel >= FOLK_FRIEND ? "friendly" : rel >= 1 ? "warming to you" : "a stranger";
@@ -180,3 +188,61 @@ L("triton", "Triton", "a fish-tailed man with a horn", "Coastal Waters", "Poseid
   "Poseidon's son's kin; the conch blown calms or raises the waves",
   "Proud and boisterous: they race and wrestle in the surf. One caught in a net will remember who freed him.",
   "His race: Aiolos d12 ≤ Aiolos + 1. Freeing one from a net (a knife, or Kratos) earns Poseidon +2 and Kleos.");
+
+// ---------------------------------------------------------------- satyrs and centaurs, one by one (Dec 15)
+/**
+ * The satyrs of a den and the centaurs of a glade can be befriended one by one, and courted like the nymphs: each has
+ * things they love, like and can't bear, and their own better and worse times. But they are quick to anger. A hated
+ * gift, a bad word, neglect while you're courting, wine for a centaur: and when really angry they go wild and come at
+ * you (a satyr dances at you kicking; a centaur charges). At the end, with their god's favor, one may come home with you.
+ */
+export type KinKind = "satyr" | "centaur";
+export interface KinDef {
+  god: string; lovePool: string[]; likePool: string[]; hatePool: string[];
+  /** What they say, by mood: 0 stranger, 1 friendly, 2 fond, 3 dear (courting), 4 wed. */
+  lines: string[][];
+  /** What you bring to ask: the wedding gift. */
+  wed: [string, number][];
+}
+export const KIN: Record<KinKind, KinDef> = {
+  satyr: {
+    god: "Dionysus",
+    lovePool: ["Wine", "Must", "Syrinx", "Aulos", "Figs", "Honey", "WildGrapes", "Ivy"],
+    likePool: ["Grapes", "Bread", "Cheese", "Dates", "Plum", "Flowers", "Garland", "Mushrooms", "Thyme", "Cornel"],
+    hatePool: ["Laurel", "Salt", "Milk", "Squill"],
+    lines: [
+      ["{He} stops mid-hop and looks you over, nose twitching, ready to bolt or bite.", "{He} watches you sidelong from behind a broken jar, grinning, and doesn't say anything."],
+      ["\"Ha! You again. Good. Did you bring anything?\"", "{He} slings an arm round your neck. \"Friend! What's the news? Is it about wine?\""],
+      ["\"There you are! I kept you a cup. Well. I kept you a cup, and then I drank it, but I thought about you while I did.\"", "{He} goes a bit shy, which on a satyr looks like being stung by a bee. \"I'm glad you came.\""],
+      ["\"I made you a song. It's mostly about your knees. Don't laugh.\"", "\"When you're away the wine tastes of nothing. I checked. All of it.\""],
+      ["\"Home! Is there wine? There's always wine, I put it there.\"", "\"Dance with me. Go on. No one's watching but the goats.\""],
+    ],
+    wed: [["Garland", 1], ["Wine", 2]],
+  },
+  centaur: {
+    god: "Poseidon",
+    lovePool: ["Meat", "Arrow", "Antler", "Honey", "Dittany", "OakLeaves", "dish_venison", "LionPelt"],
+    likePool: ["Bread", "Figs", "Hide", "Yarrow", "Thyme", "Feather", "Cheese", "Dates", "Laurel", "Olives"],
+    hatePool: ["Torch", "Salt", "Sling", "Cestus"],
+    lines: [
+      ["{He} looks down at you from a great height, tail switching, one hand on {his} bow.", "{He} stamps once, not quite a threat, and waits for you to say why you've come."],
+      ["\"The two-legs. You walk softly enough, for a creature with so few feet.\"", "{He} gives you a short nod: among centaurs, a warm welcome."],
+      ["\"Walk with me a little. I'll keep to your pace.\"", "\"The herd talks about you. I told them to stop. Then I talked about you.\""],
+      ["\"I've watched you shoot. You could be good, with someone to teach you. With me.\"", "{He} lays {his} hand on your shoulder, warm and heavy as a horse's neck. \"Stay till the stars come out.\""],
+      ["\"The paddock is too small, and I don't mind. Come and walk with me.\"", "\"I hunted at dawn. There's meat. There's always meat, now.\""],
+    ],
+    wed: [["Garland", 1], ["Meat", 2]],
+  },
+};
+/** Hearts: friendly from 3, fond from 6, dear (courting) from 9, and at 12 they may come home with you. */
+export const KIN_FRIEND = 3, KIN_FOND = 6, KIN_DEAR = 9, KIN_WED = 12, KIN_WED_FAVOR = 6;
+export const kinMood = (rel: number, wed?: boolean) => (wed ? 4 : rel >= KIN_DEAR ? 3 : rel >= KIN_FOND ? 2 : rel >= KIN_FRIEND ? 1 : 0);
+export const kinWord = (rel: number) => rel <= WILD_REL ? "wild with rage at you" : rel < 0 ? "angry with you" : rel >= KIN_DEAR ? "dear to you" : rel >= KIN_FOND ? "fond of you" : rel >= KIN_FRIEND ? "friendly" : rel >= 1 ? "warming to you" : "a stranger";
+/** A satyr's or centaur's own tastes, drawn once from their kind's lists. */
+export function kinTastes(fr: FolkRec, kind: KinKind, seed: number) {
+  if (fr.loves) return;
+  let s = (seed ^ [...fr.name].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)) >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const draw = (pool: string[], n: number) => { const p = [...pool], out: string[] = []; while (out.length < n && p.length) out.push(p.splice(Math.floor(r() * p.length), 1)[0]); return out; };
+  const K = KIN[kind]; fr.loves = draw(K.lovePool, 2); fr.likes = draw(K.likePool, 3); fr.hates = draw(K.hatePool, 2); fr.told ??= 0; fr.known ??= [];
+}
+export const CENTAURIDE_NAMES = ["Hylonome", "Okyrhoe", "Melanippe", "Hippe", "Chariklo", "Euippe"];

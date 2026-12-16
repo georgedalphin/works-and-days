@@ -73,6 +73,7 @@ import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES } from "./mythborn";
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
 import { rollPlace, PLACES } from "./places";
 import { NYMPHS, NYMPH_CHANCE, NYMPH_HINT, AT_EASE, PLEASED, DEAR, WED_HEART, WED_FAVOR, LOVE_GAIN, LIKE_GAIN, HATE_LOSS, likeHint, newNymph, heartWord, moodOf as nymphMood, lures, elusive, NYMPH_SEE, NYMPH_SEEN, NYMPH_SHY, NYMPH_VANISH, type NymphRec, type NymphKind } from "./nymphs";
+import { KIN, KIN_FRIEND, KIN_FOND, KIN_DEAR, KIN_WED, KIN_WED_FAVOR, kinMood, kinWord, kinTastes, CENTAURIDE_NAMES, RARE_LAIR_CHANCE, RARE_LAIR_DEPTH, type KinKind } from "./wildfolk";
 import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, WILD_REL, FOLK_FRIEND, folkWord, folkNames, type FolkRec, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
@@ -1497,7 +1498,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
-    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); G.witnessed = () => this.witnessNear() || ((this.scene.key === "Farm" || this.scene.key === "House") && G.hasFine("PrizeTripod")); this.mates = []; this.matesDone = false; this.kin = []; this.kinDone = false; this.growAsked = false; this.bodies = []; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
+    this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); G.witnessed = () => this.witnessNear() || ((this.scene.key === "Farm" || this.scene.key === "House") && G.hasFine("PrizeTripod")); this.mates = []; this.matesDone = false; this.kin = []; this.kinDone = false; this.growAsked = false; this.bodies = []; this.kinFolk = []; this.curLair = undefined; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
     this.focusGlow = this.add.image(0, 0, "focusGlow").setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(99980);
     this.focusMarks = this.add.graphics().setDepth(99981);
@@ -6366,6 +6367,247 @@ abstract class PlayScene extends Phaser.Scene {
     opts.push({ label: "Not yet", fn: () => onNo() });
     u.showTalk(fr.name, `${fr.title} · your sworn friend`, `"You've done more for me than anyone. If you want me, I'm yours. What would you have me do?"`, opts);
   }
+  /** At a lair: gifts and help make you welcome over separate days (like the Mythborn's rungs); welcome brings its own goods. */
+  visitLair(said?: string) {
+    const lair = this.curLair; if (!lair) return;
+    const u = ui(this), def = LAIRS[lair.id], today = G.dayNumber, rung = lairRung(lair.rel), d12 = () => 1 + Math.floor(Math.random() * 12);
+    const kind = lair.id === "grotto" ? "nymph" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "merfolk";
+    const away = (lair.id === "grotto" || lair.id === "seacave") && !G.isDay;
+    if (away) { G.say(lair.id === "grotto" ? "The grotto is dark and still. The nymphs keep the daylight hours." : "Only the sea booms in the cave tonight. The Nereids are out in the deep."); return; }
+    const next = LAIR_DAYS[rung + 1];
+    const sub = `${poss(def.god)} folk · ${lair.name} · ${LAIR_RUNGS[rung]}${next ? ` (welcomed on ${lair.rel} of ${next} days for ${LAIR_RUNGS[rung + 1]})` : ""}`;
+    const welcome = (how: string) => {
+      const before = rung; lair.last = today; lair.rel++; G.note(`lair:${lair.id}`);
+      const after = lairRung(lair.rel); let note = "";
+      if (after > before) {
+        note = `\n\n${def.title.replace(/^(A|The) /, "The ")}: ${LAIR_RUNGS[after]}.`;
+        if (after === 1) note += ` They tell you a name: ${lair.name}.`;
+        if (after === 2) { const v = G.addFavor(def.god, 1, 8); note += ` They'll share what they have now. (${favorNow(def.god, v)})`; }
+        if (after === 3) note += " They'll teach you what they know.";
+        if (after === 4) { G.earn("Kleos", 1, `kin of the ${def.folk}`); const v = G.addFavor(def.god, 1, 10); note += ` (${favorNow(def.god, v)})`; }
+      }
+      this.visitLair(how + note);
+    };
+    const opts: { label: string; fn: () => void }[] = [];
+    const held = G.selectedItem;
+    if (lair.last !== today) {
+      if (held && LIKES[kind].includes(held.id)) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
+        G.removeItem(held.id, 1);
+        if (held.id === "Wine" && (kind === "satyr" || kind === "centaur")) { lair.rel++; welcome(`WINE! ${kind === "satyr" ? "The whole den roars" : "The centaurs stamp and cheer"}. It counts for two days of welcome.`); return; }
+        welcome(`You set down your ${ITEMS[held.id].name.toLowerCase()}. ${kind === "satyr" ? "It vanishes into the den in a moment." : kind === "centaur" ? "The eldest takes it with a nod." : "It is taken gravely, and passed from hand to hand."}`);
+      } });
+      const chk = { grotto: ["Pneuma", "Sit by the pool in silence (Pneuma)"], camp: ["Phoenix", "Ask to share their fire (Phoenix)"], den: ["Aiolos", "Join the carouse (Aiolos)"], seacave: ["Pneuma", "Sing to them from the rocks (Pneuma)"] }[lair.id];
+      opts.push({ label: chk[1], fn: () => {
+        const xk = { grotto: "", camp: "", den: "dance", seacave: "music" }[lair.id] ?? ""; if (xk) G.practice(xk, 2);
+        // The wild folk are hard to win: a good meeting needs a d12 of your Aretai less 1 (a little easier as they know you), and a bad one sets you back.
+        const a = (G.data.aretai[chk[0]] ?? 3) + (xk ? G.ex(xk) : 0), roll = d12(), need = a - 1 + Math.floor(rung / 2), odds = `(d12 ${roll}, needed 1–${need}${kind === "nymph" || kind === "satyr" ? `; badly over ${need + 5}` : ""})`;
+        if (roll > need + 5 && (kind === "nymph" || kind === "satyr")) { lair.last = today; lair.rel = Math.max(0, lair.rel - 1); const vic = lair.folk?.[Math.floor(Math.random() * (lair.folk?.length ?? 1))]; if (vic) vic.rel -= 2; this.visitLair(`${kind === "satyr" ? `It goes wrong: you knock over the wine, and ${vic?.name ?? "one of them"} takes it very personally.` : `It goes wrong: your thoughts are loud and clumsy, and ${vic?.name ?? "one of them"} shrinks from you.`} (The ${def.folk}: a day's welcome lost.) ${odds}`); return; }
+        if (roll <= need) welcome({ grotto: "You sit by the dripping water until you forget yourself. When you look up, they are sitting with you.", camp: "They make room by the fire, and you trade stories until the meat is done.", den: "You dance until the cave spins. They carry you out on their shoulders.", seacave: "Your song goes into the cave, and after a long while their voices come back with it." }[lair.id] + ` ${odds}`);
+        else { lair.last = today; if (lair.id === "den") G.addFatigue(12); this.visitLair({ grotto: `Your thoughts won't settle, and they go back into the dark. ${odds}`, camp: `"We don't share fire with strangers," the eldest says, and that's that. ${odds}`, den: `You fall over a jar and they laugh till they cry. (−12 Energy) ${odds}`, seacave: `Your voice cracks on the high note. The heads sink without a ripple. ${odds}` }[lair.id]); }
+      } });
+    }
+    if (rung >= 2 && lair.gift !== today) {
+      if (lair.id === "grotto") opts.push({ label: "Drink from the pool", fn: () => { lair.gift = today; G.heal(6); G.addFatigue(-20); this.visitLair("The water is so cold it aches, and it goes through you like light. (+6 Vitality, +20 Energy)"); } });
+      if (lair.id === "camp") {
+        opts.push({ label: "Shoot at their mark (Archery)", fn: () => {
+          lair.gift = today; const roll = d12(), need = Math.max(2, G.archery);
+          if (roll <= need) { G.practice("archery", 10, true); this.visitLair(`Your arrow stands in the knot of the mark, quivering. They stamp their hooves. "The two-legs can shoot!" (${give("Arrow", 5)}; archery +10; d12 ${roll}, needed 1–${need})`); }
+          else { G.practice("archery", 5, true); this.visitLair(`Wide. They show you what you did wrong, at length. (Archery +5; d12 ${roll}, needed 1–${need})`); }
+        } });
+        opts.push({ label: "Eat at their fire", fn: () => { lair.gift = today; G.addFatigue(-25); this.visitLair("Venison, charred outside and red within, and black bread from somewhere. (+25 Energy)"); } });
+      }
+      if (lair.id === "den") opts.push({ label: "Search the heap", fn: () => {
+        lair.gift = today; const heap = G.data.satyrHeap ?? [];
+        if (heap.length) { const it = heap.shift()!; this.visitLair(`Under a cracked cup and somebody's sandal: your own ${ITEMS[it].name.toLowerCase()}! "Oh, is that yours?" (${give(it, 1)})`); }
+        else { const finds: [string, number][] = [["OldCoin", 1], ["Figurine", 1], ["Amber", 1], ...SATYR_GIFTS]; const [it, n] = finds[Math.floor(Math.random() * finds.length)]; this.visitLair(`You dig through the heap. Most of it is junk; some of it is not. "Keep it! We don't know whose it was anyway." (${give(it, n)})`); }
+      } });
+      if (lair.id === "seacave") {
+        const goods = ["Wine", "Honey", "Bread"].filter((g) => G.count(g) > 0);
+        if (goods.length) opts.push({ label: `Trade them a ${ITEMS[goods[0]].name.toLowerCase()} for a gift of the sea`, fn: () => { lair.gift = today; G.removeItem(goods[0], 1); const [it, n] = SEA_GIFTS[Math.floor(Math.random() * SEA_GIFTS.length)]; this.visitLair(`They take it eagerly: there's no ${ITEMS[goods[0]].name.toLowerCase()} under the sea. (${give(it, n)})`); } });
+        opts.push({ label: "Listen to them sing", fn: () => { lair.gift = today; G.addFatigue(-30); this.visitLair("They sing of storms and calms and the halls of their father. You lose the afternoon, and don't miss it. (+30 Energy)"); } });
+      }
+    }
+    if (rung >= 3 && lair.id === "den" && G.data.arts.includes("panic") && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask them to teach you the god's dance", fn: () => {
+      G.data.arts.push("shapeshift"); G.practice("ritual", 10, true);
+      this.visitLair("They look at each other, and then they show you: the drum, the wine, a beast's skin over your shoulders, and the dance that goes on until you are not sure which of you is dancing. \"Under the full moon,\" one says. \"In the deep woods. Dionysus takes what he likes.\" (You learn the Shapeshifting Dance, a great art. Press R for the Arts. It costs Pathos and Hubris.)");
+    } });
+    if (rung >= 3 && !lair.taught) opts.push({ label: "Ask them to teach you", fn: () => {
+      lair.taught = true;
+      if (lair.id === "grotto") { const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 3); for (const h of hs) loreTo(h, 2); loreTo("dryad", 2); loreTo("oread", 2); loreTo("naiad", 2); this.visitLair(`They walk you through the woods and name every green thing, and tell you which of their sisters lives in which tree.${hs.length ? ` (${hs.map((h) => LORE[h].name).join(", ")}: Deep.)` : ""} (Dryad, oread, naiad: Deep.)`); }
+      else if (lair.id === "camp") { G.practice("archery", 40, true); const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 2); for (const h of hs) loreTo(h, 2); loreTo("centaur", 3); this.visitLair(`Old ${lair.name} teaches you as Chiron taught heroes: the bow, the herbs that close wounds, the stars that tell the seasons. (Archery +40${hs.length ? `; ${hs.map((h) => LORE[h].name).join(", ")}: Deep` : ""}; Centaur: Full.)`); }
+      else if (lair.id === "den") { if (!G.data.arts.includes("panic")) { G.data.arts.push("panic"); G.practice("ritual", 10, true); this.visitLair("They go very quiet. \"Pan's own trick,\" one whispers. \"When something hunts you in the wild, be the thing that hunts.\" (You learn Wild Panic. Press R for the Arts. It costs Hubris.)"); } else { const got = give("Syrinx", 1); loreTo("satyr", 3); this.visitLair(`They teach you the reed-cutter's craft and the satyrs' tunes, and give you pipes to play them on. (${got}; Satyr: Full.)`); } }
+      else { loreTo("nereid", 3); loreTo("triton", 3); const v = G.addFavor("Poseidon", 1, 10); this.visitLair(`They teach you the sea's moods, the currents and the signs of a storm, and the names of their fifty sisters. (${give("Pearl", 1)}; Nereid, triton: Full; ${favorNow("Poseidon", v)}.)`); }
+    } });
+    u.showTalk(def.title, sub, said ?? def.greet[rung], opts);
+  }
+
+  // ---------------------------------------------------------------- satyrs and centaurs, one by one (wildfolk.ts KIN, Dec 15)
+  /** The lair you're at (a wild screen's, or the satyrs' den you're inside), for its folk and its welcome. */
+  curLair?: NonNullable<ScreenRec["lair"]>;
+  /** The satyrs and centaurs here you can speak with: their sprites, for the den's dance and a wild one's rage. */
+  kinFolk: { img: Phaser.GameObjects.Image; fr: FolkRec; kind: KinKind; bx: number; by: number; i: number }[] = [];
+  kinNoun(kind: KinKind, fr: FolkRec) { return kind === "satyr" ? (fr.female ? "satyress" : "satyr") : fr.female ? "centauride" : "centaur"; }
+  /** A satyr or centaur to speak with (and, in the den, to dance). */
+  kinTarget(img: Phaser.GameObjects.Image, fr: FolkRec, kind: KinKind, i = 0) {
+    const sc = this; this.kinFolk.push({ img, fr, kind, bx: img.x, by: img.y, i });
+    this.targets.push({ get x() { return img.x; }, get y() { return img.y - 2; }, get label() { return !img.visible || img.getData("down") || fr.wed || fr.slain ? "" : fr.met ? `Speak with ${fr.name}` : `Approach the ${sc.kinNoun(kind, fr)}`; }, act: () => sc.talkKin(kind, fr) });
+  }
+  /** A day after going wild they've cooled, a little: still angry. */
+  kinCool(fr: FolkRec) { if (fr.rel <= WILD_REL && (fr.wildDay ?? -1) < G.dayNumber) fr.rel = -2; }
+  /** Every frame: a satyr in the den dances on the spot (wilder by night); one wild with you dances your way, and kicks. */
+  wildkinTick(dt: number) {
+    for (const k of this.kinFolk) {
+      const f = k.img; if (!f.active || f.getData("down") || !f.visible) continue;
+      if (k.kind !== "satyr") continue;
+      const wildOne = k.fr.rel <= WILD_REL && !this.paused;
+      if (wildOne) { const dx = this.player.x - k.bx, dy = this.player.y + 4 - k.by, d = Math.hypot(dx, dy); if (d > 8) { k.bx += dx / d * 36 * dt; k.by += dy / d * 36 * dt; } this.kinKick(f, k.fr); }
+      const st = satyrStep(this.time.now / 1000 * (G.isDay ? 1 : 1.5) * (wildOne ? 1.8 : 1) + k.i * 1.37, k.i);
+      f.setPosition(Math.round(k.bx + st.dx * 0.4), k.by - st.lift).setFrame(st.frame).setFlipX(st.flip).setDepth(footDepth(k.by));
+    }
+  }
+  /** A wild satyr's hooves, when he's close (not again for a moment). */
+  kinKick(img: Phaser.GameObjects.Image, fr: FolkRec) {
+    if (this.paused || this.leaving) return;
+    const now = this.time.now, d = Math.hypot(this.player.x - img.x, this.player.y - img.y);
+    if (d > 14 || now < (fr.kickAt ?? 0)) return;
+    fr.kickAt = now + 2400;
+    if (this.dodgeT > 0) { this.dodgeT = 0; this.afterimage(); G.say(`${fr.name}'s hooves lash out and miss you by a hair.`); return; }
+    const dmg = Math.min(2, Math.max(0, G.data.vitality - 1)); if (dmg) G.heal(-dmg);
+    this.cameras.main.shake(120, 0.004); SOUND.sfx("hit");
+    G.say(`${fr.name} kicks you hard, laughing like a mad thing. (−${dmg} Vitality. A gift ${fr.female ? "she" : "he"} loves might calm ${fr.female ? "her" : "him"}; or get clear.)`);
+  }
+  /** Gone wild: a satyr dances at you kicking (kinTick); a centaur comes at you, a charging beast, till you're clear of the glade. */
+  kinRage(kind: KinKind, fr: FolkRec, why: string) {
+    fr.wildDay = G.dayNumber; fr.rel = Math.min(fr.rel, WILD_REL);
+    G.say(`${why} ${fr.name} goes wild!`); SOUND.sfx("growl");
+    if (kind !== "centaur") return;
+    const k = this.kinFolk.find((x) => x.fr === fr); if (!k) return;
+    k.img.setVisible(false).setData("down", true);
+    const a = this.makeCreatureAt("centaur", k.img.x, k.img.y); if (!a) return;
+    a.rolled = true; a.charge(10);
+    const ev = this.time.addEvent({ delay: 500, loop: true, callback: () => {
+      if (a.state === "dead") { ev.remove(); fr.slain = true; G.earn("Hubris", 1, `you killed ${fr.name} of the centaurs`, "Poseidon"); G.addFavor("Poseidon", -1); }
+      else if (!a.sprite.active) ev.remove();
+    } });
+  }
+  /**
+   * Speaking with one satyr or centaur. Gifts they love win them fastest (and those they can't bear, the opposite);
+   * talk goes better at the right time (a satyr by night, and after wine; a centaur by day, and if you carry a bow and
+   * can use it; worse if the glade's been at the wine). Friendly, they share what they have; fond, you can go out
+   * together; dear, and with their god's favor, they may come home with you. But they anger easily, and stay angry.
+   */
+  talkKin(kind: KinKind, fr: FolkRec, said?: string) {
+    const lair = this.curLair; if (!lair || fr.wed || fr.slain) return;
+    kinTastes(fr, kind, lair.seed);
+    const K = KIN[kind], u = ui(this), today = G.dayNumber, noun = this.kinNoun(kind, fr);
+    const he = fr.female ? "she" : "he", He = fr.female ? "She" : "He", him = fr.female ? "her" : "him", his = fr.female ? "her" : "his";
+    const fill = (t: string) => t.replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his).replace(/\{him\}/g, him);
+    const nm = (id: string) => ITEMS[id]?.name.toLowerCase() ?? id;
+    const again = (t: string) => this.talkKin(kind, fr, t);
+    const meet = () => { if (fr.met) return ""; fr.met = true; return ` ${He} tells you ${his} name: ${fr.name}.`; };
+    const tell = (k: string) => { if (!fr.known!.includes(k)) fr.known!.push(k); };
+    const anger = (n: number, why: string) => { fr.rel -= n; if (fr.rel <= WILD_REL) { u.closeTalk(); this.kinRage(kind, fr, why); return true; } return false; };
+    TALKING.name = fr.met ? fr.name : noun;
+    let note = "";
+    if (!said) {
+      this.kinCool(fr);
+      if (fr.rel >= KIN_DEAR && fr.sawDay !== undefined && today - fr.sawDay > 8) { fr.rel -= 2; note = `\n\n"Where have you BEEN?" ${He} is furious that you stayed away so long. (Neglected: ${kinWord(fr.rel)} now.)`; }
+      fr.sawDay = today;
+    }
+    const wild = fr.rel <= WILD_REL, opts: { label: string; fn: () => void }[] = [], held = G.selectedItem;
+    if (wild) {
+      if (held && fr.loves!.includes(held.id)) opts.push({ label: `Hold out your ${nm(held.id)}`, fn: () => { G.removeItem(held.id, 1); fr.rel = -1; tell(held.id); again(`${He} snatches it, and stops, and breathes hard, and the madness goes out of ${his} eyes. "Don't. Ever. Again." (Calmer: still angry with you.)`); } });
+      opts.push({ label: "Back away", fn: () => u.closeTalk() });
+      u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun} · ${kinWord(fr.rel)}`, said ?? fill(kind === "satyr" ? "{He} bares {his} teeth and dances at you, kicking." : "{He} rears up, hooves high, screaming."), opts);
+      return;
+    }
+    if (held && fr.giftDay !== today) opts.push({ label: `Give ${him} your ${nm(held.id)}`, fn: () => {
+      const id = held.id; G.removeItem(id, 1); fr.giftDay = today;
+      if (kind === "centaur" && (id === "Wine" || id === "Must")) {
+        lair.wineDay = today; tell("!Wine");
+        if (Math.random() < Math.max(0.12, 0.45 - 0.03 * fr.rel) && !(globalThis as { KIN_CALM?: boolean }).KIN_CALM) { u.closeTalk(); this.kinRage(kind, fr, `${He} drinks it off in one long pull, and something goes wrong in ${his} eyes. Centaurs and wine: you remember the stories too late.`); return; }
+        fr.rel = Math.min(KIN_WED, fr.rel + 2); again(`${He} drinks it slowly, watching you over the cup, and laughs a horse's laugh. "Dangerous stuff, to give one of us." But ${he}'s pleased.${meet()}`); return;
+      }
+      if (fr.hates!.includes(id)) { tell(`!${id}`); if (anger(3, `${He} looks at what you've brought, and at you, and flings it away.`)) return; again(`${He} looks at what you've brought as if you'd handed ${him} a dead rat, and flings it into the dark. (${He} can't bear ${nm(id)}: ${kinWord(fr.rel)} now.)`); return; }
+      if (fr.loves!.includes(id)) { fr.rel = Math.min(KIN_WED, fr.rel + 2); tell(id); if (id === "Wine") lair.wineDay = today; again(`${kind === "satyr" ? `"${ITEMS[id].name.toUpperCase()}!" ${He} hugs it, and you, and dances a circle.` : `${He} goes still, and then smiles, slow and wide.`} "How did you know?"${meet()}`); return; }
+      if (fr.likes!.includes(id) || (kind === "satyr" && id === "Wine")) { fr.rel = Math.min(KIN_WED, fr.rel + 1); tell(id); if (id === "Wine") lair.wineDay = today; again(`${He} takes it, pleased.${meet()}`); return; }
+      again(`${He} takes it, and turns it over, and shrugs. It's nothing much to ${him}.`);
+    } });
+    if (fr.talkDay !== today) opts.push({ label: kind === "satyr" ? `Fool around with ${fr.met ? fr.name : him} (Aiolos)` : `Talk with ${fr.met ? fr.name : him} (Ourania)`, fn: () => {
+      fr.talkDay = today;
+      const ar = kind === "satyr" ? "Aiolos" : "Ourania", xk = kind === "satyr" ? "dance" : "archery", why: string[] = [];
+      let circ = 0;
+      if (kind === "satyr") { if (!G.isDay) { circ += 2; why.push("the night"); } if (lair.wineDay === today) { circ += 2; why.push("the wine"); } if (G.isDay && lair.wineDay !== today) { circ -= 1; why.push("sober daylight"); } }
+      else { if (G.isDay) { circ += 1; why.push("daylight"); } if (G.count("bow") && G.archery >= 2) { circ += 2; why.push("your bow"); } if (lair.wineDay === today) { circ -= 2; why.push("the wine in the glade"); } }
+      const a = (G.data.aretai[ar] ?? 3) + G.ex(xk) - wk(), need = a - 2 + circ, roll = d12(); G.practice(xk, 1);
+      const odds = `(${ar} d12 ${roll}: well on 1–${Math.max(0, need)}, badly over ${need + 3}${why.length ? `; ${why.join(", ")}` : ""})`;
+      if (roll <= need) {
+        fr.rel = Math.min(KIN_WED, fr.rel + 1);
+        let t = kind === "satyr" ? pick(["You dance him round the fire till you both fall over laughing.", "You trade insults, filthier and filthier, until he weeps with joy.", "You steal his cup while he isn't looking. He's delighted."]) : pick(["You talk of the stars, and the names the centaurs give them, older than ours.", "You walk beside him to the spring and back, and he keeps to your pace without being asked.", "You ask about the herbs that grow by the glade, and get a long answer, and a short smile."]);
+        t = fill(t.replace(/\bhim\b/g, "{him}").replace(/\bhe\b/g, "{he}").replace(/\bHe\b/g, "{He}").replace(/\bhis\b/g, "{his}"));
+        if ((fr.told ?? 0) < 2 && Math.random() < 0.5) { const l = fr.loves![fr.told ?? 0]; fr.told = (fr.told ?? 0) + 1; tell(l); t += ` ${He} lets slip how much ${he} loves ${nm(l)}.`; }
+        else if (Math.random() < 0.35) { const h = fr.hates!.find((x) => !fr.known!.includes(`!${x}`)); if (h) { tell(`!${h}`); t += ` And ${he} can't stand ${nm(h)}.`; } }
+        again(`${t}${meet()} ${odds}`); return;
+      }
+      if (roll > need + 3) { if (anger(roll === 12 ? 2 : 1, kind === "satyr" ? `${He} takes something you say the wrong way, very much the wrong way.` : `${He} takes something you say as an insult to the herd.`)) return; again(`${kind === "satyr" ? `${He} takes something you say the wrong way, and sulks, kicking jars.` : `${He} takes something you say as an insult, and turns ${his} back.`} (${kinWord(fr.rel)} now) ${odds}`); return; }
+      again(`${He} listens, but gives nothing back. ${odds}`);
+    } });
+    if (fr.rel >= KIN_FRIEND && fr.favorDay !== today) opts.push({ label: kind === "satyr" ? `Share ${his} wineskin` : `Hunt with ${him}`, fn: () => {
+      fr.favorDay = today;
+      if (kind === "satyr") { G.addFatigue(-10); again(`It's terrible wine, and you drink a lot of it. (+10 Energy${Math.random() < 0.4 ? `; ${he} presses something on you: ${give(...SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)])}` : ""})`); }
+      else { G.addFatigue(12); G.practice("archery", 6, true); G.practice("hunting", 3); again(`You run the deer down together, ${him} on four legs and you on two, and ${he} lets you take the shot. (${give("Meat", 1 + (fr.rel >= KIN_FOND ? 1 : 0))}${Math.random() < 0.3 ? `, ${give("Antler", 1)}` : ""}; Archery practice; −12 Energy)`); }
+    } });
+    if (fr.rel >= KIN_FOND && fr.courtDay !== today) opts.push({ label: kind === "satyr" ? `Dance with ${him} under the stars` : `Ride out with ${him} at dusk`, fn: () => {
+      const ok = kind === "satyr" ? !G.isDay : G.isDay && G.data.clock >= G.daylight - 2.5;
+      if (!ok) { again(kind === "satyr" ? `"Under the stars, I said. Come back tonight."` : `"At dusk. When the light goes gold. Not before."`); return; }
+      fr.courtDay = today;
+      if (Math.random() < 0.12 && !(globalThis as { KIN_CALM?: boolean }).KIN_CALM) { if (anger(3, kind === "satyr" ? `In the middle of the dance ${he} sees you look at someone else, or thinks so.` : `Something startles ${him} in the dusk, and ${he} turns on you.`)) return; again(`It goes wrong, all at once, the way it does with them. (${kinWord(fr.rel)} now.)`); return; }
+      fr.rel = Math.min(KIN_WED, fr.rel + 1); G.note("love");
+      if (kind === "satyr") { G.addFatigue(10); again(`You dance till the stars wheel, ${his} hooves and your feet, and fall asleep in a heap of ivy. ${pick(["It's the best night you've had in a long time.", `${He} wakes you with a kiss that tastes of wine.`])} (−10 Energy)`); }
+      else again(`${He} lets you up on ${his} back, which a centaur doesn't do for anyone, and runs, through the trees and out onto the open hill, until the sky is all stars. ${pick(["You don't say anything all the way back.", `${He} sets you down very gently, and doesn't let go of your hand.`])}`);
+    } });
+    if (fr.rel >= KIN_WED) {
+      const fav = G.favor(K.god), spouse = G.spouse, need = K.wed.map(([id, n]) => `${n > 1 ? `${n} ` : ""}${nm(id)}`).join(" and "), has = K.wed.every(([id, n]) => G.count(id) >= n);
+      opts.push({ label: spouse ? `(You are already wed to ${spouse.name})` : fav < KIN_WED_FAVOR ? `(${K.god} must favor you more: ${fav} of ${KIN_WED_FAVOR})` : has ? `Ask ${him} to come home with you (${need})` : `(Bring ${need} to ask ${him} home)`, fn: () => {
+        if (spouse || fav < KIN_WED_FAVOR || !has) return;
+        this.wedKin(kind, fr);
+      } });
+    }
+    const mood = kinMood(fr.rel), line = said ?? (fr.rel < 0 ? fill(kind === "satyr" ? "{He} glares at you from behind a jar, and doesn't come out." : "{He} watches you with flat ears, and won't come near.") : fill(pick(K.lines[mood])));
+    const known = fr.known ?? [], loves = known.filter((k) => fr.loves!.includes(k)), likes = known.filter((k) => fr.likes!.includes(k)), hates = known.filter((k) => k.startsWith("!")).map((k) => k.slice(1));
+    const knows = loves.length || likes.length || hates.length ? `\n\n(${[loves.length ? `${He} loves ${loves.map(nm).join(" and ")}` : "", likes.length ? `likes ${likes.map(nm).join(", ")}` : "", hates.length ? `can't bear ${hates.map(nm).join(" or ")}` : ""].filter(Boolean).join("; ")}.)` : "";
+    u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun[0].toUpperCase() + noun.slice(1)} of ${LAIRS[lair.id].title.replace(/^(A|The) /, "the ")} · ${K.god} · ${kinWord(fr.rel)}`, line + note + knows, opts);
+  }
+  /** They say yes, and come home with you. */
+  wedKin(kind: KinKind, fr: FolkRec) {
+    const K = KIN[kind], u = ui(this), noun = this.kinNoun(kind, fr), He = fr.female ? "She" : "He", his = fr.female ? "her" : "his";
+    for (const [id, n] of K.wed) G.removeItem(id, n);
+    fr.wed = true;
+    const f: Friend = { id: `kin_${kind}_${fr.name}`, name: fr.name, female: !!fr.female, age: "adult", look: { tunic: "#c8b890", hair: "#2a1d14", skin: "#c98e62" }, extras: {}, from: "road", trade: "kin", title: `a ${noun}`, role: "spouse", chore: "hearth", since: G.dayNumber, wildkin: kind };
+    (G.data.friends ??= []).push(f);
+    const h = G.addFavor("Hera", 1, 10), g = G.addFavor(K.god, 1, 12), a = G.addFavor("Aphrodite", 1, 10); G.moved(1, "you were married", true); G.earn("Kleos", 2, `you wed a ${noun}`); G.note("love");
+    const k = this.kinFolk.find((x) => x.fr === fr); if (k) this.tweens.add({ targets: k.img, alpha: 0, duration: 900, onComplete: () => k.img.setVisible(false) });
+    u.showTalk(fr.name, `your ${fr.female ? "wife" : "husband"} · ${noun}`, kind === "satyr"
+      ? `${fr.name} puts the garland on crooked, drinks both the wines one after the other, and kisses you, sticky. "Your farm? Is there a vineyard? There'll be a vineyard."\n\n${He}'ll come home with you: the whole den follows you to the edge of the trees, singing something filthy, and turns back there. (Hera ${h >= 0 ? "+" : ""}${h}, ${K.god} ${g >= 0 ? "+" : ""}${g}, Aphrodite ${a >= 0 ? "+" : ""}${a}; +2 Kleos.)`
+      : `${fr.name} bends ${his} head and lets you put the garland on it, which the herd sees, and stamps for. "The two-legs' fields are flat and dull. You'll be in them. I'll come."\n\n${He}'ll come home with you, and keep the hills round your farm. (Hera ${h >= 0 ? "+" : ""}${h}, ${K.god} ${g >= 0 ? "+" : ""}${g}, Aphrodite ${a >= 0 ? "+" : ""}${a}; +2 Kleos.)`,
+      [{ label: "Back", fn: () => u.closeTalk() }]);
+  }
+  /** Your satyr or centaur spouse on the farm, by day: dancing by the door, or keeping the paddock. */
+  kinAtHome(f: Friend) {
+    if (!G.isDay) return;
+    const kind = f.wildkin!, x = DOOR_X + 58, y = (DOOR.ty + 2) * TILE + 18, tex = kind === "satyr" ? "satyr" : f.female ? "centauride" : "centaur";
+    const img = this.add.sprite(x, y, tex, 0).setOrigin(0.5, 1).setDepth(footDepth(y)) as unknown as Phaser.GameObjects.Image;
+    if (kind === "satyr") this.tweens.add({ targets: img, y: y - 3, yoyo: true, repeat: -1, duration: 260, onUpdate: () => img.setDepth(footDepth(y)) });
+    const K = KIN[kind], He = f.female ? "She" : "He", he = f.female ? "she" : "he", him = f.female ? "her" : "him", his = f.female ? "her" : "his", u = ui(this), sc = this;
+    const fill = (t: string) => t.replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his).replace(/\{him\}/g, him);
+    this.targets.push({ x, y: y - 2, label: `Speak with ${f.name}`, act: () => {
+      const rec = G.npcRec(f.id), opts: { label: string; fn: () => void }[] = [];
+      if (rec.talked !== G.dayNumber) opts.push({ label: kind === "satyr" ? `Dance with ${him}` : `Walk the bounds with ${him}`, fn: () => { rec.talked = G.dayNumber; G.addFatigue(-10); G.note("love"); u.showTalk(f.name, `your ${f.female ? "wife" : "husband"}`, kind === "satyr" ? "You dance in the yard until the goats join in. (+10 Energy)" : `${He} walks the bounds of the farm with you, slow, and tells you what's moved in the hills. (+10 Energy)`, [{ label: "Back", fn: () => u.closeTalk() }]); } });
+      u.showTalk(f.name, `your ${f.female ? "wife" : "husband"} · ${f.title.replace(/^a /, "")}`, fill(pick(K.lines[4])), opts);
+    } });
+    void sc;
+  }
+
   /** Bring the friends who belong here into the scene: followers at your side, housemates about the farm by day, your spouse at home. */
   spawnMates() {
     this.matesDone = true;
@@ -6373,6 +6615,7 @@ abstract class PlayScene extends Phaser.Scene {
     let k = 0;
     for (const f of G.data.friends ?? []) {
       if (f.nymph) continue; // a nymph wife keeps to her own place on the farm
+      if (f.wildkin) { if (key === "Farm") this.kinAtHome(f); continue; } // a satyr or centaur spouse: about the farm by day
       if (key === "House" && f.role === "spouse") this.addMate(f, "wander", Math.floor(homeNow().W / 2) * TILE + 8, (homeNow().H - 4) * TILE);
       else if (out && f.role === "follow" && f.with) { if (!this.boat && !this.underfoot()) this.addMate(f, "follow", this.player.x + (k % 2 ? 16 : -16), this.player.y + 10 + 6 * k); k++; }
       else if (key === "Farm" && G.isDay && f.role !== "follow" || key === "Farm" && G.isDay && f.role === "follow" && !f.with) this.addMate(f, "wander", DOOR_X + (Math.random() - 0.5) * 120, (DOOR.ty + 3) * TILE + Math.random() * 60);
@@ -8661,7 +8904,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -13024,6 +13267,15 @@ class WildScene extends PlayScene {
    * Into a little cave off a landmark: a beast's den, a hollow in the rock, an old working. Made the first time (its kind
    * of rock from the place's god, the beasts that lie up in a den from the dangers the place holds), then kept.
    */
+  /** Into the satyrs' den: a firelit chamber in the rock, with the rest of them inside. */
+  enterSatyrDen(outX: number, outY: number) {
+    if (this.leaving) return;
+    const key = `${this.key}:den`;
+    G.data.caves[key] ??= { type: "common", boss: "slain", hoard: true, mined: {}, small: { kind: "satyrs", out: [outX, outY], name: "In the satyrs' den", lair: this.key } };
+    G.data.caves[key].small!.out = [outX, outY]; G.data.caves[key].small!.lair = this.key;
+    G.note("cave"); G.data.cave = { key, level: 1 }; G.data.entry = "N"; G.data.scene = "Cave";
+    this.goTo("Cave");
+  }
   enterHollow(kind: HollowRec["kind"], name: string, outX: number, outY: number) {
     if (this.leaving) return;
     const key = `${this.key}:h`, d = this.lm?.def;
@@ -15897,8 +16149,10 @@ class WildScene extends PlayScene {
     if (this.rec.lair === undefined || (T0.LAIR_KIND && !this.rec.lair)) {
       this.rec.lair = null;
       const coast = this.seaCoast, placeLair = LANDMARKS[this.rec.feature]?.lair as LairId | undefined; // a place that is the wild folk's home (places.ts)
-      const ids = (Object.keys(LAIRS) as LairId[]).filter((id) => T0.LAIR_KIND ? id === T0.LAIR_KIND : placeLair ? id === placeLair : LAIRS[id].coast ? coast : LAIRS[id].terrains.includes(this.rec.terrain));
-      if (ids.length && !this.rec.hut && !this.rec.farm && !this.site && (placeLair || Math.random() * 100 < (T0.LAIR_PCT ?? (this.depth >= 2 ? LAIR_CHANCE * 100 : 0)))) {
+      const fits = (Object.keys(LAIRS) as LairId[]).filter((id) => T0.LAIR_KIND ? id === T0.LAIR_KIND : placeLair ? id === placeLair : LAIRS[id].coast ? coast : LAIRS[id].terrains.includes(this.rec.terrain));
+      /* The satyrs' den and the centaurs' glade are very rare, and only far out; the nymphs' grotto and the sea-cave, rare. */
+      const ids = fits.filter((id) => T0.LAIR_KIND || placeLair || Math.random() * 100 < (T0.LAIR_PCT ?? (LAIRS[id].rare ? (this.depth >= RARE_LAIR_DEPTH ? RARE_LAIR_CHANCE * 100 : 0) : this.depth >= 2 ? LAIR_CHANCE * 100 : 0)));
+      if (ids.length && !this.rec.hut && !this.rec.farm && !this.site) {
         const id = ids[Math.floor(Math.random() * ids.length)], def = LAIRS[id], tw = Math.ceil(def.w / TILE), th = Math.ceil(def.h / TILE);
         let at: [number, number] | null = null;
         if (def.coast) {
@@ -15930,106 +16184,39 @@ class WildScene extends PlayScene {
       this.physics.add.collider(this.player, solids);
     }
     if (lair.id === "camp" && this.ambience) (this.ambience.o.chimneys ??= []).push([img.x + 42, img.y - 14]);
-    // Its folk, the same every visit.
-    const r = rng(lair.seed >>> 0), n = 2 + Math.floor(r() * 2), mx = img.x + def.w / 2, my = img.y + 6;
+    // Its folk, the same every visit. (The den's satyrs are mostly inside: one dances at the mouth.)
+    this.curLair = lair;
+    const r = rng(lair.seed >>> 0), n0 = 2 + Math.floor(r() * 2), n = lair.id === "den" ? 1 : n0, mx = img.x + def.w / 2, my = img.y + 6;
+    if (lair.id === "den") lair.folk ??= folkNames([...FOLK_NAMES.satyr, ...SATYR_NAMES], n0 + 1, lair.seed ^ 0x5a7);
+    if (lair.id === "camp") lair.folk ??= folkNames(FOLK_NAMES.centaur, n0, lair.seed ^ 0xce7).map((fr, i) => i % 2 ? { ...fr, name: CENTAURIDE_NAMES[(lair.seed + i) % CENTAURIDE_NAMES.length], female: true } : fr);
+    for (const fr of lair.folk ?? []) this.kinCool(fr);
     for (let i = 0; i < n; i++) {
       const ox = (i - (n - 1) / 2) * 18 + (r() - 0.5) * 6;
       if (lair.id === "seacave") { const fx = mx + ox, fy = my + 4 + r() * 6; this.lairFolk.push(this.add.image(fx, fy, "merfolk", i % 2).setDepth(fy + 4)); continue; }
       const fx = lair.id === "camp" ? img.x - 10 - i * 14 + def.w * (i % 2) + (i % 2 ? 20 : 0) : mx + ox, fy = my + 8 + r() * 10;
-      const key = lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : `nymph_${(["dryad", "naiad", "oread"] as const)[i % 3]}`;
+      const cfr = lair.id === "camp" ? lair.folk?.[i] : undefined;
+      if (cfr && (cfr.wed || cfr.slain)) continue;
+      const key = lair.id === "camp" ? (cfr?.female ? "centauride" : "centaur") : lair.id === "den" ? "satyr" : `nymph_${(["dryad", "naiad", "oread"] as const)[i % 3]}`;
       const f = this.add.sprite(fx, fy, key, 0).setOrigin(0.5, 1).setDepth(footDepth(fy)) as unknown as Phaser.GameObjects.Image;
       if (lair.id === "camp" && fx < mx) f.setFlipX(true);
       if (lair.id === "grotto") f.setData("idle", { hx: fx, hy: fy, st: "idle", t: 0.5 + i * 0.9, gx: fx, gy: fy, wt: 0, pool: [mx, my - 4] }); // (the pool: just inside the mouth) // they wander about the grotto's mouth like any nymph
       if (lair.id === "den") f.setData("bx", fx).setData("by", fy).setData("sh", this.add.image(fx, fy - 1, "danceshadow").setDepth(footDepth(fy) - 0.5));
       this.lairFolk.push(f);
+      if (cfr) this.kinTarget(f, cfr, "centaur", i);
     }
     lair.name ??= (() => { const ns = FOLK_NAMES[lair.id === "grotto" ? "dryad" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "nereid"]; return ns[Math.floor(r() * ns.length)]; })();
     const sc = this;
-    this.targets.push({ x: mx, y: my, get label() { return lairRung(lair.rel) >= 1 ? `Visit ${def.title.replace(/^(A|The) /, "the ")}` : `Approach ${def.title.replace(/^(A|The) /, "the ")}`; }, act: () => sc.visitLair() });
-    // Each nymph of a grotto and each satyr of a den is someone: named, with a mind of their own about you.
-    if (lair.id === "grotto" || lair.id === "den") {
+    if (lair.id === "den") this.targets.push({ x: mx, y: my - 4, label: "Go into the satyrs' den", act: () => sc.enterSatyrDen(mx, my + 10) });
+    else this.targets.push({ x: mx, y: my, get label() { return lairRung(lair.rel) >= 1 ? `Visit ${def.title.replace(/^(A|The) /, "the ")}` : `Approach ${def.title.replace(/^(A|The) /, "the ")}`; }, act: () => sc.visitLair() });
+    // Each nymph of a grotto is someone: named, with a mind of her own about you. (The den's satyrs and the glade's centaurs: kinTarget.)
+    if (lair.id === "grotto") {
       const kinds = this.lairFolk.map((f) => f.texture.key.replace("nymph_", ""));
-      lair.folk ??= lair.id === "den" ? folkNames([...FOLK_NAMES.satyr, ...SATYR_NAMES], this.lairFolk.length, lair.seed ^ 0x5a7)
-        : this.lairFolk.map((_, i) => folkNames(NYMPHS[(kinds[i] as NymphKind)]?.names ?? FOLK_NAMES.dryad, i + 1, lair.seed ^ (0x9f1 + i * 77))[i]);
-      const kind = lair.id === "den" ? "satyr" : "nymph";
-      this.lairFolk.forEach((f, i) => { const fr = lair.folk![i]; if (fr) this.folkTarget(f, fr, kind, () => this.lairGroup(lair)); });
+      lair.folk ??= this.lairFolk.map((_, i) => folkNames(NYMPHS[(kinds[i] as NymphKind)]?.names ?? FOLK_NAMES.dryad, i + 1, lair.seed ^ (0x9f1 + i * 77))[i]);
+      this.lairFolk.forEach((f, i) => { const fr = lair.folk![i]; if (fr) this.folkTarget(f, fr, "nymph", () => this.lairGroup(lair)); });
     }
+    if (lair.id === "den") this.lairFolk.forEach((f, i) => { const fr = lair.folk![i]; if (fr && !fr.wed) this.kinTarget(f, fr, "satyr", i); else f.setVisible(false).setData("down", true); });
     const line = lair.met ? def.again : def.first; lair.met = true;
     this.time.delayedCall(900, () => G.say(line));
-  }
-
-  /** At a lair: gifts and help make you welcome over separate days (like the Mythborn's rungs); welcome brings its own goods. */
-  visitLair(said?: string) {
-    const lair = this.rec.lair; if (!lair) return;
-    const u = ui(this), def = LAIRS[lair.id], today = G.dayNumber, rung = lairRung(lair.rel), d12 = () => 1 + Math.floor(Math.random() * 12);
-    const kind = lair.id === "grotto" ? "nymph" : lair.id === "camp" ? "centaur" : lair.id === "den" ? "satyr" : "merfolk";
-    const away = (lair.id === "grotto" || lair.id === "seacave") && !G.isDay;
-    if (away) { G.say(lair.id === "grotto" ? "The grotto is dark and still. The nymphs keep the daylight hours." : "Only the sea booms in the cave tonight. The Nereids are out in the deep."); return; }
-    const next = LAIR_DAYS[rung + 1];
-    const sub = `${poss(def.god)} folk · ${lair.name} · ${LAIR_RUNGS[rung]}${next ? ` (welcomed on ${lair.rel} of ${next} days for ${LAIR_RUNGS[rung + 1]})` : ""}`;
-    const welcome = (how: string) => {
-      const before = rung; lair.last = today; lair.rel++; G.note(`lair:${lair.id}`);
-      const after = lairRung(lair.rel); let note = "";
-      if (after > before) {
-        note = `\n\n${def.title.replace(/^(A|The) /, "The ")}: ${LAIR_RUNGS[after]}.`;
-        if (after === 1) note += ` They tell you a name: ${lair.name}.`;
-        if (after === 2) { const v = G.addFavor(def.god, 1, 8); note += ` They'll share what they have now. (${favorNow(def.god, v)})`; }
-        if (after === 3) note += " They'll teach you what they know.";
-        if (after === 4) { G.earn("Kleos", 1, `kin of the ${def.folk}`); const v = G.addFavor(def.god, 1, 10); note += ` (${favorNow(def.god, v)})`; }
-      }
-      this.visitLair(how + note);
-    };
-    const opts: { label: string; fn: () => void }[] = [];
-    const held = G.selectedItem;
-    if (lair.last !== today) {
-      if (held && LIKES[kind].includes(held.id)) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
-        G.removeItem(held.id, 1);
-        if (held.id === "Wine" && (kind === "satyr" || kind === "centaur")) { lair.rel++; welcome(`WINE! ${kind === "satyr" ? "The whole den roars" : "The centaurs stamp and cheer"}. It counts for two days of welcome.`); return; }
-        welcome(`You set down your ${ITEMS[held.id].name.toLowerCase()}. ${kind === "satyr" ? "It vanishes into the den in a moment." : kind === "centaur" ? "The eldest takes it with a nod." : "It is taken gravely, and passed from hand to hand."}`);
-      } });
-      const chk = { grotto: ["Pneuma", "Sit by the pool in silence (Pneuma)"], camp: ["Phoenix", "Ask to share their fire (Phoenix)"], den: ["Aiolos", "Join the carouse (Aiolos)"], seacave: ["Pneuma", "Sing to them from the rocks (Pneuma)"] }[lair.id];
-      opts.push({ label: chk[1], fn: () => {
-        const xk = { grotto: "", camp: "", den: "dance", seacave: "music" }[lair.id] ?? ""; if (xk) G.practice(xk, 2);
-        // The wild folk are hard to win: a good meeting needs a d12 of your Aretai less 1 (a little easier as they know you), and a bad one sets you back.
-        const a = (G.data.aretai[chk[0]] ?? 3) + (xk ? G.ex(xk) : 0), roll = d12(), need = a - 1 + Math.floor(rung / 2), odds = `(d12 ${roll}, needed 1–${need}${kind === "nymph" || kind === "satyr" ? `; badly over ${need + 5}` : ""})`;
-        if (roll > need + 5 && (kind === "nymph" || kind === "satyr")) { lair.last = today; lair.rel = Math.max(0, lair.rel - 1); const vic = lair.folk?.[Math.floor(Math.random() * (lair.folk?.length ?? 1))]; if (vic) vic.rel -= 2; this.visitLair(`${kind === "satyr" ? `It goes wrong: you knock over the wine, and ${vic?.name ?? "one of them"} takes it very personally.` : `It goes wrong: your thoughts are loud and clumsy, and ${vic?.name ?? "one of them"} shrinks from you.`} (The ${def.folk}: a day's welcome lost.) ${odds}`); return; }
-        if (roll <= need) welcome({ grotto: "You sit by the dripping water until you forget yourself. When you look up, they are sitting with you.", camp: "They make room by the fire, and you trade stories until the meat is done.", den: "You dance until the cave spins. They carry you out on their shoulders.", seacave: "Your song goes into the cave, and after a long while their voices come back with it." }[lair.id] + ` ${odds}`);
-        else { lair.last = today; if (lair.id === "den") G.addFatigue(12); this.visitLair({ grotto: `Your thoughts won't settle, and they go back into the dark. ${odds}`, camp: `"We don't share fire with strangers," the eldest says, and that's that. ${odds}`, den: `You fall over a jar and they laugh till they cry. (−12 Energy) ${odds}`, seacave: `Your voice cracks on the high note. The heads sink without a ripple. ${odds}` }[lair.id]); }
-      } });
-    }
-    if (rung >= 2 && lair.gift !== today) {
-      if (lair.id === "grotto") opts.push({ label: "Drink from the pool", fn: () => { lair.gift = today; G.heal(6); G.addFatigue(-20); this.visitLair("The water is so cold it aches, and it goes through you like light. (+6 Vitality, +20 Energy)"); } });
-      if (lair.id === "camp") {
-        opts.push({ label: "Shoot at their mark (Archery)", fn: () => {
-          lair.gift = today; const roll = d12(), need = Math.max(2, G.archery);
-          if (roll <= need) { G.practice("archery", 10, true); this.visitLair(`Your arrow stands in the knot of the mark, quivering. They stamp their hooves. "The two-legs can shoot!" (${give("Arrow", 5)}; archery +10; d12 ${roll}, needed 1–${need})`); }
-          else { G.practice("archery", 5, true); this.visitLair(`Wide. They show you what you did wrong, at length. (Archery +5; d12 ${roll}, needed 1–${need})`); }
-        } });
-        opts.push({ label: "Eat at their fire", fn: () => { lair.gift = today; G.addFatigue(-25); this.visitLair("Venison, charred outside and red within, and black bread from somewhere. (+25 Energy)"); } });
-      }
-      if (lair.id === "den") opts.push({ label: "Search the heap", fn: () => {
-        lair.gift = today; const heap = G.data.satyrHeap ?? [];
-        if (heap.length) { const it = heap.shift()!; this.visitLair(`Under a cracked cup and somebody's sandal: your own ${ITEMS[it].name.toLowerCase()}! "Oh, is that yours?" (${give(it, 1)})`); }
-        else { const finds: [string, number][] = [["OldCoin", 1], ["Figurine", 1], ["Amber", 1], ...SATYR_GIFTS]; const [it, n] = finds[Math.floor(Math.random() * finds.length)]; this.visitLair(`You dig through the heap. Most of it is junk; some of it is not. "Keep it! We don't know whose it was anyway." (${give(it, n)})`); }
-      } });
-      if (lair.id === "seacave") {
-        const goods = ["Wine", "Honey", "Bread"].filter((g) => G.count(g) > 0);
-        if (goods.length) opts.push({ label: `Trade them a ${ITEMS[goods[0]].name.toLowerCase()} for a gift of the sea`, fn: () => { lair.gift = today; G.removeItem(goods[0], 1); const [it, n] = SEA_GIFTS[Math.floor(Math.random() * SEA_GIFTS.length)]; this.visitLair(`They take it eagerly: there's no ${ITEMS[goods[0]].name.toLowerCase()} under the sea. (${give(it, n)})`); } });
-        opts.push({ label: "Listen to them sing", fn: () => { lair.gift = today; G.addFatigue(-30); this.visitLair("They sing of storms and calms and the halls of their father. You lose the afternoon, and don't miss it. (+30 Energy)"); } });
-      }
-    }
-    if (rung >= 3 && lair.id === "den" && G.data.arts.includes("panic") && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask them to teach you the god's dance", fn: () => {
-      G.data.arts.push("shapeshift"); G.practice("ritual", 10, true);
-      this.visitLair("They look at each other, and then they show you: the drum, the wine, a beast's skin over your shoulders, and the dance that goes on until you are not sure which of you is dancing. \"Under the full moon,\" one says. \"In the deep woods. Dionysus takes what he likes.\" (You learn the Shapeshifting Dance, a great art. Press R for the Arts. It costs Pathos and Hubris.)");
-    } });
-    if (rung >= 3 && !lair.taught) opts.push({ label: "Ask them to teach you", fn: () => {
-      lair.taught = true;
-      if (lair.id === "grotto") { const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 3); for (const h of hs) loreTo(h, 2); loreTo("dryad", 2); loreTo("oread", 2); loreTo("naiad", 2); this.visitLair(`They walk you through the woods and name every green thing, and tell you which of their sisters lives in which tree.${hs.length ? ` (${hs.map((h) => LORE[h].name).join(", ")}: Deep.)` : ""} (Dryad, oread, naiad: Deep.)`); }
-      else if (lair.id === "camp") { G.practice("archery", 40, true); const hs = HERBALS.filter((h) => LORE[h] && G.lore(h) < 2).slice(0, 2); for (const h of hs) loreTo(h, 2); loreTo("centaur", 3); this.visitLair(`Old ${lair.name} teaches you as Chiron taught heroes: the bow, the herbs that close wounds, the stars that tell the seasons. (Archery +40${hs.length ? `; ${hs.map((h) => LORE[h].name).join(", ")}: Deep` : ""}; Centaur: Full.)`); }
-      else if (lair.id === "den") { if (!G.data.arts.includes("panic")) { G.data.arts.push("panic"); G.practice("ritual", 10, true); this.visitLair("They go very quiet. \"Pan's own trick,\" one whispers. \"When something hunts you in the wild, be the thing that hunts.\" (You learn Wild Panic. Press R for the Arts. It costs Hubris.)"); } else { const got = give("Syrinx", 1); loreTo("satyr", 3); this.visitLair(`They teach you the reed-cutter's craft and the satyrs' tunes, and give you pipes to play them on. (${got}; Satyr: Full.)`); } }
-      else { loreTo("nereid", 3); loreTo("triton", 3); const v = G.addFavor("Poseidon", 1, 10); this.visitLair(`They teach you the sea's moods, the currents and the signs of a storm, and the names of their fifty sisters. (${give("Pearl", 1)}; Nereid, triton: Full; ${favorNow("Poseidon", v)}.)`); }
-    } });
-    u.showTalk(def.title, sub, said ?? def.greet[rung], opts);
   }
 
   /** The stranger at dusk. A Gnosis check (d12 + Gnosis vs CR 10) may show you what she is. */
@@ -18398,9 +18585,10 @@ const VEINS: Record<number, { item: string; lore: string; what: string; got: str
   [T.VEIN_OBSIDIAN]: { item: "Obsidian", lore: "obsidian", what: "Black glass in the rock: obsidian.", got: "You break the obsidian out in sharp flakes", qty: () => 1 + (Math.random() < 0.5 ? 1 : 0) },
 };
 /** Little caves off landmarks: how veined their walls are, and the word on first going in. */
-const VEIN_RATE: Record<HollowRec["kind"], number> = { den: 0.015, hollow: 0.05, mine: 0.16 };
+const VEIN_RATE: Record<HollowRec["kind"], number> = { den: 0.015, hollow: 0.05, mine: 0.16, satyrs: 0 };
 const HOLLOW_FIRST: Record<HollowRec["kind"], string> = {
   den: "You stoop under the rock into the den. It stinks of musk and old meat, and the floor is littered with bones.",
+  satyrs: "Firelight, and noise: the satyrs' den goes back into the rock, warm and smoky, hung with wilted garlands. Wine jars stand everywhere, most of them empty, and a heap of other people's things fills one corner.",
   hollow: "The daylight goes only a little way in. Beyond it the rock opens into a chamber or two, cold and still.",
   mine: "Old timbering props the roof just inside. Pick-marks score the walls, and green ore still shows in them.",
 };
@@ -18429,7 +18617,7 @@ class CaveScene extends PlayScene {
     // Each level is the same every visit: it comes from the cave's own seed. (A hollow off a landmark has its own.)
     const gen = rng((screenSeed(cwx, cwy) ^ (0x9a7e + level * 7919) ^ (small ? 0x5ea11 : 0)) >>> 0);
     // A den or a hollow is one small chamber or two in the rock: its open ground kept inside a box near the mouth.
-    const box = !small ? { x0: 0, y0: 0, x1: CW - 1, y1: CH - 1 } : small.kind === "den" ? { x0: 15, y0: 0, x1: 25, y1: 10 } : { x0: 12, y0: 0, x1: 28, y1: 14 };
+    const box = !small ? { x0: 0, y0: 0, x1: CW - 1, y1: CH - 1 } : small.kind === "den" ? { x0: 15, y0: 0, x1: 25, y1: 10 } : small.kind === "satyrs" ? { x0: 13, y0: 0, x1: 27, y1: 13 } : { x0: 12, y0: 0, x1: 28, y1: 14 };
     const inBox = (x: number, y: number) => x > box.x0 && y > box.y0 && x < box.x1 && y < box.y1;
     let grid: number[][] = [];
     for (let y = 0; y < CH; y++) { grid.push([]); for (let x = 0; x < CW; x++) grid[y].push(!inBox(x, y) || gen() < (small ? 0.4 : 0.44) ? 1 : 0); }
@@ -18458,6 +18646,7 @@ class CaveScene extends PlayScene {
     if (small) {
       // The back of the den: a rounded chamber where the beasts lie up.
       for (let y = end.y - 2; y <= end.y + 1; y++) for (let x = end.x - 3; x <= end.x + 3; x++) if (inBox(x, y) && Math.hypot((x - end.x) / 1.5, y - end.y) <= 2.2) grid[y][x] = 0;
+      if (small.kind === "satyrs") for (let y = 4; y < box.y1; y++) for (let x = box.x0 + 1; x < box.x1; x++) if (Math.hypot((x - 20) / 1.6, y - 8) <= 4.2) grid[y][x] = 0; /* (their hall, round the fire) */
       this.exitDown = { x: -99, y: -99 }; this.hoardAt = { x: -99, y: -99 };
     } else {
       if (level === CAVE_LEVELS) {
@@ -18556,7 +18745,7 @@ class CaveScene extends PlayScene {
     this.physics.world.setBounds(0, 0, CW * TILE, CH * TILE);
     this.cameras.main.setBounds(0, 0, CW * TILE, CH * TILE);
     this.setupInput();
-    inDark = !G.data.torchLit;
+    inDark = !G.data.torchLit && small?.kind !== "satyrs"; /* (the satyrs keep a fire) */
     this.targets = [];
     // The way out, a mouth of daylight in the rock (or, deeper down, the dark passage back up); and the way down,
     // or the keeper's chamber and its hoard.
@@ -18580,7 +18769,8 @@ class CaveScene extends PlayScene {
 
     // Dwellers: bats in the upper level; the keeper in the deepest chamber.
     this.animals = [];
-    if (small) this.denBeasts(small, end, box);
+    if (small?.kind === "satyrs") this.satyrHall(small);
+    else if (small) this.denBeasts(small, end, box);
     else if (level === 1) for (let i = 0; i < 4; i++) {
       const [bx, by] = path[Math.floor(path.length * (0.3 + gen() * 0.6))];
       this.animals.push(new Animal(this, "bat", bx * TILE + 8, by * TILE + 8, new Phaser.Geom.Rectangle(bx * TILE - 40, by * TILE - 40, 80, 80)));
@@ -18599,7 +18789,7 @@ class CaveScene extends PlayScene {
     // (more often the deeper you go; seldom in a beast's den, now and then in an old working).
     {
       const r = hashStr(`${G.data.cave.key}:${level}:dead:${G.dayNumber}`) % 100, forced = (window as unknown as { CAVE_DEAD?: string }).CAVE_DEAD;
-      const chance = small ? (small.kind === "den" ? 4 : 14) : CAVE_DEAD_BASE + CAVE_DEAD_LEVEL * level;
+      const chance = small ? (small.kind === "den" ? 4 : small.kind === "satyrs" ? 0 : 14) : CAVE_DEAD_BASE + CAVE_DEAD_LEVEL * level;
       if (forced || r < chance) {
         const n = 1 + (r % 2), kind: Species = (forced as Species) ?? (r % 5 < 2 ? "eidolon" : "skeleton");
         for (let i = 0; i < n; i++) {
@@ -18647,6 +18837,26 @@ class CaveScene extends PlayScene {
     if (level === CAVE_LEVELS && this.rec.boss === "alive") G.say("The passage opens into a chamber. Something here is awake.");
   }
 
+  /** The satyrs' den inside: the fire in the middle of their hall, jars and garlands about the walls, the heap, and the rest of them dancing. */
+  satyrHall(small: HollowRec) {
+    const lair = small.lair ? G.data.screens[small.lair]?.lair : undefined; if (!lair) return;
+    this.curLair = lair;
+    const cx = 20 * TILE + 8, cy = 8 * TILE + 8, sc = this;
+    const fire = this.add.image(cx, cy + 6, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(cy + 6));
+    const glow = this.add.image(cx, cy, "softLight").setScale(2.2, 1.6).setTint(0xffb060).setAlpha(0.55).setBlendMode(Phaser.BlendModes.ADD).setDepth(99991);
+    this.tweens.add({ targets: glow, alpha: 0.4, yoyo: true, repeat: -1, duration: 700 }); void fire;
+    for (const [x, y, t] of [[-58, -26, "v_amphorae"], [54, -22, "v_pithos"], [-62, 26, "v_pithos"], [60, 30, "v_amphorae"], [-30, -44, "den_garland"], [26, -46, "den_garland"]] as [number, number, string][])
+      this.add.image(cx + x, cy + y, t).setOrigin(0.5, 1).setDepth(t === "den_garland" ? 0 : footDepth(cy + y));
+    const heap = this.add.image(cx + 44, cy + 44, "den_heap").setOrigin(0.5, 1).setDepth(footDepth(cy + 44)); void heap;
+    this.targets.push({ x: cx, y: cy + 8, get label() { return lairRung(lair.rel) >= 1 ? "Sit by the satyrs' fire" : "Approach the fire"; }, act: () => sc.visitLair() });
+    for (const fr of lair.folk ?? []) this.kinCool(fr);
+    (lair.folk ?? []).forEach((fr, i) => {
+      if (i === 0 || fr.wed) return; // (the first dances at the mouth outside)
+      const a = (i / Math.max(1, (lair.folk!.length - 1))) * Math.PI * 2 + 0.6, x = cx + Math.cos(a) * 34, y = cy + 10 + Math.sin(a) * 18;
+      const img = this.add.sprite(x, y, "satyr", 0).setOrigin(0.5, 1).setDepth(footDepth(y)) as unknown as Phaser.GameObjects.Image;
+      this.kinTarget(img, fr, "satyr", i);
+    });
+  }
   /** Finding the one you came for: they follow your light out (up the ladder), once nothing stands between. */
   findPerson(w: Walker) {
     const e = errandOn(); if (!e || e.kind !== "rescue" || e.state !== "out") return;
@@ -18739,6 +18949,7 @@ class CaveScene extends PlayScene {
 
   update(_t: number, dms: number) {
     const dt = dms / 1000;
+    this.wildkinTick(dt); /* (the satyrs of a den, dancing) */
     this.updateAnimals(dt);
     this.dark.setPosition(this.player.x, this.player.y); this.shade();
     if (this.rec.small) this.denWake();
@@ -18757,6 +18968,11 @@ class CaveScene extends PlayScene {
     const px = this.player?.x ?? this.mouth.x, py = this.player?.y ?? this.mouth.y;
     rt.setPosition(px, py).clear();
     rt.stamp(this.dark.texture.key, undefined, 320, 320);
+    if (this.rec?.small?.kind === "satyrs") { /* (their fire lights the hall) */
+      const fx = 20 * TILE + 8 - px + 320, fy = 8 * TILE + 8 - py + 320, flick = 0.92 + 0.08 * Math.sin(this.time.now / 130);
+      rt.stamp("softLight", undefined, fx, fy, { scaleX: 2.6 * flick, scaleY: 2.0 * flick, alpha: 1, erase: true });
+      rt.stamp("softLight", undefined, fx, fy, { scaleX: 1.6, scaleY: 1.3, alpha: 1, erase: true });
+    }
     if (this.level === 1) {
       const day = G.isDay ? (G.data.weather === "rain" ? 0.75 : 1) : 0.35, mx = this.mouth.x - px + 320, my = this.mouth.y - py + 320;
       if (Math.abs(mx - 320) < 420 && Math.abs(my - 320) < 420) {
