@@ -22,6 +22,12 @@ export interface ChampStep extends KitStep {
   minQ?: number;
   /** A place drawn there, beside the step's sprite ("cleft_dead", "firevent"): it breathes frost or embers. */
   prop?: string;
+  /**
+   * What the gods' own ways ask before this can be done: a crown worn (Wreaths and Crowns), a song sung today ("A|B"),
+   * a rite done well in the last few days (the Arts), purity (the herb-Art's purifying draught, or sulphur), a great
+   * Art upon you. `words` says what's lacking. For a beast to kill, it won't rise until the need is met.
+   */
+  need?: { crown?: string; song?: string; rite?: string; pure?: boolean; spell?: string; words: string };
 }
 export interface ChampTrial { title: string; favor: number; steps: ChampStep[]; end: string }
 export interface ChampGift { id: string; name: string; greek: string; desc: string; carry: string; home: string }
@@ -233,7 +239,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       { title: "The bronze man", favor: 10, end: `Talos stands a long moment with the golden ichor running out of his heel. Then he kneels, slowly, the way an old man kneels, and the light goes out of his eyes, and he is only bronze. The ground shakes, once. When you look up, Hephaestus is there, his hand on the bronze head. "I made him to guard Crete," he says. "I made him well. I didn't make him to stop." He looks at you. "Medea did this once. She used a spell. You used your hands. I like yours better."`,
         steps: [
           { at: "shrine", label: "Pray to Hephaestus for his third trial", hint: "Hephaestus' third trial: pray at the village shrine.",
-            text: `In the altar's smoke you see a man all of bronze, heavy as a hill, striding over the hills {dist} stadia {dir}, tearing up boulders and throwing them at anything that moves. Talos, whom Hephaestus made to walk the shores of Crete three times a day. His maker's voice is heavy. "He's walked off his island, and he won't stop. One vein runs through him, neck to heel, stopped at the ankle with a bronze nail. Draw the nail, and let him rest."`,
+            text: `In the altar's smoke you see a man of bronze, three times as tall as any man, striding over the hills {dist} stadia {dir}, tearing up boulders and throwing them at anything that moves. Talos, whom Hephaestus made to walk the shores of Crete three times a day. His maker's voice is heavy. "He's walked off his island, and he won't stop. One vein runs through him, neck to heel, stopped at the ankle with a bronze nail. Draw the nail, and let him rest."`,
             far: [5, 7] },
           { at: "wild", label: "Stop the bronze man", hint: "Find Talos, {dist} stadia {dir} of home, and draw the bronze nail from his ankle (come at him from behind, or while he's off balance).",
             slay: { kind: "talos", name: "Talos", hp: 1, tint: 0xffffff }, trail: "hoofprint", trailWords: "Footprints in the rock itself, a man's shape but deep as a plough-furrow, and boulders torn out of the ground.",
@@ -245,6 +251,53 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "With you, once a day, she'll go and water every tilled bed on your farm, wherever you are.",
       home: "Set at your altar, she lives on your farm and waters every bed each morning before you wake." },
     epiphany: `You wake to the sound of someone working: a light, quick sound, metal on stone. At your hearth a young woman is sweeping the ashes, and when she turns, her face is gold, and her eyes are gold, and she smiles. Behind her, leaning in your doorway with the sun behind him, is the lame god. "She's yours," says Hephaestus. "I made two to help me walk. I made her for you. Champion." He limps away down your path, and every bit of bronze in your house rings softly as he goes.`,
+  },
+
+  Poseidon: {
+    god: "Poseidon", rival: "Athena", title: "Champion of Poseidon",
+    names: { hesName: ["Hesione"], castName: ["Arion", "Glaukos", "Nauplios", "Euphemos"] },
+    calling: `You dream you are standing in the sea up to your chest, and it isn't cold. Something vast moves under you, slow as a mountain turning over in its sleep, and the waves lift you and set you down, lift you and set you down. A voice like surf on shingle says, "You don't fear me. Most do." Out on the water white horses are running, and they're real horses, their manes foam. You wake with salt on your lips. (Poseidon has marked you as a possible champion. His trials begin with Eudora at the inn: see your quests, O.)`,
+    trials: [
+      { title: "The bull from the sea", favor: 6, end: `The white bull wades out until the waves break over its back, and then it isn't a bull: it's a crest of foam running out to sea, and the sea takes it. The water goes flat as oil from one headland to the other. Out on it, a long way off, a man is standing on the waves with a three-pronged spear, and he lifts it to you, once. Minos kept what was owed, and his house paid for it for generations. You gave it back.`,
+        steps: [
+          { at: "talk", who: "eudora", label: "Ask about the white bull the sailors talk of", hint: "Poseidon's first trial: ask Eudora at the inn what the sailors are saying.",
+            text: `"Oh, that." Eudora sets down her jug. "Sailors. They say a white bull walks up out of the surf at dawn on the shore, any shore three stadia or more from here, and stands there steaming, and goes back. Like Minos' bull." She shrugs. "Poseidon sent King Minos a white bull out of the sea, to be offered back to him. Minos thought it too fine to kill, and kept it, and you know the rest: the queen, the Minotaur, the Labyrinth. A bull from the sea is the god's own, and it goes back to the god." She eyes you. "If you go, they say it won't let anyone near with a bare head. The god's games crown their winners in pine."` },
+          { at: "coast", label: "Lead the white bull back into the sea", hint: "On a shore three stadia or more from home, at dawn, wearing a crown of pine: calm the white bull and lead it into the sea (Kardia).", when: "dawn", sprite: "beast:bull:white",
+            need: { crown: "pine", words: "The white bull lowers its horns at you and paws the sand: it won't let a bare-headed mortal near. Poseidon's Isthmian games crown their victors in pine. Weave a pine crown (R: Wreaths and Crowns) and wear it here." },
+            check: { arete: "Kardia", ex: "husbandry", bouts: true, hurt: 3, fail: "It tosses its head and sends you flying across the sand. (Vitality −3) Another dawn." },
+            arrive: "Out of the surf, at the edge of the light: a bull, white as foam, steaming, sea-water running off its flanks.", text: "" },
+        ] },
+      { title: "Arion's dolphins", favor: 8, end: `They come when you sing, as they came for Arion when the sailors threw him overboard: three dolphins, then six, grey backs curving through the breakers. You take hold of a fin and they carry you out to the reef, and they carry you back with {poss_castName} daughter clinging to your neck, blue with cold and alive. {castName} weeps on the sand. Behind you the dolphins leap, once, all together, and are gone.`,
+        steps: [
+          { at: "shrine", label: "Pray to Poseidon for his second trial", hint: "Poseidon's second trial: pray at the village shrine.",
+            text: `The altar smoke leans seaward though there's no wind. You smell wreckage: tar, and wet rope, and fear. A ship has broken on a reef off some shore three stadia or more from here, and someone is still out there in the water. "Go," says the surf in your ears. "Swimmers drown in my sea. Singers don't."` },
+          { at: "coast", label: "Help the shipwrecked man", hint: "Find the shipwreck on a shore three stadia or more from home.", sprite: "folk:adult:m:#c8d0d8",
+            arrive: "Broken planks on the shingle, a tangle of rope, and a man sitting in the wreckage with his head in his hands.",
+            text: `"{castName}," he says, when he can talk. "My ship. The reef. My daughter, she's out there, on the rocks, I can see her, and I can't..." The breakers between here and the reef are white and wild. No one could swim that. But the old story goes that when the sailors threw the singer Arion overboard, he sang, and dolphins came.` },
+          { at: "coast", label: "Sing to the sea, and swim for the reef", hint: "Sing to the sea first (hold V: the Rowers' chant or the Naiad's song, today), then swim out to the reef (Kardia).", sprite: "folk:adult:m:#c8d0d8",
+            need: { song: "rowers|naiad", words: "The sea is too wild to swim: you'd drown before the reef. Arion was saved by the dolphins who came to his song. Sing first (hold V): the Rowers' chant or the Naiad's song, today." },
+            check: { arete: "Kardia", bouts: true, hurt: 2, fail: "A wave rolls you under and spits you back onto the shingle, coughing. (Vitality −2) The dolphins circle, waiting. Try again tomorrow, and sing again." },
+            text: "" },
+        ] },
+      { title: "The beast from the deep", favor: 10, end: `The ketos goes back into the deep it came from, trailing dark water, and doesn't come up again. You cut {hesName} loose from the rock with shaking hands. Then the sea stands up: a wall of green water, and on its crest a bearded man in a chariot drawn by horses with fishes' tails, and he laughs, and it sounds like a storm going out to sea. "Laomedon's own daughter," says Poseidon. "I'd have let it eat her, to make him pay. You made him pay instead, and saved her besides. That's better. That's a champion."`,
+        steps: [
+          { at: "shrine", label: "Pray to Poseidon for his third trial", hint: "Poseidon's third trial: pray at the village shrine.",
+            text: `You see {city}, {dist} stadia {dir}, and its king, {old}. Poseidon and Apollo built his walls for him, the way they built Troy's for Laomedon, and when the work was done he refused to pay. So Poseidon sent a beast out of the deep, a ketos, to take his ships and his fishermen, and now the oracle says it will go only if the king's daughter is chained to the rocks for it. "He owes me," says the god's voice, cold as deep water. "Make him pay."`,
+            city: true },
+          { at: "hall", arrive: "The hall is half empty, and quiet; the king sits hunched on his throne as if the walls were watching him.", label: "Make the king pay Poseidon what he owes", hint: "Go to {city}, {dist} stadia {dir}, and make King {old} pay Poseidon his due (Logos).",
+            check: { arete: "Logos", bouts: true, fail: "He blusters, and his guards look at their feet, and he won't pay. \"Get out.\" Try again another day." },
+            text: `In the end the king pays: a chest of silver for Poseidon's altar, carried down to the sea by his own sons. But a messenger comes running: they've already chained {hesName} to the rocks on the shore, and the beast has smelled her. It won't go back without its meal now. Any shore three stadia or more from your home; you'll find it. Go pure: it is the god's own beast, and you'd be shedding its blood.` },
+          { at: "coast", label: "Fight the beast from the deep", hint: "Go pure (a purifying draught, or burned sulphur) to the shore, and kill the sea-beast before it takes {hesName}.",
+            need: { pure: true, words: "The water heaves and the beast's back shows, and then it sinks again: it won't rise for someone who'd shed the god's beast's blood unclean. Make yourself pure first (a purifying draught from the herb-Art, or burned sulphur), then come back." },
+            slay: { kind: "gsnake", name: "the ketos", hp: 2, tint: 0x6aa89a, save: "folk:adult:f", saveName: "hesName" },
+            arrive: "A young woman is chained to a rock at the water's edge, very still. The sea in front of her is heaving. Something huge and grey-green is coming up out of it. (A strong sleeping draught blown in its face would put even a monster to sleep.)",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "Trident", name: "Poseidon's trident", greek: "triaina", desc: "A three-pronged spear of sea-green bronze that always smells of salt.",
+      carry: "Struck on the ground once a day: a spring answers, filling your jar and your Water, and the sea is gentle to your boat for the day.",
+      home: "Set at your altar, your well never runs dry and your water jar never empties on your farm." },
+    epiphany: `You wake to the sound of the sea, though the sea is stadia away. Water is running across your floor, clear and cold, from nowhere, and in the doorway stands a big bearded man with sea-weed in his hair and a three-pronged spear in his fist. "Champion," says Poseidon, and laughs his storm-laugh, and leans the trident against your wall. "Mind it. It has a temper." When you look again the floor is dry, and the trident is still there.`,
   },
 };
 

@@ -8036,12 +8036,20 @@ abstract class PlayScene extends Phaser.Scene {
   /** Of "A|B", the one there's enough of (at the quality wanted), or the first. */
   champPick(ids: string, n: number, minQ?: number) { const all = ids.split("|"); return all.find((id) => (minQ ? UIScene.countQ(id, minQ) : G.count(id)) >= n) ?? all[0]; }
   champHas(st: ChampStep) { return (st.bring ?? []).every(([ids, n]) => { const id = this.champPick(ids, n, st.minQ); return (st.minQ ? UIScene.countQ(id, st.minQ) : G.count(id)) >= n; }); }
+  /** What the gods' ways ask before a step (ChampStep.need), if it's lacking: the words for it; else "". */
+  champNeed(st: ChampStep): string {
+    const n = st.need; if (!n) return "";
+    const today = G.dayNumber, ok = (!n.crown || G.crownHas(n.crown)) && (!n.song || n.song.split("|").some((id) => G.data.songUsed[id] === today))
+      && (!n.rite || today - ((G.data.riteDone ?? {})[n.rite] ?? -99) <= 2) && (!n.pure || G.songOn("pure")) && (!n.spell || this.spellOn(n.spell as "flight"));
+    return ok ? "" : n.words;
+  }
   /** Try a god's champion step: its time, what it wants, its roll; then on. */
   champTry(god: string, show: (t: string) => void) {
     const k = this.champNow(god); if (!k) return;
     const { r, st, trial } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
     if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
+    { const lack = this.champNeed(st); if (lack) { show(lack); return; } }
     if (!this.champHas(st)) { show(`Not yet: ${this.champHint(god)}`); return; }
     const take = () => { for (const [ids, n] of st.bring ?? []) { if (st.minQ) UIScene.takeQ(this.champPick(ids, n, st.minQ), n, st.minQ); else G.removeItem(kitPick(G, ids, n), n); } };
     if (st.fatigue) G.addFatigue(st.fatigue);
@@ -8074,8 +8082,10 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (st.far) Object.assign(V, this.threadFar(st.far[0], st.far[1]));
     if (st.city) this.usurperPlan(r as unknown as ThreadRec);
+    if (trial.steps[r.stage + 1]?.at === "coast" && st.at !== "coast") { delete V.cx; delete V.cy; } // (a shore chosen afresh)
     r.stage++; r.gate = G.dayNumber + (st.wait ?? 0);
     show(`${f(st.text)}${note}\n\n(${this.champHint(god)})`);
+    if (this.scene.key === "Wild") (this as unknown as WildScene).champWild(god); // (the next step may be right here)
   }
   /** In a talk: a champion step that's with this person. */
   champTalk(who: string, opts: { label: string; fn: () => void }[], again: (t: string) => void) {
@@ -8097,6 +8107,7 @@ abstract class PlayScene extends Phaser.Scene {
       const w = new Walker(this, folk, at[0], at[1], at); w.wait = 1e9; return w;
     };
     if (st.slay) {
+      const lack = this.champNeed(st); if (lack) { this.time.delayedCall(800, () => G.say(lack)); return; }
       const sl = st.slay, n = sl.n ?? 1; V.slain = 0;
       if (sl.save?.startsWith("beast:")) { const b = this.makeCreatureAt(sl.save.split(":")[1], x + 30, y); if (b) { b.appeased = true; b.rolled = true; b.held = 1e9; b.sprite.setVelocity(0, 0); } }
       else if (sl.save) { const w = person(sl.save, [x + 30, y], String(V[sl.saveName ?? "aName"] ?? "")); w.facing = 1; }
@@ -8173,10 +8184,11 @@ abstract class PlayScene extends Phaser.Scene {
     return false;
   }
   /** Out in the country: the place of a champion step, tracks leading to it, a beast to kill. */
-  champWild() {
+  champWild(only?: string) {
     const ws = this as unknown as WildScene, wx = G.data.wx, wy = G.data.wy;
     const spot = (inset: number): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (ws.free(x, y) && ws.free(x + 30, y) && ws.free(x - 20, y) && Math.hypot(x - this.player.x, y - this.player.y) > 120) return [x, y]; } return null; };
     for (const god of CHAMP_ORDER) { // a step on the shore: any coast three stadia or more from home, the first you come to
+      if (only && god !== only) continue;
       const k = this.champNow(god); if (!k || !k.open || k.st.at !== "coast") continue;
       const V = k.r.vars, home = Math.max(Math.abs(wx), Math.abs(wy));
       if (V.cx === undefined) { if (!ws.seaCoast || ws.site || home < 3) continue; Object.assign(V, { cx: wx, cy: wy }); }
@@ -8186,6 +8198,7 @@ abstract class PlayScene extends Phaser.Scene {
       at ??= spot(3); if (at) this.champSpot(god, at[0], at[1]);
     }
     for (const god of CHAMP_ORDER) {
+      if (only && god !== only) continue;
       const k = this.champNow(god); if (!k || !k.open || k.st.at !== "wild") continue;
       const V = k.r.vars; if (V.hx === undefined) continue;
       const hx = Number(V.hx), hy = Number(V.hy);
@@ -8212,6 +8225,8 @@ abstract class PlayScene extends Phaser.Scene {
         if (!n) { G.say("Every bed on your farm is watered already: the golden handmaid has nothing to do."); return true; }
         const f = this.scene.key === "Farm" ? this as unknown as FarmScene : null; if (f) for (const k of Object.keys(G.data.ground)) { const [x, y] = k.split(",").map(Number); f.setGround(x, y, "wet"); }
         G.say(`"I'll see to it," says the golden handmaid, and goes. ${n} beds watered on your farm.`); break; }
+      case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
+        G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
       default: return false;
@@ -11333,7 +11348,7 @@ class FarmScene extends PlayScene {
         return;
       case "jar":
         if (isWell) {
-          if ((G.data.divine.day.wellDry ?? 0) > G.dayNumber) { G.say("The well is dry. Poseidon has turned the water away from you."); return; }
+          if ((G.data.divine.day.wellDry ?? 0) > G.dayNumber && !G.data.champ?.Poseidon?.home) { G.say("The well is dry. Poseidon has turned the water away from you."); return; }
           G.data.jarWater = jarCap(); G.data.jarSpring = false; G.say("You fill the water jar at the well."); return;
         }
         if (x === PEN.x1 - 1 && y === PEN.y0 + 1) { this.fillTrough(); return; }
@@ -11341,12 +11356,12 @@ class FarmScene extends PlayScene {
         if ((G.data.sownTeeth ?? []).some((t) => t[0] === x && t[1] === y)) { // a drakon's tooth in the furrow: the water wakes it
           if (G.data.jarWater <= 0) { G.say("The jar is empty. Fill it at the well."); return; }
           if (!waterLabor()) return;
-          if (!G.warded("Poseidon")) G.data.jarWater -= 1; this.setGround(x, y, "wet"); this.riseSpartos(x, y); return;
+          if (!G.warded("Poseidon") && !G.data.champ?.Poseidon?.home) G.data.jarWater -= 1; this.setGround(x, y, "wet"); this.riseSpartos(x, y); return;
         }
         if (soil === "wet") { G.say("This soil is already watered."); return; }
         if (G.data.jarWater <= 0) { G.say("The jar is empty. Fill it at the well."); return; }
         if (!waterLabor()) return;
-        if (!G.warded("Poseidon")) G.data.jarWater -= 1; this.setGround(x, y, "wet");
+        if (!G.warded("Poseidon") && !G.data.champ?.Poseidon?.home) G.data.jarWater -= 1; this.setGround(x, y, "wet"); // (Poseidon's trident on your altar: the jar never empties)
         this.tendCrop(x, y);
         if (G.data.jarSpring && G.data.crops[`${x},${y}`]) { G.data.crops[`${x},${y}`].nymph = true; G.say("The Naiad's water sinks in, and the plant seems to lift."); }
         if (G.data.jarWater === 0) G.say("You water the soil. The jar is empty now.");
@@ -23723,6 +23738,7 @@ class UIScene extends Phaser.Scene {
   ritualEnd() {
     const r = this.ritual!, art = r.art;
     const ok = r.results.every((x) => x.ok); G.practice("ritual", ok ? 4 : 2); thUse("tongue"); if (ok && r.art.id === "ancestors") G.note("ancestors");
+    if (ok) (G.data.riteDone ??= {})[r.art.id] = G.dayNumber; // (a champion's trial may ask for a rite done well)
     let text: string;
     if (ok) {
       const sc = this.playScene();

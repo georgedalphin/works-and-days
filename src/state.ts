@@ -139,6 +139,8 @@ export interface SaveData {
   theft?: TheftRec;
   /** The gods' champions (champions.ts), by god. */
   champ?: Record<string, ChampRec>;
+  /** Rites done well, by art id: the day (a champion's trial may ask for one). */
+  riteDone?: Record<string, number>;
   seed: number;
   year: number;
   month: number; // index into MONTHS
