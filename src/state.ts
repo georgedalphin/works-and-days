@@ -1,4 +1,4 @@
-import { placeIsles, fitSeaPlan, type SeaPlan } from "./seaplan";
+import { placeCrete, placeIsles, fitSeaPlan, type SeaPlan } from "./seaplan";
 import { LAND_SKILL, tend, witherChance } from "./tending";
 import { type TheftRec, rustleDawn } from "./theft";
 import { type ChampRec, champDawn } from "./champions";
@@ -464,6 +464,7 @@ export interface SaveData {
   jarSpring: boolean; // the jar holds the Naiad's water
   rivers?: Record<string, { sides: Partial<Record<"N" | "S" | "E" | "W", number>>; end?: "spring" | "sea" | "pool"; river: number }>; // this world's rivers, screen by screen (rivers.ts)
   oldRivers?: boolean;
+  creteSeen?: boolean; // Crete (the island) has been come to
   riverGen?: number; // 2: rivers planned with the regions (more of them, from the heights) // a world explored before rivers were planned: its old rivers run on as well
   seaPlan?: SeaPlan; // where this world's sea lies (seaplan.ts)
   vat: { repaired: boolean; must: number; q: number; sealed: number }; // sealed: day the must was sealed to work, or -1
@@ -514,7 +515,9 @@ export class GameState {
   /** Where this world's sea lies: its seed's, or (an older world) fitted to the sea already found. */
   get seaPlan(): SeaPlan {
     const p = (this.data.seaPlan ??= fitSeaPlan(this.data.seed, this.data.screens as Record<string, { terrain: number; shore?: Record<string, string> }>));
-    p.isles ??= placeIsles(this.data.seed, p, (x, y) => !!this.data.screens[`${x},${y}`]); // a plan from before islands: islands where nothing's been walked
+    const walked = (x: number, y: number) => !!this.data.screens[`${x},${y}`];
+    if (p.crete === undefined) p.crete = this.data.sites.Crete ? null : placeCrete(this.data.seed, p, walked); // a plan from before Crete was an island of its own (an old Crete already found stays as it was)
+    p.isles ??= placeIsles(this.data.seed, p, walked); // a plan from before islands: islands where nothing's been walked
     return p;
   }
   get vitalityMax() { return Math.max(6, 6 * Math.max(2, this.data.health) + this.stage.vit) + (this.data.champ?.Ares?.home ? 6 : 0); } // (Ares' helmet on your altar)

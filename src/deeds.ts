@@ -185,7 +185,7 @@ export const DEEDS: Deed[] = [
     tier: 4, from: "myrrhine", stage: 3, title: "Minos' bull",
     ask: `"Every nine years, they say, Minos of Crete takes seven youths and seven maidens, and feeds them to the bull-man in his maze. Crete lies across the sea, {where}. If anyone could end it... I would not ask. But you have done everything else."`,
     how: "Take a boat across the sea to Crete, find Knossos, go down into the Labyrinth and kill the Minotaur. (Ariadne's thread helps you find the way out again.)",
-    place: (G) => G.data.anchors.knossosAt ?? G.data.anchors.crete,
+    place: (G) => G.data.anchors.knossos ?? G.data.anchors.knossosAt ?? G.data.anchors.crete,
     rumor: "far across the sea, sixteen stadia and more",
     check: ({ sites }) => { const k = sites.find((s) => s.minotaur === "slain"); const found = sites.some((s) => s.kind === "knossos" || s.isle === "crete"); return [!!k, k ? "the Minotaur is dead" : found ? "you have reached Crete; the Minotaur lives" : "Crete not yet reached"]; },
     thanks: `The whole village is at the shrine when you come back; someone ran ahead. Myrrhine pours wine for every god she can name, and some she has to make up. Children who weren't born when you came here hang on your arms. You are, it seems, in the songs now.`,

@@ -4,7 +4,7 @@ import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
-import { seaField } from "./seaplan";
+import { seaField, onCrete, creteD } from "./seaplan";
 import { regionTerrain, heightAt as landHeight, riverSprings } from "./regions";
 import { planRivers } from "./rivers";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
@@ -89,7 +89,7 @@ Object.assign(OFFER_PATRON, DISH_GOD); // a god's own dish is a fitting offering
 let G: GameState;
 // Citadels found or promised keep their places, whatever the spacing between citadels says (sites.ts fortressAt).
 setFortKeeper((id) => !!G?.data?.sites?.[id] || !!G?.data?.hints?.[id] || !!G?.data?.siteNames?.[id]);
-setFortLand((x, y) => !G?.data || seaField(G.seaPlan, x, y) < -0.8);
+setFortLand((x, y) => !G?.data || (seaField(G.seaPlan, x, y) < -0.8 && !onCrete(G.seaPlan, x, y))); // (Crete has Knossos, and its towns)
 setIsleSea((x, y) => !G?.data || (seaField(G.seaPlan, x, y) >= 2.2 && [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].every(([u, v]) => seaField(G.seaPlan, x + u, y + v) >= 1.2)), () => { if (!G?.data) return ""; const p = G.seaPlan; return `${p.ang},${p.dist},${p.isles?.length ?? 0}`; }); // isles only in deep water
 setIsleFound((x, y) => { // an isle already found stays as it was found
   if (!G?.data) return null;
@@ -11864,6 +11864,12 @@ const dryHome = (x: number, y: number) => Math.max(Math.abs(x), Math.min(Math.ab
 function landAt(x: number, y: number) {
   const dl = G.data.anchors.delphi?.split(",").map(Number);
   if (dl && x >= dl[0] - 2 && x <= dl[0] + 3 && y >= dl[1] - 2 && y <= dl[1] + 3) return homeRing(x, y, screenSeed(x, y) % 3 === 0 ? 12 : 9); // Parnassus
+  const sp = G.seaPlan;
+  if (sp.crete && onCrete(sp, x, y)) { // Crete: fields, olives and valleys, with Ida's mountains along its spine
+    const { d, u } = creteD(sp.crete, x, y), k = screenSeed(x, y) % 100;
+    if (d < 0.55 && Math.abs(u) < 0.45 && k < 55) return k < 10 ? 12 : 9;
+    return k < 45 ? 3 : k < 70 ? 1 : k < 85 ? 2 : 10;
+  }
   return homeRing(x, y, regionTerrain(G.data.seed, G.seaPlan, x, y, !!G.data.rivers?.[`${x},${y}`]));
 }
 /** Next door to home, only farmland, woodland or the mineral hills: a land rolled as anything else becomes one of them. */
@@ -12076,6 +12082,10 @@ class WildScene extends PlayScene {
       if (roll.terrain === 7) G.data.screens[this.key].shore = fillShore(this.knownSides(wx, wy).known, WW, WH, r, "free", this.freeSide);
     }
     this.landOnly = false; this.freeSide = undefined;
+    if (firstVisit && !G.data.creteSeen && !G.data.sites.Crete && onCrete(G.seaPlan, wx, wy)) { // the first of Crete
+      G.data.creteSeen = true;
+      this.time.delayedCall(900, () => G.say(`${ISLES.crete.line}`));
+    }
     if (G.data.seaReserved?.[this.key]) delete G.data.seaReserved[this.key]; // found now: it is what it is
     // A coast from before shores were kept: work its shore out now from its neighbours, and keep it.
     if (G.data.screens[this.key].terrain === 7 && !G.data.screens[this.key].shore && !G.data.screens[this.key].site) G.data.screens[this.key].shore = this.shoreFor(wx, wy, r, true).shore ?? fillShore(this.knownSides(wx, wy).known, WW, WH, r, "free");
@@ -12734,28 +12744,29 @@ class WildScene extends PlayScene {
         const k = `${x},${y}`;
         if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y) || (x === 0 && (y === 0 || y === 1))) return false;
       }
-      if ([[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].some(([x, y]) => seaField(G.seaPlan, x, y) > -1.5)) return false; // Delphi: inland, in the mountains
+      if ([[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].some(([x, y]) => seaField(G.seaPlan, x, y) > -1.5 || onCrete(G.seaPlan, x, y))) return false; // Delphi: inland, in the mountains
       return spaced(x0, y0, 2, 2, "delphi");
     };
     // Far out, so they take finding: no part of Delphi nearer than 10 screens to the homestead, nor of Knossos than 16.
     const far = (x0: number, y0: number, min: number) => Math.min(...[[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) >= min;
     a.delphi ??= pickUniqueSpot(G.data.seed, 1, DELPHI_FAR, DELPHI_FAR + 4, (x, y) => far(x, y, DELPHI_FAR) && ok(x, y, a.crete)) ?? undefined;
-    // Knossos stands on Crete now: a mainland Knossos never found moves out to sea with it. (One already found stays.)
-    if (a.knossos && !G.data.sites.Knossos) a.knossos = undefined;
-    if (!a.crete && !G.data.sites.Knossos) {
-      // Crete, six screens by three, far out: nothing walked, no citadel, nor Delphi, within two screens of it.
-      const clear = (x0: number, y0: number) => {
-        if (x0 - 3 <= 0 && x0 + 8 >= 0) return false; // well clear of the village road's column
-        const big = [[x0, y0], [x0 + 5, y0], [x0, y0 + 2], [x0 + 5, y0 + 2]].map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)));
-        if (Math.min(...big) < KNOSSOS_FAR) return false;
-        if (a.delphi) { const [dx0, dy0] = a.delphi.split(",").map(Number); if (dx0 > x0 - 5 && dx0 < x0 + 10 && dy0 > y0 - 5 && dy0 < y0 + 7) return false; }
-        for (let y = y0 - 2; y <= y0 + 4; y++) for (let x = x0 - 2; x <= x0 + 7; x++) { const k = `${x},${y}`; if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y)) return false; }
-        for (let y = y0 - 1; y <= y0 + 3; y++) for (let x = x0 - 1; x <= x0 + 6; x++) if (seaField(G.seaPlan, x, y) < 1) return false; // Crete: out on the open sea
-        if (namedIsles(G.data.seed).some((n) => rectGap(n, { x0, y0, w: 6, h: 3 }) < 3)) return false; // clear of the isles of the stories
-        return spaced(x0, y0, 6, 3, "crete");
-      };
-      a.crete = pickUniqueSpot(G.data.seed, 3, KNOSSOS_FAR + 2, KNOSSOS_FAR + 9, (x, y) => clear(x - 3, y - 1)) ?? pickUniqueSpot(G.data.seed, 4, KNOSSOS_FAR - 4, KNOSSOS_FAR + 24, (x, y) => clear(x - 3, y - 1)) ?? undefined; // (always somewhere out at sea)
-      if (a.crete) { const [cx0, cy0] = a.crete.split(",").map(Number); a.crete = `${cx0 - 3},${cy0 - 1}`; a.knossosAt = pickKnossosScreen(creteAt(a, cx0 - 3, cy0 - 1)!, G.data.seed); }
+    // Knossos stands on Crete, a long island out on the sea (seaplan.ts): two screens by two in its dry middle. A world
+    // that found the old Crete (an isle site) keeps it as it was; any other Knossos not yet found moves out onto the island.
+    if (!G.data.sites.Crete) {
+      a.crete = undefined; a.knossosAt = undefined;
+      const p = G.seaPlan;
+      if (a.knossos && !G.data.sites.Knossos && !(p.crete && onCrete(p, ...(a.knossos.split(",").map(Number) as [number, number])))) a.knossos = undefined;
+      if (!a.knossos && p.crete) {
+        const c = p.crete, cands: [number, number, number][] = [];
+        for (let y0 = Math.floor(c.y - c.len); y0 <= c.y + c.len; y0++) for (let x0 = Math.floor(c.x - c.len); x0 <= c.x + c.len; x0++) {
+          let ok = true;
+          for (let v = -0.5; v <= 1.5 && ok; v += 0.5) for (let u = -0.5; u <= 1.5 && ok; u += 0.5) if (seaField(p, x0 + u, y0 + v) > -0.4) ok = false; // all dry, edges too
+          for (let y = y0; y <= y0 + 1 && ok; y++) for (let x = x0; x <= x0 + 1 && ok; x++) if (G.data.screens[`${x},${y}`]) ok = false;
+          if (ok) cands.push([x0, y0, Math.hypot(x0 + 0.5 - c.x, y0 + 0.5 - c.y) + ((Math.imul(G.data.seed ^ (x0 * 73856093), 19349663) ^ y0) >>> 0) % 100 / 60]);
+        }
+        cands.sort((q, r) => q[2] - r[2]);
+        if (cands.length) a.knossos = `${cands[0][0]},${cands[0][1]}`;
+      }
     }
   }
   stampSanctuary(objs: number[][], ground: number[][]) {
@@ -12849,8 +12860,8 @@ class WildScene extends PlayScene {
   /** She names a place not yet found: the Labyrinth's palace, or a citadel of the heroes. */
   prophecyPlace(): string {
     const wx = G.data.wx, wy = G.data.wy, cands: { key: string; mx: number; my: number; text: string }[] = [];
-    const k = G.data.anchors.knossosAt;
-    if (k && !G.data.sites.Crete) { const [x, y] = k.split(",").map(Number); cands.push({ key: k, mx: x, my: y, text: "Out on the wine-dark sea, on the island of a hundred cities, where the bull's son is penned in the house of the double axe" }); }
+    const k = G.data.anchors.knossosAt ?? (G.data.sites.Knossos ? undefined : G.data.anchors.knossos);
+    if (k && !G.data.sites.Crete && !G.data.sites.Knossos) { const [x, y] = k.split(",").map(Number); cands.push({ key: k, mx: x, my: y, text: "Out on the wine-dark sea, on the island of a hundred cities, where the bull's son is penned in the house of the double axe" }); }
     for (let r = 2; r <= 16 && cands.length < 3; r++) for (let y = wy - r; y <= wy + r; y++) for (let x = wx - r; x <= wx + r; x++) {
       if (Math.max(Math.abs(x - wx), Math.abs(y - wy)) !== r) continue;
       const f = fortressAt(G.data.seed, x, y); if (!f || x !== f.x0 || y !== f.y0 || G.data.screens[`${x},${y}`]) continue;
@@ -24909,7 +24920,7 @@ class UIScene extends Phaser.Scene {
     const here = G.data.scene === "Wild" ? [G.data.wx, G.data.wy] : G.data.scene === "Village" ? [0, 1] : G.data.scene === "Gym" ? [1, 1] : [0, 0];
     const er = errandOn(), mark = er ? (er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found") ? null : er.where.split(",").map(Number) : null;
     const an = G.data.anchors, navOn = th("navigation");
-    const nav: [string, number, number][] = navOn ? ([["Delphi", an.delphi], ["the Cyclops", an.cyclops], ["the Gorgon", an.gorgon], ["the Hydra", an.hydra], ["Knossos", an.knossosAt ?? an.crete], ["a citadel", nearestCitadel(G)]] as [string, string | undefined][]).filter(([, k]) => !!k).map(([n, k]) => { const [x, y] = k!.split(",").map(Number); return [n, x, y]; }) : [];
+    const nav: [string, number, number][] = navOn ? ([["Delphi", an.delphi], ["the Cyclops", an.cyclops], ["the Gorgon", an.gorgon], ["the Hydra", an.hydra], ["Knossos", an.knossosAt ?? an.knossos ?? an.crete], ["a citadel", nearestCitadel(G)]] as [string, string | undefined][]).filter(([, k]) => !!k).map(([n, k]) => { const [x, y] = k!.split(",").map(Number); return [n, x, y]; }) : [];
     const dd = G.data.deeds, dk = dd && dd.said === dd.step && DEEDS[dd.step] ? (DEEDS[dd.step].place?.(G) ?? dd.where) : undefined, dmark = dk ? dk.split(",").map(Number) : null;
     const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])).concat(mark ? [mark[0]] : [], dmark ? [dmark[0]] : [], nav.map((n) => n[1])), ys = [...cells.keys()].map((k) => Number(k.split(",")[1])).concat(mark ? [mark[1]] : [], dmark ? [dmark[1]] : [], nav.map((n) => n[2]));
     // Places you've been told of (the lairs, the citadels in Perses' letters) count too, so their marks fall on the cloth.
