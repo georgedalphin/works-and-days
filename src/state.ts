@@ -1,5 +1,6 @@
 import { LAND_SKILL, tend, witherChance } from "./tending";
 import { type TheftRec, rustleDawn } from "./theft";
+import { type ChampRec, champDawn } from "./champions";
 import { FINE, fineBase, fineDef, fineLook } from "./finethings";
 import { renownTier, RENOWN } from "./renown";
 import { retinue, RETAINERS, LOYAL_MAX, LOYAL_START } from "./retainers";
@@ -136,6 +137,8 @@ export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" |
 export interface SaveData {
   /** The thief's trade (theft.ts). */
   theft?: TheftRec;
+  /** The gods' champions (champions.ts), by god. */
+  champ?: Record<string, ChampRec>;
   seed: number;
   year: number;
   month: number; // index into MONTHS
@@ -857,6 +860,7 @@ export class GameState {
   rel(id: string) { return this.data.npc[id]?.rel ?? 0; }
   /** Change a relationship by d moments (each level takes as many moments as its number), within −12…+12. */
   addRel(id: string, d: number) {
+    if (d > 0 && this.data.champ?.Aphrodite?.home) d = Math.ceil(d * 1.5); // Aphrodite's dove on your altar: friendships grow faster
     if (d < 0 && this.notorious) d = Math.round(d * Math.min(4, 2 + 0.25 * (this.data.currencies.Kleos - this.erudition))); // Notoriety: goodwill drains away fast
     const r = this.npcRec(id); [r.rel, r.relPts] = advance(r.rel, r.relPts, d, -12, 12);
     if (r.rel >= 8 && !r.close) { r.close = true; this.moved(1, "a friendship grown deep"); }
@@ -1343,6 +1347,7 @@ export class GameState {
     if (blighted) notes.push(`${blighted === 1 ? "A planting" : `${blighted} plantings`} sickened and died in the night.`);
     for (const k of Object.keys(moist)) if (--moist[k] <= 0) delete moist[k]; // a night's drying
     notes.push(...rustleDawn(this)); // owners following a stolen flock's trail
+    notes.push(...champDawn(this)); // the gods' callings, and their gifts
     notes.push(...this.divineDawn());
     // The miller's cart calls at dawn: it takes what you left in the pithos and brings what you ordered.
     if (this.data.outbox.length) {

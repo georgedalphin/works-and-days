@@ -4,6 +4,7 @@ import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
+import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
@@ -2584,6 +2585,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.beastForm) { if (this.beastForm !== "deer" && this.creatureAhead()) this.tryStrike(null); else G.say(this.beastForm === "deer" ? "A deer's hooves can carry nothing and hold nothing. You will be yourself again in time." : "Paws can't hold anything. Space bites or strikes whatever is in front of you."); return; }
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
     if (self && WEAR[self]) { this.wearHeld(); return; }
+    if (self && Object.values(CHAMPIONS).some((d) => d.gift.id === self) && this.useChampGift(self)) return; // a god's gift
     if (self && ["HealerKit", "Mirror", "Map", "Krotala", "GraiaiEye", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
@@ -7267,6 +7269,7 @@ abstract class PlayScene extends Phaser.Scene {
   slay(a: Animal) {
     const x = a.sprite.x, y = a.sprite.y, size = QUARRY[a.kind]?.size ?? 5;
     this.kill(a); if (!this.heaps.has(a)) this.creatureEvent(a, "slain");
+    const champ = (a as Animal & { champ?: string }).champ; if (champ) this.champSlain(champ); // a champion's trial: the great beast
     if (bleeds(a.kind) && size >= 5 && Math.random() < 0.75) this.bloodPool(x, y + 5, size); // where it fell
   }
 
@@ -7781,6 +7784,7 @@ abstract class PlayScene extends Phaser.Scene {
    * from the household folk's talk and the named villagers' talk; adds its options to theirs.
    */
   threadTalk(who: string, opts: { label: string; fn: () => void }[], again: (t: string) => void) {
+    this.champTalk(who, opts, again); // a god's champion trial with this person
     threadEnsure(G);
     const t = threadNow(G); if (!t) return;
     const { r } = t, ready = threadReady(G), today = G.dayNumber;
@@ -7997,6 +8001,171 @@ abstract class PlayScene extends Phaser.Scene {
     while (Math.max(Math.abs(x), Math.abs(y)) < Math.max(2, min)) { x += Math.sign(x || 1); y += Math.sign(y || -1); }
     return { hx: x, hy: y, dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) };
   }
+  // ---------------------------------------------------------------- the gods' champions (champions.ts)
+  /** A god's open champion step, its household, lover and names drawn the first time. */
+  champNow(god: string) {
+    const k = champStep(G, god); if (!k) return null;
+    const { r, def } = k, V = r.vars;
+    if (!V.drawn) {
+      V.drawn = 1;
+      for (const [key, list] of Object.entries(def.names ?? {})) V[key] = pick(list);
+      const pr = (f: boolean | undefined, p: string) => ({ [`${p}He`]: f ? "she" : "he", [`${p}Him`]: f ? "her" : "him", [`${p}His`]: f ? "her" : "his", [`${p.toUpperCase()}He`]: f ? "She" : "He" });
+      if (def.house) {
+        const fr = new Set((G.data.friends ?? []).map((x) => x.id)), hh = villageHouseholds(G.data.seed);
+        const ok = hh.filter((h) => h.members.some((m) => m.age === "adult" && !fr.has(m.id)));
+        const h = pick(ok.length ? ok : hh), a = h.members.find((m) => m.age === "adult" && !fr.has(m.id)) ?? h.members[0];
+        Object.assign(V, { hId: a.id, hName: a.name, ...pr(a.female, "h") });
+        if (def.lover) { const bf = !a.female; Object.assign(V, { bName: pick(bf ? ["Kydippe", "Chloe", "Nais", "Amaryllis", "Myrto", "Phyllis"] : ["Lykidas", "Daphnis", "Thyrsis", "Menalkas", "Amyntas", "Akontios"]), bSex: bf ? "f" : "m", ...pr(bf, "b") }); }
+      }
+    }
+    return k;
+  }
+  /** The journal's words for a god's path: where it stands and what's next. */
+  champHint(god: string): string {
+    const r = champRec(G, god), def = CHAMPIONS[god]; if (!r || !def) return "";
+    if (r.trial >= 4) return `${def.title}. ${def.gift.name} is ${r.home ? "on your altar" : "yours"}.`;
+    if (r.trial === 3) return `The three trials are done. When ${poss(god)} favor toward you stands at ${GIFT_FAVOR} (now ${G.favor(god)}), ${god} will come.`;
+    const k = this.champNow(god); if (!k) return "";
+    if (!k.open) return `${k.trial.title} (trial ${r.trial + 1} of 3) waits until ${poss(god)} favor toward you reaches ${k.trial.favor} (now ${G.favor(god)}).`;
+    const st = k.st, V = r.vars, have = (st.bring ?? []).map(([ids, n]) => { const id = ids.split("|")[0]; return `${ITEMS[id]?.name.toLowerCase() ?? id} ${Math.min(n, G.count(kitPick(G, ids, n)))} of ${n}`; });
+    return `${k.trial.title} (trial ${r.trial + 1} of 3): ${kitFill(st.hint, V)}${have.length && !kitHas(G, st) ? ` (you have ${have.join(", ")})` : ""}`;
+  }
+  /** Try a god's champion step: its time, what it wants, its roll; then on. */
+  champTry(god: string, show: (t: string) => void) {
+    const k = this.champNow(god); if (!k) return;
+    const { r, st, trial } = k, V = r.vars, f = (t: string) => kitFill(t, V);
+    if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
+    if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
+    if (!kitHas(G, st)) { show(`Not yet: ${this.champHint(god)}`); return; }
+    const take = () => { for (const [ids, n] of st.bring ?? []) G.removeItem(kitPick(G, ids, n), n); };
+    if (st.fatigue) G.addFatigue(st.fatigue);
+    let note = "";
+    if (st.check) {
+      const c = st.check, need = Math.max(1, Math.min(11, (G.data.aretai[c.arete] ?? 3) + (c.base ?? 0) + (r.tries ?? 0) + (c.ex ? G.ex(c.ex) : 0) + G.boon(god) - wk()));
+      const rolls = c.bouts ? [d12(), d12(), d12()] : [d12()], wins = rolls.filter((x) => x <= need).length, ok = c.bouts ? wins >= 2 : wins === 1;
+      if (c.ex) G.practice(c.ex, 3);
+      const words = c.bouts ? `${c.arete} d12 ${rolls.join(", ")}, needed ${need} or under for each: ${wins} of 3` : `${c.arete} d12 ${rolls[0]}, needed ${need} or under`;
+      if (!ok) { r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; if (c.hurt) G.data.vitality = Math.max(1, G.data.vitality - c.hurt); if (c.lose) take(); show(`${f(c.fail)} (${words}. Each try makes the next a little easier.)`); return; }
+      note = ` (${words}.)`;
+    }
+    take(); if (st.give) G.addOrDrop(st.give, 1);
+    this.champAdvance(god, show, note);
+    void trial;
+  }
+  /** On to the next step, or the trial's end. */
+  champAdvance(god: string, show: (t: string) => void, note = "") {
+    const k = this.champNow(god); if (!k) return;
+    const { r, def, trial, st } = k, V = r.vars, f = (t: string) => kitFill(t, V);
+    if (r.stage >= trial.steps.length - 1) {
+      const i = r.trial; r.trial++; r.stage = 0; r.tries = 0; r.gate = G.dayNumber + 1;
+      const v = G.addFavor(god, TRIAL_FAVOR[i]); G.addFavor(def.rival, -RIVAL_COOL);
+      G.earn("Kleos", 1, `${poss(god)} trial: ${trial.title.toLowerCase()}`); G.moved(0.5, `${god} near`); G.note(`champ:${god}`);
+      if (V.hId && i === 0) ui(this).changeRel(String(V.hId), 2);
+      TALKING.name = god;
+      const next = r.trial < 3 ? `The next trial waits for ${poss(god)} favor to reach ${def.trials[r.trial].favor}.` : `The three trials are done. When ${poss(god)} favor stands at ${GIFT_FAVOR}, ${god} will come.`;
+      show(`${f(trial.end)}${note}\n\n(${trial.title}: done. ${god} ${v >= 0 ? "+" : ""}${v}; ${def.rival} cools toward you a little. +1 Kleos. ${next})`);
+      return;
+    }
+    if (st.far) Object.assign(V, this.threadFar(st.far[0], st.far[1]));
+    if (st.city) this.usurperPlan(r as unknown as ThreadRec);
+    r.stage++; r.gate = G.dayNumber + (st.wait ?? 0);
+    show(`${f(st.text)}${note}\n\n(${this.champHint(god)})`);
+  }
+  /** In a talk: a champion step that's with this person. */
+  champTalk(who: string, opts: { label: string; fn: () => void }[], again: (t: string) => void) {
+    for (const god of CHAMP_ORDER) {
+      const k = this.champNow(god); if (!k || !k.open || k.st.at !== "talk") continue;
+      const at = k.st.who === "house" ? String(k.r.vars.hId) : k.st.who;
+      if (at === who) opts.push({ label: kitFill(k.st.label, k.r.vars), fn: () => this.champTry(god, again) });
+    }
+  }
+  /** What a champion step is about, here: a person, a thing, a beast to kill. */
+  champSpot(god: string, x: number, y: number) {
+    const k = this.champNow(god); if (!k) return;
+    const { r, st } = k, V = r.vars, u = ui(this), sc = this, trial0 = r.trial, stage0 = r.stage;
+    const live = () => { const T = sc.champNow(god); return !!T && T.open && T.r.trial === trial0 && T.r.stage === stage0; };
+    let obj: (Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Transform & { destroy(): void; active: boolean }) | null = null;
+    const person = (sp: string, at: [number, number], name?: string) => {
+      const [, age, sex0] = sp.split(":"), sex = sex0 === "x" ? String(V.bSex ?? "f") : sex0;
+      const folk = makeFolk(rng(G.data.seed ^ hashStr(`${god}${trial0}${stage0}`)), `champ_${god}_${trial0}`, age as Folk["age"], sex === "f", new Set()); if (name) folk.name = name;
+      const w = new Walker(this, folk, at[0], at[1], at); w.wait = 1e9; return w;
+    };
+    if (st.slay) {
+      const save = st.slay.save ? person(st.slay.save, [x + 30, y], String(V.aName ?? "")) : null;
+      if (save) save.facing = 1;
+      const a = this.makeCreatureAt(st.slay.kind, x - 20, y);
+      if (a) { a.hp = (QUARRY[st.slay.kind]?.hp ?? 6) * st.slay.hp; (a as Animal & { champ?: string }).champ = god; a.sprite.setTint(0x9a8a7a); /* (darker than its kind: no scaling, the pixels stay whole) */ this.time.delayedCall(1800, () => { if (a.sprite.active && a.state !== "dead") a.charge(60); }); }
+      if (st.arrive) this.time.delayedCall(800, () => G.say(kitFill(st.arrive!, V)));
+      return;
+    }
+    const sp = st.sprite ?? "";
+    if (sp.startsWith("folk:")) obj = person(sp, [x, y], st.at === "wild" || st.at === "well" ? String(V.bName ?? "") : undefined).sprite;
+    else if (sp) obj = this.add.image(x, y, sp).setOrigin(0.5, 1).setDepth(footDepth(y));
+    this.targets.push({ get x() { return obj?.active ? obj.x : x; }, get y() { return (obj?.active ? obj.y : y) + 2; }, get label() {
+      const T = sc.champNow(god);
+      if (!live() || !T) { if (obj?.active) { const o = obj; obj = null; sc.tweens.add({ targets: o, alpha: 0, duration: 900, onComplete: () => o.destroy() }); } return ""; }
+      return kitFill(T.st.label, T.r.vars);
+    }, act: () => { TALKING.name = god; sc.champTry(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])); } });
+    if (st.arrive) this.time.delayedCall(800, () => { if (live()) G.say(kitFill(st.arrive!, V)); });
+  }
+  /** The great beast of a trial is dead: the trial moves on. */
+  champSlain(god: string) {
+    const k = this.champNow(god); if (!k || !k.st.slay) return;
+    const u = ui(this); this.time.delayedCall(700, () => this.champAdvance(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])));
+  }
+  /** In the village: champion steps at the shrine or the well. */
+  champVillage() {
+    CHAMP_ORDER.forEach((god, i) => {
+      const k = this.champNow(god); if (!k || !k.open || (k.st.at !== "shrine" && k.st.at !== "well")) return;
+      const key = `champ:${god}:${k.r.trial}:${k.r.stage}`; if (this.threadSpots.has(key)) return; this.threadSpots.add(key);
+      if (k.st.at === "shrine") this.champSpot(god, 28 * TILE + 40 + i * 6, 23 * TILE + 22); else this.champSpot(god, 16 * TILE + 20 + i * 6, 15 * TILE + 16);
+    });
+  }
+  /** On the farm, or by the hearth. */
+  champAtHome(at: "farm" | "hearth", x: number, y: number) {
+    CHAMP_ORDER.forEach((god, i) => { const k = this.champNow(god); if (k && k.open && k.st.at === at) this.champSpot(god, x + i * 10, y); });
+  }
+  /** In a king's hall: a champion step there. True if it took the audience (another option goes on to the king). */
+  champHallSkip = false;
+  champHall(s: SiteRec): boolean {
+    if (this.champHallSkip) { this.champHallSkip = false; return false; }
+    for (const god of CHAMP_ORDER) {
+      const k = this.champNow(god); if (!k || !k.open || k.st.at !== "hall" || k.r.vars.city !== s.name) continue;
+      const u = ui(this), back = (t: string) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }]);
+      TALKING.name = `King ${s.king}`;
+      u.showTalk(`King ${s.king}`, `wanax of ${s.name}`, `The hall is hung with myrtle and roses, and crowded: it's the games of ${god}.`, [
+        { label: kitFill(k.st.label, k.r.vars), fn: () => this.champTry(god, back) },
+        { label: "Speak with the king", fn: () => { this.champHallSkip = true; (this as unknown as WildScene).kingTalk(s); } },
+      ]);
+      return true;
+    }
+    return false;
+  }
+  /** Out in the country: the place of a champion step, tracks leading to it, a beast to kill. */
+  champWild() {
+    const ws = this as unknown as WildScene, wx = G.data.wx, wy = G.data.wy;
+    const spot = (inset: number): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (ws.free(x, y) && ws.free(x + 30, y) && ws.free(x - 20, y) && Math.hypot(x - this.player.x, y - this.player.y) > 120) return [x, y]; } return null; };
+    for (const god of CHAMP_ORDER) {
+      const k = this.champNow(god); if (!k || !k.open || k.st.at !== "wild") continue;
+      const V = k.r.vars; if (V.hx === undefined) continue;
+      const hx = Number(V.hx), hy = Number(V.hy);
+      if (wx === hx && wy === hy) { if (!ws.isSea) { const at = spot(8) ?? spot(3); if (at) this.champSpot(god, at[0], at[1]); } }
+      else if (k.st.trail && Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) ws.hoofTrail(hx - wx, hy - wy, k.st.trail, "Look at the tracks", kitFill(k.st.trailWords ?? "Tracks, leading on.", V) + ` They lead ${compassWord(hx - wx, hy - wy)}.`);
+    }
+  }
+  /** A god's gift in your hand: its power, once a day. */
+  useChampGift(id: string): boolean {
+    const god = Object.keys(CHAMPIONS).find((g) => CHAMPIONS[g].gift.id === id); if (!god) return false;
+    const r = champRec(G, god); if (!r) return false;
+    if (r.used === G.dayNumber) { G.say(`${CHAMPIONS[god].gift.name} has done what it will do today.`); return true; }
+    const buff = G.data.songBuff, until = G.absHour + 14;
+    switch (god) {
+      case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
+      default: return false;
+    }
+    r.used = G.dayNumber; SOUND.sfx("find"); return true;
+  }
+
   // ---------------------------------------------------------------- the months' threads, second and third years (threadkit.ts)
   /** The open thread, if it's one told in data, with the step it's at (its household and names drawn the first time). */
   kitNow(): { r: ThreadRec; def: KitDef; st: KitStep } | null {
@@ -8349,6 +8518,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Hera's thread on the farm: a half-frozen cuckoo at your door, some winter morning. Tests: window.HERA_SURE. */
   threadFarm() {
+    this.champAtHome("farm", DOOR_X - 50, (DOOR.ty + 1) * TILE + 16);
     threadEnsure(G);
     if (this.kitAtHome("farm", DOOR_X - 34, (DOOR.ty + 1) * TILE + 16)) return;
     const t = threadNow(G); if (!t || t.r.id !== "hera_cuckoo" || t.r.stage !== 0 || G.data.day < 2) return;
@@ -8366,6 +8536,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Hera's thread in the house: the cuckoo by the hearth, fed once a day; and on the fourth morning... */
   threadHome(HE: { x: number; bottom: number }) {
+    this.champAtHome("hearth", HE.x - 44, HE.bottom + 6);
     if (this.kitAtHome("hearth", HE.x - 28, HE.bottom + 6)) return;
     const t = threadNow(G); if (!t || t.r.id !== "hera_cuckoo" || t.r.stage < 1) return;
     const r = t.r, x = HE.x + 18, y = HE.bottom + 2, img = this.add.image(x, y, "cuckoo").setOrigin(0.5, 1).setDepth(footDepth(y) + 1);
@@ -8388,6 +8559,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** Athena's and Apollo's threads in the village: the old woman by the shrine; the paean at dawn. (Every frame: cheap.) */
   threadOld?: Walker; threadSpots = new Set<string>();
   threadVillage() {
+    this.champVillage();
     this.kitVillage();
     const t = threadNow(G); if (!t) return;
     const r = t.r, sx = 28 * TILE + 32, sy = 23 * TILE + 8, sc = this;
@@ -13147,6 +13319,7 @@ class WildScene extends PlayScene {
 
   /** Artemis' thread out in the wild: golden hairs on a thorn (the hook), golden hoofprints toward her, and the hind. Tests: window.HIND_SURE. */
   threadWild() {
+    this.champWild();
     threadEnsure(G);
     const t = threadNow(G); if (t && t.r.id !== "artemis_hind") { this.threadWildMore(t.r); return; }
     if (!t) return;
@@ -15335,6 +15508,7 @@ class WildScene extends PlayScene {
   }
   /** An audience with a living citadel's king: guest-right (a bath, a meal, a guest-gift), his table, your deeds told in his hall, a bed. */
   kingTalk(s: SiteRec) {
+    if (this.champHall(s)) return; // a champion's trial in this hall
     if (this.usurperHall(s)) return;
     const u = ui(this), id = `king:${s.name}`, rec = G.npcRec(id), today = G.dayNumber, sub = `wanax of ${s.name}`, name = `King ${s.king}`;
     const m = (s.marks ??= {}), back = () => this.kingTalk(s), say = (t: string) => u.showTalk(name, sub, t, [{ label: "Back", fn: back }]);
@@ -22263,6 +22437,7 @@ class UIScene extends Phaser.Scene {
     const er = errandOn();
     if (er) add("ERRAND", [`• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.${er.from?.name ? ` (For ${er.from.name}.)` : ""}`]);
     add("REQUESTS", G.data.requests.map((q) => `• ${UIScene.reqText(q)}`));
+    add("THE GODS' CHAMPION", CHAMP_ORDER.filter((g) => champRec(G, g)).map((g) => `• ${g}: ${this.play()?.champHint(g) ?? ""}`));
     add("THE GODS ASK", Object.entries(G.data.divine.quests).filter(([, q]) => q).map(([g, q]) => `• ${g}: ${q!.qty} ${ITEMS[q!.item].name.toLowerCase()}, to any shrine of ${g}. You have ${UIScene.countQ(q!.item)}.`));
     { const dd = G.data.deeds, de = dd ? DEEDS[dd.step] : undefined;
       if (dd && de && dd.said === dd.step) { const [ok, prog] = de.check(deedCtx(G)); add("A GREAT DEED", [`• ${de.title}, for ${VILLAGERS[de.from].name} (${TIER_NAME[de.tier]}). ${ok ? `Done: go and tell ${VILLAGERS[de.from].name}.` : `${cap1(prog)}.`} ${de.how}${de.place || de.rumor ? ` Where: ${deedWhere(G, de)}.` : ""}`]); } }
@@ -22974,6 +23149,10 @@ class UIScene extends Phaser.Scene {
     const opts: { label: string; fn: () => void }[] = [];
     if (where === "home") {
       if (G.data.prayedDay !== today) opts.push({ label: "Pray to one of the Twelve", fn: () => this.chooseGod() });
+      // A god's gift: kept on the altar for its lasting boon, or taken back to carry.
+      for (const god of CHAMP_ORDER) { const r = champRec(G, god), gift = CHAMPIONS[god]?.gift; if (!r || r.trial < 4 || !gift) continue;
+        if (!r.home && G.count(gift.id)) opts.push({ label: `Set ${gift.name} on your altar`, fn: () => { G.removeItem(gift.id, 1); r.home = true; this.openAltar("home", `You set ${gift.name} on your household altar. ${gift.home}`); } });
+        else if (r.home) opts.push({ label: `Take ${gift.name} from your altar`, fn: () => { r.home = false; G.addOrDrop(gift.id, 1); this.openAltar("home", `You take ${gift.name} back. ${gift.carry}`); } }); }
       if (!G.data.marbleAltar && G.count("Marble") >= 3) opts.push({ label: "Face the altar with marble (3 marble)", fn: () => {
         G.removeItem("Marble", 3); G.data.marbleAltar = true; G.addFatigue(15); G.note("marbleAltar");
         this.openAltar("home", `You dress three slabs of marble and set them round the old altar, and wash them. The lamp's light comes back off the white stone. The gods will think better of a house that honors them so: home prayer can now raise a god's favor to +${homeCap()}. (Energy −15)`);
