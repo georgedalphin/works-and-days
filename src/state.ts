@@ -463,6 +463,7 @@ export interface SaveData {
   dreamDay?: number;
   jarSpring: boolean; // the jar holds the Naiad's water
   rivers?: Record<string, { sides: Partial<Record<"N" | "S" | "E" | "W", number>>; end?: "spring" | "sea" | "pool"; river: number }>; // this world's rivers, screen by screen (rivers.ts)
+  oldRivers?: boolean; // a world explored before rivers were planned: its old rivers run on as well
   seaPlan?: SeaPlan; // where this world's sea lies (seaplan.ts)
   vat: { repaired: boolean; must: number; q: number; sealed: number }; // sealed: day the must was sealed to work, or -1
   vines: Record<string, { planted: number; picked: number }>; // young vines on the homestead: picked = year last picked

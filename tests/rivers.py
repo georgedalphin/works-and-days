@@ -48,6 +48,16 @@ async def main():
             await pg.keyboard.press(str((slot + 1) % 10)); await pg.wait_for_timeout(150); await pg.keyboard.press("Space"); await pg.wait_for_timeout(300)
             fill = await pg.evaluate("G.data.jarWater"); print(" the jar at the river:", spot, fill)
             if not fill: bad.append("the jar didn't fill at the river")
+        # a river walked from its spring to the sea; the mouth, seen whole
+        run = await pg.evaluate("(()=>{ const R = G.data.rivers, id = Object.values(R).find(c => c.end === 'sea').river, cells = Object.entries(R).filter(([k, c]) => c.river === id); const sp = cells.find(([k, c]) => c.end === 'spring'); const out = [sp[0]], seen = new Set(out); for (let n = 0; n < 40; n++) { const [x, y] = out[out.length-1].split(',').map(Number); const nx = [[x,y-1],[x,y+1],[x-1,y],[x+1,y]].map(([a,b]) => a+','+b).find(k => R[k] && R[k].river === id && !seen.has(k)); if (!nx) break; out.push(nx); seen.add(nx); } return out; })()")
+        print("walking a river:", run)
+        for k in run:
+            x, y = map(int, k.split(",")); await go(pg, x, y)
+        mouth = await pg.evaluate("[game.scene.getScene('Wild').rec.terrain, game.scene.getScene('Wild').rec.river]")
+        print(" its last screen (terrain, river):", mouth)
+        if mouth[0] != 7: bad.append("the river's last screen isn't on the coast")
+        await pg.evaluate("(()=>{ const s = game.scene.getScene('Wild'); s.cameras.main.stopFollow(); s.cameras.main.setZoom(1); s.cameras.main.centerOn(s.objects.layer.width*8, s.objects.layer.height*8); })()")
+        await pg.wait_for_timeout(800); await pg.screenshot(path="/home/claude/test/rivers_mouth.png")
         # the map
         await pg.evaluate(f"(()=>{{ const u = {U}; (u.openMap || u.toggleMap || (()=>0)).call(u); }})()"); await pg.wait_for_timeout(600)
         await pg.screenshot(path="/home/claude/test/rivers_map.png")

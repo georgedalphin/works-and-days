@@ -5,7 +5,7 @@ import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
 import { seaField } from "./seaplan";
-import { planRivers, type RiverCell } from "./rivers";
+import { planRivers } from "./rivers";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
@@ -11821,7 +11821,19 @@ function edgeRiver(kind: "H" | "V", x: number, y: number): { at: number; w: numb
   const len = kind === "H" ? WW : WH;
   return { at: 5 + Math.floor(r() * (len - 16)), w: 3 + Math.floor(r() * 6) };
 }
+/**
+ * Where a river crosses this side of a screen, if one does. A world's rivers are planned once, from springs inland
+ * down to its sea (rivers.ts); both screens of an edge read the same crossing, and its width comes from the edge.
+ * A world explored before that keeps its old rivers too (they ran in stretches down columns and across rows).
+ */
 function sideRiver(wx: number, wy: number, side: Side) {
+  const i = G.data.rivers?.[`${wx},${wy}`]?.sides[side];
+  if (i !== undefined) {
+    const [ex, ey, k] = side === "N" ? [wx, wy - 1, 1] : side === "S" ? [wx, wy, 1] : side === "W" ? [wx - 1, wy, 2] : [wx, wy, 2];
+    const w = 3 + (Math.imul((G.data.seed ^ Math.imul(ex, 73856093) ^ Math.imul(ey, 19349663) ^ k) >>> 0, 0x9e3779b1) >>> 29) % 3;
+    return { at: i - Math.floor(w / 2), w };
+  }
+  if (!G.data.oldRivers) return null;
   return side === "N" ? edgeRiver("H", wx, wy - 1) : side === "S" ? edgeRiver("H", wx, wy) : side === "W" ? edgeRiver("V", wx - 1, wy) : edgeRiver("V", wx, wy);
 }
 /** The gaps on one side of a wild screen. */
@@ -11987,6 +11999,7 @@ class WildScene extends PlayScene {
 
     // First visit: roll the terrain from the land just left, and the screen's feature.
     this.placeSanctuaries();
+    if (!G.data.rivers) G.data.oldRivers = Object.keys(G.data.screens).filter((k) => !["0,0", "0,1", "1,1"].includes(k)).length >= 4; // an old world keeps the rivers it had
     G.data.rivers ??= planRivers(G.data.seed, G.seaPlan, WW, WH, (x, y) => (x === 0 && (y === 0 || y === 1)) || (x === 1 && y === 1) || !!G.data.screens[`${x},${y}`] || !!fortressAt(G.data.seed, x, y) || !!uniqueAt(G.data.anchors, x, y) || !!creteAt(G.data.anchors, x, y)); // this world's rivers (rivers.ts), worked out once
     let firstVisit = false, foundNow: SiteRec | null = null;
     G.data.fromSea = false;
@@ -12090,8 +12103,6 @@ class WildScene extends PlayScene {
         }
       }
     }
-    // A river, where this world's rivers run (rivers.ts).
-    if (!this.isSea && !this.site && G.data.rivers?.[this.key]) this.stampRiver(objs, ground, G.data.rivers[this.key]);
     // A citadel's walls and halls, or the open sea and its isle, over the land drawn so far.
     this.fort = undefined;
     if (this.isSea) this.stampSea(objs, ground, gen);
@@ -12531,48 +12542,6 @@ class WildScene extends PlayScene {
   /** Where an isle's heart is (site tiles): its grotto, altar, forge or wreck. Off the seams between screens. */
   isleFeature(si: { w: number; h: number }): [number, number] { return [Math.floor((si.w * WW) / 2) - (si.w > 1 ? 9 : 0), Math.floor((si.h * WH) / 2) - (si.h > 1 ? 8 : 0)]; }
 
-  /**
-   * A river across this screen: from each place it crosses a border (where the neighbour has it too) to a meeting
-   * point, curving; deep in the middle (swum), shallows at its edges (waded), sand and reeds along the banks, and a
-   * ford or two you can wade straight across. A spring's screen has the source welling up in a pool; the river's last
-   * screen runs it into the sea (or, with no sea there, into a pool).
-   */
-  stampRiver(objs: number[][], ground: number[][], cell: RiverCell) {
-    const wx = G.data.wx, wy = G.data.wy, r = rng(screenSeed(wx, wy) ^ 0x71fe), path: [number, number][] = [], fords: [number, number][] = [];
-    const ends = (Object.entries(cell.sides) as [Side, number][]).map(([sd, i]) => ({ sd, p: (sd === "N" ? [i, 0] : sd === "S" ? [i, WH - 1] : sd === "W" ? [0, i] : [WW - 1, i]) as [number, number] }));
-    let M: [number, number] = [WW / 2 + (r() - 0.5) * 12, WH / 2 + (r() - 0.5) * 8];
-    const mask = this.rec.terrain === 7 && this.rec.shore ? coastMask(this.rec.shore, WW, WH, rng(screenSeed(wx, wy) ^ 0x5ea5)) : null;
-    let pool = cell.end === "spring" || cell.end === "pool";
-    if (cell.end === "sea") { // run it to the nearest of the sea
-      let best: [number, number] | null = null, bd = 1e9;
-      if (mask) for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) if (mask[y][x]) { const d = Math.hypot(x - M[0], y - M[1]); if (d < bd) { bd = d; best = [x, y]; } }
-      if (best) M = best; else pool = true; // no sea here after all: a lagoon
-    }
-    for (const { sd, p } of ends) { // in from the border a little, square to it, then a curve to the meeting point
-      const [nx, ny] = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[sd], a: [number, number] = [p[0] + nx * 4, p[1] + ny * 4];
-      for (let t = 0; t <= 4; t += 0.5) path.push([p[0] + nx * t, p[1] + ny * t]);
-      const dx = M[0] - a[0], dy = M[1] - a[1], L = Math.hypot(dx, dy) || 1, bend = (r() - 0.5) * Math.min(14, L * 0.6);
-      const c = [(a[0] + M[0]) / 2 - (dy / L) * bend, (a[1] + M[1]) / 2 + (dx / L) * bend];
-      const pts: [number, number][] = [];
-      for (let t = 0; t <= 1.0001; t += 1 / (L * 3)) { const u = 1 - t; pts.push([u * u * a[0] + 2 * u * t * c[0] + t * t * M[0], u * u * a[1] + 2 * u * t * c[1] + t * t * M[1]]); }
-      path.push(...pts);
-      if (pts.length > 20 && r() < 0.8) fords.push(pts[Math.floor(pts.length * (0.35 + r() * 0.3))]); // a ford, somewhere along it
-    }
-    const put = (x: number, y: number, deep: boolean) => {
-      if (x < 0 || y < 0 || x >= WW || y >= WH) return;
-      if (deep) { objs[y][x] = T.WATER; ground[y][x] = T.SAND; } else if (objs[y][x] !== T.WATER) { objs[y][x] = T.SHALLOW; ground[y][x] = T.SAND; }
-    };
-    const disk = (cx: number, cy: number, rad: number, deep: boolean) => { for (let y = Math.floor(cy - rad); y <= Math.ceil(cy + rad); y++) for (let x = Math.floor(cx - rad); x <= Math.ceil(cx + rad); x++) if (Math.hypot(x - cx, y - cy) <= rad) put(x, y, deep); };
-    for (const [x, y] of path) disk(x, y, 2.3, false); // the shallows
-    for (const [x, y] of path) disk(x, y, 1.1, true); // the deep middle
-    if (pool) { disk(M[0], M[1], 3.6, false); disk(M[0], M[1], 2.4, true); }
-    for (const [fx, fy] of fords) for (let y = Math.floor(fy - 2); y <= fy + 2; y++) for (let x = Math.floor(fx - 2); x <= fx + 2; x++) if (objs[y]?.[x] === T.WATER) objs[y][x] = T.SHALLOW; // a ford: wade across
-    for (let y = 1; y < WH - 1; y++) for (let x = 1; x < WW - 1; x++) { // the banks: sand, and reeds here and there
-      if (objs[y][x] === T.WATER || objs[y][x] === T.SHALLOW) continue;
-      const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => objs[y + dy][x + dx] === T.SHALLOW);
-      if (wet) { ground[y][x] = T.SAND; if (objs[y][x] !== T.EDGE) objs[y][x] = r() < 0.22 ? T.REEDS : objs[y][x] === T.TREE || objs[y][x] === T.BOULDER ? -1 : objs[y][x]; }
-    }
-  }
   stampSea(objs: number[][], ground: number[][], gen: () => number) {
     const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle;
     const land = si ? isleLand(si) : null, ox = si ? (wx - si.x0) * WW : 0, oy = si ? (wy - si.y0) * WH : 0;
@@ -13062,7 +13031,12 @@ class WildScene extends PlayScene {
     this.rec.river = ends.length > 0;
     if (!ends.length) return;
     const g = rng((screenSeed(wx, wy) ^ 0x61e4) >>> 0);
-    const hx = 14 + Math.floor(g() * 12), hy = 10 + Math.floor(g() * 10);
+    let hx = 14 + Math.floor(g() * 12), hy = 10 + Math.floor(g() * 10);
+    let toSea = false;
+    if (this.rec.terrain === 7) { // on the coast, the river runs into the sea: its meeting point is the nearest of it
+      let bd = 1e9;
+      for (let y = 1; y < WH - 1; y++) for (let x = 1; x < WW - 1; x++) if (objs[y][x] === T.WATER) { const d = Math.hypot(x - hx, y - hy); if (d < bd) { bd = d; toSea = true; [hx, hy] = [x, y]; } }
+    }
     const stamp = (x: number, y: number, w: number) => {
       const r = w / 2;
       for (let yy = Math.floor(y - r - 1); yy <= y + r + 1; yy++) for (let xx = Math.floor(x - r - 1); xx <= x + r + 1; xx++) {
@@ -13085,7 +13059,8 @@ class WildScene extends PlayScene {
         if (!fordAt && e.w >= 3 && i === 14) fordAt = [x, y, e.w];
       }
     }
-    if (ends.length === 1) { const R = 2.5 + g() * 2; for (let yy = hy - 6; yy <= hy + 6; yy++) for (let xx = hx - 8; xx <= hx + 8; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1 && Math.hypot((xx - hx) * 0.8, yy - hy) <= R + 2) { objs[yy][xx] = T.WATER; ground[yy][xx] = T.SAND; } }
+    if (toSea) { /* it runs out into the sea */ }
+    else if (ends.length === 1) { const R = 2.5 + g() * 2; for (let yy = hy - 6; yy <= hy + 6; yy++) for (let xx = hx - 8; xx <= hx + 8; xx++) if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1 && Math.hypot((xx - hx) * 0.8, yy - hy) <= R + 2) { objs[yy][xx] = T.WATER; ground[yy][xx] = T.SAND; } }
     else stamp(hx + 0.5, hy + 0.5, widest + 1);
     // Trees that want their roots in water: plane trees and willows along the banks (willows in the marsh and valleys, planes elsewhere).
     {
@@ -24930,14 +24905,15 @@ class UIScene extends Phaser.Scene {
     }
     // Rivers you've walked: a blue line from where each crosses the screen's borders to its middle.
     for (const [k] of cells) {
-      const rv = G.data.rivers?.[k]; if (!rv) continue;
-      const [x, y] = k.split(",").map(Number), [px, py] = at(x, y), n = c - 1, mid: [number, number] = [px + n / 2, py + n / 2];
+      const [x, y] = k.split(",").map(Number), sides = (["N", "S", "E", "W"] as Side[]).map((sd) => [sd, sideRiver(x, y, sd)] as const).filter(([, r]) => r);
+      if (!sides.length) continue;
+      const sh = G.data.screens[k] as { terrain?: number } | undefined, [px, py] = at(x, y), n = c - 1, mid: [number, number] = [px + n / 2, py + n / 2];
       g.lineStyle(Math.max(1, Math.round(c / 10)), 0x3a7ab8, 1);
-      for (const [sd, i] of Object.entries(rv.sides) as [Side, number][]) {
-        const e: [number, number] = sd === "N" ? [px + (i / WW) * n, py] : sd === "S" ? [px + (i / WW) * n, py + n] : sd === "W" ? [px, py + (i / WH) * n] : [px + n, py + (i / WH) * n];
+      for (const [sd, r] of sides) {
+        const i = r!.at + r!.w / 2, e: [number, number] = sd === "N" ? [px + (i / WW) * n, py] : sd === "S" ? [px + (i / WW) * n, py + n] : sd === "W" ? [px, py + (i / WH) * n] : [px + n, py + (i / WH) * n];
         g.lineBetween(e[0], e[1], mid[0], mid[1]);
       }
-      if (rv.end === "spring" || rv.end === "pool") { const d = Math.max(2, Math.round(c / 5)); g.fillStyle(0x3a7ab8, 1).fillRect(mid[0] - d / 2, mid[1] - d / 2, d, d); }
+      if (sides.length === 1 && sh?.terrain !== 7) { const d = Math.max(2, Math.round(c / 5)); g.fillStyle(0x3a7ab8, 1).fillRect(mid[0] - d / 2, mid[1] - d / 2, d, d); }
     }
     // Sites: an outline round each, in its color.
     for (const st of Object.values(G.data.sites)) {
