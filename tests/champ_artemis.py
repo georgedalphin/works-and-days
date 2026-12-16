@@ -60,6 +60,7 @@ async def main():
         await pg.wait_for_timeout(500); await pg.screenshot(path=SHOT + "champ_hounds.png")
         for i in range(3):
             await pg.evaluate(f"(()=>{{ const s={Wd}, a=s.animals.find(a=>a.champ && a.state!=='dead'); if (a) s.slay(a); }})()"); await pg.wait_for_timeout(300)
+        print(" slain count:", await pg.evaluate(f"[{R}.vars.slain, {R}.trial, {R}.stage, {Wd}.animals.filter(a=>a.champ).map(a=>a.state)]"))
         await pg.wait_for_timeout(1200); print(" hounds slain:", (await pg.evaluate(TALK))[:200])
         await pg.evaluate(f"{U}.closeTalk(); 0")
         await go(pg, "Village", 0, 1)

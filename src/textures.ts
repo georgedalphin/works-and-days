@@ -965,7 +965,7 @@ export function makeTextures(scene: Phaser.Scene) {
     else { px(c, o + 6, 0, 2, 6, "#ffffff"); px(c, o + 4, 0, 2, 4, "#ffffff"); px(c, o + 8, 1, 2, 5, S); px(c, o + 2, 1, 2, 2, "#ffffff"); px(c, o + 5, 4, 3, 1, S); }
   });
   // ---- the household's working animals (herd.ts) ----
-  strip("hound", (c, o, f) => { // a lean Laconian hound, tawny with a dark muzzle
+  const houndDraw = (c: Ctx, o: number, f: number) => { // a lean Laconian hound, tawny with a dark muzzle
     px(c, o + 2, 14, 12, 2, "rgba(0,0,0,0.22)");
     const B = "#b8844a", D = "#4a3220", L = "#d8b07a";
     if (f === 0) { px(c, o + 4, 10, 1, 4, D); px(c, o + 6, 10, 1, 4, D); px(c, o + 10, 10, 1, 4, D); px(c, o + 12, 10, 1, 4, D); }
@@ -973,7 +973,9 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, o + 3, 7, 10, 4, B); px(c, o + 5, 10, 6, 1, L); px(c, o + 1, 5, 3, 1, B); px(c, o + 0, 4, 1, 2, B);
     px(c, o + 11, 4, 4, 4, B); px(c, o + 15, 6, 1, 2, D); px(c, o + 11, 3, 2, 2, D); px(c, o + 13, 5, 1, 1, "#1a1008");
     px(c, o + 11, 8, 2, 1, "#b04030"); // a red collar
-  });
+  };
+  strip("hound", houndDraw);
+  strip("madhound", (c, o, f) => { houndDraw(c, o, f); px(c, o + 14, 7, 2, 1, "#8a1a1a"); px(c, o + 12, 9, 1, 1, "#8a1a1a"); px(c, o + 5, 7, 2, 1, "#8a6a40"); }); // Actaeon's hounds, gone mad: their collars still on, blood at the muzzle
   strip("ox", (c, o, f) => { // a big dun ox with pale horns
     px(c, o + 1, 14, 14, 2, "rgba(0,0,0,0.25)");
     const B = "#a8845a", D = "#5a4028", L = "#c8a878";

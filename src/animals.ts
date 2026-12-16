@@ -2,7 +2,7 @@ import Phaser from "phaser";
 
 /** How far a chaser follows before giving up, as a share of its own giveUp: set by the scene from your Aiolos. */
 export const PURSUIT = { mult: 1 };
-export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
+export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
   | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
@@ -12,7 +12,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
  * badly or not at all (−3 or less: never). Fliers and the tame are always seen.
  */
 export const STEALTH: Partial<Record<Species, number>> = {
-  hare: 4, fox: 5, wolf: 4, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
+  hare: 4, fox: 5, wolf: 4, madhound: 3, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, hind: 3, tortoise: 4, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
@@ -46,6 +46,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   hare: { name: "hare", walk: 22, flee: 100, scare: 44, idle: [1, 4], body: [8, 4, 4, 10], frameRate: 7, aggression: 0, charge: 0, damage: 0 },
   fox: { name: "fox", walk: 28, flee: 95, scare: 64, idle: [0.6, 2.5], body: [10, 4, 3, 10], frameRate: 6, aggression: 2, charge: 85, damage: 5, temper: "defender" },
   wolf: { name: "wolf", walk: 30, flee: 100, scare: 80, idle: [0.6, 2], body: [11, 4, 2, 10], frameRate: 7, aggression: 6, charge: 108, damage: 10, temper: "hunter" },
+  madhound: { name: "hound", walk: 30, flee: 100, scare: 80, idle: [0.6, 2], body: [11, 4, 2, 10], frameRate: 7, aggression: 10, charge: 108, damage: 10, temper: "hunter" },
   deer: { name: "deer", walk: 20, flee: 110, scare: 72, idle: [1.5, 4], body: [10, 4, 3, 11], frameRate: 7, aggression: 1, charge: 95, damage: 8, temper: "defender" },
   boar: { name: "boar", walk: 16, flee: 80, scare: 48, idle: [1, 3.5], body: [11, 5, 2, 10], frameRate: 6, aggression: 5, charge: 100, damage: 15, temper: "defender" },
   bat: { name: "bat", walk: 40, flee: 90, scare: 30, idle: [0.2, 0.8], body: [6, 4, 5, 6], frameRate: 14, aggression: 0, charge: 0, damage: 0 },
@@ -172,7 +173,7 @@ const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: num
  * A dodge, a block or a parry throws one off balance and ends the flurry there.
  */
 const FLURRY: Record<string, [number, number]> = {
-  wolf: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
+  wolf: [2, 3], madhound: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
   erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
 };
 const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
@@ -180,7 +181,7 @@ const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
 const FLURRY_WINDUP = 0.45, FLURRY_RECOIL = 0.28;
 export const FIGHT_DEFAULT = STYLE([1, 2], ["circle", "dart"], 0.45, 1.3, 40);
 export const FIGHT: Record<string, FightStyle> = {
-  wolf: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), melankyos: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), // circles and snaps
+  wolf: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), madhound: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), melankyos: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), // circles and snaps
   jackal: STYLE([2, 4], ["dart", "circle", "dart"], 0.3, 1.3, 34), fox: STYLE([2, 3], ["dart", "circle"], 0.3, 1.3, 32), // dart in and out
   boar: STYLE([1, 2], ["display", "dart"], 0.55, 1.5, 48), // paws the ground, false rushes, then a long charge
   bear: STYLE([1, 2], ["display", "circle"], 0.6, 1.25, 40), // rears up, swipes the air
