@@ -87,7 +87,7 @@ const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divi
  */
 const KHARIS_GIFT = 40, KHARIS_MORE = 20, KHARIS_BANK = 20;
 /** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
-export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1 };
+export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
@@ -1213,7 +1213,7 @@ export class GameState {
     const fr = this.data.friends ?? [];
     const w = this.data.wreath, wreath = w && w.until > this.absHour ? w.mats.reduce((n, m) => n + (WREATH_COMFORT[m] ?? 0), 0) : 0; // a wreath over the door
     const fine = Math.min(3, this.data.placed.filter((p) => p.where === "house" && p.q === 3 && COMFORT_KIND[p.id]).length); // excellent furniture
-    return kinds.size + fine + (this.data.homeLevel ?? 1) + (this.grace("Hera") >= 4 ? 2 : 0) + (this.count("Pomegranate") ? 2 : 0) + Math.min(4, Math.floor(this.splendour / 4)) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0); // Hera keeps the house; a spouse makes it a home; Hestia's blessing
+    return kinds.size + fine + (this.data.homeLevel ?? 1) + (this.grace("Hera") >= 4 ? 2 : 0) + (this.count("Pomegranate") ? 2 : 0) + Math.min(4, Math.floor(this.splendour / 4)) + (this.spouse ? 2 : 0) + (fr.some((f) => f.role !== "follow" && f.chore === "hearth") ? 1 : 0) + wreath + (this.blessed("hearth") ? 3 : 0) + (this.data.champ?.Hera?.home ? 3 : 0); // Hera keeps the house (and her peacock on your altar); a spouse makes it a home; Hestia's blessing
   }
   /** How many people will throw in their lot with you: your Phoenix, less 2. */
   get friendCap() { return Math.max(0, (this.data.aretai.Phoenix ?? 3) - 2); }
@@ -1238,6 +1238,7 @@ export class GameState {
     }
     for (const f of this.data.friends ?? []) {
       if (f.role === "follow") continue;
+      if (this.data.champ?.Hera?.home) this.addRel(f.id, 1); /* Hera's peacock on your altar: those under your roof grow fonder each morning */
       if (f.nymph) { // a nymph wife: her own morning gift, from her place by your door
         this.heal(1);
         const away = f.nymph === "nereid" && this.dayNumber % 7 >= 5;

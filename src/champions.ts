@@ -22,8 +22,10 @@ export interface ChampStep extends KitStep {
   minQ?: number;
   /** A place drawn there, beside the step's sprite ("cleft_dead", "firevent"): it breathes frost or embers. */
   prop?: string;
+  /** Whose name the person there bears (a var: "bName", "kName"). */
+  named?: string;
   /**
-   * What the gods' own ways ask before this can be done: a crown worn (Wreaths and Crowns), a song sung today ("A|B"),
+   * What the gods' own ways ask before this can be done: a crown worn ("A|B": Wreaths and Crowns), a song sung today ("A|B"),
    * a rite done well in the last few days (the Arts), purity (the herb-Art's purifying draught, or sulphur), a great
    * Art upon you. `words` says what's lacking. For a beast to kill, it won't rise until the need is met.
    */
@@ -289,8 +291,8 @@ export const CHAMPIONS: Record<string, ChampDef> = {
             text: `In the end the king pays: a chest of silver for Poseidon's altar, carried down to the sea by his own sons. But a messenger comes running: they've already chained {hesName} to the rocks on the shore, and the beast has smelled her. It won't go back without its meal now. Any shore three stadia or more from your home; you'll find it. Go pure: it is the god's own beast, and you'd be shedding its blood.` },
           { at: "coast", label: "Fight the beast from the deep", hint: "Go pure (a purifying draught, or burned sulphur) to the shore, and kill the sea-beast before it takes {hesName}.",
             need: { pure: true, words: "The water heaves and the beast's back shows, and then it sinks again: it won't rise for someone who'd shed the god's beast's blood unclean. Make yourself pure first (a purifying draught from the herb-Art, or burned sulphur), then come back." },
-            slay: { kind: "gsnake", name: "the ketos", hp: 2, tint: 0x6aa89a, save: "folk:adult:f", saveName: "hesName" },
-            arrive: "A young woman is chained to a rock at the water's edge, very still. The sea in front of her is heaving. Something huge and grey-green is coming up out of it. (A strong sleeping draught blown in its face would put even a monster to sleep.)",
+            slay: { kind: "ketos", name: "the ketos", hp: 2, tint: 0xffffff, save: "folk:adult:f", saveName: "hesName" },
+            arrive: "A young woman is chained to a rock at the water's edge, very still. The sea in front of her is heaving. Something huge and sea-green is coming up out of it. (A strong sleeping draught blown in its face would put even a monster to sleep.)",
             text: "" },
         ] },
     ],
@@ -298,6 +300,51 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Struck on the ground once a day: a spring answers, filling your jar and your Water, and the sea is gentle to your boat for the day.",
       home: "Set at your altar, your well never runs dry and your water jar never empties on your farm." },
     epiphany: `You wake to the sound of the sea, though the sea is stadia away. Water is running across your floor, clear and cold, from nowhere, and in the doorway stands a big bearded man with sea-weed in his hair and a three-pronged spear in his fist. "Champion," says Poseidon, and laughs his storm-laugh, and leans the trident against your wall. "Mind it. It has a temper." When you look again the floor is dry, and the trident is still there.`,
+  },
+  Hera: {
+    god: "Hera", rival: "Dionysus", title: "Champion of Hera",
+    names: { bName: WOMEN.filter((n) => n !== "Kydippe"), grName: MEN, kName: ["Kydippe"], gName: ["Porphyrion"] },
+    calling: `You dream of a great hall with a hundred doors, all shut, and at the end of it a woman on a high throne, a pomegranate in one hand and a sceptre in the other with a cuckoo on its tip. She is the most beautiful thing you have ever seen, and the coldest. She looks at you a long time. "You keep your word," she says. "You keep your house. Do you know how rare that is, among the mortals my husband favors?" A peacock walks the length of the hall and spreads its tail, and all its hundred eyes are open. You wake feeling watched. (Hera has marked you as a possible champion. Her trials begin with Myrrhine at the shrine: see your quests, O.)`,
+    trials: [
+      { title: "The wedding torches", favor: 6, end: `You lead {bName} up the lane at dusk with the torches high and the flute playing, and the whole village comes behind you singing the wedding song, Hymen, Hymenaios. At {poss_grName} door you give her the fire you carried from your own hearth, and she carries it in and lights the new hearth with it, and the house is a home. As the door shuts, a cuckoo calls once from the roof-ridge, out of season. On your way home you pass a tall woman, veiled like a bride, at the edge of the torchlight, who isn't there when you look again. "Teleia," says the dark, in a voice like a queen's. "Fulfilled. That's what they call me at a wedding. Well done."`,
+        steps: [
+          { at: "talk", who: "myrrhine", label: "Ask Myrrhine what troubles her", hint: "Hera's first trial: ask Myrrhine at the shrine what's troubling her.",
+            text: `Myrrhine sighs. "{bName} is to marry {grName}, and her mother died in the winter. There's no one to do what a bride's mother does." She counts it off on her fingers. "To carry fire from her own hearth to light the new one, so the new house begins with a blessed flame. To lead the bride through the village by torchlight, to her husband's door. To wear Hera's flowers for her: white lilies, or the brides' myrtle." She looks at you. "Hera Teleia keeps the weddings, and she watches who keeps them for her. Bless your own hearth first, so the fire you carry is holy. Then come to the well at dusk with two torches."` },
+          { at: "well", label: "Lead the bride's torch procession", hint: "At dusk at the village well, lead {bName} to her new home: bring 2 torches, wear a crown of white lilies or myrtle, and carry fire from your own hearth, freshly blessed (the Hearth Blessing, done well in the last two days).", when: "dusk", sprite: "folk:adult:f:#f0ece4", named: "bName",
+            bring: [["Torch", 2]],
+            need: { crown: "lily|myrtle", rite: "hearth", words: "{bName} waits by the well in her veil, but you aren't ready to lead her. A bride's mother wears Hera's flowers: a crown of white lilies or myrtle (R: Wreaths and Crowns). And she carries fire from a hearth freshly blessed: the Hearth Blessing at your own hearth, done well in the last two days (Eudora teaches it)." },
+            text: "" },
+        ] },
+      { title: "Kleobis and Biton", favor: 8, end: `They see you come over the last hill yoked to the cart like an ox, and the whole city runs out to cheer. The men praise your strength, and the women tell {kName} how lucky she is in her children, and nobody believes you're not one of them. At the temple, {kName} stands before Hera's image and asks the goddess to give you the best thing a mortal can have. In the old story Hera gave Kleobis and Biton just that: they lay down to sleep in her temple after the feast, and never woke. You lie down in the temple that night, and sleep, and wake with the sun on your face and a peacock feather on your chest. "Not yet," says a voice like a queen's, amused. "I haven't finished with you."`,
+        steps: [
+          { at: "shrine", label: "Pray to Hera for her second trial", hint: "Hera's second trial: pray at the village shrine at dawn.", when: "dawn", city: true,
+            text: `In the altar smoke you see a festival: {city}, {dist} stadia {dir}, the whole city going up to Hera's temple in white, the cattle garlanded. And you see who isn't there. An old woman, {kName}, Hera's priestess, who must lead the procession, is sitting in an ox-cart by your own village well with no oxen: they're out in the far fields and won't come in time. Once in Argos the same thing happened, and the priestess' two sons, Kleobis and Biton, put themselves to the yoke and pulled her forty-five stadia to the temple. "Well?" says a voice like a queen's, a little impatient. "She's waiting."` },
+          { at: "well", label: "Put yourself to the yoke of the priestess' cart", hint: "At the village well, put yourself to the yoke of {poss_kName} cart and pull her toward Hera's festival in {city}, {dist} stadia {dir} (Kratos).", sprite: "folk:elder:f:#f0ece4", named: "kName", prop: "oxcart", fatigue: 20,
+            check: { arete: "Kratos", bouts: true, hurt: 3, fail: "You get the cart moving, and it's heavier than it looks, and the road goes uphill. By the edge of the village your legs are shaking. (Vitality −3) {kName} pats your arm. \"Tomorrow, child. The festival lasts.\"" },
+            text: `You put your shoulders to the yoke-pole where the oxen should be, and lean, and the wheels turn. {kName} laughs out loud. You pull her out of the village and down the long road, the dust white on your legs, and she sings Hera's hymns behind you the whole way, so you can't stop. Go on to {city}, {dist} stadia {dir}: she rides behind you all the way.` },
+          { at: "hall", arrive: "The whole city is at Hera's festival. The hall is hung with garlands, and everyone is asking where the priestess is.", label: "Bring the priestess to Hera's festival", hint: "Pull {poss_kName} cart on to Hera's festival in {city}, {dist} stadia {dir}.",
+            give: "PeacockFeather", text: "" },
+        ] },
+      { title: "The giant Porphyrion", favor: 10, end: `{gName} goes down like a falling hill, and the ground takes him back, closing over him with a sound like a door. For a moment everything is still. Then the sky splits white from end to end, and a thunderbolt comes down where he went under, too late, and the air stinks of it. Out of the smoke walks a woman in a high diadem, a sceptre in her hand, and peacocks walk behind her out of nowhere. "My husband likes to arrive at the end," says Hera. "When {gName} came for me at Phlegra, it was Heracles' arrow that killed him, and Heracles was never mine. This time it was my own champion." She looks at you a long while. "Mine," she says again, as if trying the word.`,
+        steps: [
+          { at: "shrine", label: "Pray to Hera for her third trial", hint: "Hera's third trial: pray at the village shrine by night.", when: "night", far: [5, 7],
+            text: `The altar flame shrinks to a blue bead, and the ground under the shrine shivers. In the dark you see the Earth's sons, the Giants, born where the sky's blood fell, and one of them pushing up out of the ground {dist} stadia {dir} of here: {gName}, the giants' king, who once laid hands on the Queen of heaven and was struck down for it. He means to try again. "The oracle has always said it," Hera says, close and cold. "We gods can't kill a giant alone: it takes a mortal at our side." Her voice drops. "And his mother is searching for a herb that would make him proof even against mortals. Last time, my husband forbade Dawn and the Moon and the Sun to shine, and picked it first, in the dark. Go by night. Find the Earth's herb before she does."` },
+          { at: "wild", label: "Search for the Earth's herb in the dark (Gnosis)", hint: "By night, go {dist} stadia {dir} of home and find the Earth's herb before the giant's mother does (Gnosis).", when: "night", sprite: "gaiaherb",
+            check: { arete: "Gnosis", ex: "herbalism", bouts: true, fail: "In the dark every leaf feels like every other leaf. Somewhere underground, something laughs. Come back another night." },
+            arrive: "The ground here is warm, and it moves, very slightly, like something breathing in its sleep. Somewhere in the dark a plant smells of honey and iron.",
+            text: `Your fingers find it by touch: a low plant with leaves furred like an ear, warm as skin. When you pull it, the root comes up screaming, very thinly, like something far underground. At once the ground heaves. The turf splits, and a hand as big as a cart comes up out of it, and then a head, black-bearded, with eyes like banked fires: {gName}, too late for his herb, and furious.`,
+            give: "GaiaHerb" },
+          { at: "wild", label: "Fight the giant", hint: "Kill the giant {gName}, {dist} stadia {dir} of home. Sing the war-hymn first, as the Greeks did before a battle: the Paean (hold V).",
+            need: { song: "paean", words: "The ground heaves under you, and goes still. Down there, something huge is waiting for you to lose your nerve. Sing the war-hymn first, as the Greeks did before a battle: the Paean (hold V). Then face him." },
+            slay: { kind: "porphyrion", name: "the giant", hp: 1, tint: 0xffffff },
+            arrive: "{gName} heaves himself up out of the broken ground with an oak torn up by the roots in his fist, and the serpents that are his legs lift their heads and hiss.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "HeraPeacock", name: "Hera's peacock", greek: "taōs Heras", desc: "A peacock that follows you like a dog and screams at strangers. Its tail carries the hundred eyes of Argos, who watched for Hera and never slept.",
+      carry: "Let it spread its tail once a day: for the rest of the day its hundred eyes watch for you, and nothing hiding in cover escapes your sight.",
+      home: "Set at your altar, it keeps your house: your home is more comfortable (+3), and everyone who lives under your roof grows fonder of you every morning." },
+    epiphany: `You wake to a scream outside your door, high and harsh, and then another. A peacock is walking up and down your yard in the first light, dragging its tail through the dew, and at your gate, as if she'd stood there all night, is a tall woman in a bride's veil with a queen's diadem over it. "You've kept every word you gave me," says Hera. "My husband has never kept one." She lifts her veil, and for a moment you see her face, and then you're on your knees. "Champion," she says. "The bird is yours. It will watch for you as Argos watched for me."`,
   },
 };
 
@@ -336,5 +383,6 @@ ITEMS.LoveRibbon = { id: "LoveRibbon", name: "Lover's ribbon", kind: "find", des
 ITEMS.LoveToken = { id: "LoveToken", name: "Love token", kind: "find", desc: "A sprig of thyme bound with a red ribbon: a beloved's answer." };
 for (const def of Object.values(CHAMPIONS)) ITEMS[def.gift.id] = { id: def.gift.id, name: def.gift.name, greek: def.gift.greek, kind: "find", value: 0, desc: `${def.gift.desc} ${def.gift.carry} ${def.gift.home}` };
 ITEMS.FireOre = { id: "FireOre", name: "Fire-ore", kind: "find", desc: "A lump of ore that glows red and gold on its own, from the mountain's fire, like a coal that will never go out." };
+ITEMS.GaiaHerb = { id: "GaiaHerb", name: "The Earth's herb", kind: "find", desc: "A low plant with leaves furred like an ear, warm as skin. The Earth meant it for her giant sons." };
 ITEMS.PersephoneSeed = { id: "PersephoneSeed", name: "Pomegranate seed", kind: "find", desc: "A single seed, red as a drop of blood, from the Queen of the dead, for her mother." };
-export const CHAMP_ICON_IDS = ["LoveRibbon", "LoveToken", "PersephoneSeed", "FireOre", ...Object.values(CHAMPIONS).map((d) => d.gift.id)];
+export const CHAMP_ICON_IDS = ["LoveRibbon", "LoveToken", "PersephoneSeed", "FireOre", "GaiaHerb", ...Object.values(CHAMPIONS).map((d) => d.gift.id)];

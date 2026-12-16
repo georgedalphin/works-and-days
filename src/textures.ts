@@ -1820,6 +1820,103 @@ export function makeTextures(scene: Phaser.Scene) {
       const by = f; px(c, o + 3, by, 24, 6, S); px(c, o + 5, by - 1 < 0 ? 0 : by - 1, 20, 1, S); px(c, o + 4, by, 12, 2, SL); px(c, o + 18, by + 3, 8, 3, SD); px(c, o + 10, by + 3, 2, 1, SD); px(c, o + 3, by + 5, 24, 1, SD);
     } });
     t.add(0, 0, 0, 0, TW, TH); t.add(1, 0, TW, 0, TW, TH); }
+  // The ketos, Poseidon's sea-beast (Poseidon's champion), as the vase-painters drew it: a long fanged snout on a reared
+  // neck, a fan of fin behind the head, its body heaped along the sand in rolling humps finned along the back, and a
+  // fish's forked tail curled up behind, sea-water running off it. Two frames: the humps roll and the jaws gape.
+  { const KW = 48, KH = 32;
+    const t = canvasTex(scene, "ketos", KW * 2, KH, (c) => { for (const f of [0, 1]) {
+      const o = f * KW, B = "#2e6e72", L = "#5aa49a", D = "#163a42", P = "#c8d4a8", F = "#7a3a4a", FL = "#b0606a", K = "#100c0c", W = "#bfe4ea";
+      px(c, o + 2, 29, 42, 3, "rgba(0,0,0,0.25)");
+      // the body, tail (left) to neck (right), heaped in smooth rolling humps, a fin along the back
+      let ty = 22;
+      for (let x = 6; x <= 33; x++) {
+        const hump = x > 30 ? 0 : Math.round(Math.max(0, Math.sin((x - 6 + f * 3) * 0.37)) * 7), y = 21 - hump;
+        if (x === 6) ty = y;
+        px(c, o + x, y, 1, 7, B); px(c, o + x, y, 1, 1, L); px(c, o + x, y + 6, 1, 1, P); if (hump > 1) px(c, o + x, y + 5, 1, 1, D);
+        if ((x - 6 + f * 3) % 5 === 2 && x < 30) { px(c, o + x, y - 2, 1, 2, F); px(c, o + x + 1, y - 1, 1, 1, F); px(c, o + x, y - 2, 1, 1, FL); }
+      }
+      // the tail, rising off the sand and fanning into a fish's fluke
+      const tx = 6;
+      px(c, o + tx - 2, ty - 1, 3, 5, B); px(c, o + tx - 2, ty - 1, 1, 5, L); px(c, o + tx - 4, ty - 5, 3, 5, B); px(c, o + tx - 4, ty - 5, 1, 5, L);
+      const fy = ty - 5 - f; // the fluke flicks
+      px(c, o + tx - 6, fy - 6, 2, 6, F); px(c, o + tx - 6, fy - 6, 1, 2, FL); px(c, o + tx - 2, fy - 5, 2, 5, F); px(c, o + tx - 1, fy - 5, 1, 2, FL); px(c, o + tx - 4, fy - 1, 3, 2, F);
+      // the neck, reared up, pale-throated
+      for (const [x, y] of [[31, 18], [32, 15], [33, 12], [34, 9]]) { px(c, o + x, y, 4, 5, B); px(c, o + x, y, 1, 5, L); px(c, o + x + 3, y, 1, 5, P); }
+      // the head: a long snout, jaws gaping on fangs, a gold eye, gill-slits, and a fan of fin behind
+      const g = f, hx = 33, hy = 2;
+      px(c, o + hx - 3, hy + 1, 2, 7, F); px(c, o + hx - 2, hy - 1, 1, 3, F); px(c, o + hx, hy - 2, 1, 3, F); px(c, o + hx + 2, hy - 1, 1, 2, F); px(c, o + hx - 3, hy + 1, 1, 1, FL); px(c, o + hx, hy - 2, 1, 1, FL); // the fin-fan
+      px(c, o + hx, hy, 9, 7, B); px(c, o + hx + 1, hy, 7, 1, L); px(c, o + hx, hy + 1, 1, 5, L); // the skull
+      px(c, o + hx + 8, hy + 1, 7, 3, B); px(c, o + hx + 8, hy + 1, 7, 1, L); px(c, o + hx + 14, hy, 1, 2, B); px(c, o + hx + 12, hy + 2, 1, 1, D); // the upper jaw, the snout tipped up, a nostril
+      px(c, o + hx + 8, hy + 4, 6, 2 + g, "#5a1418"); px(c, o + hx + 8, hy + 4, 6, 1, "#8a2a24"); // the gullet
+      for (const x of [9, 11, 13]) px(c, o + hx + x, hy + 4, 1, 1, "#f0ece0"); // fangs hanging
+      px(c, o + hx + 3, hy + 6 + g, 11, 2, B); px(c, o + hx + 3, hy + 7 + g, 11, 1, D); for (const x of [10, 12]) px(c, o + hx + x, hy + 5 + g, 1, 1, "#f0ece0"); // the lower jaw, fangs up
+      px(c, o + hx + 4, hy + 2, 2, 2, "#f0c030"); px(c, o + hx + 5, hy + 2, 1, 2, K); // a gold eye, slit
+      px(c, o + hx + 1, hy + 3, 1, 3, D); px(c, o + hx + 3, hy + 4, 1, 2, D); // gill-slits
+      // sea-water running off it
+      px(c, o + hx + 12, hy + 8 + g * 3, 1, 1, W); px(c, o + 20, 28 - f, 1, 1, W); px(c, o + 12 + f * 4, 28, 1, 1, W); px(c, o + hx - 1, hy + 10 + g, 1, 1, W);
+    } });
+    t.add(0, 0, 0, 0, KW, KH); t.add(1, 0, KW, 0, KW, KH); }
+  // Porphyrion, king of the Giants (Hera's champion), as the altar-carvers showed the Earth's sons: a wild black-haired,
+  // black-bearded giant with fire in his eyes, a bear's hide over one shoulder, an oak torn up by the roots in his fist,
+  // and for legs two great serpents, coiling out to either side and lifting their heads. Two frames: the oak sways back
+  // for the blow, the serpents' heads weave.
+  { const PW = 34, PH = 60, DY = 8; /* (headroom for the oak's crown) */
+    const t = canvasTex(scene, "porphyrion", PW * 2, PH, (c) => { for (const f of [0, 1]) {
+      c.save(); c.translate(0, DY); const o = f * PW, S = "#9a6440", SL = "#c08a5c", SD = "#5e3a22", H = "#16110e", N = "#4e6a46", NL = "#7e9c6a", ND = "#26361f", NB = "#cfc48e", E = "#ff8a20";
+      px(c, o + 2, 49, 30, 3, "rgba(0,0,0,0.25)");
+      // the serpent legs: out from the hips, down to the ground, and up again into heads, one to each side
+      const coil = (pts: [number, number][]) => { for (const [x, y] of pts) { px(c, o + x, y, 5, 5, N); px(c, o + x, y, 5, 1, NL); px(c, o + x, y + 4, 5, 1, NB); px(c, o + x + 4, y + 1, 1, 3, ND); } };
+      coil([[12, 30], [10, 34], [8, 38], [6, 42], [4, 45], [1, 42 - f]]);
+      coil([[17, 30], [19, 34], [21, 38], [23, 42], [25, 45], [28, 42 + f]]);
+      const head = (x: number, y: number, dir: number) => { px(c, o + x, y, 5, 4, N); px(c, o + x, y, 5, 1, NL); px(c, o + x + (dir < 0 ? 0 : 3), y + 1, 2, 1, "#e8c040"); px(c, o + x + (dir < 0 ? -2 : 5), y + 2, 2, 1, "#c84a3a"); };
+      head(0, 37 - f, -1); head(29, 37 + f, 1);
+      // the hips, girt in a hide
+      px(c, o + 11, 27, 12, 5, "#6a4a2c"); px(c, o + 11, 27, 12, 1, "#8a6840"); px(c, o + 13, 31, 2, 2, "#6a4a2c"); px(c, o + 19, 31, 2, 2, "#6a4a2c");
+      // the torso, huge and bare
+      px(c, o + 10, 14, 14, 13, S); px(c, o + 11, 14, 12, 2, SL); px(c, o + 22, 15, 2, 11, SD); px(c, o + 12, 19, 4, 1, SD); px(c, o + 18, 19, 4, 1, SD); px(c, o + 16, 22, 1, 3, SD);
+      // a bear's hide over his left shoulder, a paw hanging
+      px(c, o + 9, 13, 5, 4, "#5a4030"); px(c, o + 8, 15, 4, 7, "#5a4030"); px(c, o + 9, 13, 5, 1, "#7a5a40"); for (const [x, y] of [[9, 16], [10, 19], [8, 20], [12, 14]]) px(c, o + x, y, 1, 1, "#7a5a40"); // a bear's pelt over the shoulder
+      px(c, o + 7, 21, 3, 3, "#5a4030"); px(c, o + 7, 23, 1, 1, "#d8ccb0"); px(c, o + 9, 23, 1, 1, "#d8ccb0"); // its paw, clawed
+      // the left arm, hanging, fist clenched
+      px(c, o + 7, 16, 3, 11, S); px(c, o + 7, 16, 1, 11, SL); px(c, o + 6, 26, 5, 4, S); px(c, o + 6, 29, 5, 1, SD);
+      // the head: a mane of black hair, a black beard, eyes like banked fires
+      px(c, o + 12, 3, 10, 5, H); px(c, o + 11, 4, 1, 3, H); px(c, o + 22, 4, 1, 4, H); px(c, o + 13, 2, 2, 1, H); px(c, o + 18, 2, 3, 1, H); // the mane
+      px(c, o + 13, 6, 8, 7, S); px(c, o + 13, 6, 8, 1, SL); px(c, o + 20, 7, 1, 5, SD); px(c, o + 14, 8, 6, 1, H); // the face, a heavy brow
+      px(c, o + 14, 9, 2, 1, E); px(c, o + 18, 9, 2, 1, E);
+      px(c, o + 13, 11, 8, 5, H); px(c, o + 14, 16, 6, 1, H); px(c, o + 16, 17, 2, 1, H); px(c, o + 15, 12, 4, 1, "#6a2418"); // the beard, a mouth in it
+      // the right arm raised, and the uprooted oak held up in it, swaying back for the blow
+      const sw = f; // frame 1: the oak drawn back a pixel
+      px(c, o + 23, 13, 4, 4, S); px(c, o + 25, 8 + sw, 3, 7 - sw, S); px(c, o + 25, 8 + sw, 1, 7 - sw, SL); px(c, o + 24, 7 + sw, 5, 3, S); // the arm, the fist
+      const tx = 26 + sw;
+      px(c, o + tx, -2, 3, 20, "#5a3a20"); px(c, o + tx, -2, 1, 20, "#7a5432"); px(c, o + tx - 2, 0, 2, 1, "#5a3a20"); px(c, o + tx + 3, -1, 2, 1, "#5a3a20"); // the trunk, a branch or two
+      for (const [x, y, w] of [[-2, 17, 2], [3, 17, 2], [-1, 19, 1], [3, 19, 1], [1, 18, 1], [1, 20, 1]] as [number, number, number][]) px(c, o + tx + x, y, w, 2, "#6a4a2a"); // the roots, earth still on them
+      px(c, o + tx - 1, 18, 1, 1, "#4a3a2a"); px(c, o + tx + 3, 21, 1, 1, "#4a3a2a");
+      for (const [x, y, w, h] of [[-6, -5, 6, 4], [-1, -8, 7, 5], [4, -5, 4, 4], [-4, -8, 4, 3], [-3, -3, 8, 3]] as [number, number, number, number][]) { px(c, o + tx + x, y, w, h, "#3a6a2a"); px(c, o + tx + x, y, w, 1, "#5a8a3a"); } // the crown of leaves
+      px(c, o + tx - 3, -6, 1, 1, "#5a8a3a"); px(c, o + tx + 2, -4, 1, 1, "#2a4a1e"); px(c, o + tx - 1, -2, 1, 1, "#2a4a1e");
+      c.restore();
+    } });
+    t.add(0, 0, 0, 0, PW, PH); t.add(1, 0, PW, 0, PW, PH); }
+  // The priestess' ox-cart, with no oxen (Hera's champion: Kleobis and Biton): a two-wheeled cart, its bed garlanded
+  // for the festival, the yoke-pole lying empty on the ground.
+  canvasTex(scene, "oxcart", 40, 24, (c) => {
+    const W = "#8a6038", WL = "#aa8050", WD = "#5a3c20";
+    px(c, 2, 21, 36, 3, "rgba(0,0,0,0.22)");
+    px(c, 24, 16, 15, 2, W); px(c, 24, 16, 15, 1, WL); px(c, 36, 13, 2, 7, WD); px(c, 34, 13, 6, 1, WD); // the yoke-pole, and the yoke at its end
+    px(c, 3, 8, 24, 7, W); px(c, 3, 8, 24, 1, WL); px(c, 3, 14, 24, 1, WD); for (const x of [8, 14, 20]) px(c, x, 9, 1, 5, WD); // the bed, planked
+    px(c, 2, 5, 2, 10, WD); px(c, 26, 5, 2, 10, WD); px(c, 2, 5, 26, 1, W); // the rails
+    for (const [x, col] of [[4, "#c83a3a"], [7, "#4a8a3a"], [10, "#f0e0a0"], [13, "#4a8a3a"], [16, "#c83a3a"], [19, "#4a8a3a"], [22, "#f0e0a0"], [25, "#4a8a3a"]] as [number, string][]) px(c, x, 6, 2, 2, col); // the festival garland
+    // the wheel: a cross-bar wheel, as the old carts had, drawn in steps (no curves)
+    const cx = 15, cy = 16, R = "#4a3018";
+    px(c, cx - 3, cy - 6, 7, 1, R); px(c, cx - 3, cy + 6, 7, 1, R); px(c, cx - 6, cy - 3, 1, 7, R); px(c, cx + 6, cy - 3, 1, 7, R);
+    px(c, cx - 5, cy - 5, 2, 2, R); px(c, cx + 4, cy - 5, 2, 2, R); px(c, cx - 5, cy + 4, 2, 2, R); px(c, cx + 4, cy + 4, 2, 2, R);
+    px(c, cx - 5, cy, 11, 1, WD); px(c, cx - 1, cy - 5, 1, 11, W); px(c, cx + 1, cy - 5, 1, 11, W); px(c, cx - 1, cy - 1, 3, 3, R); // the bars and the hub
+  });
+  // The Earth's herb (Hera's champion): a low rosette of furred grey leaves, warm as skin, a dark red flower in it.
+  canvasTex(scene, "gaiaherb", 12, 10, (c) => {
+    px(c, 1, 8, 10, 2, "rgba(0,0,0,0.2)");
+    for (const [x, y, w] of [[0, 5, 4], [8, 5, 4], [2, 3, 3], [7, 3, 3], [4, 6, 4], [3, 1, 2], [7, 1, 2]] as [number, number, number][]) { px(c, x, y, w, 3, "#7a8a6a"); px(c, x, y, w, 1, "#a8b498"); }
+    px(c, 5, 3, 2, 3, "#8a2030"); px(c, 5, 3, 1, 1, "#d04858"); px(c, 6, 6, 1, 2, "#5a6a4a");
+  });
   // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
   giant("gcrab", (c, o, f) => {
     const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
@@ -2159,6 +2256,8 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
     case "GoldenEar": px(c, o + 7, 6, 2, 9, "#c8a030"); for (let y = 2; y < 10; y += 2) { px(c, o + 5, y, 2, 2, "#f2d060"); px(c, o + 9, y + 1, 2, 2, "#e8c048"); } px(c, o + 7, 1, 2, 2, "#f2d060"); for (const x of [4, 11]) px(c, o + x, 0, 1, 4, "#e0c060"); return true;
     case "PersephoneSeed": px(c, o + 6, 6, 4, 5, "#a01828"); px(c, o + 7, 5, 2, 7, "#a01828"); px(c, o + 7, 6, 1, 2, "#e05060"); return true;
     case "SilverQuiver": px(c, o + 5, 4, 6, 11, "#c8ccd4"); px(c, o + 5, 4, 1, 11, "#e8ecf2"); px(c, o + 10, 4, 1, 11, "#9aa0aa"); px(c, o + 5, 8, 6, 1, "#9aa0aa"); for (const x of [6, 8, 10]) { px(c, o + x - 1, 1, 1, 4, "#8a6440"); px(c, o + x - 1, 1, 2, 1, "#e8ecf2"); } return true;
+    case "HeraPeacock": px(c, o + 1, 3, 9, 9, "#2a6a5a"); px(c, o + 2, 4, 7, 7, "#3a8a6a"); for (const [x, y] of [[2, 5], [5, 3], [8, 5], [3, 9], [7, 9]]) { px(c, o + x, y, 2, 2, "#e8c040"); px(c, o + x, y, 1, 1, "#1a3a8a"); } px(c, o + 9, 6, 4, 6, "#2a5aa8"); px(c, o + 11, 2, 2, 5, "#2a5aa8"); px(c, o + 12, 3, 1, 1, "#f0f0f0"); px(c, o + 13, 4, 2, 1, "#c8a040"); px(c, o + 11, 1, 1, 1, "#2a5aa8"); px(c, o + 12, 0, 1, 1, "#2a5aa8"); px(c, o + 10, 12, 1, 3, "#8a7050"); px(c, o + 12, 12, 1, 3, "#8a7050"); return true;
+    case "GaiaHerb": px(c, o + 7, 8, 2, 7, "#8a6a4a"); px(c, o + 5, 13, 2, 2, "#8a6a4a"); px(c, o + 9, 13, 2, 2, "#8a6a4a"); for (const [x, y] of [[3, 5], [9, 5], [5, 2], [8, 3]]) { px(c, o + x, y, 4, 3, "#7a8a6a"); px(c, o + x, y, 4, 1, "#a8b498"); } px(c, o + 7, 4, 2, 3, "#8a2030"); px(c, o + 7, 4, 1, 1, "#d04858"); return true;
     case "AphroditeDove": px(c, o + 4, 6, 8, 5, "#f4f0ea"); px(c, o + 10, 4, 3, 3, "#f4f0ea"); px(c, o + 13, 5, 1, 1, "#e0a040"); px(c, o + 11, 5, 1, 1, "#2a1d14"); px(c, o + 2, 7, 3, 2, "#e6e0d6"); px(c, o + 5, 5, 5, 2, "#dcd4c8"); px(c, o + 6, 11, 1, 2, "#e08080"); px(c, o + 9, 11, 1, 2, "#e08080"); return true;
     case "FeltShoes": for (const x of [2, 9]) { px(c, o + x, 6, 5, 8, "#8a8276"); px(c, o + x, 6, 5, 1, "#a8a090"); px(c, o + x, 13, 5, 1, "#5e584e"); } return true;
     case "DarkCloak": px(c, o + 4, 2, 8, 3, "#1e1c22"); px(c, o + 3, 5, 10, 9, "#2c2a30"); px(c, o + 2, 9, 2, 5, "#1e1c22"); px(c, o + 12, 9, 2, 5, "#1e1c22"); px(c, o + 7, 3, 2, 2, "#8a8276"); px(c, o + 6, 7, 1, 6, "#3c3a42"); return true;

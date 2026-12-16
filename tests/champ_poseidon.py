@@ -48,7 +48,9 @@ async def main():
         print(" bull, bare-headed:", await shore(pg, "Lead the white bull", 0.5), "|", (await pg.evaluate(TALK))[:150])
         await pg.evaluate(f"{U}.closeTalk(); G.data.crown = {{ mats: ['pine'], until: G.absHour + 48, gains: [] }}; G.data.clock = 0.5; 0")
         await pg.screenshot(path=SHOT + "champ_whitebull.png")
+        await pg.evaluate("window._r = Math.random; let n = 3; Math.random = () => n-- > 0 ? 0.05 : window._r(); 0")  # the dice, kind
         print(" bull, crowned in pine:", await act(pg, "Wild", "Lead the white bull"), "|", (await pg.evaluate(TALK))[:200])
+        await pg.evaluate("Math.random = window._r; 0")
         t = await pg.evaluate(f"[{R}.trial, G.favor('Poseidon'), G.favor('Athena')]"); print(" now", t)
         if t[0] != 1: bad.append("trial 1 not done")
         # trial 2
@@ -78,7 +80,7 @@ async def main():
         k = await pg.evaluate(f"{Wd}.animals.filter(a=>a.champ).map(a=>a.kind+':'+a.hp)"); print(" pure: the ketos", k)
         if not k: bad.append("no ketos when pure")
         else:
-            await pg.evaluate(f"(()=>{{ const s={Wd}; const a=s.animals.find(a=>a.champ); s.cameras.main.stopFollow(); s.cameras.main.centerOn(a.sprite.x+15, a.sprite.y); s.invuln=99; s.player.setPosition(a.sprite.x-40, a.sprite.y); }})()")
+            await pg.evaluate(f"(()=>{{ const s={Wd}; const a=s.animals.find(a=>a.champ); s.cameras.main.stopFollow(); {U}.closeTalk(); s.cameras.main.setZoom(6); s.cameras.main.centerOn(a.sprite.x, a.sprite.y-6); s.invuln=99; a.sprite.body && a.sprite.body.setVelocity(0,0); s.player.setPosition(a.sprite.x-40, a.sprite.y); }})()")
             await pg.wait_for_timeout(500); await pg.screenshot(path=SHOT + "champ_ketos.png")
             await pg.evaluate(f"(()=>{{ const s={Wd}, a=s.animals.find(a=>a.champ); s.slay(a); }})()"); await pg.wait_for_timeout(1500)
             print(" slain:", (await pg.evaluate(TALK))[:200])

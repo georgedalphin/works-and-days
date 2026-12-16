@@ -33,7 +33,7 @@ async def main():
         if not r[0]: bad.append("no calling at favor 6")
         # --- trial 1: the lovers
         await go(pg, "Village")
-        await pg.evaluate(f"G.data.clock = 3; {Vi}.champNow('Aphrodite'); 0")
+        await pg.evaluate(f"G.data.favor.Aphrodite = 6; G.data.clock = 3; {Vi}.champNow('Aphrodite'); 0")  # (favor can drift overnight)
         v = await pg.evaluate(f"JSON.stringify({R}.vars)"); print("drawn:", v)
         await pg.evaluate(f"(()=>{{ const V={Vi}, id={R}.vars.hId; const x = V.walkers.find(x=>x.w.folk.id===id); V.folkTalk(x.w, x.h, ''); }})()"); await pg.wait_for_timeout(200)
         o = await opts(pg); print("talk options:", [x for x in o if "mind" in x])

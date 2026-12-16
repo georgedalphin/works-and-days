@@ -1224,7 +1224,7 @@ const GIANT_SIGN: Record<string, string> = {
 };
 /** What a venomous bite or sting takes from your Energy, besides the blow. */
 const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15 };
-const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2 };
+const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -1256,7 +1256,7 @@ const loreName = (id: string) => (G.lore(id) >= 1 ? LORE[id].name : LORE[id].vag
 /** A creature as you would name it: "wild boar" once you know it, "dark, bristling beast" before. */
 /** Monsters, and men, turn on you when hurt; beasts usually run. */
 const fightsBack = (k: string) => isMonster(k) || k === "brigand" || k === "minotaur";
-const beast = (id: string) => id === "madhound" ? "maddened hound" : id === "talos" ? "bronze man" : id === "erinys" ? (G.lore("erinys") >= 1 ? "Erinys" : "winged woman") : id === "mormolyke" && G.lore("mormolyke") >= 1 ? "Mormolyke" : id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
+const beast = (id: string) => id === "madhound" ? "maddened hound" : id === "talos" ? "bronze man" : id === "porphyrion" ? "giant" : id === "erinys" ? (G.lore("erinys") >= 1 ? "Erinys" : "winged woman") : id === "mormolyke" && G.lore("mormolyke") >= 1 ? "Mormolyke" : id === "hydrahead" ? (G.lore("hydra") >= 1 ? "Hydra's head" : "serpent head") : (LORE[id] ? (G.lore(id) >= 1 ? LORE[id].name.toLowerCase() : LORE[id].vague.replace(/^(an?|your) /, "")) : id);
 
 /**
  * Investigate a kind of thing: a Gnosis check (d12 ≤ Gnosis + modifiers) that may teach you one thing more about it
@@ -7656,7 +7656,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (a.state === "dead" || a.state === "gone") { if (a.hidden) { a.hidden = false; a.sprite.setAlpha(1); } continue; }
       const st = stealthOf(a.kind), d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
       const viper = a.kind === "snake"; // it lies still in the grass or the dust, and you're on it before you see it
-      const always = a.def.flies || TAME.has(a.kind) || st <= -3 || a.bound || a.state === "charge" || a.state === "recoil" || d < (viper ? 18 : 28);
+      const always = a.def.flies || G.songOn("argus") || TAME.has(a.kind) || st <= -3 || a.bound || a.state === "charge" || a.state === "recoil" || d < (viper ? 18 : 28);
       const realCover = always ? 0 : this.coverFor(a.sprite.x, a.sprite.y + 4, this.player.x, this.player.y);
       const lying = viper && !always && !realCover && a.state !== "flee"; // still on open ground, it's only half hidden
       const cover = lying ? 1 : realCover;
@@ -8039,7 +8039,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** What the gods' ways ask before a step (ChampStep.need), if it's lacking: the words for it; else "". */
   champNeed(st: ChampStep): string {
     const n = st.need; if (!n) return "";
-    const today = G.dayNumber, ok = (!n.crown || G.crownHas(n.crown)) && (!n.song || n.song.split("|").some((id) => G.data.songUsed[id] === today))
+    const today = G.dayNumber, ok = (!n.crown || n.crown.split("|").some((m) => G.crownHas(m))) && (!n.song || n.song.split("|").some((id) => G.data.songUsed[id] === today))
       && (!n.rite || today - ((G.data.riteDone ?? {})[n.rite] ?? -99) <= 2) && (!n.pure || G.songOn("pure")) && (!n.spell || this.spellOn(n.spell as "flight"));
     return ok ? "" : n.words;
   }
@@ -8049,7 +8049,7 @@ abstract class PlayScene extends Phaser.Scene {
     const { r, st, trial } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
     if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
-    { const lack = this.champNeed(st); if (lack) { show(lack); return; } }
+    { const lack = this.champNeed(st); if (lack) { show(f(lack)); return; } }
     if (!this.champHas(st)) { show(`Not yet: ${this.champHint(god)}`); return; }
     const take = () => { for (const [ids, n] of st.bring ?? []) { if (st.minQ) UIScene.takeQ(this.champPick(ids, n, st.minQ), n, st.minQ); else G.removeItem(kitPick(G, ids, n), n); } };
     if (st.fatigue) G.addFatigue(st.fatigue);
@@ -8107,7 +8107,7 @@ abstract class PlayScene extends Phaser.Scene {
       const w = new Walker(this, folk, at[0], at[1], at); w.wait = 1e9; return w;
     };
     if (st.slay) {
-      const lack = this.champNeed(st); if (lack) { this.time.delayedCall(800, () => G.say(lack)); return; }
+      const lack = this.champNeed(st); if (lack) { this.time.delayedCall(800, () => G.say(kitFill(lack, V))); return; }
       const sl = st.slay, n = sl.n ?? 1; V.slain = 0;
       if (sl.save?.startsWith("beast:")) { const b = this.makeCreatureAt(sl.save.split(":")[1], x + 30, y); if (b) { b.appeased = true; b.rolled = true; b.held = 1e9; b.sprite.setVelocity(0, 0); } }
       else if (sl.save) { const w = person(sl.save, [x + 30, y], String(V[sl.saveName ?? "aName"] ?? "")); w.facing = 1; }
@@ -8129,17 +8129,17 @@ abstract class PlayScene extends Phaser.Scene {
       if (st.arrive) this.time.delayedCall(800, () => G.say(kitFill(st.arrive!, V)));
       return;
     }
-    if (st.prop) { // the place itself, breathing frost or embers out of the split while the step lasts
+    if (st.prop) { // the place itself (the cleft breathes frost, the vent embers, while the step lasts)
       const im = this.add.image(x - 18, y + 2, st.prop).setOrigin(0.5, 1).setDepth(footDepth(y + 2)), fire = st.prop === "firevent";
       x += 18;
-      const breathe = this.time.addEvent({ delay: fire ? 260 : 420, loop: true, callback: () => {
+      if (st.prop === "cleft_dead" || fire) { const breathe = this.time.addEvent({ delay: fire ? 260 : 420, loop: true, callback: () => {
         if (!im.active) { breathe.remove(); return; }
         const p = this.add.rectangle(im.x + Math.round(Math.random() * 6 - 3), im.y - 14, 1, fire ? 1 : 2, fire ? (Math.random() < 0.5 ? 0xffc040 : 0xe86020) : 0xd8e4ee, fire ? 1 : 0.7).setDepth(im.depth + 1);
         this.tweens.add({ targets: p, y: p.y - 10 - Math.random() * 8, x: p.x + Math.random() * 6 - 3, alpha: 0, duration: fire ? 700 : 1600, onComplete: () => p.destroy() });
-      } });
+      } }); }
     }
     const sp = st.sprite ?? "";
-    if (sp.startsWith("folk:")) obj = person(sp, [x, y], st.at === "wild" || st.at === "well" ? String(V.bName ?? "") : undefined).sprite;
+    if (sp.startsWith("folk:")) obj = person(sp, [x, y], st.named ? String(V[st.named] ?? "") : st.at === "wild" || st.at === "well" ? String(V.bName ?? "") : undefined).sprite;
     else if (sp.startsWith("beast:")) { const [, kind, coat] = sp.split(":"), a = this.makeCreatureAt(kind, x, y); if (a) { a.appeased = true; a.rolled = true; a.held = 1e9; obj = a.sprite; if (coat === "white") a.sprite.setTexture(this.whiteCoat(kind), 0); else if (coat) a.sprite.setTint(parseInt(coat, 16)); } }
     else if (sp) obj = this.add.image(x, y, sp).setOrigin(0.5, 1).setDepth(footDepth(y));
     this.targets.push({ get x() { return obj?.active ? obj.x : x; }, get y() { return (obj?.active ? obj.y : y) + 2; }, get label() {
@@ -8148,6 +8148,11 @@ abstract class PlayScene extends Phaser.Scene {
       return kitFill(T.st.label, T.r.vars);
     }, act: () => { TALKING.name = god; sc.champTry(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])); } });
     if (st.arrive) this.time.delayedCall(800, () => { if (live()) G.say(kitFill(st.arrive!, V)); });
+  }
+  /** A song just sung: a champion's beast out here that waited on it rises now. */
+  champSung(id: string) {
+    if (this.scene.key !== "Wild") return;
+    for (const god of CHAMP_ORDER) { const k = this.champNow(god); if (k?.open && k.st.slay && k.st.need?.song?.split("|").includes(id) && !this.champNeed(k.st)) (this as unknown as WildScene).champWild(god); }
   }
   /** The great beast of a trial is dead: the trial moves on. */
   champSlain(god: string) {
@@ -8227,6 +8232,7 @@ abstract class PlayScene extends Phaser.Scene {
         G.say(`"I'll see to it," says the golden handmaid, and goes. ${n} beds watered on your farm.`); break; }
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
+      case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
       default: return false;
@@ -21958,6 +21964,7 @@ class UIScene extends Phaser.Scene {
     const out = this.play()?.songEffect(m.id, strong) ?? null;
     if (out === null) { G.say(`You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
     G.data.songUsed[m.id] = today; G.note("song"); G.note(`song:${m.id}`);
+    this.play()?.champSung(m.id); // (a champion's beast that waited on this song)
     const sc = this.play(); if (strong && sc && (sc.scene.key === "Village" || sc.scene.key === "Gym" || festToday())) this.time.delayedCall(400, () => G.moved(0.5, "your song brought tears to their eyes", false, "songTears"));
     G.say(`You ${verb} ${songName(m)}${strong ? ", and it rings true" : ""} (d12 ${roll}, needed 1–${skill}). ${out}${b}`);
   }
