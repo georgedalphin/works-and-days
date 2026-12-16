@@ -8067,7 +8067,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     take(); if (st.give) G.addOrDrop(st.give, 1);
     if (st.teach && !G.data.songs.includes(st.teach)) G.data.songs.push(st.teach); // a song the step teaches
-    this.champAdvance(god, show, note);
+    this.champAdvance(god, show, note); this.champFollow();
     void trial;
   }
   /** On to the next step, or the trial's end. */
@@ -8088,6 +8088,12 @@ abstract class PlayScene extends Phaser.Scene {
     if (st.city) this.usurperPlan(r as unknown as ThreadRec);
     { const next = trial.steps[r.stage + 1], dk = G.data.anchors.delphi; // Delphi: how to find it; the road outside it
       if (dk && (st.toDelphi || next?.at === "delphi")) { const [x, y] = dk.split(",").map(Number); Object.assign(V, { dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) }); }
+      if (next?.gather) { // the lost dead: two on the field, the rest strayed into the lands round it (never the sea)
+        const fx = Number(V.hx), fy = Number(V.hy);
+        const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].sort(() => Math.random() - 0.5).filter(([dx, dy]) => G.data.screens[`${fx + dx},${fy + dy}`]?.terrain !== 6 && (fx + dx || fy + dy)).slice(0, next.gather - 2);
+        const souls = [`${fx},${fy}`, `${fx},${fy}`, ...ring.map(([dx, dy]) => `${fx + dx},${fy + dy}`)]; while (souls.length < next.gather) souls.push(`${fx},${fy}`);
+        Object.assign(V, { souls: souls.join("|"), called: "", got: 0, n: next.gather });
+      }
       if (dk && next?.nearDelphi) {
         const [x0, y0] = dk.split(",").map(Number), wide = Math.abs(x0) >= Math.abs(y0);
         const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2);
@@ -8220,11 +8226,69 @@ abstract class PlayScene extends Phaser.Scene {
     for (const god of CHAMP_ORDER) {
       if (only && god !== only) continue;
       const k = this.champNow(god); if (!k || !k.open || k.st.at !== "wild") continue;
+      if (k.st.gather) { this.champSouls(god); continue; } // the lost dead, scattered
       const V = k.r.vars; if (V.hx === undefined) continue;
       const hx = Number(V.hx), hy = Number(V.hy);
       if (wx === hx && wy === hy) { if (!ws.isSea) { const at = spot(8) ?? spot(3); if (at) this.champSpot(god, at[0], at[1]); } }
       else if (k.st.trail && Math.max(Math.abs(hx - wx), Math.abs(hy - wy)) <= 3) ws.hoofTrail(hx - wx, hy - wy, k.st.trail, "Look at the tracks", kitFill(k.st.trailWords ?? "Tracks, leading on.", V) + ` They lead ${compassWord(hx - wx, hy - wy)}.`);
     }
+    this.champFollow(); // the dead you lead, by night
+  }
+  /** The lost dead of a champion's trial on this screen, by night: each to be called, and then it follows you. */
+  champSouls(god: string) {
+    const k = this.champNow(god); if (!k || !k.open || !k.st.gather || G.isDay) return;
+    const V = k.r.vars, n = k.st.gather, ws = this as unknown as WildScene, wx = G.data.wx, wy = G.data.wy, sc = this, u = ui(this);
+    const souls = String(V.souls ?? "").split("|").filter(Boolean), called = () => new Set(String(V.called ?? "").split(",").filter(Boolean));
+    const [fx, fy] = (souls[0] ?? "0,0").split(",").map(Number);
+    if (ws.isSea) souls.forEach((s, i) => { if (s === `${wx},${wy}`) souls[i] = `${fx},${fy}`; }), V.souls = souls.join("|"); // a soul over the sea drifts back to its field
+    const here = souls.map((s, i) => [s, i] as [string, number]).filter(([s, i]) => s === `${wx},${wy}` && !called().has(String(i)));
+    if (wx === fx && wy === fy) { // on the field: you hear where the strays went
+      const away = [...new Set(souls.filter((s, i) => s !== `${fx},${fy}` && !called().has(String(i))).map((s) => { const [x, y] = s.split(",").map(Number); return compassWord(x - fx, y - fy); }))];
+      if (away.length) this.time.delayedCall(1600, () => G.say(`Far off you hear the lost ones whispering: ${away.join(", ")} of the field.`));
+    }
+    for (const [, i] of here) {
+      let at: [number, number] | null = null;
+      for (let t = 0; t < 200 && !at; t++) { const x = (4 + Math.random() * (WW - 8)) * TILE, y = (4 + Math.random() * (WH - 8)) * TILE; if (ws.free(x, y)) at = [x, y]; }
+      if (!at) continue;
+      const a = this.makeCreatureAt(i % 2 ? "skeleton" : "eidolon", at[0], at[1]); if (!a) continue;
+      a.appeased = true; a.rolled = true; a.held = 1e9; a.sprite.setVelocity(0, 0);
+      this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 4; }, get label() { return a.sprite.active && a.state !== "dead" ? "Call the lost soul" : ""; }, act: () => {
+        if (!a.sprite.active || a.state === "dead") return;
+        const T = sc.champNow(god); if (!T || !T.st.gather) return;
+        const c = called(); c.add(String(i)); V.called = [...c].join(","); V.got = c.size;
+        a.state = "dead"; sc.tweens.add({ targets: a.sprite, alpha: 0, duration: 700, onComplete: () => { a.sprite.destroy(); const j = sc.animals.indexOf(a); if (j >= 0) sc.animals.splice(j, 1); } });
+        sc.champFollow();
+        if (c.size < n) { G.say(`You call to it, softly, by no name, and it turns, and comes to you, and falls in behind you. (The lost dead called: ${c.size} of ${n}.)`); return; }
+        const sx = fx === 0 ? 1 : Math.sign(fx), sy = fy === 0 ? 1 : Math.sign(fy), gx = fx + 2 * sx, gy = fy + 2 * sy; // the gate: two stadia on, away from home
+        Object.assign(V, { hx: gx, hy: gy, dir: compassWord(gx, gy), dist: Math.max(Math.abs(gx), Math.abs(gy)) });
+        TALKING.name = god; sc.champAdvance(god, (t) => u.showTalk(T.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }]));
+      } });
+    }
+  }
+  /** The dead you've called walk behind you, by night, while a champion leads them (to the gate). */
+  champFollow() {
+    const self = this as unknown as { champTrail?: Phaser.GameObjects.Sprite[]; champTrailEv?: Phaser.Time.TimerEvent };
+    for (const s of self.champTrail ?? []) s.destroy(); self.champTrail = []; self.champTrailEv?.remove();
+    if (this.scene.key !== "Wild" || G.isDay) return;
+    for (const god of CHAMP_ORDER) {
+      const k = this.champNow(god); if (!k || !k.open) continue;
+      const steps = k.trial.steps, gi = steps.findIndex((s) => s.gather); if (gi < 0 || k.r.stage < gi) continue;
+      const called = String(k.r.vars.called ?? "").split(",").filter(Boolean).map(Number);
+      for (const [j, i] of called.entries()) {
+        const s = this.add.sprite(this.player.x - 12 * (j + 1), this.player.y, i % 2 ? "skeleton" : "eidolon", 0).setOrigin(0.5, 1).setAlpha(0.7);
+        self.champTrail.push(s);
+      }
+    }
+    if (!self.champTrail.length) return;
+    self.champTrailEv = this.time.addEvent({ delay: 40, loop: true, callback: () => { // each follows the one before it, at a little distance
+      let px = this.player.x, py = this.player.y;
+      for (const s of self.champTrail ?? []) {
+        if (!s.active) continue;
+        const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy);
+        if (d > 14) { s.x += dx / d * Math.min(d - 14, 3.2); s.y += dy / d * Math.min(d - 14, 3.2); s.setFlipX(dx < 0); }
+        s.setDepth(footDepth(s.y)); px = s.x; py = s.y;
+      }
+    } });
   }
   /** A god's gift in your hand: its power, once a day. */
   useChampGift(id: string): boolean {

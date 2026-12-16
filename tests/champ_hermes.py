@@ -1,4 +1,4 @@
-"""The gods' champions (Dec 16): Hermes' path, end to end. The calling; the fallen herm (Eudora; 2 stones and oil,
+"""The gods' champions (Dec 16): Hermes' path (revised: the cattle walked backwards; guide of souls, the lost dead scattered), end to end. The calling; the fallen herm (Eudora; 2 stones and oil,
 Kratos); guide of souls (the shrine at dusk; the unburied traveller by night, refused without the Lament, then
 without an obol, then buried, Pneuma, 1 silver paid); Ares in the bronze jar (the shrine by night; the giants' jar,
 refused without a hook-key, then the bolt lifted, Techne with locks); the winged sandals at favor 12.
@@ -40,7 +40,7 @@ async def main():
         pg, errs = await setup(b, 3, 3); bad = []
         KIND = "window._r = Math.random; let n = 3; Math.random = () => n-- > 0 ? 0.05 : window._r(); 0"
         UNKIND = "Math.random = window._r; 0"
-        await pg.evaluate("(()=>{ const P = Object.getPrototypeOf(Object.getPrototypeOf(game.scene.getScene('Wild'))); P.maybeChallenge = () => false; for (const a of ['Oikos','Logos','Pneuma','Kratos','Techne']) G.data.aretai[a] = 40; })()")
+        await pg.evaluate("(()=>{ const P = Object.getPrototypeOf(Object.getPrototypeOf(game.scene.getScene('Wild'))); P.maybeChallenge = () => false; for (const a of ['Oikos','Logos','Pneuma','Kratos','Techne','Gnosis']) G.data.aretai[a] = 40; })()")
         r = await pg.evaluate("(()=>{ G.data.favor.Hermes = 6; G.data.favor.Apollo = 3; G.data.clock = G.daylight + 3; const n = G.sleep(false); return n.notes.filter(x=>/broad traveller's hat/.test(x)).length; })()")
         print("calling:", r)
         if r != 1: bad.append("no calling")
@@ -60,41 +60,74 @@ async def main():
         await pg.evaluate(UNKIND)
         t = await pg.evaluate(f"[{R}.trial, G.favor('Hermes'), G.favor('Apollo'), G.count('Stone'), G.count('OliveOil')]"); print(" now", t)
         if t[0] != 1: bad.append("trial 1 not done")
-        # trial 2: guide of souls
+        # trial 2: the cattle walked backwards
         await go(pg, "Village")
-        await pg.evaluate(f"(()=>{{ {U}.closeTalk(); window._fav = 8; G.data.favor.Hermes = 8; G.data.day += 1; {Vi}.scene.restart(); }})()"); await pg.wait_for_timeout(2500)
-        print("t2 pray:", await at(pg, "Pray to Hermes for his second", "G.daylight - 1"), "|", (await pg.evaluate(TALK))[:120])
+        await pg.evaluate(f"(()=>{{ {U}.closeTalk(); window._fav = 8; G.data.favor.Hermes = 8; G.data.day += 1; G.data.clock = 3; {Vi}.champNow('Hermes'); }})()")
+        v = await pg.evaluate(f"[{R}.vars.hName, {R}.vars.hId]"); print("t2 the owner:", v)
+        await pg.evaluate(f"(()=>{{ const V={Vi}, id={R}.vars.hId; const x = V.walkers.find(x=>x.w.folk.id===id); V.folkTalk(x.w, x.h, ''); }})()"); await pg.wait_for_timeout(200)
+        await choose(pg, f"Ask {v[0]} about the missing oxen"); print(" owner:", (await pg.evaluate(TALK))[:140])
         hx, hy = await pg.evaluate(f"[{R}.vars.hx, {R}.vars.hy]")
-        await pg.evaluate(f"{U}.closeTalk(); G.data.clock = G.daylight + 2; G.data.silver = 0; 0")
+        await pg.evaluate(f"{U}.closeTalk(); G.data.clock = 4; 0")
         await go(pg, "Wild", hx, hy)
-        await pg.evaluate("G.data.clock = G.daylight + 2; 0")
-        print(" no lament:", await act(pg, "Wild", "Bury the traveller"), "|", (await pg.evaluate(TALK))[:100])
-        await pg.evaluate(f"{U}.closeTalk(); G.data.songUsed.lament = G.dayNumber; 0")
-        print(" sung, penniless:", await act(pg, "Wild", "Bury the traveller"), "|", (await pg.evaluate(TALK))[:100])
-        if await pg.evaluate(f"{R}.trial") != 1: bad.append("buried without the fare")
-        await pg.evaluate(f"{U}.closeTalk(); G.data.silver = 5; 0")
         await pg.evaluate(KIND)
-        print(" sung, with an obol:", await act(pg, "Wild", "Bury the traveller"), "|", (await pg.evaluate(TALK))[:200])
+        print(" the backward trail:", await act(pg, "Wild", "Read the backward trail"), "|", (await pg.evaluate(TALK))[:200])
         await pg.evaluate(UNKIND)
-        t = await pg.evaluate(f"[{R}.trial, G.data.silver]"); print(" now", t)
-        if t[0] != 2 or t[1] != 4: bad.append("trial 2: " + str(t))
-        # trial 3: Ares in the bronze jar
+        hx, hy = await pg.evaluate(f"[{R}.vars.hx, {R}.vars.hy]")
+        await pg.evaluate(f"{U}.closeTalk(); G.data.clock = 4; 0")
+        await go(pg, "Wild", hx, hy)
+        print(" no lyre:", await act(pg, "Wild", "Make peace"), "|", (await pg.evaluate(TALK))[:100])
+        if await pg.evaluate(f"{R}.trial") != 1: bad.append("made peace without the lyre")
+        await pg.evaluate(f"{U}.closeTalk(); G.addItem('Lyre', 1); 0")
+        await pg.evaluate(KIND)
+        print(" with a lyre:", await act(pg, "Wild", "Make peace"), "|", (await pg.evaluate(TALK))[:200])
+        await pg.evaluate(UNKIND)
+        t = await pg.evaluate(f"[{R}.trial, G.count('Lyre')]"); print(" now", t)
+        if t[0] != 2: bad.append("trial 2 not done")
+        # trial 3: guide of souls
         await go(pg, "Village")
         await pg.evaluate(f"(()=>{{ {U}.closeTalk(); window._fav = 10; G.data.favor.Hermes = 10; G.data.day += 1; {Vi}.scene.restart(); }})()"); await pg.wait_for_timeout(2500)
         print("t3 pray:", await at(pg, "Pray to Hermes for his third", "G.daylight + 2"), "|", (await pg.evaluate(TALK))[:120])
         hx, hy = await pg.evaluate(f"[{R}.vars.hx, {R}.vars.hy]")
-        await pg.evaluate(f"{U}.closeTalk(); G.data.clock = G.daylight + 2; G.removeItem('HookKey', G.count('HookKey')); 0")
+        await pg.evaluate(f"{U}.closeTalk(); G.data.clock = G.daylight + 2; 0")
         await go(pg, "Wild", hx, hy)
         await pg.evaluate("G.data.clock = G.daylight + 2; 0")
-        print(" no hook-key:", await act(pg, "Wild", "Steal Ares"), "|", (await pg.evaluate(TALK))[:100])
-        await pg.evaluate(f"(()=>{{ {U}.closeTalk(); G.addItem('HookKey', 1); const s={Wd}; const t=s.targets.find(t=>t.label&&t.label.startsWith('Steal Ares')); if (t) {{ s.cameras.main.stopFollow(); s.cameras.main.setZoom(4); s.cameras.main.centerOn(t.x-18, t.y-14); }} G.say(''); }})()")
-        await pg.wait_for_timeout(1200); await pg.screenshot(path=SHOT + "champ_jar.png")
-        await pg.evaluate(f"(()=>{{ const s={Wd}; s.cameras.main.setZoom(3); s.cameras.main.startFollow(s.player); }})()")
+        print(" the field, no lament:", await act(pg, "Wild", "Sing the Lament"), "|", (await pg.evaluate(TALK))[:90])
+        await pg.evaluate(f"{U}.closeTalk(); G.data.songUsed.lament = G.dayNumber; 0")
         await pg.evaluate(KIND)
-        print(" with a hook-key:", await act(pg, "Wild", "Steal Ares"), "|", (await pg.evaluate(TALK))[:200])
+        print(" the field, mourned:", await act(pg, "Wild", "Sing the Lament"), "|", (await pg.evaluate(TALK))[:160])
         await pg.evaluate(UNKIND)
-        t = await pg.evaluate(f"[{R}.trial, G.favor('Hermes'), G.favor('Apollo'), G.count('HookKey')]"); print(" now", t)
-        if t[0] != 3: bad.append("trial 3 not done")
+        souls = await pg.evaluate(f"String({R}.vars.souls)"); print(" the lost dead:", souls)
+        await pg.evaluate(f"{U}.closeTalk(); 0"); await pg.wait_for_timeout(500)
+        CALL = f"(()=>{{ const s={Wd}; const ts = s.targets.filter(t=>t.label==='Call the lost soul'); for (const t of ts) t.act(); return ts.length; }})()"
+        seen = []
+        for scr in dict.fromkeys(souls.split("|")):
+            x, y = [int(v) for v in scr.split(",")]
+            if (x, y) != (hx, hy):
+                await go(pg, "Wild", x, y); await pg.evaluate("G.data.clock = G.daylight + 2; 0")
+                await pg.evaluate(f"{Wd}.scene.restart(); 0"); await pg.wait_for_timeout(2500)
+            n = await pg.evaluate(CALL); await pg.wait_for_timeout(300)
+            seen.append((scr, n, await pg.evaluate(f"{R}.vars.got")))
+            if len(seen) == 2:
+                await pg.evaluate(f"(()=>{{ {U}.closeTalk(); const s={Wd}; s.cameras.main.stopFollow(); s.cameras.main.setZoom(4); s.cameras.main.centerOn(s.player.x-20, s.player.y-10); G.say(''); }})()")
+                await pg.wait_for_timeout(1200); await pg.screenshot(path=SHOT + "champ_souls.png")
+                await pg.evaluate(f"(()=>{{ const s={Wd}; s.cameras.main.setZoom(3); s.cameras.main.startFollow(s.player); }})()")
+        print(" calling them, screen by screen (screen, called here, total):", seen)
+        print(" after the last:", (await pg.evaluate(TALK))[:160])
+        v = await pg.evaluate(f"[{R}.stage, {R}.vars.got, {R}.vars.hx, {R}.vars.hy, {R}.vars.dir, {R}.vars.dist]"); print(" the gate:", v)
+        if v[0] != 3: bad.append("the dead not all gathered")
+        await pg.evaluate(f"{U}.closeTalk(); G.data.silver = 2; 0")
+        await go(pg, "Wild", v[2], v[3]); await pg.evaluate("G.data.clock = G.daylight + 2; 0")
+        await pg.evaluate(f"{Wd}.scene.restart(); 0"); await pg.wait_for_timeout(2500)
+        tr = await pg.evaluate(f"({Wd}.champTrail ?? []).length"); print(" the dead behind you at the gate:", tr)
+        if tr != 6: bad.append("followers: " + str(tr))
+        await pg.evaluate(f"(()=>{{ {U}.closeTalk(); const s={Wd}; const t=s.targets.find(t=>t.label&&t.label.startsWith('Lead the dead')); if (t) {{ s.player.setPosition(t.x+30, t.y+10); s.cameras.main.stopFollow(); s.cameras.main.setZoom(3.5); s.cameras.main.centerOn(t.x, t.y-12); }} G.say(''); }})()")
+        await pg.wait_for_timeout(2000); await pg.screenshot(path=SHOT + "champ_gate.png")
+        print(" two silver:", await act(pg, "Wild", "Lead the dead"), "|", (await pg.evaluate(TALK))[:90])
+        if await pg.evaluate(f"{R}.trial") != 2: bad.append("led them down unpaid")
+        await pg.evaluate(f"{U}.closeTalk(); G.data.silver = 8; 0")
+        print(" eight silver:", await act(pg, "Wild", "Lead the dead"), "|", (await pg.evaluate(TALK))[:200])
+        t = await pg.evaluate(f"[{R}.trial, G.data.silver, G.favor('Hermes'), G.favor('Apollo'), ({Wd}.champTrail ?? []).length]"); print(" now", t)
+        if t[0] != 3 or t[1] != 2: bad.append("trial 3: " + str(t))
         # the gift
         n = await pg.evaluate("(()=>{ G.data.favor.Hermes = 12; G.data.clock = G.daylight + 3; const n = G.sleep(false); return n.notes.filter(x=>/highest praise/.test(x)).length; })()")
         print("the gift:", n, "| sandals:", await pg.evaluate("G.count('HermesSandals')"))
