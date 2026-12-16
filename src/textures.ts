@@ -2029,42 +2029,46 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 48, 11, 2, 2, "#a8a890"); px(c, 49, 12, 1, 1, "#6a6a5a"); // the eye, filmed
     px(c, 20, 9, 1, 3, "#5a3a20"); px(c, 21, 8, 1, 1, "#d8d8d0"); px(c, 33, 10, 1, 3, "#5a3a20"); px(c, 34, 9, 1, 1, "#d8d8d0"); // arrows in it
   });
-  // Delphyne, the dragoness of the Korykian cave (Zeus' champion): a woman to the waist, wild black hair, her arms folded
-  // under her chin, and below that great green-black serpent coils heaped across a cave mouth. Behind her, in the dark,
-  // the bundle of Zeus' sinews glimmering.
-  canvasTex(scene, "delphyne", 52, 34, (c) => {
-    const R = "#3a3836", N = "#2e4a34", NL = "#4e7050", NB = "#b8b080", Sk = "#c8a080", H = "#141014";
-    px(c, 1, 31, 50, 3, "rgba(0,0,0,0.3)");
-    px(c, 4, 4, 44, 28, R); px(c, 10, 1, 32, 4, R); px(c, 4, 4, 44, 1, "#5a5652"); // the rock about the cave
-    const mouth = [8, 11, 12, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14];
-    for (const [i, h] of mouth.entries()) px(c, 26 - h, 9 + i, h * 2, 1, "#08080a"); // the cave mouth
-    px(c, 30, 14, 4, 3, "#c8a050"); px(c, 31, 15, 2, 1, "#f0d070"); px(c, 29, 13, 1, 1, "#c8a050"); // Zeus' sinews, glimmering in the dark
-    for (let x = 6; x <= 46; x++) { const y = 22 + Math.round(Math.sin(x * 0.35) * 2); px(c, x, y, 1, 7, N); px(c, x, y, 1, 1, NL); px(c, x, y + 6, 1, 1, NB); } // the coils across the mouth
-    for (let x = 12; x <= 36; x++) { const y = 18 + Math.round(Math.cos(x * 0.4) * 2); px(c, x, y, 1, 5, N); px(c, x, y, 1, 1, NL); } // a coil heaped above
-    px(c, 39, 13, 6, 6, Sk); px(c, 39, 15, 6, 2, "#6a2a2a"); // her shoulders, a band across her breast
-    px(c, 35, 18, 12, 2, Sk); px(c, 35, 18, 12, 1, "#e0b898"); px(c, 41, 19, 1, 1, "#a87a5a"); // her arms folded under her chin, on the coils
-    px(c, 40, 8, 5, 5, Sk); px(c, 41, 10, 1, 1, H); px(c, 43, 10, 1, 1, H); px(c, 42, 12, 1, 1, "#9a5a4a"); // her face, asleep
-    px(c, 38, 6, 9, 3, H); px(c, 37, 8, 3, 8, H); px(c, 45, 8, 3, 6, H); px(c, 36, 12, 2, 5, H); px(c, 47, 11, 1, 4, H); // wild black hair
+  // Delphyne, the dragoness of the Korykian cave (Zeus' champion), asleep across its mouth: a rough outcrop with the
+  // cave black in it and Zeus' sinews glinting inside; heaped coils, green-black with a bronze sheen and pale belly-plates,
+  // wrapping round from behind and in front; and rising out of them a woman to the waist, her head drooping on her
+  // shoulder in sleep, long black hair spilling down over the scales, a gold band at her throat and arm.
+  canvasTex(scene, "delphyne", 64, 44, (c) => {
+    const Rk = "#4a4640", RkL = "#6a655c", RkD = "#2c2a26", N = "#2a4a36", NL = "#4a7a52", NS = "#8a9a50", ND = "#16281e", NB = "#c8c098", NBd = "#a09870";
+    const Sk = "#c89a72", SkL = "#e0b890", SkD = "#9a7050", H = "#14101a", HL = "#2a2838", Au = "#e8c040";
+    px(c, 2, 41, 60, 3, "rgba(0,0,0,0.28)");
+    // the outcrop, ragged against the sky, and the cave black in it
+    const top = [16, 12, 9, 7, 6, 5, 5, 4, 4, 3, 3, 4, 5, 5, 6, 8, 9, 11, 14, 18];
+    for (let x = 0; x < 40; x++) { const t = top[Math.floor(x / 2)]; px(c, x, t, 1, 40 - t, Rk); px(c, x, t, 1, 1, RkL); if ((x * 7) % 5 === 0) px(c, x, t + 3 + (x % 9), 1, 2, RkD); if (x % 6 === 2) px(c, x, t + 1, 2, 1, "#3e5a34"); }
+    const arch = [3, 6, 8, 9, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11];
+    for (const [i, h] of arch.entries()) px(c, 18 - h, 15 + i, h * 2, 1, "#07070a");
+    px(c, 7, 16, 1, 20, RkD); px(c, 28, 16, 1, 20, RkD); // the jambs in shadow
+    px(c, 14, 24, 5, 3, "#b08040"); px(c, 15, 24, 3, 1, "#f0d070"); px(c, 13, 25, 1, 1, "#b08040"); px(c, 19, 26, 1, 1, "#f0d070"); // Zeus' sinews, glinting in the dark
+    // the coils: a ring is drawn as blocks round an ellipse, shaded light on top and dark beneath, the back half first
+    const ring = (cx: number, cy: number, rx: number, ry: number, back: boolean) => {
+      for (let i = 0; i < 64; i++) {
+        const a = (i / 64) * Math.PI * 2, s = Math.sin(a), behind = s < 0; if (behind !== back) continue;
+        const x = Math.round(cx + Math.cos(a) * rx), y = Math.round(cy + s * ry);
+        px(c, x - 2, y - 2, 4, 4, behind ? ND : N); if (!behind) { px(c, x - 2, y - 2, 4, 1, i % 4 ? NL : NS); px(c, x - 2, y + 1, 4, 1, i % 3 ? NB : NBd); }
+        else px(c, x - 2, y - 2, 4, 1, N);
+      }
+    };
+    ring(36, 34, 20, 5, true); ring(38, 28, 14, 4, true);
+    // the tail, curling out over the stones at the left
+    for (const [x, y, w] of [[10, 37, 6], [6, 36, 5], [3, 34, 4], [2, 31, 3], [3, 29, 2]] as [number, number, number][]) { px(c, x, y, w, 3, N); px(c, x, y, w, 1, NL); }
+    // the woman, rising from the coils: a slim body, a breastband, an arm folded across, her head tilted on her shoulder
+    for (const [i, w] of [8, 8, 7, 7, 7, 6, 6, 6, 6].entries()) { const y = 15 + i, x = 41 + Math.floor((8 - w) / 2); px(c, x, y, w, 1, Sk); px(c, x, y, 1, 1, SkL); px(c, x + w - 1, y, 1, 1, SkD); } // shoulders to waist
+    px(c, 41, 17, 8, 2, "#6a2a3a"); px(c, 41, 17, 8, 1, "#8a3a4a"); // the breastband
+    px(c, 42, 24, 6, 2, N); px(c, 42, 24, 6, 1, NL); // where the woman ends and the serpent begins
+    px(c, 40, 20, 9, 2, Sk); px(c, 40, 20, 9, 1, SkL); px(c, 48, 19, 2, 2, Sk); px(c, 41, 20, 2, 1, Au); // her arm folded across her, an armlet
+    px(c, 44, 13, 2, 2, Sk); px(c, 44, 14, 2, 1, Au); // her neck, a gold band
+    px(c, 44, 8, 5, 6, Sk); px(c, 44, 8, 5, 1, SkL); px(c, 48, 9, 1, 4, SkD); // her face, tilted toward her shoulder
+    px(c, 45, 11, 2, 1, "#6a4436"); px(c, 47, 11, 1, 1, "#6a4436"); px(c, 47, 13, 1, 1, "#9a5a4a"); // eyes shut, lashes down; her mouth
+    px(c, 43, 6, 7, 3, H); px(c, 44, 5, 5, 1, H); px(c, 44, 6, 4, 1, HL); px(c, 43, 8, 1, 4, H); // her hair, parted over the brow
+    for (const [x, y, h] of [[49, 8, 8], [50, 10, 10], [51, 13, 11], [50, 19, 8], [52, 20, 7], [42, 9, 6]] as [number, number, number][]) { px(c, x, y, 1, h, H); px(c, x, y, 1, 1, HL); } // falling down her right side and over the scales
+    // the front of the coils, over her waist and the tail
+    ring(38, 28, 14, 4, false); ring(36, 34, 20, 5, false);
   });
-  // Lykaon, the wolf-king (Zeus' champion): a great grey wolf, bigger than any, rawboned, hackles up, with a man's pale
-  // eyes, the rags of a purple cloak caught round its shoulders and a gold ring round one foreleg. Two frames, running.
-  { const LW = 28, LH = 18;
-    const t = canvasTex(scene, "lykaon", LW * 2, LH, (c) => { for (const f of [0, 1]) {
-      const o = f * LW, G1 = "#6a6670", D = "#2e2c34", L = "#9a96a0", P = "#5a2050", Au = "#e8c040";
-      px(c, o + 3, 16, 22, 2, "rgba(0,0,0,0.25)");
-      const legs = f ? [[7, 1], [10, -1], [17, 1], [20, -1]] : [[6, 0], [9, 0], [18, 0], [21, 0]];
-      for (const [x, d] of legs) { px(c, o + x + d, 11, 2, 5, D); px(c, o + x + d, 15, 3, 1, D); }
-      px(c, o + 20 + legs[3][1], 13, 2, 1, Au); // the gold ring
-      px(c, o + 5, 5, 17, 7, G1); px(c, o + 6, 11, 14, 1, L); for (const x of [10, 12, 14]) px(c, o + x, 8, 1, 2, D); // the body, ribs showing
-      for (let x = 6; x <= 19; x += 2) px(c, o + x, 4 - (x % 4 === 0 ? 1 : 0), 1, 2, D); // hackles up
-      px(c, o + 0, 7, 6, 3, G1); px(c, o + 0, 9, 4, 2, L); px(c, o + 0, 7, 2, 1, D); // the bushy tail
-      px(c, o + 13, 4, 8, 4, P); px(c, o + 14, 8, 3, 3, P); px(c, o + 13, 4, 8, 1, "#7a3070"); px(c, o + 16, 11, 1, 2, P); // the rags of a purple cloak
-      px(c, o + 20, 3, 5, 6, G1); px(c, o + 24, 5, 4, 3, G1); px(c, o + 24, 7, 4, 1, L); px(c, o + 27, 5, 1, 1, D); // the head, the long snout, the nose
-      px(c, o + 20, 1, 2, 2, G1); px(c, o + 23, 1, 2, 2, G1); px(c, o + 20, 1, 1, 1, D); px(c, o + 23, 1, 1, 1, D); // short pricked ears
-      px(c, o + 22, 4, 2, 1, "#e8e4d8"); px(c, o + 23, 4, 1, 1, "#4a6a8a"); // a man's pale eye
-      px(c, o + 24, 8, 3, 1, "#e8e4d8"); // bared teeth
-    } });
-    t.add(0, 0, 0, 0, LW, LH); t.add(1, 0, LW, 0, LW, LH); }
   // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
   giant("gcrab", (c, o, f) => {
     const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
