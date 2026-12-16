@@ -1,3 +1,4 @@
+import { theftOf, suspicion, raiseSus, shunned, shunWords, thiefSkill, cleanTheft, wrongedXenia, caught, hermesCap, purseOf, HOUSE_GOODS, GRAVE_GOODS, TEMPLE_GOODS, worthOf, BREAK_AGAIN, SUS_DOG, FELT_WEAR, FENCE_STOLEN, KNOWN_CHANCE, rustledLost } from "./theft";
 import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
@@ -1110,6 +1111,12 @@ let spearTold = false;
  * you at it takes you for a thief or worse. Held across screens; not saved.
  */
 const SNEAK = { on: false, told: false, saidAt: -1e9 };
+/** Someone whose purse might be lifted (the thief's trade, theft.ts): their walker, name, purse, how watchful, and what follows if they catch you. */
+interface Mark { w: Walker; name: string; key: string; purse: "poor" | "common" | "trader" | "rich"; alert: number; relId?: string; poor?: boolean; onCaught?: () => void }
+/** Purses lifted today, by mark key: each once a day. */
+const POCKETED = { day: -1, keys: new Set<string>() };
+/** Names for beasts you drive off: you have to call them something. */
+const STOLEN_NAMES = ["Melia", "Leuke", "Kissa", "Chloe", "Aix", "Melanthe", "Phaia", "Xanthe", "Kerasta", "Thoe"];
 /** Water a second while creeping (before skill): moving, and keeping still. Water refills about 0.75 a second. */
 const SNEAK_COST = { move: 1.5, still: 0.5 };
 /**
@@ -1726,12 +1733,18 @@ abstract class PlayScene extends Phaser.Scene {
     for (const o of this.onlookers()) {
       const d = Math.hypot(o.x - this.player.x, o.y - this.player.y);
       if (d > reach) continue;
-      const p = d < 28 ? 1 : dt * 2.2 * (1 - d / reach) * (moving ? 1 : 0.4);
+      const away = this.backTurned(o, d); // someone with their back to you hears you only now and then
+      const p = d < 28 && !away ? 1 : dt * 2.2 * (1 - d / reach) * (moving ? 1 : 0.4) * (away ? 0.12 : 1);
       if (Math.random() < p) o.react();
     }
   }
-  /** Peaceable people about who might see you creeping, each with what they do when they do. */
-  onlookers(): { x: number; y: number; react: () => void }[] { return []; }
+  /** Peaceable people about who might see you creeping, each with what they do when they do (f: which way they face, if known). */
+  onlookers(): { x: number; y: number; f?: number; react: () => void }[] { return []; }
+  /** Is this onlooker facing away from you? (Unknown facing: no.) */
+  backTurned(o: { x: number; y: number; f?: number }, d = Math.hypot(o.x - this.player.x, o.y - this.player.y)) {
+    if (o.f === undefined || d < 1) return false;
+    const [fx, fy] = DV[o.f as Dir]; return ((this.player.x - o.x) * fx + (this.player.y - o.y) * fy) / d < -0.3; // (behind them, not beside)
+  }
   /** Peaceful people here who'd mind a drawn weapon (not your friends): each walker, and what to call them. */
   wary(): { key: string; w: Walker; name: string; child?: boolean; soldier?: boolean; hunter?: boolean }[] { return []; }
   /** When each of them last spoke up about it (performance.now), by key. */
@@ -1775,6 +1788,179 @@ abstract class PlayScene extends Phaser.Scene {
     w?.say(line);
     const v = ui(this).changeRel(id, -1);
     G.say(`${name} catches you creeping about and frowns. "${line}" (−1: ${relLabel(v)})`);
+  }
+
+  // ---------------------------------------------------------------- the thief's trade (theft.ts)
+  /** Where you are, as the thief's trade counts places: the village, or one screen of the wild. */
+  theftPlace(): string { return this.scene.key === "Village" ? "village" : this.scene.key === "Wild" ? `wild:${G.data.wx},${G.data.wy}` : this.scene.key.toLowerCase(); }
+  /** People here whose purses might be lifted (adults, standing). */
+  marks(): Mark[] { return this.wary().filter((m) => !m.child).map((m) => ({ w: m.w, name: m.name, key: m.key, purse: "common" as const, alert: m.soldier ? 3 : m.hunter ? 1 : 0 })); }
+  /** The doors of this place are shut to you (caught stealing): they say so. */
+  shunnedHere(title: string): boolean {
+    const place = this.theftPlace(); if (!shunned(G, place)) return false;
+    ui(this).showTalk(title, "", shunWords(G, place), []); return true;
+  }
+  /** How far off folk might catch you at it: Stealth, the dark, a dark cloak, Hermes, and the place's watchfulness. */
+  noticeReach() {
+    const night = !G.isDay && this.outdoors && !heldLight();
+    return 112 * Math.max(0.6, Math.min(1.3, 1 - 0.05 * (G.stealthNow(this.scene.key === "Wild") - 4))) * (night ? 0.6 : 1) * (night && G.data.worn.back === "DarkCloak" ? 0.6 : 1)
+      * Math.max(0.5, 1 - 0.07 * G.ex("hiding")) * (G.grace("Hermes") >= 4 ? 0.8 : 1) * (1 + 0.06 * suspicion(G, this.theftPlace())) * (th("invisible") ? 0.2 : 1);
+  }
+  /** Did anyone see that? Each onlooker near enough may have (all but `but`, the one you robbed). Hermes' cap may hide you. */
+  seenStealing(but?: { x: number; y: number }): { x: number; y: number } | null {
+    const reach = this.noticeReach();
+    for (const o of this.onlookers()) {
+      if (but && Math.hypot(o.x - but.x, o.y - but.y) < 6) continue;
+      const d = Math.hypot(o.x - this.player.x, o.y - this.player.y); if (d > reach) continue;
+      if (Math.random() < (d < 28 ? 0.8 : 0.5 * (1 - d / reach)) * (this.backTurned(o, d) ? 0.2 : 1)) {
+        if (hermesCap(G)) { G.say("Someone turns your way, and looks straight through you: Hermes' cap is on your head."); return null; }
+        return o;
+      }
+    }
+    return null;
+  }
+  /** Stolen things into your pack, marked with where they came from. */
+  takeStolen(got: [string, number][]): string {
+    const place = this.theftPlace();
+    return got.map(([id, n]) => { const left = G.addStolen(id, n, place); return `${n - left > 0 ? `${n - left} ` : ""}${ITEMS[id].name.toLowerCase()}${left ? ` (${left} dropped, no room)` : ""}`; }).join(", ");
+  }
+  /** Caught at it: the law (theft.ts caught), and the place's people say so. */
+  caughtThief(title: string, words: string, o: { worth: number; who: string; relId?: string; night?: boolean }) {
+    const t = caught(G, { place: this.theftPlace(), ...o });
+    SOUND.sfx("fumble");
+    ui(this).showTalk(title, "caught", `${words}\n\n${t}`, []);
+  }
+  /** Picking a pocket: creep up behind someone and press E. A live game of nerve (UIScene.playLift). */
+  tryPocket(): boolean {
+    if (!SNEAK.on) return false;
+    const px = this.player.x, py = this.player.y; let best: Mark | undefined, bd = 20;
+    for (const m of this.marks()) { const s = m.w.sprite; if (!s.active || !s.visible || m.w.folk.age === "child") continue; const d = Math.hypot(s.x - px, s.y - py); if (d < bd) { bd = d; best = m; } }
+    if (!best) return false;
+    const m = best, s = m.w.sprite, [fx, fy] = DV[m.w.facing as Dir], vx = px - s.x, vy = py - s.y, d = Math.hypot(vx, vy) || 1;
+    if ((vx * fx + vy * fy) / d > -0.3) { G.say(`${m.name} would see you there. Come at ${m.w.folk.female ? "her" : "him"} from behind.`); return true; }
+    const today = G.dayNumber; if (POCKETED.day !== today) { POCKETED.day = today; POCKETED.keys.clear(); }
+    if (POCKETED.keys.has(m.key)) { G.say(`You've had what was in ${poss(m.name)} purse today.`); return true; }
+    const place = this.theftPlace(), w = m.w as Walker & { hold?: number };
+    w.wait = Math.max(w.wait, 8); w.hold = Math.max(w.hold ?? 0, 8); s.setVelocity(0, 0); if (w.doing === "walk") w.doing = "idle"; // (they stop, unaware, as you go to work)
+    const skill = thiefSkill(G, place), alert = m.alert + Math.floor(suspicion(G, place) / 2) + (m.purse === "trader" ? 1 : 0) - (isMarketDay(today) && this.scene.key === "Village" ? 1 : 0);
+    ui(this).playLift({ who: m.name, skill, alert }, (r) => this.pocketDone(m, r));
+    return true;
+  }
+  pocketDone(m: Mark, r: "clean" | "deft" | "fail" | "off") {
+    if (r === "off") { G.say(`You ease away from ${m.name}, your hand empty.`); return; }
+    POCKETED.keys.add(m.key);
+    const place = this.theftPlace(), silver = purseOf(m.purse);
+    if (r === "fail") {
+      m.w.say(pick(["Thief! Thief!", "Get your hand off my purse!", "Help! A cutpurse!"]));
+      if (m.onCaught) m.onCaught();
+      this.caughtThief(m.name, `${m.name} feels your fingers at the purse and grabs your wrist. "Thief!" Heads turn all around.`, { worth: silver, who: m.name, relId: m.relId });
+      return;
+    }
+    G.data.silver += silver;
+    const extra: [string, number][] = r === "deft" && Math.random() < 0.5 ? [[pick(m.purse === "rich" ? ["GoldDust", "Electrum", "Fibula"] : m.purse === "trader" ? ["Amber", "OldCoin", "Fibula"] : ["Fibula", "OldCoin", "Cheese"]), 1]] : [];
+    const took = extra.length ? `, and ${this.takeStolen(extra)}` : "";
+    const seen = this.seenStealing(m.w.sprite);
+    if (seen) {
+      for (const [id, n] of extra) G.removeItem(id, n); G.data.silver -= silver;
+      if (m.onCaught) m.onCaught();
+      this.caughtThief(m.name, `You have it: ${silver} silver${took}. But someone nearby saw your hand at ${poss(m.name)} purse, and shouts.`, { worth: silver + worthOf(extra), who: m.name, relId: m.relId });
+      return;
+    }
+    let words = `Your fingers find the purse, and it's yours: ${money(silver)}${took}. ${m.name} walks on, none the wiser.`;
+    words += cleanTheft(G, place);
+    if (m.poor) words += wrongedXenia(G, "robbing the poor");
+    G.say(words);
+  }
+  /**
+   * Breaking in by night: a house, a farmhouse, a hut, a palace storeroom, a temple. The bolt (a hook-key and Metis,
+   * or Kratos and noise), then what lies about and the strongbox, every sound a risk of waking them; then out.
+   */
+  breakIn(o: { key: string; kind: "village" | "farm" | "hut" | "treasury" | "temple"; title: string; owner: string; relId?: string; host?: boolean; poor?: boolean; dogs?: boolean; god?: string }) {
+    const u = ui(this), t = theftOf(G), place = this.theftPlace(), today = G.dayNumber;
+    if (G.isDay) { G.say("Not by daylight."); return; }
+    if ((t.broke[o.key] ?? -99) > today - BREAK_AGAIN) { G.say(`${o.title}: since the last time, the door is barred twice over and someone sleeps across it.`); return; }
+    const goods = o.kind === "temple" ? { lying: TEMPLE_GOODS, box: TEMPLE_GOODS, silver: [3, 12] as [number, number] } : HOUSE_GOODS[o.kind];
+    const dogs = !!o.dogs || suspicion(G, place) >= SUS_DOG, newMoon = G.moon === "New moon";
+    const taken: [string, number][] = []; let silver = 0, noise = 0, lying = false, box = false;
+    const roll = (need: number, what: string) => { const r = d12(); return { ok: r <= need, r, words: `(${what}: d12 ${r}, needed 1–${need})` }; };
+    const end = () => {
+      t.broke[o.key] = today; raiseSus(G, place, 2);
+      if (!taken.length && !silver) { u.showTalk(o.title, "by night", "You slip back out with nothing, and pull the door to behind you.", []); return; }
+      let words = `You slip out into the dark with ${[silver ? money(silver) : "", taken.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`).join(", ")].filter(Boolean).join(", and ")}.`;
+      words += cleanTheft(G, place, 0);
+      if (o.host) words += wrongedXenia(G, "robbing a house that took you in");
+      else if (o.poor) words += wrongedXenia(G, "robbing the poor");
+      if (o.kind === "temple" && o.god) { G.addFavor(o.god, -3); G.earn("Hubris", 2, "robbing a god's house"); words += ` ${o.god} will not forget whose house you robbed. (${o.god} −3, Hubris +2)`; }
+      u.showTalk(o.title, "by night", words, []);
+    };
+    const woken = (): boolean => {
+      const risk = 0.05 * noise + (dogs ? 0.1 : 0) + 0.02 * suspicion(G, place) - (newMoon ? 0.04 : 0) - (o.kind === "temple" ? 0.05 : 0);
+      if (Math.random() >= risk) return false;
+      for (const [id, n] of taken) G.removeItem(id, n); G.data.silver -= silver;
+      const who = o.kind === "treasury" ? "The palace guards" : o.kind === "temple" ? "The temple's keeper" : o.owner;
+      this.caughtThief(o.title, `${dogs && Math.random() < 0.5 ? "A dog starts up barking, and" : "Something creaks, and"} ${who} ${o.kind === "treasury" || o.kind === "temple" ? "come" : "comes"} with a lamp and a stick. You're caught in the house, with your hands full.`,
+        { worth: silver + worthOf(taken) + 6, who, relId: o.relId, night: true });
+      if (o.kind === "temple" && o.god) G.addFavor(o.god, -2);
+      return true;
+    };
+    const inside = (said: string) => {
+      const opts: { label: string; fn: () => void }[] = [];
+      if (!lying) opts.push({ label: "Feel about for what lies loose", fn: () => {
+        lying = true; noise += 1;
+        const got = [pick(goods.lying), pick(goods.lying)].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i).map(([id, n]) => [id, 1 + Math.floor(Math.random() * n)] as [string, number]);
+        const txt = this.takeStolen(got); taken.push(...got);
+        if (woken()) return;
+        inside(`In the dark your hands find ${txt}. Someone turns over in their sleep.`);
+      } });
+      if (!box) opts.push({ label: `Open the ${o.kind === "temple" ? "offering chest" : "strongbox"} (Metis)`, fn: () => {
+        box = true; const c = roll(thiefSkill(G, place, "locks") + (G.count("HookKey") ? 1 : 0), "Metis"); noise += c.ok ? 1 : 3; G.practice("locks", 3);
+        if (c.ok) { silver = goods.silver[0] + Math.floor(Math.random() * (goods.silver[1] - goods.silver[0] + 1)); G.data.silver += silver; const it = pick(goods.box); taken.push([it[0], 1]); this.takeStolen([[it[0], 1]]); }
+        if (woken()) return;
+        inside(c.ok ? `The lid comes up without a sound: ${money(silver)}, and ${ITEMS[taken[taken.length - 1][0]].name.toLowerCase()}. ${c.words}` : `The lid sticks, then gives with a crack that sounds like thunder in the dark. Nothing in it worth the noise. ${c.words}`);
+      } });
+      opts.push({ label: "Slip out", fn: end });
+      u.showTalk(o.title, "by night", said, opts);
+    };
+    const door = (said: string) => {
+      const opts: { label: string; fn: () => void }[] = [];
+      if (o.kind === "treasury") {
+        if (G.count("Rope")) opts.push({ label: "Throw your rope over the storeroom wall and climb", fn: () => {
+          const c = roll(Math.max(G.data.aretai.Kratos ?? 3, G.data.aretai.Aiolos ?? 3) + 1, "Kratos or Aiolos"); noise += c.ok ? 1 : 3;
+          if (woken()) return;
+          if (c.ok) inside(`Over the wall and down into the storeroom's court, quiet as a cat. ${c.words}`); else door(`You slip and scrabble at the wall; a guard calls out "Who's there?" and you hang still until he goes back to his fire. ${c.words}`);
+        } });
+        else said += "\n\nThe storeroom has no door you could reach: the way in is over the wall, with a rope.";
+      } else {
+        if (G.grace("Hermes") >= 7) opts.push({ label: "Touch the bolt (Hermes' grace)", fn: () => inside("At your touch the bolt slides back by itself, and the door swings in without a creak. Hermes is with you.") });
+        if (G.count("HookKey")) opts.push({ label: "Lift the bolt with your hook-key (Metis)", fn: () => {
+          const c = roll(thiefSkill(G, place, "locks") + 2 + (newMoon ? 1 : 0), "Metis"); G.practice("locks", 3);
+          if (c.ok) { inside(`The hook finds the bolt through the hole, and lifts it. You're in. ${c.words}`); return; }
+          noise += 2; if (woken()) return; door(`The hook slips and the bolt rattles in its bracket. You freeze. Nothing stirs... yet. ${c.words}`);
+        } });
+        opts.push({ label: "Force the door (Kratos)", fn: () => {
+          const c = roll(G.data.aretai.Kratos ?? 3, "Kratos"); noise += c.ok ? 3 : 4;
+          if (woken()) return;
+          if (c.ok) inside(`You set your shoulder to it, and the bar gives with a crack. You're in. ${c.words}`); else door(`The door holds, and it shook loud enough to wake the dead. ${c.words}`);
+        } });
+      }
+      opts.push({ label: "Leave it", fn: () => u.closeTalk() });
+      u.showTalk(o.title, "by night", said, opts);
+    };
+    door(`${o.kind === "temple" ? "The temple is dark, its doors shut for the night." : o.kind === "treasury" ? "The palace sleeps. Torchlight at the gate; the storeroom behind the hall." : `${o.owner === "they" ? "They're" : `${o.owner} is`} asleep inside. The door is barred.`}${dogs ? " Somewhere close a dog shifts in its sleep." : ""}${newMoon ? " No moon tonight." : ""}`);
+  }
+  /** Digging into a grave by night for what was buried with the dead: Hades' anger, and the dead may rise. */
+  robGrave() {
+    if (G.isDay) { G.say("Not in daylight, with the keeper watching."); return; }
+    const t = theftOf(G), key = `grave:${this.theftPlace()}`;
+    if ((t.broke[key] ?? -99) > G.dayNumber - BREAK_AGAIN) { G.say("The graves you opened lie raw. There's nothing more to take."); return; }
+    const tool = G.count("mattock") || G.count("hoe"); if (!tool) { G.say("You'd need a mattock or a hoe to open a grave."); return; }
+    t.broke[key] = G.dayNumber;
+    const got: [string, number][] = [pick(GRAVE_GOODS), pick(GRAVE_GOODS)].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i).map(([id]) => [id, 1]);
+    const txt = this.takeStolen(got);
+    G.addFavor("Hades", -3); G.earn("Hubris", 2, "robbing the dead"); G.note("steal"); raiseSus(G, this.theftPlace(), 2);
+    let words = `You dig down in the dark until the spade rings on a jar, and lift out what was buried with the dead: ${txt}. (Hades −3, Hubris +2)`;
+    if (Math.random() < 0.5) { this.summon("eidolon"); words += " Behind you, the earth sighs. The one you robbed has risen, and wants it back."; }
+    G.say(words);
   }
 
   /** Play a gesture: a tool swing ("act") or shading the eyes to look around ("look"). */
@@ -2382,6 +2568,7 @@ abstract class PlayScene extends Phaser.Scene {
   interactNow() {
     if (performance.now() - ui(this).closedByE < 150) return; // that E press closed a panel
     if (this.boat) { this.disembark(); return; }
+    if (this.tryPocket()) return; // creeping up behind someone: a hand at their purse
     if (this.current) { this.faceToward(this.current.x, this.current.y); this.current.act(); }
     else if ((this as unknown as FarmScene).unhoe?.()) return; // the hoe's right click rakes a furrow flat
     else if (this.cursorMode && !this.cursorInReach()) this.tooFar();
@@ -3184,7 +3371,7 @@ abstract class PlayScene extends Phaser.Scene {
   passerbyTalk(f: Folk, ctx: PasserBy, said?: string) {
     const u = ui(this), today = G.dayNumber, he = f.female ? "she" : "he", He = f.female ? "She" : "He", his = f.female ? "her" : "his";
     if (PASSER_TALKED.day !== today) { PASSER_TALKED.day = today; PASSER_TALKED.chat.clear(); PASSER_TALKED.asked.clear(); }
-    if (!said) { TALKING.name = f.name; TALKING.rel = undefined; if (f.age !== "child" && ctx.kind !== "guard" && this.maybeChallenge(`pass:${f.id}`, f.name)) return; }
+    if (!said) { TALKING.name = f.name; TALKING.rel = undefined; if (f.age !== "child" && ctx.kind !== "guard" && this.shunnedHere(f.name)) return; if (f.age !== "child" && ctx.kind !== "guard" && this.maybeChallenge(`pass:${f.id}`, f.name)) return; }
     const again = (t: string) => this.passerbyTalk(f, ctx, t), opts: { label: string; fn: () => void }[] = [], k = G.data.currencies.Kleos ?? 0, P = ctx.place;
     const title = ctx.kind === "guard" ? `a spearman at the gate of ${P}` : f.age === "child" ? `a child of ${P}` : ctx.kind === "market" ? "in for market day" : ctx.kind === "hamlet" ? `of ${P}` : `of ${P}`;
     if (f.age === "child") {
@@ -3227,6 +3414,8 @@ abstract class PlayScene extends Phaser.Scene {
       : ctx.kind === "townsfolk" ? pick([`${f.name} looks up from ${his} work. "A stranger in ${P}. Well met."`, `"Lost? Everyone's lost their first day in ${P}."`, `${f.name} nods to you. "Good day to you."`])
       : ctx.kind === "hamlet" ? pick([`${f.name} straightens from ${his} work. "Well. Hello."`, `"Not from here, are you?" ${f.name} says. It isn't a question.`, `${f.name} gives you a nod and a long look. "Good day."`])
       : pick([`${f.name} shifts ${his} basket to the other hip. "Hello there."`, `"Busy today!" ${f.name} says, to you or to no one.`]);
+    // A fence in the citadel's lanes: one in four townsfolk will buy what can't be explained, if they see you have it.
+    if (ctx.kind === "townsfolk" && G.data.slots.some((sl) => sl?.from) && hashStr(f.id) % 4 === 0) opts.push({ label: "A word in private, about some goods", fn: () => u.openTrader("fence", f.name, "who buys without asking", `${f.name} glances up and down the lane. "Inside. Quick. And don't tell me where any of it came from."`) });
     this.usurperTalk(f, ctx, opts, again); // Zeus' month: sounding out the townsfolk
     u.contestOffer(f.id, f.name, f.female, ctx.kind === "townsfolk" ? "town" : ctx.kind === "hamlet" ? "hamlet" : "village", opts, again); // a wager, now and then
     u.showTalk(f.name, title, said ?? greet, opts);
@@ -6410,6 +6599,7 @@ abstract class PlayScene extends Phaser.Scene {
     };
     const opts: { label: string; fn: () => void }[] = [];
     const held = G.selectedItem;
+    if (lair.id === "den" && rung >= 1) opts.push({ label: "Show them what you've taken (they'll take anything shiny)", fn: () => u.openTrader("fence", "The satyrs", "who'll take anything that glints", `"Oho! Pretty, pretty. Where did it come from? Who cares!" They paw through your pack.`) });
     if (lair.last !== today) {
       if (held && LIKES[kind].includes(held.id)) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
         G.removeItem(held.id, 1);
@@ -13664,7 +13854,8 @@ class WildScene extends PlayScene {
       this.add.rectangle(x, y - 26, 4, 4, Phaser.Display.Color.HexStringToColor(WHEEL.find((w) => w.god === s.god)!.color).color).setDepth(y + 1);
       this.solidAt(x, y - 4, 30, 8);
       this.siteKeeper(s.god, s.seed, x + 22, y + 10, "day", `${["Aphrodite", "Artemis", "Demeter", "Hera", "Athena", "Hecate"].includes(s.god) ? "priestess" : "priest"} of ${s.god}`);
-      this.targets.push({ x, y: y - 6, label: `The shrine of ${s.god}`, act: () => ui(sc).priestTalk(s.god, "", `shrine of ${s.god}`, true) });
+      this.targets.push({ x, y: y - 6, get label() { return !G.isDay && SNEAK.on ? `Rob the shrine of ${s.god}` : `The shrine of ${s.god}`; },
+        act: () => (!G.isDay && SNEAK.on ? sc.breakIn({ key: `shrine:${sc.key}`, kind: "temple", title: `The shrine of ${s.god}`, owner: "the keeper", god: s.god }) : ui(sc).priestTalk(s.god, "", `shrine of ${s.god}`, true)) });
       if (!rec.met) G.say(`A small shrine of ${s.god} stands here, its altar fire kept burning.`);
     }
     // A graveyard: Hades' shrine. The dead are buried far from the living.
@@ -13682,7 +13873,7 @@ class WildScene extends PlayScene {
       this.add.image(x, y, "graves").setOrigin(0.5, 1).setDepth(footDepth(y));
       this.solidAt(x + 12, y - 8, 20, 10);
       this.siteKeeper("Hades", tx * 977 + ty * 131 + G.data.seed, x - 30, y + 12, "day", "keeper of the graves");
-      this.targets.push({ x: x - 8, y: y - 6, get label() { return G.isDay ? "Look at the graves" : "Pour an offering for the dead"; }, act: () => ui(sc).priestTalk("Hades", "", "the graves", true) });
+      this.targets.push({ x: x - 8, y: y - 6, get label() { return G.isDay ? "Look at the graves" : SNEAK.on ? "Dig for what was buried with the dead" : "Pour an offering for the dead"; }, act: () => (!G.isDay && SNEAK.on ? sc.robGrave() : ui(sc).priestTalk("Hades", "", "the graves", true)) });
       if (!rec.met) G.say("A graveyard, far from any living house: Hades' ground.");
     }
     rec.met = true;
@@ -13777,7 +13968,8 @@ class WildScene extends PlayScene {
     });
     const sc = this;
     const names = members.filter((m) => m.age !== "child").map((m) => m.name).join(" and ") + (members.some((m) => m.age === "child") ? ", and their children" : "");
-    this.targets.push({ x: door[0], y: door[1] - 2, get label() { return G.isDay ? `Call at the hut` : "Knock at the hut door"; }, act: () => sc.visitHut(kind, names) });
+    this.targets.push({ x: door[0], y: door[1] - 2, get label() { return G.isDay ? `Call at the hut` : SNEAK.on ? "Break into the hut" : "Knock at the hut door"; },
+      act: () => (!G.isDay && SNEAK.on ? sc.breakIn({ key: `hut:${sc.key}`, kind: "hut", title: "The hut", owner: "they", poor: true, dogs: ["shepherd", "goatherd", "hunter"].includes(kind.id) }) : sc.visitHut(kind, names)) });
     for (const w of this.hutFolk) this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `Talk to ${w.folk.name}` : ""; }, act: () => sc.visitHut(kind, names) });
     if (!hut.met) { hut.met = true; G.say(`A hut stands alone here, smoke rising from its roof. ${kind.title} lives here.`); }
   }
@@ -13856,7 +14048,8 @@ class WildScene extends PlayScene {
       this.farmFolk.push(w);
     });
     const names = `${members[0].name} and ${members[1].name}${members.length > 2 ? ", and their household" : ""}`;
-    this.targets.push({ x: door[0], y: door[1] - 2, get label() { return G.isDay ? "Call at the farmhouse" : "Knock at the farmhouse door"; }, act: () => sc.visitFarm(names) });
+    this.targets.push({ x: door[0], y: door[1] - 2, get label() { return G.isDay ? "Call at the farmhouse" : SNEAK.on ? "Break into the farmhouse" : "Knock at the farmhouse door"; },
+      act: () => (!G.isDay && SNEAK.on ? sc.breakIn({ key: `farm:${sc.key}`, kind: "farm", title: "The farmhouse", owner: "they", host: (sc.rec.farm?.hosted ?? -1) >= 0 || (sc.rec.farm?.rel ?? 0) >= 3, dogs: sc.rec.farm?.kind === "flock" || sc.rec.farm?.second === "flock" }) : sc.visitFarm(names)) });
     for (const w of this.farmFolk) this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `Talk to ${w.folk.name}` : ""; }, act: () => sc.visitFarm(names) });
     if (!f.met) { f.met = true; this.time.delayedCall(500, () => G.say(`A farm lies here among the fields: ${f.size === "medium" ? "a good-sized one, " : ""}${def.title}${f.second ? `, with ${SIDELINE[f.second]} besides` : ""}. ${poss(head.name)} household lives here.`)); }
   }
@@ -13873,7 +14066,8 @@ class WildScene extends PlayScene {
         for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) if (!(y === y1 && (x === gx || x === gx + 1))) o.putTileAt(T.FENCE, x, y).setCollision(true);
         for (let y = y0; y <= y1; y++) for (const x of [x0, x1]) o.putTileAt(T.FENCE, x, y).setCollision(true);
         prop("v_trough", px(x0 + 2) + 4, px(y0 + 2) + 6, undefined, 18, 5);
-        const n = Math.max(2, Math.round((2 + r() * 3) * scale)), rect = new Phaser.Geom.Rectangle(px(x0 + 1) + 4, px(y0 + 1) + 4, px(x1 - x0 - 1) - 8, px(y1 - y0 - 1) - 8);
+        const n = Math.max(0, Math.max(2, Math.round((2 + r() * 3) * scale)) - rustledLost(G, this.key)), rect = new Phaser.Geom.Rectangle(px(x0 + 1) + 4, px(y0 + 1) + 4, px(x1 - x0 - 1) - 8, px(y1 - y0 - 1) - 8);
+        { const sc = this; this.targets.push({ x: px(gx) + 16, y: px(y1) + 4, get label() { return !G.isDay && SNEAK.on && sc.farmGoats.some((a) => a.sprite.active) ? "Drive off their flock" : ""; }, act: () => sc.rustle() }); }
         for (let i = 0; i < n; i++) {
           const a = this.makeCreature(r() < 0.65 ? "sheep" : "goat", rect.x + r() * rect.width, rect.y + r() * rect.height);
           a.home.setTo(rect.x, rect.y, rect.width, rect.height); a.appeased = true; this.farmGoats.push(a);
@@ -13958,6 +14152,7 @@ class WildScene extends PlayScene {
   }
   visitFarm(names: string, said?: string) {
     if (!said && this.waryHere("farm", "The farmhouse")) return;
+    if (!said && this.shunnedHere("The farmhouse")) return;
     TALKING.name = "they"; TALKING.rel = undefined;
     if (!said && this.maybeChallenge(`farm:${this.key}`, "The farmer")) return;
     const f = this.rec.farm!, def = FARM_KINDS[f.kind], u = ui(this), today = G.dayNumber, again = (t?: string) => this.visitFarm(names, t);
@@ -14062,6 +14257,7 @@ class WildScene extends PlayScene {
    */
   visitHut(kind: typeof HUT_KINDS[number], names: string) {
     if (this.waryHere("hut", "The hut")) return;
+    if (this.shunnedHere("The hut")) return;
     const hut = this.rec.hut!, u = ui(this), today = G.dayNumber;
     const opts: { label: string; fn: () => void }[] = [];
     const again = () => this.visitHut(kind, names);
@@ -15033,6 +15229,7 @@ class WildScene extends PlayScene {
       const kf = makeFolk(rng((s.seed ^ 0x6b1) >>> 0), `king:${s.name}`, "elder", false, used); kf.name = s.king ?? kf.name; kf.extras = { ...kf.extras, crown: ["#e8c040"], beard: true, gear: { body: "Robes" } };
       const king = new Walker(this, kf, kx, ky + 8, [kx, ky + 8]); king.wait = 1e9;
       this.targets.push({ x: kx, y: ky + 4, label: `Seek an audience with King ${s.king}`, act: () => sc.kingTalk(s) });
+      this.targets.push({ x: kx + 28, y: ky + 4, get label() { return !G.isDay && SNEAK.on ? "The king's storeroom" : ""; }, act: () => sc.breakIn({ key: `palace:${s.name}`, kind: "treasury", title: `${poss("King " + (s.king ?? ""))} storeroom`, owner: "the guards", dogs: true }) });
     }
     if (here(L.altar)) { prop("altar", L.altar); this.targets.push({ x: at(L.altar)[0], y: at(L.altar)[1] + 4, label: `Make an offering to ${s.god} at the palace altar`, act: () => ui(sc).priestTalk(s.god, "", `the altar of ${s.name}`, true, 6) }); }
     // The court: townsfolk about it by day, and a trader under an awning.
@@ -15234,7 +15431,8 @@ class WildScene extends PlayScene {
         this.passerTarget(w, { kind: "hamlet", place: hm.name, trade: shop ? undefined : trade.name });
       }
       const fam = people[0];
-      this.targets.push({ x: door[0], y: door[1] - 2, label: shop ? `The wine-shop of ${fam}` : `Knock at ${poss(fam)} door`, act: () => (shop ? this.hamletShop(fam) : this.hamletHouse(fam, trade)) });
+      this.targets.push({ x: door[0], y: door[1] - 2, get label() { return !G.isDay && SNEAK.on ? `Break into ${poss(fam)} house` : shop ? `The wine-shop of ${fam}` : `Knock at ${poss(fam)} door`; },
+        act: () => (!G.isDay && SNEAK.on ? this.breakIn({ key: `hamlet:${this.key}:${fam}`, kind: "village", title: `${poss(fam)} house`, owner: "they" }) : this.shunnedHere(fam) ? undefined : shop ? this.hamletShop(fam) : this.hamletHouse(fam, trade)) });
     });
     this.targets.push({ x: ax, y: ay - 4, label: `The shrine of ${hm.name}`, act: () => ui(this).openAltar("shrine") });
     this.targets.push({ x: wx0 - 30, y: wy0 - 4, label: "Draw water at the well", act: () => { G.addFatigue(-4); if (G.count("Waterskin") > 0) G.data.skin = 4; G.say(`You draw a bucket from the well of ${hm.name} and drink. Cold and good. (Energy +4${G.count("Waterskin") > 0 ? "; your waterskin filled" : ""})`); } });
@@ -16770,10 +16968,24 @@ class WildScene extends PlayScene {
   /** Everything a band, a flock or a wolf-pack owns (not free to hunt or be hunted). */
   /** Who might see you creeping in the wild: travelers (not brigands), and the folk of huts, farms and holy places. */
   onlookers() {
-    const out: { x: number; y: number; react: () => void }[] = [];
-    for (const g of this.ways) if (!g.def.hostile && !g.gone) for (const w of g.people) if (w.sprite.visible && !w.lying) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.waySawCreeping(g, w) });
-    const home = (kind: string, ws: Walker[]) => { for (const w of ws) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.homeSawCreeping(kind, w) }); };
+    const out: { x: number; y: number; f?: number; react: () => void }[] = [];
+    for (const g of this.ways) if (!g.def.hostile && !g.gone) for (const w of g.people) if (w.sprite.visible && !w.lying) out.push({ x: w.sprite.x, y: w.sprite.y, f: w.facing, react: () => this.waySawCreeping(g, w) });
+    const home = (kind: string, ws: Walker[]) => { for (const w of ws) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, f: w.facing, react: () => this.homeSawCreeping(kind, w) }); };
     home("hut", this.hutFolk); home("farm", this.farmFolk); home("site", this.siteFolk.map((x) => x.w));
+    home("city", this.cityFolk.map((x) => x.w)); home("hamlet", this.hamletFolk.map((x) => x.w));
+    return out;
+  }
+  /** Purses on the road, at the farms and huts, in the hamlets and citadels: by who carries them. */
+  marks(): Mark[] {
+    const out: Mark[] = [];
+    for (const g of this.ways) if (!g.def.hostile && !g.gone && !g.afraid) g.people.forEach((w, i) => {
+      if (w.lying || w.folk.age === "child") return; const id = g.def.id;
+      out.push({ w, name: w.folk.name, key: `way:${g.seed}:${i}`, purse: ["caravan", "peddler", "procession"].includes(id) ? "trader" : ["wounded", "parched", "pilgrim", "pilgrims"].includes(id) ? "poor" : "common",
+        alert: id === "soldiers" ? 3 : id === "caravan" ? 2 : id === "hunter" ? 1 : 0, poor: ["wounded", "parched"].includes(id), onCaught: () => { g.done.suspect = G.dayNumber; g.done.spurned = G.dayNumber; } });
+    });
+    const home = (kind: string, ws: Walker[], purse: Mark["purse"], poor = false) => ws.forEach((w, i) => { if (w.folk.age !== "child" && w.sprite.visible) out.push({ w, name: w.folk.name, key: `${kind}:${this.key}:${i}`, purse, alert: kind === "site" ? 1 : 0, poor }); });
+    home("hut", this.hutFolk, "poor", true); home("farm", this.farmFolk, "common"); home("site", this.siteFolk.map((x) => x.w), "common");
+    home("city", this.cityFolk.map((x) => x.w), "rich"); home("hamlet", this.hamletFolk.map((x) => x.w), "common");
     return out;
   }
   wary() {
@@ -16782,6 +16994,78 @@ class WildScene extends PlayScene {
     const home = (kind: string, ws: Walker[]) => ws.forEach((w, i) => out.push({ key: `${kind}:${i}`, w, name: w.folk.name, child: w.folk.age === "child" }));
     home("hut", this.hutFolk); home("farm", this.farmFolk); home("site", this.siteFolk.map((x) => x.w));
     return out;
+  }
+  /**
+   * Driving off a farmstead's flock by night (the thief's trade). Get them moving quietly (Kardia), then choose the way:
+   * straight home leaves a trail to your door; stony ground hides most of it (Aiolos); walking them backward, as Hermes
+   * did with Apollo's cattle, hides it all (Metis). The owners may follow the trail at dawn (theft.ts rustleDawn).
+   */
+  rustle() {
+    const u = ui(this), today = G.dayNumber, key = `rustle:${this.key}`, place = this.theftPlace();
+    if (G.isDay) { G.say("Not by daylight."); return; }
+    if (POCKETED.day !== today) { POCKETED.day = today; POCKETED.keys.clear(); }
+    if (POCKETED.keys.has(key)) { G.say("Once a night is all the luck a rustler gets at one fold."); return; }
+    const beasts = this.farmGoats.filter((a) => a.sprite.active), room = FLOCK_MAX - G.data.goats.length;
+    if (!beasts.length) { G.say("The fold is empty."); return; }
+    if (room <= 0) { G.say("Your own fold at home is full: you'd have nowhere to keep them."); return; }
+    const most = Math.min(3, room, beasts.length);
+    const roll = (need: number, what: string) => { const r = d12(); return { ok: r <= need, words: `(${what}: d12 ${r}, needed 1–${need})` }; };
+    const go = (n: number) => {
+      POCKETED.keys.add(key);
+      const quiet = roll((G.data.aretai.Kardia ?? 3) + G.ex("husbandry") + G.boon("Hermes") + 1, "Kardia");
+      if (!quiet.ok && Math.random() < 0.5) { this.caughtThief("The fold", `The beasts bleat and jostle at the gate; the farm dog wakes, and then the farmer, with a stick. ${quiet.words}`, { worth: 20 * n, who: "the farmer", night: true }); return; }
+      const route = (plain: number, words: string, hermes = false) => {
+        const took = beasts.slice(0, n);
+        for (const a of took) { const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); this.farmGoats.splice(this.farmGoats.indexOf(a), 1); a.sprite.destroy(); }
+        for (const a of took) G.data.goats.push({ name: pick(STOLEN_NAMES.filter((nm) => !G.data.goats.some((g) => g.name === nm))) ?? "Stray", tint: a.sprite.tintTopLeft || 0xffffff, affection: 0, fed: true, pettedDay: -1, milkedDay: -1, ...(a.kind === "sheep" ? { sheep: true, shornDay: today - 20 } : {}), stolen: this.key });
+        theftOf(G).rustled[this.key] = { day: today, n, plain };
+        let said = `${words} By first light ${n > 1 ? `${n} of their beasts are` : "one of their beasts is"} in your own fold.`;
+        said += cleanTheft(G, place, 2);
+        if (hermes) { G.addFavor("Hermes", 1, 12); said += " It is his own trick, and Hermes loves you for it."; }
+        u.showTalk("The fold", "by night", said, []);
+      };
+      u.showTalk("The fold", "by night", `${quiet.ok ? "They come with you without a sound, as if they knew you." : "One of them bleats, and you hold your breath; the house stays dark."} ${quiet.words}\n\nWhich way home?`, [
+        { label: "Straight home, fast", fn: () => route(3, "You drive them straight home through the night, hooves and dung all the way.") },
+        { label: "Over the stony ground (Aiolos)", fn: () => { const c = roll(G.data.aretai.Aiolos ?? 3, "Aiolos"); route(c.ok ? 1 : 2, c.ok ? `You keep them to the rocks, where hooves leave nothing. ${c.words}` : `You try to keep them to the rocks, but they stray into the soft ground. ${c.words}`); } },
+        { label: "Walk them backward, as Hermes did (Metis)", fn: () => { const c = roll((G.data.aretai.Metis ?? 3) + G.boon("Hermes"), "Metis"); route(c.ok ? 0 : 2, c.ok ? `You turn them and drive them tail-first, so their tracks point back into the fold, as the infant Hermes did with Apollo's cattle. ${c.words}` : `You try to drive them backward; they won't have it, and mill about, trampling a plain trail. ${c.words}`, c.ok); } },
+      ]);
+    };
+    const opts = Array.from({ length: most }, (_, i) => ({ label: `Take ${["one", "two", "three"][i]}`, fn: () => go(i + 1) }));
+    opts.push({ label: "Leave them be", fn: () => u.closeTalk() });
+    u.showTalk("The fold", "by night", `The farm is dark. ${beasts.length} ${beasts.length > 1 ? "beasts doze" : "beast dozes"} in the fold. Your own fold has room for ${room}.`, opts);
+  }
+  /**
+   * Robbing travelers on the road: threaten them (Thymos, with a weapon in hand) or talk them out of their purse
+   * (Logos). A band or soldiers are hard to frighten. They pay and flee, or won't, and you are known on this road.
+   */
+  robWay(g: WayGroup, w: Wayfarer) {
+    const u = ui(this), d = g.def, place = this.theftPlace(), back = (t: string) => u.showTalk(d.title, this.wayNames(g), t, []);
+    const adults = g.people.filter((p) => p.folk.age !== "child" && !p.lying), many = Math.max(0, adults.length - 1);
+    const tough = d.id === "soldiers" ? 5 : d.id === "hunter" ? 2 : d.id === "caravan" ? 2 : 0;
+    const purse: Mark["purse"] = ["caravan", "peddler", "procession"].includes(d.id) ? "trader" : ["wounded", "parched", "pilgrim", "pilgrims"].includes(d.id) ? "poor" : "common";
+    const poor = ["wounded", "parched"].includes(d.id), armed = WEAPONS.includes(G.selectedItem?.id ?? "");
+    const attempt = (stat: string, need: number) => {
+      g.done.robbed = G.dayNumber;
+      const r = d12(), words = `(${stat}: d12 ${r}, needed 1–${need})`;
+      if (r > need) {
+        if (d.id === "soldiers" || (d.id === "hunter" && Math.random() < 0.5)) { G.data.vitality = Math.max(1, G.data.vitality - 3); this.wayFear(g, this.player, "brigands", "you"); raiseSus(G, place, 3); back(`${w.folk.name} laughs in your face, and they knock you down and leave you in the road. (Vitality −3) ${words}`); return; }
+        this.wayFear(g, this.player, "brigands", "you"); raiseSus(G, place, 3);
+        back(`"Robber! Run!" They scatter off the road, and they'll tell everyone they meet. ${words}`); return;
+      }
+      const silver = adults.reduce((n) => n + purseOf(purse), 0); G.data.silver += silver;
+      const got: [string, number][] = purse === "trader" ? [[pick(["Cloth", "Amber", "Wine", "Fibula", "OliveOil"]), 1]] : [];
+      const txt = got.length ? `, and ${this.takeStolen(got)}` : "";
+      G.earn("Hubris", 1, "robbery on the road"); G.note("steal"); theftOf(G).done++; raiseSus(G, place, 3);
+      this.wayFear(g, this.player, "brigands", "you");
+      back(`They hand it over with shaking hands: ${money(silver)}${txt}. Then they're gone up the road as fast as they can go. (Hubris +1) ${words}${poor ? wrongedXenia(G, "robbing the poor") : ""}`);
+    };
+    const threat = (G.data.aretai.Thymos ?? 3) + (armed ? 2 : 0) + G.gear.intim + Math.min(2, renownTier(G)) - many - tough;
+    const talk = (G.data.aretai.Logos ?? 3) + G.boon("Hermes") - many - tough;
+    u.showTalk(d.title, this.wayNames(g), `${adults.length > 1 ? "They" : w.folk.name} ${adults.length > 1 ? "look" : "looks"} at you, and at the empty road.${armed ? "" : " You've no weapon in your hand."}`, [
+      { label: `Threaten them${armed ? "" : " (with nothing in your hand)"} (Thymos: 1–${Math.max(1, threat)})`, fn: () => attempt("Thymos", Math.max(1, threat)) },
+      { label: `Talk them out of it (Logos: 1–${Math.max(1, talk)})`, fn: () => attempt("Logos", Math.max(1, talk)) },
+      { label: "Never mind", fn: () => this.talkWay(g, w, `${w.folk.name} waits to hear what you want.`) },
+    ]);
   }
   /** Travelers who saw you creeping up on them: they stop, stare, and won't deal with you until you explain yourself. */
   waySawCreeping(g: WayGroup, w: Wayfarer) {
@@ -17944,6 +18228,7 @@ class WildScene extends PlayScene {
         news("I came by"); share("Zeus", 5, "\"Bless you. A stranger's bread tastes of the gods.\" Zeus Xenios sees it.");
         break;
       case "peddler":
+        if (G.data.slots.some((sl) => sl?.from)) opts.push({ label: "Show him things you'd rather not explain", fn: () => u.openTrader("fence", w.folk.name, "a peddler who asks no questions", `"Let's see, let's see. No, don't tell me where. I never know where anything comes from."`) });
         buy("Torch", 3); buy("Wax", 4); buy("Arrow", 5, 3); buy("Fiber", 3, 4); buy("Cloth", 12); buy("Waterskin", 6); if (screenSeed(G.data.wx, G.data.wy) % 4 === 0 && !G.count("Loadstone")) buy("Loadstone", 55); news("A carter told me of"); opts.push({ label: "Offer him something you're carrying", fn: () => u.openTrader("peddler", w.folk.name, "a peddler", `"I'll take anything I can sell on, friend. At a price that lets me sell it on, mind."`) });
         break;
       case "pilgrim": case "pilgrims": {
@@ -18115,6 +18400,7 @@ class WildScene extends PlayScene {
         ]);
       } });
     }
+    if (!d.hostile && d.id !== "runner" && g.done.robbed === undefined && !g.afraid && !w.lying) opts.push({ label: "Demand their purse", fn: () => this.robWay(g, w) });
     if (!d.hostile && !["runner", "soldiers", "procession", "wounded", "parched"].includes(d.id) && !g.afraid) {
       const ek = `road${g.seed ?? 0}`, e = errandOn();
       if (!e || e.from.id === ek) u.errandOptions({ type: "road", id: ek, name: w.folk.name, female: w.folk.female }, opts, again, 30, d.id === "herder", this.key, (ne) => {
@@ -18232,7 +18518,7 @@ class WildScene extends PlayScene {
     const nx = G.data.wx + dx, ny = G.data.wy + dy;
     // The road wears on you: a stadion walked costs a little Energy, less to a seasoned traveler (Aiolos).
     if (!this.boat && !this.riding && !this.pet?.riding) {
-      const c = stadionCost(); G.wearWorn("feet", FOOT_WEAR); /* (the road wears your soles) */
+      const c = stadionCost(); G.wearWorn("feet", FOOT_WEAR * (G.data.worn.feet === "FeltShoes" ? FELT_WEAR : 1)); /* (the road wears your soles) */
       if (c > 0) { G.addFatigue(c); if (!stadionTold) { stadionTold = true; G.say(`A stadion walked: the road wears on you a little (Energy −${Math.round(c * 10) / 10}). Aiolos lightens it; a horse or a boat spares it.`); } }
     }
     this.remember();
@@ -19413,13 +19699,18 @@ class VillageScene extends PlayScene {
         const p = this.add.image(doorX + 16, doorY + 6, "people", b.who).setDepth(doorY + 10);
         this.tweens.add({ targets: p, y: p.y - 1, duration: 900 + Math.random() * 400, yoyo: true, repeat: -1 });
         this.people.push({ id: b.who, img: p });
-        this.targets.push({ x: p.x, y: p.y + 2, get label() { return G.isDay ? `Talk to ${v.name}` : `Knock at ${b.label}`; },
-          act: () => (G.isDay ? ui(this).talkTo(v) : G.say(`No answer. ${v.name} is asleep; come back by day.`)) });
+        const temple = b.who === "myrrhine", sc = this;
+        this.targets.push({ x: p.x, y: p.y + 2, get label() { return G.isDay ? `Talk to ${v.name}` : SNEAK.on ? `Break into ${b.label}` : `Knock at ${b.label}`; },
+          act: () => (G.isDay ? (sc.shunnedHere(v.name) ? undefined : ui(this).talkTo(v)) : SNEAK.on ? sc.breakIn(temple ? { key: "v:shrine", kind: "temple", title: b.label[0].toUpperCase() + b.label.slice(1), owner: v.name, relId: v.id, god: v.patron }
+            : { key: `v:${v.id}`, kind: "village", title: b.label[0].toUpperCase() + b.label.slice(1), owner: v.name, relId: v.id, dogs: v.id === "eudora" }) : G.say(`No answer. ${v.name} is asleep; come back by day.`)) });
       }
     }
     // The cottages of the ordinary households.
     for (const h of this.households) {
       const img = this.add.image(h.house.tx * TILE, h.house.ty * TILE, h.house.key).setOrigin(0, 0).setDepth(standDepth(h.house.ty * TILE + 41));
+      { const head = h.members.find((m) => m.age !== "child") ?? h.members[0], sc = this, hx = h.house.tx * TILE + 24, hy = h.house.ty * TILE + 46;
+        this.targets.push({ x: hx, y: hy, get label() { return !G.isDay && SNEAK.on ? `Break into ${poss(head.name)} house` : ""; },
+          act: () => sc.breakIn({ key: `v:${head.id}`, kind: "village", title: `${poss(head.name)} house`, owner: head.name, relId: head.id, dogs: h.trade.id === "goatherd" }) }); }
       solid(img.x + 24, img.y + 30, 42, 22);
       chimneys.push([img.x + 34, img.y + 4]);
     }
@@ -19504,7 +19795,7 @@ class VillageScene extends PlayScene {
 
   hens: { img: Phaser.GameObjects.Image; t: number; peck: number }[] = [];
   crowd: { img: Phaser.GameObjects.Image; t: number; hx: number; hy: number }[] = [];
-  stalls: { img: Phaser.GameObjects.Image; day: string; keeper: Phaser.GameObjects.Image; cries: string[]; t: number }[] = [];
+  stalls: { img: Phaser.GameObjects.Image; day: string; keeper: Phaser.GameObjects.Image; cries: string[]; t: number; /** the keeper's eye wanders: a beat, and how long it's turned away */ eye: number; away: boolean }[] = [];
   /** The village's furnishings (villageprops.ts): stalls, gardens, jars and woodpiles, the arbor, trees, hens and a dog. */
   furnish(solid: (x: number, y: number, w: number, h: number) => void) {
     makeVillageProps(this);
@@ -19520,9 +19811,11 @@ class VillageScene extends PlayScene {
       const im = prop(G.isDay ? key : "v_stallShut", x, y, 34, 8), tk = folkTexKey(f.id, f.look, f.extras);
       if (!this.textures.exists(tk)) makeFigureTexture(this, tk, f.look, f.extras);
       const keeper = this.add.image(x + 6, y - 13, tk, 0).setOrigin(0.5, 1).setDepth(footDepth(y - 13));
-      this.stalls.push({ img: im, day: key, keeper, cries: STALLS[id].cries, t: 4 + fr() * 10 });
+      const st = { img: im, day: key, keeper, cries: STALLS[id].cries, t: 4 + fr() * 10, eye: fr() * 9, away: false };
+      this.stalls.push(st);
       const name = f.name, sc = this;
-      this.targets.push({ x, y: y + 4, get label() { return G.isDay ? `Trade with ${name}, ${STALLS[id].trade}` : ""; }, act: () => { sc.gesture("look"); ui(sc).openStall(id, name); } });
+      this.targets.push({ x, y: y + 4, get label() { return !G.isDay ? "" : SNEAK.on ? `Lift something from ${poss(name)} stall` : `Trade with ${name}, ${STALLS[id].trade}`; },
+        act: () => { if (SNEAK.on) { sc.liftStall(id, name, st); return; } if (sc.shunnedHere(name)) return; sc.gesture("look"); ui(sc).openStall(id, name); } });
     }
     if (mkt) {
       // Strangers in for market day: hill farmers, a shepherd or two, wives with baskets.
@@ -19589,6 +19882,8 @@ class VillageScene extends PlayScene {
     for (const s of this.stalls) {
       const k = G.isDay ? s.day : "v_stallShut"; if (s.img.texture.key !== k) s.img.setTexture(k);
       s.keeper.setVisible(G.isDay);
+      // The keeper's eye: on the street most of the time, turned to the shelves or a neighbor now and then (longer on a busy market day).
+      if (!this.paused) { s.eye = (s.eye + dt) % 9; const away = s.eye < (isMarketDay(G.dayNumber) ? 3.6 : 2.6); if (away !== s.away) { s.away = away; s.keeper.setFrame(away ? 3 * POSES : 0); } }
       if (G.isDay && !this.paused && (s.t -= dt) <= 0) {
         s.t = 12 + Math.random() * 16;
         if (Math.hypot(s.keeper.x - this.player.x, s.keeper.y - this.player.y) < 160) {
@@ -19609,19 +19904,40 @@ class VillageScene extends PlayScene {
     G.data.stranger = { kind, god, arrived: G.dayNumber, hosted: false, sensed: false };
   }
 
+  /** Lifting a ware from a stall while the keeper's back is turned (the thief's trade). */
+  liftStall(id: StallId, keeper: string, st: VillageScene["stalls"][number]) {
+    const today = G.dayNumber, place = "village", key = `stall:${id}`;
+    if (POCKETED.day !== today) { POCKETED.day = today; POCKETED.keys.clear(); }
+    if (POCKETED.keys.has(key)) { G.say(`${keeper} has an eye on you since this morning. Not again today.`); return; }
+    const stock = stockOf(G.data.market, id, today, G.data.seed, G.month.season as Season), wares = Object.entries(stock).filter(([, n]) => n > 0);
+    if (!wares.length) { G.say("The stall is bare."); return; }
+    POCKETED.keys.add(key);
+    const [ware] = pick(wares), worth = (ITEMS[ware].value ?? 2) + 2;
+    if (!st.away) { this.caughtThief(keeper, `${keeper} is looking straight at you as your hand goes out. "Hands off! Thief!"`, { worth, who: keeper }); return; }
+    const need = thiefSkill(G, place) + (isMarketDay(today) ? 2 : 0), r = d12();
+    if (r > need) { this.caughtThief(keeper, `Your sleeve catches a jar and it rocks; ${keeper} turns at the sound, and sees your hand. "Thief!" (Metis: d12 ${r}, needed 1–${need})`, { worth, who: keeper }); return; }
+    stock[ware]--;
+    const txt = this.takeStolen([[ware, 1]]);
+    const seen = this.seenStealing({ x: st.keeper.x, y: st.keeper.y });
+    if (seen) { G.removeItem(ware, 1); this.caughtThief(keeper, `You have it, ${txt}, but someone in the square saw, and shouts to ${keeper}.`, { worth, who: keeper }); return; }
+    G.say(`While ${poss(keeper)} back is turned, ${txt} goes from the stall into your pack. (Metis: d12 ${r}, needed 1–${need})${cleanTheft(G, place)}`);
+  }
+
   households: Household[] = [];
   walkers: { w: Walker; h: Household }[] = [];
   /** Who might see you creeping in the village: everyone out of doors by day. */
   onlookers() {
-    const out: { x: number; y: number; react: () => void }[] = [];
+    const out: { x: number; y: number; f?: number; react: () => void }[] = [];
     if (G.isDay) for (const p of this.people) { const v = VILLAGERS[p.id]; if (v) out.push({ x: p.img.x, y: p.img.y, react: () => this.caughtCreeping(p.id, v.name) }); }
-    for (const { w } of this.walkers) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, react: () => this.caughtCreeping(w.folk.id, w.folk.name, w, w.folk.age === "child") });
+    for (const { w } of this.walkers) if (w.sprite.visible) out.push({ x: w.sprite.x, y: w.sprite.y, f: w.facing, react: () => this.caughtCreeping(w.folk.id, w.folk.name, w, w.folk.age === "child") });
     return out;
   }
 
   wary() {
     return this.walkers.filter(({ w }) => G.rel(w.folk.id) < 4).map(({ w }) => ({ key: `v:${w.folk.id}`, w, name: w.folk.name, child: w.folk.age === "child" }));
   }
+  /** Everyone out and about in the village has a purse. */
+  marks(): Mark[] { return this.walkers.filter(({ w }) => w.folk.age !== "child" && w.sprite.visible).map(({ w }) => ({ w, name: w.folk.name, key: `v:${w.folk.id}`, purse: "common" as const, alert: 0, relId: w.folk.id })); }
   /**
    * What the households do with their day: walk to the square or the well, stop to gossip with a neighbor,
    * sit by their own door, let the children run. At dusk they all go home and in.
@@ -19692,6 +20008,7 @@ class VillageScene extends PlayScene {
   /** Talking with someone of a village household: getting to know them, their big quest, and asking them to join you. */
   folkTalk(w: Walker, h: Household, said: string) {
     TALKING.name = w.folk.name; TALKING.rel = w.folk.id;
+    if (w.folk.age !== "child" && this.shunnedHere(w.folk.name)) return;
     if (w.folk.age !== "child" && this.maybeChallenge(w.folk.id, w.folk.name, w.folk.id)) return;
     const f = w.folk, u = ui(this), rec = G.npcRec(f.id), today = G.dayNumber, again = (t: string) => this.folkTalk(w, h, t);
     const opts: { label: string; fn: () => void }[] = f.age === "child" ? [] : [{ label: "Ask about their work", fn: () => again(h.trade.tip) }];
@@ -21025,6 +21342,7 @@ class UIScene extends Phaser.Scene {
 
   talkTo(v: Villager, said?: string) {
     TALKING.name = v.name; TALKING.rel = v.id;
+    if (!said && this.play()?.shunnedHere(v.name)) return;
     if (!said && this.play()?.maybeChallenge(v.id, v.name, v.id)) return;
     const rec = G.npcRec(v.id), today = G.dayNumber;
     const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
@@ -22261,6 +22579,51 @@ class UIScene extends Phaser.Scene {
     this.showTalk(spec.title, spec.sub, said ?? `${spec.stakes ? `${spec.stakes}\n\n` : ""}Against: ${vs}.${spec.topic ? `\nThe question: ${spec.topic}.` : ""}\n\n${help}${spec.crowd >= 3 ? ` K: call on the crowd (1 Kleos, once).` : ""} (Energy −${energy}.)`, opts);
   }
   /** The panel the contests are played in, and the keys; tick runs every frame until end() is called. */
+  /**
+   * The lift (the thief's trade): your hand creeps toward the purse while a marker sweeps; press Space while it's in the
+   * gap, twice, before the mark's unease fills. Each press outside the gap makes them shift and wonder. Metis (with
+   * Hermes and Sleight of Hand) widens the gap; a watchful mark grows uneasy faster. Esc backs off. In tests,
+   * window.LIFT_SURE = "clean" | "deft" | "fail" settles it at once.
+   */
+  playLift(o: { who: string; skill: number; alert: number }, done: (r: "clean" | "deft" | "fail" | "off") => void) {
+    const sure = (globalThis as { LIFT_SURE?: "clean" | "deft" | "fail" }).LIFT_SURE; if (sure) { done(sure); return; }
+    const f = this.contestFrame(`Lifting ${poss(o.who)} purse`, "Space when your hand is in the gap (twice) · Esc to ease away", () => undefined);
+    const width = Phaser.Math.Clamp(0.07 + 0.02 * o.skill, 0.09, 0.36), speed = 0.75 + 0.08 * Math.max(0, o.alert), rise = 0.07 + 0.025 * Math.max(0, o.alert);
+    let pos = 0, dir = 1, gap = 0.3 + Math.random() * 0.4, step = 0, deft = 0, unease = 0, over = false, flash = 0;
+    const esc = this.input.keyboard!.addKey("ESC");
+    const x0 = f.x0 + 60, tw = f.w - 120, ty = f.y0 + 150;
+    const lab = (y: number, t: string) => f.root.add(this.add.text(x0, y, t, { ...f.font, fontSize: "11px", color: "#a8957a" }).setOrigin(0, 1));
+    lab(ty - 8, "Your hand, and the gap in their guard"); lab(ty + 32, "The purse strings"); lab(ty + 68, `${o.who}'s unease`);
+    const finish = (r: "clean" | "deft" | "fail" | "off", words: string) => {
+      over = true; f.status.setText(words);
+      this.time.delayedCall(r === "off" ? 200 : 900, () => { f.end(); done(r); });
+    };
+    const tick = (_: number, dms: number) => {
+      const dt = Math.min(0.05, dms / 1000), g = f.g; g.clear();
+      if (!over) {
+        pos += dir * speed * dt; if (pos > 1) { pos = 1; dir = -1; } if (pos < 0) { pos = 0; dir = 1; }
+        unease += rise * dt; flash = Math.max(0, flash - dt);
+        if (Phaser.Input.Keyboard.JustDown(esc)) { finish("off", "You ease your hand back."); }
+        else if (Phaser.Input.Keyboard.JustDown(f.keys.space)) {
+          const d = Math.abs(pos - gap);
+          if (d <= width / 2) { step++; if (d <= width / 5) deft++; gap = 0.15 + Math.random() * 0.7; SOUND.sfx("grab"); if (step >= 2) finish(deft >= 1 ? "deft" : "clean", deft >= 1 ? "Clean as Hermes himself." : "Got it."); }
+          else { unease += 0.3; flash = 0.3; SOUND.sfx("fumble"); }
+        }
+        if (!over && unease >= 1) finish("fail", `${o.who} turns!`);
+      }
+      // The track, the gap, your hand; below, the mark's unease.
+      g.fillStyle(0x3a2a1e, 1).fillRect(x0, ty, tw, 14);
+      g.fillStyle(0x6a9a4a, 1).fillRect(x0 + (gap - width / 2) * tw, ty, width * tw, 14);
+      g.fillStyle(0x9ad07a, 1).fillRect(x0 + (gap - width / 5) * tw, ty + 4, width * 2 / 5 * tw, 6);
+      g.fillStyle(0xf2e6c9, 1).fillRect(x0 + pos * tw - 2, ty - 6, 4, 26);
+      for (let i = 0; i < 2; i++) g.fillStyle(i < step ? 0xf2c14e : 0x5e4a36, 1).fillRect(W / 2 - 22 + i * 26, ty + 34, 18, 8);
+      g.fillStyle(0x3a2a1e, 1).fillRect(x0, ty + 70, tw, 8);
+      g.fillStyle(flash > 0 ? 0xe05040 : 0xc4703f, 1).fillRect(x0, ty + 70, Math.min(1, unease) * tw, 8);
+      if (!over) f.status.setText(`${o.who} ${unease < 0.4 ? "hasn't noticed a thing" : unease < 0.75 ? "shifts, and half turns" : "is about to look round"}.`);
+    };
+    this.events.on("update", tick);
+    const end0 = f.end; f.end = () => { this.events.off("update", tick); end0(); };
+  }
   contestFrame(title: string, help: string, tick: (dt: number, g: Phaser.GameObjects.Graphics) => void) {
     if (this.inv) this.toggleInventory();
     this.modal = true;
@@ -24269,9 +24632,22 @@ class UIScene extends Phaser.Scene {
    * Anyone who buys (trade.ts BUYERS): a stall shows its wares on the left; others show what they're after. On the
    * right, everything in your pack, with what they'd give for it, and what they won't take.
    */
+  /**
+   * Selling a stolen thing where it was taken: someone may know it (theft.ts KNOWN_CHANCE, less with Metis). Then it goes
+   * back to its owner, and you're caught. True if so (the caller drops the stack). The fence never asks.
+   */
+  knownStolen(sl: Slot, buyer: string, keeper: string, relId?: string): boolean {
+    const sc = this.play(); if (!sl.from || buyer === "fence" || !sc || sl.from !== sc.theftPlace()) return false;
+    if (Math.random() >= KNOWN_CHANCE - 0.02 * (G.data.aretai.Metis ?? 3)) return false;
+    this.closeMarket();
+    const nm = ITEMS[sl.id].name.toLowerCase();
+    sc.caughtThief(keeper, `${keeper} turns the ${nm} over in ${keeper === "Theron" ? "his" : "their"} hands, and goes still. "This was stolen. I know whose it is." It goes back to its owner.`, { worth: (ITEMS[sl.id].value ?? 2) * sl.qty, who: keeper, relId });
+    return true;
+  }
   openTrader(id: string, keeper: string, trade: string, said: string, relId?: string) {
     if (thUse("contract")) { (G.data.thaum ??= newThaum()).contract = { buyer: id, until: G.dayNumber + 28 }; G.say(`You and ${keeper} shake on it, and both of you feel it hold: for a month ${keeper} pays a third more for your goods. (Living Contract)`); }
     if (this.market || this.dialog) return;
+    { const sc = this.play(); if (sc && id !== "fence" && shunned(G, sc.theftPlace())) { this.showTalk(keeper, "", shunWords(G, sc.theftPlace()), []); return; } }
     if (this.inv) this.toggleInventory(); this.closeTalk();
     this.stall = { id, keeper, said, trade, relId };
     this.marketMode = "stall"; this.modal = true; this.buildStall();
@@ -24319,18 +24695,19 @@ class UIScene extends Phaser.Scene {
     // Right: what they'll buy from you, and at what price.
     const rx = x0 + w / 2 + 20; y = y0 + 84;
     const hermes = Math.max(0.5, 1 + 0.05 * G.boon("Hermes")), scale = G.count("Scale") > 0 ? 7 / 6 : 1;
-    const each = (sl: { id: string; q?: number }) => {
-      const p = Math.round(offer(st.id, sl.id, sl.q ?? 1, soldToday(G.data.market, st.id, sl.id, day), { hermes, scale, market: mkt }) * thSell(st.id));
+    const each = (sl: { id: string; q?: number; from?: string }) => {
+      const p = Math.round(offer(st.id, sl.id, sl.q ?? 1, soldToday(G.data.market, st.id, sl.id, day), { hermes, scale, market: mkt }) * thSell(st.id) * (st.id === "fence" && sl.from ? FENCE_STOLEN : 1));
       return p > 0 ? charmSell(p, st.relId) : 0;
     };
     head(rx, y, `What ${st.keeper} will buy (click: one; "all")`); y += 24;
     const mine = G.data.slots.map((sl, i) => ({ sl, i })).filter(({ sl }) => sl && (ITEMS[sl.id].value ?? 0) > 0);
     const goods = mine.filter(({ sl }) => each(sl!) > 0), not = mine.filter(({ sl }) => each(sl!) <= 0);
     if (!goods.length) { row(rx, y, `Nothing you carry is any use to ${st.keeper}.`, false); y += 20; }
-    const name = (sl: { id: string; q?: number }) => `${sl.q !== undefined && sl.q !== 1 ? QUALITY[sl.q] + " " : ""}${ITEMS[sl.id].name}`;
+    const name = (sl: { id: string; q?: number; from?: string }) => `${sl.q !== undefined && sl.q !== 1 ? QUALITY[sl.q] + " " : ""}${ITEMS[sl.id].name}${sl.from ? " (stolen)" : ""}`;
     const sellN = (i: number, n: number) => {
       let got = 0, k = 0; const sl = G.data.slots[i]; if (!sl) return;
       const nm = name(sl).toLowerCase(), id = sl.id;
+      if (this.knownStolen(sl, st.id, st.keeper, st.relId)) { G.data.slots[i] = null; return; }
       for (; k < n && G.data.slots[i]; k++) {
         const p = each(sl); if (p <= 0) break;
         got += p; noteSold(G.data.market, st.id, id, day); G.practice("mercantile", 1);
@@ -24390,6 +24767,7 @@ class UIScene extends Phaser.Scene {
     const listH = mill ? y0 + h - 44 - y : 7 * 20, sc = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, listH, 0, `${this.marketMode}:goods`);
     goods.forEach(({ s, i }, k) => {
       row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))}${mill ? "" : " or so"} each${keenness(interest("miller", s!.id)) === "wanted" ? "  (wanted)" : ""}`, true, () => {
+        if (mill && this.knownStolen(s!, "miller", "Theron", "theron")) { G.data.slots[i] = null; return; }
         if (mill) { let got = 0; for (let n = 0; n < s!.qty; n++) { got += each(s!); noteSold(G.data.market, "miller", s!.id, day); } G.practice("mercantile", 1); G.data.silver += got; G.say(`Theron pays you ${money(got)} for the ${name(s!).toLowerCase()}.`); }
         else G.data.outbox.push({ ...s! });
         G.data.slots[i] = null;
@@ -24440,7 +24818,7 @@ class UIScene extends Phaser.Scene {
     if (!s) return "Empty.";
     const d = ITEMS[s.id];
     const wear = WEAR[s.id] ? ` Wear it (${SLOT_NAME[WEAR[s.id].slot].toLowerCase()}): ${WEAR[s.id].does} Hold it and press Space, or click it, then the slot below.` : "";
-    return `${s.q !== undefined ? QUALITY[s.q][0].toUpperCase() + QUALITY[s.q].slice(1) + " " + d.name.toLowerCase() : d.name}${d.greek ? ` (${d.greek})` : ""}${d.kind !== "tool" ? ` × ${s.qty}` : ""}: ${d.desc}${wear}${d.value ? ` The miller pays ${money(Math.round(d.value * QUALITY_MULT[s.q ?? 1]))} each.` : ""}`;
+    return `${s.q !== undefined ? QUALITY[s.q][0].toUpperCase() + QUALITY[s.q].slice(1) + " " + d.name.toLowerCase() : d.name}${s.from ? " (stolen)" : ""}${d.greek ? ` (${d.greek})` : ""}${d.kind !== "tool" ? ` × ${s.qty}` : ""}: ${d.desc}${wear}${d.value ? ` The miller pays ${money(Math.round(d.value * QUALITY_MULT[s.q ?? 1]))} each.` : ""}`;
   }
 
   clickSlot(i: number) {
@@ -24449,7 +24827,7 @@ class UIScene extends Phaser.Scene {
     this.held = null;
   }
   /** Can these two lie in one stack? (Same thing and quality; tools never stack.) */
-  static stackable(a: Slot | null, b: Slot | null) { return !!a && !!b && a.id === b.id && (a.q ?? 1) === (b.q ?? 1) && ITEMS[a.id].kind !== "tool"; }
+  static stackable(a: Slot | null, b: Slot | null) { return !!a && !!b && a.id === b.id && (a.q ?? 1) === (b.q ?? 1) && a.from === b.from && ITEMS[a.id].kind !== "tool"; }
   /** Put stack `from` onto stack `to` (as much as fits). False if they can't stack or `to` is full. */
   static joinStacks(arr: (Slot | null)[], from: number, to: number) {
     const a = arr[from], b = arr[to];

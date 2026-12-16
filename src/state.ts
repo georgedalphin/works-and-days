@@ -1,4 +1,5 @@
 import { LAND_SKILL, tend, witherChance } from "./tending";
+import { type TheftRec, rustleDawn } from "./theft";
 import { FINE, fineBase, fineDef, fineLook } from "./finethings";
 import { renownTier, RENOWN } from "./renown";
 import { retinue, RETAINERS, LOYAL_MAX, LOYAL_START } from "./retainers";
@@ -59,7 +60,7 @@ export interface PersesRec {
   /** How it ended: brought home, given up to the king's judgment, or sent off on his own. */
   end?: "home" | "judged" | "gone";
 }
-export interface Slot { id: string; qty: number; q?: number; /** wear left, 0–100 (wear.ts); none is new */ w?: number } // q: quality 1-3 for produce
+export interface Slot { id: string; qty: number; q?: number; /** wear left, 0–100 (wear.ts); none is new */ w?: number; /** stolen, and from where (theft.ts) */ from?: string } // q: quality 1-3 for produce
 export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean; /** tending (tending.ts): the sum and count of its rolls, and the day it was last tended */ tend?: number; tends?: number; tendDay?: number; /** the day it withered (sickness or drought), for the Linos song */ diedDay?: number }
 /** What a young farmer already knows on the first day. */
 /** What the gods notice, and how much (state.ts merit): [points, why, god, once-a-day key]. 30 points make a gift of Ambrosia. */
@@ -133,6 +134,8 @@ export interface DroppedThing { id: string; qty: number; q?: number; x: number; 
 /** A shade's plea: where it walks (screen key) and its name, what it asked, by when (day number), and how it stands. */
 export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" | "ring"; item?: string; bones?: [number, number]; due: number; state: "asked" | "atrest" | "failed" | "slain" }
 export interface SaveData {
+  /** The thief's trade (theft.ts). */
+  theft?: TheftRec;
   seed: number;
   year: number;
   month: number; // index into MONTHS
@@ -709,13 +712,20 @@ export class GameState {
     if (left > 0) this.spill?.(id, left, q);
     return left;
   }
+  /** Stolen things into the pack, marked with the place they came from (theft.ts); they stack only with their own kind. What won't fit is dropped. */
+  addStolen(id: string, qty: number, from: string, q?: number): number {
+    for (const s of this.data.slots) { if (qty <= 0) break; if (s && s.id === id && s.q === q && s.from === from && s.qty < STACK_MAX) { const add = Math.min(qty, STACK_MAX - s.qty); s.qty += add; qty -= add; } }
+    for (let i = 0; i < this.data.slots.length && qty > 0; i++) if (!this.data.slots[i]) { const add = Math.min(qty, STACK_MAX); this.data.slots[i] = { id, qty: add, from, ...(q !== undefined ? { q } : {}) }; qty -= add; }
+    if (qty > 0) this.spill?.(id, qty, q);
+    return qty;
+  }
   addItem(id: string, qty: number, q?: number, w?: number): number {
     const def = ITEMS[id];
     const stacks = def && def.kind !== "tool" && !wears(id); /* (what wears is carried one by one, each with its own wear) */
     if (stacks) {
       for (const s of this.data.slots) {
         if (qty <= 0) break;
-        if (s && s.id === id && s.q === q && s.qty < STACK_MAX) { const add = Math.min(qty, STACK_MAX - s.qty); s.qty += add; qty -= add; }
+        if (s && s.id === id && s.q === q && !s.from && s.qty < STACK_MAX) { const add = Math.min(qty, STACK_MAX - s.qty); s.qty += add; qty -= add; }
       }
     }
     for (let i = 0; i < this.data.slots.length && qty > 0; i++) {
@@ -725,7 +735,7 @@ export class GameState {
     const donkey = qty > 0 ? this.data.beasts?.find((b) => b.kind === "donkey" && b.follow && b.pack) : undefined;
     if (donkey) {
       const pk = donkey.pack!;
-      if (stacks) for (const s of pk) { if (qty <= 0) break; if (s && s.id === id && s.q === q && s.qty < STACK_MAX) { const add = Math.min(qty, STACK_MAX - s.qty); s.qty += add; qty -= add; } }
+      if (stacks) for (const s of pk) { if (qty <= 0) break; if (s && s.id === id && s.q === q && !s.from && s.qty < STACK_MAX) { const add = Math.min(qty, STACK_MAX - s.qty); s.qty += add; qty -= add; } }
       for (let i = 0; i < pk.length && qty > 0; i++) if (!pk[i]) { const add = stacks ? Math.min(qty, STACK_MAX) : 1; pk[i] = q !== undefined ? { id, qty: add, q } : { id, qty: add }; qty -= add; }
       if (qty <= 0) this.toPanniers = donkey.name;
     }
@@ -1332,6 +1342,7 @@ export class GameState {
     if (withered) notes.push(`${withered} planting${withered > 1 ? "s" : ""} withered.`);
     if (blighted) notes.push(`${blighted === 1 ? "A planting" : `${blighted} plantings`} sickened and died in the night.`);
     for (const k of Object.keys(moist)) if (--moist[k] <= 0) delete moist[k]; // a night's drying
+    notes.push(...rustleDawn(this)); // owners following a stolen flock's trail
     notes.push(...this.divineDawn());
     // The miller's cart calls at dawn: it takes what you left in the pithos and brings what you ordered.
     if (this.data.outbox.length) {

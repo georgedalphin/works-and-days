@@ -316,7 +316,7 @@ export const HIVE_DAYS = 4; // (old: days for new comb; honey now comes by the s
 export const HONEY_YIELD: Record<string, number> = { Summer: 4, Autumn: 2 };
 /** Days a newly hived swarm needs to build comb worth taking. */
 export const HIVE_SETTLE = 30;
-export interface Goat { name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number;
+export interface Goat { /** driven off from a farmstead (theft.ts): its screen key */ stolen?: string; name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number;
   /** Born on the farm (dayNumber): young until GROW_DAYS have passed, following her mother; dam is the mother's name. */
   born?: number; dam?: string;
   /** The year she last bore young (one lamb or kid a spring), and the day. */

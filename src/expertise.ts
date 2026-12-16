@@ -53,6 +53,8 @@ export const EXPERTISES: ExpDef[] = [
   E("silent", "Silent Movement", "Metis", "Beasts notice you later while you creep, and it costs less.", "creeping"),
   E("mercantile", "Mercantile", "Metis", "Better prices, buying and selling.", "trading"),
   E("ambush", "Ambush", "Metis", "A blow at something that hasn't seen you strikes truer and harder.", "striking the unaware"),
+  E("sleight", "Sleight of Hand", "Metis", "Lifting a purse or a ware unseen comes easier.", "stealing"),
+  E("locks", "Lockcraft", "Metis", "Bolts lift and strongboxes open quietly for you.", "breaking in"),
   // Gnosis
   E("herbalism", "Herbalism", "Gnosis", "Studying plants; brewing remedies at the mortar.", "studying plants and brewing"),
   E("zoology", "Zoology", "Gnosis", "Studying beasts, birds and fish.", "studying creatures"),

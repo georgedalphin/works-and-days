@@ -42,8 +42,8 @@ export const GRACES: Record<string, { at4: Grace; at7: Grace }> = {
     at7: { name: "Twice-Blessed", desc: "The satyrs and maenads count every kindness twice." },
   },
   Hermes: {
-    at4: { name: "Road-Blessed", desc: "Roads quicken your step, and you always know which way home lies." },
-    at7: { name: "Swift One", desc: "Thieves can't rob you: brigands let one of Hermes' own walk on." },
+    at4: { name: "Road-Blessed", desc: "Roads quicken your step, and you always know which way home lies. A thief he favors goes quieter: folk notice your hand later, and your fingers are surer." },
+    at7: { name: "Swift One", desc: "Thieves can't rob you: brigands let one of Hermes' own walk on. Barred doors open at your touch. (At favor 10, his cap hides you once a day when you would be seen stealing.)" },
   },
   Ares: {
     at4: { name: "War-Touched", desc: "Quick recovery: when nothing has hurt you for a while, your wounds slowly close." },
