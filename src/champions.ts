@@ -18,6 +18,8 @@ import { ITEMS } from "./data";
 export interface ChampStep extends KitStep {
   /** Out in the country: a beast that must die (its kind, what it's called, its strength over the usual), with someone to save beside it. */
   slay?: { kind: string; name: string; hp: number; n?: number; tint?: number; save?: string; saveName?: string };
+  /** What's brought must be at least this good (2 fine, 3 excellent). */
+  minQ?: number;
 }
 export interface ChampTrial { title: string; favor: number; steps: ChampStep[]; end: string }
 export interface ChampGift { id: string; name: string; greek: string; desc: string; carry: string; home: string }
@@ -152,6 +154,54 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       home: "Set at your altar, it keeps every raiding beast away from your farm." },
     epiphany: `You wake in the dark before dawn, and the moon is in your room: a thin silver light standing at the foot of your bed, with a bow. "Up," says Artemis. "Come and see." You follow her out barefoot into the frost, past the fields and up the hill, and every creature of the night watches you pass and doesn't run. At the top she hands you a quiver, silver as the moon. "Champion," she says. "Don't make me sorry." Then the sun comes up and you're alone on the hill, holding it.`,
   },
+
+  Demeter: {
+    god: "Demeter", rival: "Hades", title: "Champion of Demeter",
+    names: { eName: ["Erysichthon", "Triopas", "Phlegyas"], pName: ["Persephone"] },
+    calling: `You dream of a field of barley under a hot sky, ripe and heavy and stirring though there's no wind. A tall woman walks through it with her hands open at her sides, letting the ears brush her palms, and her hair is the color of the barley. She stops and looks at your hands, and nods, as if they'd told her something. You wake with your palms smelling of grain. (Demeter has marked you as a possible champion. Her trials begin at the village well: see your quests, O.)`,
+    trials: [
+      { title: "The old woman at the well", favor: 6, end: `The old woman takes the grain in both hands and smells it, and she grows. She grows until she has to bend under the well's frame, and the grey goes out of her hair and leaves it gold as the barley, and her black veil is a robe the blue of the sky over harvest. Light comes off her. Every dog in the village is barking. "At Eleusis," Demeter says, "the daughters of Keleos took me in when I was a sad old woman by a well, and I made their brother half a god for it. You'll do better than half." And she's gone, and the bucket is full of barley to the brim.`,
+        steps: [
+          { at: "well", label: "Speak with the old woman by the well", hint: "Demeter's first trial: someone is waiting at the village well at dusk.", when: "dusk", sprite: "folk:elder:f:#8a8090",
+            arrive: "An old woman in a black veil sits on the well's rim, alone, very still, as if she'd walked a long way and had nowhere to go.",
+            text: `"Doso," she says, when you ask her name. "From Crete. Pirates took me, and I ran." She won't take your bread, or wine. "I'm mourning. I'm in black for my daughter." But when you go on sitting with her, she looks at you sidelong. "There's a drink," she says. "Barley-groats, and pennyroyal, and milk, stirred together. I might drink that. If someone made it for me."` },
+          { at: "well", label: "Give the old woman the kykeon", hint: "Make kykeon (any grain, mint and milk, in the pot) and bring it to the old woman at the well at dusk.", when: "dusk", sprite: "folk:elder:f:#8a8090",
+            bring: [["dish_kykeon", 1]],
+            text: `She drinks the kykeon slowly, all of it, and then you tell her something stupid about your goats, and she laughs, surprised at herself, the way Demeter laughed at Iambe's jokes. "Well," she says. "Well." She looks at you differently now. "Grow me something. Barley or wheat, the best you can grow. Five measures, fine or better. Then come back."` },
+          { at: "well", label: "Bring the old woman your finest grain", hint: "Bring the old woman at the well 5 measures of barley or wheat, fine quality or better, at dusk.", when: "dusk", sprite: "folk:elder:f:#8a8090",
+            bring: [["Barley|Wheat", 5]], minQ: 2, text: "" },
+        ] },
+      { title: "Erysichthon's hunger", favor: 8, end: `{eName} eats the bread you bring him, and for the first time in a month he stops when it's gone. He sits a long time with his hands open in his lap. In the grey field outside, something green is pushing up where the grove stood: a poplar sapling, already knee-high. "She let me off," he whispers. "Why would she let me off?" Because you asked, you don't tell him.`,
+        steps: [
+          { at: "talk", who: "theron", label: "Ask about the farmer who cut the sacred grove", hint: "Demeter's second trial: ask Theron at the mill about the blighted farm.",
+            text: `Theron lowers his voice. "{eName}, out at a steading {dist} stadia {dir}. Rich, and a fool. There was a grove of Demeter's on his land, poplars, older than anyone. He cut it down for timber, for a feasting hall. His men wouldn't swing the axe, so he did it himself, and the tree bled. Since then his fields have gone grey, and he eats." Theron shakes his head. "He eats and eats. They say he's sold everything he owns for food. They say he's starving at a full table. Like the old story."`,
+            far: [3, 5] },
+          { at: "wild", label: "Speak with the starving farmer", hint: "Find {eName}, {dist} stadia {dir} of home, at his grey farm.", sprite: "folk:elder:m:#a8a090",
+            arrive: "The fields here are grey, the barley standing dead in the furrows. A gaunt man sits among stumps where a grove once was, gnawing at a bare bone.",
+            text: `{eName} grabs at your sleeve. "Food. Anything. I'll give you anything." There's nothing left to give: you can see it. "I cut her trees," he says. "I didn't believe. Ask her for me. I can't, she won't hear me." Someone must plead for him at her altar, at dawn, with an offering of the first-fruits: honey, and good bread, and a sapling of the tree he cut.` },
+          { at: "shrine", label: "Plead with Demeter for Erysichthon", hint: "Plead for {eName} at the village shrine at dawn, with honey, 2 bread and a poplar bough (Pneuma).", when: "dawn",
+            bring: [["Honey", 1], ["Bread", 2], ["Poplar", 1]], check: { arete: "Pneuma", ex: "ritual", bouts: true, fail: "The altar stays cold, and the honey only honey. She isn't ready to forgive. Try again another dawn.", lose: true },
+            text: "" },
+        ] },
+      { title: "Persephone's word", favor: 10, end: `You lay the pomegranate seed on the altar at dawn. A wind comes up out of the ground, warm, smelling of turned earth, and every field you can see goes green at once, as if it were spring. Demeter stands at the altar with her hands over her face, and when she takes them away she's smiling, and weeping, and smiling. "She'll come up again," she says. "In the spring, she'll come up. She always comes up." She touches your face with a hand that smells of bread. "You went down to the door of the dead for me. No one has done that since Hecate, with her torches."`,
+        steps: [
+          { at: "shrine", label: "Pray to Demeter for her third trial", hint: "Demeter's third trial: pray at the village shrine by night.", when: "night",
+            text: `The altar flame burns blue. You see torches coming toward you down a long dark road, two of them, and the woman who carries them has three faces: Hecate, who heard the girl scream. "There is a cleft," says Hecate's voice, "{dist} stadia {dir} of here, where the earth breathes cold, and the dead go down. Go there by night. Call to the Queen below. Her mother has a word for her." The torches go out.`,
+            far: [5, 7] },
+          { at: "wild", label: "Call down to Persephone", hint: "Go by night to the cleft of the dead, {dist} stadia {dir} of home, with an armful of wheat for the Queen below (3 wheat), and call to her (Pneuma).", when: "night", sprite: "folk:adult:f:#b8b8e0",
+            bring: [["Wheat", 3]], check: { arete: "Pneuma", bouts: true, hurt: 2, fail: "Only the cold answers, out of the cleft: a cold that gets into your bones. (Vitality −2) Come back another night." },
+            arrive: "The ground opens in a dark cleft between two rocks, and cold breathes out of it, and the grass around it is white with frost in summer.",
+            text: `A woman rises out of the dark, pale as a root that has never seen the sun, crowned, with asphodel in her hair: {pName}, Queen of the dead. She takes the wheat from you and holds it against her face. "It smells of her," she says. "Tell my mother I'm well. Tell her I'll come up when the swallows come. Tell her..." She presses something into your hand: a single pomegranate seed, red as a drop of blood. "Tell her I'm sorry. I ate them because I was hungry. Take her this, at dawn."`,
+            give: "PersephoneSeed" },
+          { at: "shrine", label: "Bring Demeter her daughter's word", hint: "Bring Persephone's pomegranate seed to the village shrine at dawn.", when: "dawn",
+            bring: [["PersephoneSeed", 1]], text: "" },
+        ] },
+    ],
+    gift: { id: "GoldenEar", name: "Demeter's golden ear", greek: "stachys chrysee", desc: "An ear of wheat made of gold, every grain of it, that still somehow smells of bread.",
+      carry: "Carried, once a day it ripens the growing crop nearest you, there and then.",
+      home: "Set at your altar, your fields never sicken: a crop of yours can still dry out, but never wither from neglect of tending." },
+    epiphany: `You wake at dawn to the smell of bread baking, though no one is baking it, and go out. Every crop on your farm is standing taller than it did last night, and in the middle of your field, among the furrows, a tall woman with barley-colored hair is kneeling with her hands in the soil. "Champion," Demeter says, without looking up. "Here." She holds out an ear of wheat, and as you take it, it's gold. "My daughter sends her love. So do I. Feed them, all of them, as long as you live."`,
+  },
 };
 
 /** A champion's record, if the god has called you. */
@@ -188,4 +238,5 @@ export function champDawn(G: GameState): string[] {
 ITEMS.LoveRibbon = { id: "LoveRibbon", name: "Lover's ribbon", kind: "find", desc: "A red ribbon, a little frayed, given to carry to a beloved." };
 ITEMS.LoveToken = { id: "LoveToken", name: "Love token", kind: "find", desc: "A sprig of thyme bound with a red ribbon: a beloved's answer." };
 for (const def of Object.values(CHAMPIONS)) ITEMS[def.gift.id] = { id: def.gift.id, name: def.gift.name, greek: def.gift.greek, kind: "find", value: 0, desc: `${def.gift.desc} ${def.gift.carry} ${def.gift.home}` };
-export const CHAMP_ICON_IDS = ["LoveRibbon", "LoveToken", ...Object.values(CHAMPIONS).map((d) => d.gift.id)];
+ITEMS.PersephoneSeed = { id: "PersephoneSeed", name: "Pomegranate seed", kind: "find", desc: "A single seed, red as a drop of blood, from the Queen of the dead, for her mother." };
+export const CHAMP_ICON_IDS = ["LoveRibbon", "LoveToken", "PersephoneSeed", ...Object.values(CHAMPIONS).map((d) => d.gift.id)];

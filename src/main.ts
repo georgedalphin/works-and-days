@@ -4,7 +4,7 @@ import Phaser from "phaser";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
-import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles } from "./champions";
+import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
@@ -8030,17 +8030,20 @@ abstract class PlayScene extends Phaser.Scene {
     if (r.trial === 3) return `The three trials are done. When ${poss(god)} favor toward you stands at ${GIFT_FAVOR} (now ${G.favor(god)}), ${god} will come.`;
     const k = this.champNow(god); if (!k) return "";
     if (!k.open) return `${k.trial.title} (trial ${r.trial + 1} of 3) waits until ${poss(god)} favor toward you reaches ${k.trial.favor} (now ${G.favor(god)}).`;
-    const st = k.st, V = r.vars, have = (st.bring ?? []).map(([ids, n]) => { const id = ids.split("|")[0]; return `${ITEMS[id]?.name.toLowerCase() ?? id} ${Math.min(n, G.count(kitPick(G, ids, n)))} of ${n}`; });
-    return `${k.trial.title} (trial ${r.trial + 1} of 3): ${kitFill(st.hint, V)}${have.length && !kitHas(G, st) ? ` (you have ${have.join(", ")})` : ""}`;
+    const st = k.st, V = r.vars, have = (st.bring ?? []).map(([ids, n]) => { const id = this.champPick(ids, n, st.minQ); return `${ITEMS[id]?.name.toLowerCase() ?? id} ${Math.min(n, st.minQ ? UIScene.countQ(id, st.minQ) : G.count(id))} of ${n}${st.minQ ? ` ${QUALITY[st.minQ]} or better` : ""}`; });
+    return `${k.trial.title} (trial ${r.trial + 1} of 3): ${kitFill(st.hint, V)}${have.length && !this.champHas(st) ? ` (you have ${have.join(", ")})` : ""}`;
   }
+  /** Of "A|B", the one there's enough of (at the quality wanted), or the first. */
+  champPick(ids: string, n: number, minQ?: number) { const all = ids.split("|"); return all.find((id) => (minQ ? UIScene.countQ(id, minQ) : G.count(id)) >= n) ?? all[0]; }
+  champHas(st: ChampStep) { return (st.bring ?? []).every(([ids, n]) => { const id = this.champPick(ids, n, st.minQ); return (st.minQ ? UIScene.countQ(id, st.minQ) : G.count(id)) >= n; }); }
   /** Try a god's champion step: its time, what it wants, its roll; then on. */
   champTry(god: string, show: (t: string) => void) {
     const k = this.champNow(god); if (!k) return;
     const { r, st, trial } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
     if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
-    if (!kitHas(G, st)) { show(`Not yet: ${this.champHint(god)}`); return; }
-    const take = () => { for (const [ids, n] of st.bring ?? []) G.removeItem(kitPick(G, ids, n), n); };
+    if (!this.champHas(st)) { show(`Not yet: ${this.champHint(god)}`); return; }
+    const take = () => { for (const [ids, n] of st.bring ?? []) { if (st.minQ) UIScene.takeQ(this.champPick(ids, n, st.minQ), n, st.minQ); else G.removeItem(kitPick(G, ids, n), n); } };
     if (st.fatigue) G.addFatigue(st.fatigue);
     let note = "";
     if (st.check) {
@@ -8170,6 +8173,14 @@ abstract class PlayScene extends Phaser.Scene {
     if (r.used === G.dayNumber) { G.say(`${CHAMPIONS[god].gift.name} has done what it will do today.`); return true; }
     const buff = G.data.songBuff, until = G.absHour + 14;
     switch (god) {
+      case "Demeter": {
+        if (this.scene.key !== "Farm") { G.say("The golden ear wants a field: use it on your farm, near a growing crop."); return true; }
+        const f = this as unknown as FarmScene, px = this.player.x / TILE, py = this.player.y / TILE;
+        const near = Object.entries(G.data.crops).filter(([, c]) => !c.withered && !f.isRipe(c)).map(([k, c]) => { const [x, y] = k.split(",").map(Number); return { k, c, d: Math.hypot(x + 0.5 - px, y + 0.5 - py) }; }).filter((o) => o.d < 4).sort((a, b) => a.d - b.d)[0];
+        if (!near) { G.say("There's no growing crop near enough for the golden ear to quicken."); return true; }
+        near.c.growth = f.ripeAt(near.c); f.drawCrop(near.k);
+        G.say(`You hold the golden ear over the ${CROPS[near.c.id].name.toLowerCase()}, and it grows as you watch, up and out and heavy, ripe in a breath.`); break;
+      }
       case "Artemis": buff.silverAim = until; G.say("You draw a silver arrow and hold it up to the light, and for a moment you see as the huntress sees: every leaf, every breath of wind. For the rest of the day your shots fly where you mean them."); break;
       case "Aphrodite": buff.charm = until; buff.charmGift = until; buff.charm2 = until; G.say("You open your hands and the dove goes up, circles you once, and comes back to your shoulder. For the rest of the day, hearts warm to you as if you were loved: talk and gifts go better than they should."); break;
       default: return false;

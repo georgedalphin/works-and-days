@@ -1339,7 +1339,7 @@ export class GameState {
       const ripeAt = c.picks > 0 && def.regrow ? def.regrow : def.days;
       if (c.growth >= ripeAt) continue; // ripe: it waits for you
       if (this.data.ground[k] === "wet") tend(c, landSkill, tday); // rain, a friend, a song: the land's own tending (if your hand didn't today)
-      if (Math.random() < witherChance(c, dgrace, dward)) { c.withered = true; c.diedDay = tday; blighted++; continue; } // a sickly crop may die on any night
+      if (Math.random() < witherChance(c, dgrace, dward || !!this.data.champ?.Demeter?.home)) { /* (Demeter's golden ear on your altar: no crop of yours sickens) */ c.withered = true; c.diedDay = tday; blighted++; continue; } // a sickly crop may die on any night
       if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += (this.grace("Demeter") >= 7 && Math.random() < 0.5) || (this.count("EleusisEar") && Math.random() < 0.15) ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
       else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; c.diedDay = tday; withered++; } }
     }
