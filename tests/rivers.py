@@ -1,54 +1,57 @@
-import asyncio, json
+"""Rivers (Dec 16): a fresh world's rivers, from springs inland down to its sea; two neighbouring screens of one river,
+walked, meet at the same tile of their shared border; the jar fills at a river; a river's screen, seen whole; the map
+shows them. Shots rivers_*.png."""
+import asyncio, sys, math
+sys.path.insert(0, "tests")
+from wayfarers import setup, Wd, U
 from playwright.async_api import async_playwright
-U="game.scene.getScene('UI')"; Wd="game.scene.getScene('Wild')"
-msg = lambda pg, n=1: pg.evaluate(f"G.messages.map(m=>m.text).slice(-{n}).join(' | ')")
+async def go(pg, x, y, entry="S"):
+    await pg.evaluate(f"(()=>{{ G.data.wx={x}; G.data.wy={y}; G.data.scene='Wild'; G.data.entry='{entry}'; const s=game.scene.getScenes(true).find(s=>s.goTo); s.leaving=false; s.goTo('Wild'); }})()")
+    for _ in range(60):
+        await pg.wait_for_timeout(250)
+        if await pg.evaluate(f"game.scene.isActive('Wild') && game.scene.getScene('Wild').key === '{x},{y}' && !!game.scene.getScene('Wild').player"): break
+    await pg.wait_for_timeout(500)
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader","--enable-unsafe-swiftshader"])
-        pg = await b.new_page(viewport={"width":960,"height":640})
-        errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-        await pg.goto("file:///home/claude/works-and-days/dist/index.html"); await pg.wait_for_timeout(1200)
-        await pg.mouse.click(480,320); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1500)
-        if await pg.evaluate("game.scene.isActive('Creation')"):
-            await pg.evaluate("(()=>{const c=game.scene.getScene('Creation'); for(const a of Object.keys(c.aretai))c.aretai[a]=3; c.finish();})()"); await pg.wait_for_timeout(1800)
-        await pg.evaluate(f"{U}.help.setVisible(false); {U}.modal=false; G.data.clock=3")
-        # find a river column near home by asking the game
-        await pg.evaluate("game.scene.getScene('House').goTo('Farm')"); await pg.wait_for_timeout(2000)
-        # choose the seed until a river column crosses screens (1..4, 1..3)
-        found = None
-        for s in range(60):
-            await pg.evaluate(f"G.data.seed = {1000+s}")
-            r = await pg.evaluate("""(()=>{ const W=window; const f=W.__river; return null;})()""")
-            break
-        go = lambda x,y: pg.evaluate(f"(()=>{{const s=game.scene.getScenes(true).find(s=>s.scene.key!=='UI'); G.data.wx={x}; G.data.wy={y}; G.data.entry='W'; G.data.scene='Wild'; s.goTo('Wild');}})()")
-        hits=[]
-        for seed in range(1000, 1040):
-            await pg.evaluate(f"G.data.seed={seed}; G.data.screens={{}}")
-            for (x,y) in [(1,2),(2,2),(1,3),(2,3),(3,2)]:
-                await go(x,y); await pg.wait_for_timeout(700)
-                rec = await pg.evaluate(f"(()=>{{const r={Wd}.rec; return [r.river, r.ford];}})()")
-                if rec[0]:
-                    hits.append((seed,x,y,rec)); break
-            if hits: break
-        print("river found:", hits)
-        seed,x,y,rec = hits[0]
-        info = await pg.evaluate(f"(()=>{{const s={Wd}, o=s.objects; let sh=0,dp=0; o.forEachTile(t=>{{ if(t.index===42) sh++; if(t.index===20) dp++; }}); return {{sh,dp,gates:s.gates}};}})()")
-        print("tiles:", info)
-        print(await pg.evaluate(f"(()=>{{const o={Wd}.objects; let rows=[]; for(let y=0;y<30;y++){{ let r=''; for(let x=0;x<40;x++){{ const t=o.getTileAt(x,y)?.index??-1; r+= t===20?'~':t===42?'-':t===-1?'.':'#'; }} rows.push(r);}} return rows.join('\\n');}})()"))
-        await pg.evaluate(f"(()=>{{const s={Wd}; const f=s.rec.ford; if(f) s.player.setPosition(f[0]*16+8, f[1]*16+8);}})()"); await pg.wait_for_timeout(500)
-        await pg.screenshot(path="/home/claude/test/river.png")
-        # match across an edge: find the river's sides and check the neighbour agrees
-        sides = await pg.evaluate(f"(()=>{{const s={Wd}; const out=[]; const o=s.objects; for(const [sd,x0,y0,dx,dy] of [['N',0,0,1,0],['S',0,29,1,0],['W',0,0,0,1],['E',39,0,0,1]]) {{ let n=0; for(let i=0;i<40;i++){{ const x=x0+dx*i, y=y0+dy*i; const t=o.getTileAt(x,y); if(t && (t.index===20||t.index===42)) n++; }} if(n) out.push([sd,n]); }} return out; }})()")
-        print("water on edges:", sides)
-        # row the boat across the edge
-        sd = sides[0][0]
-        await pg.evaluate(f"""(()=>{{const s={Wd}, o=s.objects; let spot=null; o.forEachTile(t=>{{ if(spot) return; const edgeRow = '{sd}'==='S'? t.y===27 : '{sd}'==='N'? t.y===2 : '{sd}'==='E'? t.x===37 : t.x===2; if(edgeRow && (t.index===20||t.index===42)) spot=[t.x,t.y]; }});
-            G.data.placed.push({{id:'Boat', where:s.placeKey(), x:spot[0], y:spot[1]}}); s.spawnPlaced(G.data.placed[G.data.placed.length-1]); const ob=s.placedObjs[s.placedObjs.length-1]; s.boardBoat(ob); window._dir='{sd}'; }})()""")
-        key = {"N":"w","S":"s","E":"d","W":"a"}[sd]
-        before = await pg.evaluate("[G.data.wx,G.data.wy]")
-        await pg.keyboard.down(key); await pg.wait_for_timeout(2500); await pg.keyboard.up(key); await pg.wait_for_timeout(1500)
-        after = await pg.evaluate(f"[G.data.wx,G.data.wy, !!{Wd}.boat, {Wd}.underfoot()]")
-        print("rowed", sd, "from", before, "to", after[:2], "| still in boat:", after[2], "| water:", after[3], "|", await msg(pg,2))
-        await pg.screenshot(path="/home/claude/test/river2.png")
-        print("ERRORS:", errs); await b.close()
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
+        pg, errs = await setup(b, 3, 3)
+        bad = []
+        await pg.evaluate("(()=>{ delete G.data.rivers; })()")
+        await go(pg, 1, 0, "W"); await go(pg, 2, 0, "W")  # (a screen made, so the plan is worked out)
+        info = await pg.evaluate("(()=>{ const R = G.data.rivers, by = {}; for (const [k, c] of Object.entries(R)) { (by[c.river] ??= []).push([k, Object.keys(c.sides).join(''), c.end ?? '']); } return [Object.keys(R).length, Object.values(by).map(v => [v.length, v.find(x=>x[2]==='spring')?.[0], v.filter(x=>x[2]==='sea').length, v.filter(x=>x[2]==='pool').length])]; })()")
+        print("the rivers (cells; per river: length, spring at, reaches the sea, ends in a pool):", info)
+        if info[0] < 10: bad.append("too few river screens")
+        # two neighbouring screens of a river, not walked yet: their border crossing must match
+        pair = await pg.evaluate("(()=>{ const R = G.data.rivers; for (const [k, c] of Object.entries(R)) { if (G.data.screens[k] || c.end) continue; const [x, y] = k.split(',').map(Number); for (const [sd, dx, dy, op] of [['E',1,0,'W'],['W',-1,0,'E'],['N',0,-1,'S'],['S',0,1,'N']]) { const n = R[(x+dx)+','+(y+dy)]; if (c.sides[sd] !== undefined && n && n.sides[op] === c.sides[sd] && !G.data.screens[(x+dx)+','+(y+dy)] && !n.end) return [x, y, sd, x+dx, y+dy, op, c.sides[sd]]; } } return null; })()")
+        print("a pair of river screens:", pair)
+        if not pair: bad.append("no pair")
+        else:
+            x, y, sd, x2, y2, op, i = pair
+            WW, WH = await pg.evaluate("[game.scene.getScene('Wild').objects.layer.width, game.scene.getScene('Wild').objects.layer.height]")
+            def edge(side, i): return {"N": (i, 0), "S": (i, WH - 1), "W": (0, i), "E": (WW - 1, i)}[side]
+            res = []
+            for (sx, sy, side) in [(x, y, sd), (x2, y2, op)]:
+                await go(pg, sx, sy)
+                tx, ty = edge(side, i)
+                w = await pg.evaluate(f"(()=>{{ const s = game.scene.getScene('Wild'); return s.depthAt(({tx}+0.5)*16, ({ty}+0.5)*16); }})()")
+                n_water = await pg.evaluate("(()=>{ const s = game.scene.getScene('Wild'); let n = 0; for (let y = 0; y < s.objects.layer.height; y++) for (let x = 0; x < s.objects.layer.width; x++) if (s.depthAt((x+0.5)*16, (y+0.5)*16)) n++; return n; })()")
+                res.append((sx, sy, side, w, n_water))
+                if len(res) == 1:
+                    await pg.evaluate("(()=>{ const s = game.scene.getScene('Wild'); s.cameras.main.stopFollow(); s.cameras.main.setZoom(1); s.cameras.main.centerOn(s.objects.layer.width*8, s.objects.layer.height*8); G.say(''); })()")
+                    await pg.wait_for_timeout(800); await pg.screenshot(path="/home/claude/test/rivers_screen.png")
+            print(" at the shared border tile (screen, side, depth there, water tiles on screen):", res)
+            if not all(r[3] >= 1 for r in res): bad.append("the river doesn't meet at the border: " + str(res))
+            # the jar, at the river: stand on its bank, facing it, and use the jar
+            spot = await pg.evaluate("""(()=>{ const s = game.scene.getScene('Wild'); for (let y = 2; y < s.objects.layer.height-3; y++) for (let x = 2; x < s.objects.layer.width-2; x++) if (s.depthAt((x+0.5)*16,(y+0.5)*16) && !s.depthAt((x+0.5)*16,(y+1.5)*16) && !s.objects.getTileAt(x, y+1)?.collides) return [x, y]; return null; })()""")
+            await pg.evaluate("G.data.jarWater = 0"); slot = await pg.evaluate("G.data.slots.findIndex(t => t && t.id === 'jar')")
+            await pg.evaluate(f"(()=>{{const s=game.scene.getScene('Wild');s.player.setPosition({spot[0]}*16+8,{spot[1]+1}*16+3);s.facing=3;}})()")
+            await pg.keyboard.press(str((slot + 1) % 10)); await pg.wait_for_timeout(150); await pg.keyboard.press("Space"); await pg.wait_for_timeout(300)
+            fill = await pg.evaluate("G.data.jarWater"); print(" the jar at the river:", spot, fill)
+            if not fill: bad.append("the jar didn't fill at the river")
+        # the map
+        await pg.evaluate(f"(()=>{{ const u = {U}; (u.openMap || u.toggleMap || (()=>0)).call(u); }})()"); await pg.wait_for_timeout(600)
+        await pg.screenshot(path="/home/claude/test/rivers_map.png")
+        print("errors:", errs[:3])
+        print("BAD:", bad if bad else "none")
+        await b.close()
 asyncio.run(main())
