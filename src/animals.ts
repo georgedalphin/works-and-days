@@ -2,7 +2,7 @@ import Phaser from "phaser";
 
 /** How far a chaser follows before giving up, as a share of its own giveUp: set by the scene from your Aiolos. */
 export const PURSUIT = { mult: 1 };
-export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "talos" | "ketos" | "porphyrion" | "python" | "hoplite" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
+export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "talos" | "ketos" | "porphyrion" | "python" | "hoplite" | "lykaon" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
   | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
@@ -12,7 +12,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
  * badly or not at all (−3 or less: never). Fliers and the tame are always seen.
  */
 export const STEALTH: Partial<Record<Species, number>> = {
-  hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
+  hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, hind: 3, tortoise: 4, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
@@ -91,6 +91,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   horse: { name: "wild horse", walk: 26, flee: 140, scare: 84, idle: [1.2, 3.5], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // The wild bull of the plains and valleys: grazes in peace, but come too close and he lowers his horns. Poseidon's beast.
   bull: { name: "wild bull", walk: 12, flee: 70, scare: 58, notice: 84, idle: [2, 5], body: [13, 5, 2, 10], frameRate: 5, aggression: 4, charge: 116, damage: 17, temper: "defender" },
+  lykaon: { name: "wolf-king", walk: 32, flee: 40, scare: 999, notice: 150, idle: [0.6, 2], body: [11, 4, 2, 10], frameRate: 7, aggression: 12, charge: 112, damage: 14, temper: "hunter" },
   hoplite: { name: "champion", walk: 22, flee: 40, scare: 999, notice: 160, idle: [2, 4], body: [12, 5, 7, 33], frameRate: 4, aggression: 12, charge: 86, damage: 16, temper: "hunter" },
   python: { name: "dead serpent", walk: 14, flee: 40, scare: 999, notice: 170, idle: [2, 5], body: [44, 8, 6, 27], frameRate: 3, aggression: 12, charge: 78, damage: 22, temper: "hunter" },
   porphyrion: { name: "giant", walk: 18, flee: 40, scare: 999, notice: 150, idle: [2, 5], body: [16, 6, 9, 52], frameRate: 3, aggression: 12, charge: 70, damage: 22, temper: "hunter" },

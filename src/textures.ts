@@ -2029,6 +2029,42 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 48, 11, 2, 2, "#a8a890"); px(c, 49, 12, 1, 1, "#6a6a5a"); // the eye, filmed
     px(c, 20, 9, 1, 3, "#5a3a20"); px(c, 21, 8, 1, 1, "#d8d8d0"); px(c, 33, 10, 1, 3, "#5a3a20"); px(c, 34, 9, 1, 1, "#d8d8d0"); // arrows in it
   });
+  // Delphyne, the dragoness of the Korykian cave (Zeus' champion): a woman to the waist, wild black hair, her arms folded
+  // under her chin, and below that great green-black serpent coils heaped across a cave mouth. Behind her, in the dark,
+  // the bundle of Zeus' sinews glimmering.
+  canvasTex(scene, "delphyne", 52, 34, (c) => {
+    const R = "#3a3836", N = "#2e4a34", NL = "#4e7050", NB = "#b8b080", Sk = "#c8a080", H = "#141014";
+    px(c, 1, 31, 50, 3, "rgba(0,0,0,0.3)");
+    px(c, 4, 4, 44, 28, R); px(c, 10, 1, 32, 4, R); px(c, 4, 4, 44, 1, "#5a5652"); // the rock about the cave
+    const mouth = [8, 11, 12, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14];
+    for (const [i, h] of mouth.entries()) px(c, 26 - h, 9 + i, h * 2, 1, "#08080a"); // the cave mouth
+    px(c, 30, 14, 4, 3, "#c8a050"); px(c, 31, 15, 2, 1, "#f0d070"); px(c, 29, 13, 1, 1, "#c8a050"); // Zeus' sinews, glimmering in the dark
+    for (let x = 6; x <= 46; x++) { const y = 22 + Math.round(Math.sin(x * 0.35) * 2); px(c, x, y, 1, 7, N); px(c, x, y, 1, 1, NL); px(c, x, y + 6, 1, 1, NB); } // the coils across the mouth
+    for (let x = 12; x <= 36; x++) { const y = 18 + Math.round(Math.cos(x * 0.4) * 2); px(c, x, y, 1, 5, N); px(c, x, y, 1, 1, NL); } // a coil heaped above
+    px(c, 39, 13, 6, 6, Sk); px(c, 39, 15, 6, 2, "#6a2a2a"); // her shoulders, a band across her breast
+    px(c, 35, 18, 12, 2, Sk); px(c, 35, 18, 12, 1, "#e0b898"); px(c, 41, 19, 1, 1, "#a87a5a"); // her arms folded under her chin, on the coils
+    px(c, 40, 8, 5, 5, Sk); px(c, 41, 10, 1, 1, H); px(c, 43, 10, 1, 1, H); px(c, 42, 12, 1, 1, "#9a5a4a"); // her face, asleep
+    px(c, 38, 6, 9, 3, H); px(c, 37, 8, 3, 8, H); px(c, 45, 8, 3, 6, H); px(c, 36, 12, 2, 5, H); px(c, 47, 11, 1, 4, H); // wild black hair
+  });
+  // Lykaon, the wolf-king (Zeus' champion): a great grey wolf, bigger than any, rawboned, hackles up, with a man's pale
+  // eyes, the rags of a purple cloak caught round its shoulders and a gold ring round one foreleg. Two frames, running.
+  { const LW = 28, LH = 18;
+    const t = canvasTex(scene, "lykaon", LW * 2, LH, (c) => { for (const f of [0, 1]) {
+      const o = f * LW, G1 = "#6a6670", D = "#2e2c34", L = "#9a96a0", P = "#5a2050", Au = "#e8c040";
+      px(c, o + 3, 16, 22, 2, "rgba(0,0,0,0.25)");
+      const legs = f ? [[7, 1], [10, -1], [17, 1], [20, -1]] : [[6, 0], [9, 0], [18, 0], [21, 0]];
+      for (const [x, d] of legs) { px(c, o + x + d, 11, 2, 5, D); px(c, o + x + d, 15, 3, 1, D); }
+      px(c, o + 20 + legs[3][1], 13, 2, 1, Au); // the gold ring
+      px(c, o + 5, 5, 17, 7, G1); px(c, o + 6, 11, 14, 1, L); for (const x of [10, 12, 14]) px(c, o + x, 8, 1, 2, D); // the body, ribs showing
+      for (let x = 6; x <= 19; x += 2) px(c, o + x, 4 - (x % 4 === 0 ? 1 : 0), 1, 2, D); // hackles up
+      px(c, o + 0, 7, 6, 3, G1); px(c, o + 0, 9, 4, 2, L); px(c, o + 0, 7, 2, 1, D); // the bushy tail
+      px(c, o + 13, 4, 8, 4, P); px(c, o + 14, 8, 3, 3, P); px(c, o + 13, 4, 8, 1, "#7a3070"); px(c, o + 16, 11, 1, 2, P); // the rags of a purple cloak
+      px(c, o + 20, 3, 5, 6, G1); px(c, o + 24, 5, 4, 3, G1); px(c, o + 24, 7, 4, 1, L); px(c, o + 27, 5, 1, 1, D); // the head, the long snout, the nose
+      px(c, o + 20, 1, 2, 2, G1); px(c, o + 23, 1, 2, 2, G1); px(c, o + 20, 1, 1, 1, D); px(c, o + 23, 1, 1, 1, D); // short pricked ears
+      px(c, o + 22, 4, 2, 1, "#e8e4d8"); px(c, o + 23, 4, 1, 1, "#4a6a8a"); // a man's pale eye
+      px(c, o + 24, 8, 3, 1, "#e8e4d8"); // bared teeth
+    } });
+    t.add(0, 0, 0, 0, LW, LH); t.add(1, 0, LW, 0, LW, LH); }
   // The giant crab: a broad red shell on six legs, eyes on stalks, and two great claws held up, opening and shutting.
   giant("gcrab", (c, o, f) => {
     const R = "#a8402a", L = "#d0623e", D = "#6a2416", K = "#1a1210", P = "#e8c8a0";
@@ -2368,6 +2404,8 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
     case "GoldenEar": px(c, o + 7, 6, 2, 9, "#c8a030"); for (let y = 2; y < 10; y += 2) { px(c, o + 5, y, 2, 2, "#f2d060"); px(c, o + 9, y + 1, 2, 2, "#e8c048"); } px(c, o + 7, 1, 2, 2, "#f2d060"); for (const x of [4, 11]) px(c, o + x, 0, 1, 4, "#e0c060"); return true;
     case "PersephoneSeed": px(c, o + 6, 6, 4, 5, "#a01828"); px(c, o + 7, 5, 2, 7, "#a01828"); px(c, o + 7, 6, 1, 2, "#e05060"); return true;
     case "SilverQuiver": px(c, o + 5, 4, 6, 11, "#c8ccd4"); px(c, o + 5, 4, 1, 11, "#e8ecf2"); px(c, o + 10, 4, 1, 11, "#9aa0aa"); px(c, o + 5, 8, 6, 1, "#9aa0aa"); for (const x of [6, 8, 10]) { px(c, o + x - 1, 1, 1, 4, "#8a6440"); px(c, o + x - 1, 1, 2, 1, "#e8ecf2"); } return true;
+    case "ZeusBolt": px(c, o + 7, 2, 2, 12, "#f4f0d8"); px(c, o + 8, 2, 1, 12, "#ffffff"); for (const [x, y] of [[5, 0], [10, 0], [4, 3], [11, 3], [5, 13], [10, 13], [4, 15], [11, 15]]) px(c, o + x, y, 1, 1, "#f0e070"); px(c, o + 6, 1, 1, 2, "#f0e070"); px(c, o + 9, 1, 1, 2, "#f0e070"); px(c, o + 6, 13, 1, 2, "#f0e070"); px(c, o + 9, 13, 1, 2, "#f0e070"); px(c, o + 6, 7, 4, 2, "#e8c040"); return true;
+    case "ZeusSinews": for (let i = 0; i < 5; i++) px(c, o + 3 + i * 2, 4 + (i % 2), 2, 9, i % 2 ? "#c8a050" : "#e0c070"); px(c, o + 2, 7, 12, 2, "#8a6a3a"); return true;
     case "AresHelm": px(c, o + 4, 4, 8, 9, "#b07a34"); px(c, o + 4, 4, 8, 1, "#d8a050"); px(c, o + 4, 5, 1, 7, "#d8a050"); px(c, o + 6, 8, 2, 1, "#1a1410"); px(c, o + 9, 8, 2, 1, "#1a1410"); px(c, o + 8, 9, 1, 4, "#1a1410"); px(c, o + 3, 1, 10, 3, "#a82a22"); px(c, o + 3, 1, 10, 1, "#d04a3a"); px(c, o + 1, 2, 3, 3, "#a82a22"); px(c, o + 4, 13, 8, 1, "#6a4418"); return true;
     case "HermesSandals": for (const ox of [0, 7]) { px(c, o + 2 + ox, 9, 6, 3, "#d4a840"); px(c, o + 2 + ox, 9, 6, 1, "#f0cc60"); px(c, o + 3 + ox, 7, 2, 2, "#b08830"); px(c, o + ox, 6, 3, 2, "#f4f2ea"); px(c, o + ox, 4, 2, 2, "#f4f2ea"); px(c, o + ox + 1, 5, 1, 1, "#c8c0b0"); } px(c, o + 2, 13, 13, 1, "#8a6a2a"); return true;
     case "DionysusThyrsus": px(c, o + 7, 4, 2, 11, "#c8b070"); px(c, o + 7, 4, 1, 11, "#e0cc90"); px(c, o + 6, 0, 4, 5, "#8a5a2a"); px(c, o + 7, 1, 1, 1, "#aa7a3a"); px(c, o + 8, 3, 1, 1, "#aa7a3a"); for (const [x, y] of [[4, 5], [9, 6], [5, 8], [9, 9], [4, 11], [9, 12]]) { px(c, o + x, y, 3, 2, "#3a7a3a"); px(c, o + x, y, 1, 1, "#5a9a4a"); } return true;

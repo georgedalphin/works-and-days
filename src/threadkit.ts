@@ -11,6 +11,7 @@
  * It imports nothing at run time (state.ts and data.ts read it).
  */
 import type { GameState } from "./state";
+import { ITEMS } from "./data";
 
 export type KitWhen = "day" | "night" | "dawn" | "dusk" | "noon";
 export interface KitCheck {
@@ -420,17 +421,19 @@ export function kitFill(s: string, V: Record<string, string | number>): string {
 /** How many of a thing ("seed": any seed) the pack holds. */
 export function kitCount(G: GameState, id: string): number {
   if (id === "seed") return G.data.slots.reduce((n, s) => n + (s && s.id.startsWith("seed_") ? s.qty : 0), 0);
+  if (id === "meal") return G.data.slots.reduce((n, s) => n + (s && ITEMS[s.id]?.kind === "meal" ? s.qty : 0), 0); // any cooked dish
   return G.count(id);
 }
 /** Of "A|B", the one there's enough of (or the first). */
 export function kitPick(G: GameState, ids: string, n: number): string {
-  const all = ids.split("|"); return all.find((id) => kitCount(G, id) >= n) ?? all[0];
+  const all = ids.split("|").flatMap((id) => id === "meal" ? [...new Set(G.data.slots.filter((s) => s && ITEMS[s.id]?.kind === "meal").map((s) => s!.id)), "meal"] : [id]); // "meal": the dishes you're carrying
+  return all.find((id) => id !== "meal" && kitCount(G, id) >= n) ?? all[0];
 }
 export const kitHas = (G: GameState, st: KitStep) => (st.bring ?? []).every(([ids, n]) => kitCount(G, kitPick(G, ids, n)) >= n);
 /** The journal's words for a step: its hint, and what you have of what it wants. */
 export function kitHint(k: KitDef, stage: number, V: Record<string, string | number>, G: GameState): string {
   const st = k.steps[stage]; if (!st) return "";
-  const nice: Record<string, string> = { dish_hecate: "Hecate's supper", dish_weddingcake: "wedding cake", OldCoin: "old coin", OliveOil: "olive oil", SaffronCloth: "saffron" };
+  const nice: Record<string, string> = { meal: "a cooked meal", dish_hecate: "Hecate's supper", dish_weddingcake: "wedding cake", OldCoin: "old coin", OliveOil: "olive oil", SaffronCloth: "saffron" };
   const have = (st.bring ?? []).map(([ids, n]) => { const id = ids.split("|")[0]; return `${nice[id] ?? id.toLowerCase()} ${Math.min(n, kitCount(G, kitPick(G, ids, n)))} of ${n}`; });
   return kitFill(st.hint, V) + (have.length && !kitHas(G, st) ? ` (you have ${have.join(", ")})` : "");
 }

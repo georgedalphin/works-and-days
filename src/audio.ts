@@ -434,7 +434,7 @@ export class SoundScape {
       case "porphyrion": this.call(t, 70 * k + 50, 40, 1.1, g(0.07), "sawtooth", 0, 0, 400); this.call(t + 0.3, 60 * k + 40, 35, 0.8, g(0.05), "square", 0, 0, 300); break; // a roar out of the ground
       case "ketos": this.call(t, 90 * k + 60, 50, 0.9, g(0.06), "sawtooth", 0, 0, 500); this.noiseHit(t + 0.1, 800, 0.8, g(0.03), fx, "lowpass", 0.5); break; // a bellow, and the hiss of surf
       case "madhound": for (let i = 0; i < 2 + Math.floor(r() * 2); i++) this.call(t + i * 0.22, 420 * k + 220, 260, 0.12, g(0.04), "sawtooth", 0, 0, 1600); break; // baying, hoarse
-      case "wolf": if (r() < 0.35) this.call(t, 330, 420, 1.6, g(0.03), "sine", 0.015, 5, 1200); else this.call(t, 95, 80, 0.7, g(0.035), "sawtooth", 0.3, 28, 420); break; // a far howl, or a low growl
+      case "lykaon": case "wolf": if (r() < 0.35) this.call(t, 330, 420, 1.6, g(0.03), "sine", 0.015, 5, 1200); else this.call(t, 95, 80, 0.7, g(0.035), "sawtooth", 0.3, 28, 420); break; // a far howl, or a low growl
       case "lion": this.call(t, 110, 70, 0.7, g(0.05), "sawtooth", 0.06, 9, 500); this.noiseHit(t, 180, 0.6, g(0.03), fx, "lowpass"); break;
       case "bear": this.noiseHit(t, 220, 0.35, g(0.06), fx, "lowpass", 2); this.call(t, 90, 70, 0.4, g(0.03), "sawtooth", 0, 0, 400); break; // a huff
       case "boar": for (let i = 0; i < 2; i++) { this.call(t + i * 0.22, 140, 100, 0.15, g(0.035), "sawtooth", 0.15, 30, 700); this.noiseHit(t + i * 0.22, 600, 0.12, g(0.02), fx); } break; // grunts

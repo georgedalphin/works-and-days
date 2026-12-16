@@ -87,7 +87,7 @@ const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divi
  */
 const KHARIS_GIFT = 40, KHARIS_MORE = 20, KHARIS_BANK = 20;
 /** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
-export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3 };
+export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
@@ -912,7 +912,7 @@ export class GameState {
     for (const god of ALL_GODS) {
       const f = this.favor(god);
       // Drift: every DRIFT_DAYS days (on average) a step back toward 0, either way.
-      if (f !== 0 && Math.random() < 1 / DRIFT_DAYS) { const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
+      if (f !== 0 && !(f > 0 && this.data.champ?.Zeus?.home) && Math.random() < 1 / DRIFT_DAYS) { /* (Zeus' bolt on your altar: no favor fades) */ const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
       const p = giftChance(f);
       if (p && Math.random() < p) {
         if (f > 0 && !dv.gifts.some((g) => g.god === god)) {

@@ -1224,7 +1224,7 @@ const GIANT_SIGN: Record<string, string> = {
 };
 /** What a venomous bite or sting takes from your Energy, besides the blow. */
 const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15 };
-const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3 };
+const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -8040,8 +8040,8 @@ abstract class PlayScene extends Phaser.Scene {
     return `${k.trial.title} (trial ${r.trial + 1} of 3): ${kitFill(st.hint, V)}${have.length && !this.champHas(st) ? ` (you have ${have.join(", ")})` : ""}`;
   }
   /** Of "A|B", the one there's enough of (at the quality wanted), or the first. */
-  champPick(ids: string, n: number, minQ?: number) { const all = ids.split("|"); return all.find((id) => (minQ ? UIScene.countQ(id, minQ) : G.count(id)) >= n) ?? all[0]; }
-  champHas(st: ChampStep) { return (st.bring ?? []).every(([ids, n]) => { const id = this.champPick(ids, n, st.minQ); return (st.minQ ? UIScene.countQ(id, st.minQ) : G.count(id)) >= n; }); }
+  champPick(ids: string, n: number, minQ?: number) { if (!minQ) return kitPick(G, ids, n); const all = ids.split("|"); return all.find((id) => UIScene.countQ(id, minQ) >= n) ?? all[0]; } // ("meal": any dish you carry)
+  champHas(st: ChampStep) { return (st.bring ?? []).every(([ids, n]) => { const id = this.champPick(ids, n, st.minQ); return (st.minQ ? UIScene.countQ(id, st.minQ) : kitCount(G, id)) >= n; }); }
   /** What the gods' ways ask before a step (ChampStep.need), if it's lacking: the words for it; else "". */
   champNeed(st: ChampStep): string {
     const n = st.need; if (!n) return "";
@@ -8320,6 +8320,13 @@ abstract class PlayScene extends Phaser.Scene {
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
+      case "Zeus": { // every dangerous beast in sight, struck down
+        const cam = this.cameras.main.worldView, foes = this.animals.filter((a) => a.state !== "dead" && a.state !== "gone" && !a.appeased && (SPECIES[a.kind]?.aggression ?? 0) >= 4 && cam.contains(a.sprite.x, a.sprite.y));
+        if (!foes.length) { G.say("The bolt hums in your hand, eager, but there's nothing here that deserves it. (Not spent.)"); return true; }
+        this.cameras.main.flash(260, 255, 255, 240); SOUND.sfx("omen");
+        for (const a of foes) this.slay(a);
+        G.say(`You hurl the thunderbolt, and the sky splits white. ${foes.length === 1 ? "The beast is" : `${foes.length} beasts are`} struck down where they stand, and the air stinks of it.`); break;
+      }
       case "Ares": buff.aresHelm = until; G.say("You put on the war-god's helmet, and the world goes narrow and clear and red at the edges. For the rest of the day your blows land half again as hard."); break;
       case "Hermes": buff.talaria = until; G.say("You bind on the winged sandals, and the little wings at your heels flutter and catch. For the rest of the day you walk half again as fast, and running costs you nothing."); break;
       case "Dionysus": G.addOrDrop("Wine", 1); G.addOrDrop("Milk", 1); G.addOrDrop("Honey", 1); G.say("You strike the earth with the thyrsus, and it answers: wine wells up dark where the staff went in, milk where your fingers scratch the soil, and honey drips from the ivy. (+1 Wine, Milk, Honey)"); break;
