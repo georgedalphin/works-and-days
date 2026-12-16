@@ -30,6 +30,8 @@ export interface ChampStep extends Omit<KitStep, "at"> {
   toDelphi?: boolean;
   /** A song the step teaches you, when it's done (a song id). */
   teach?: string;
+  /** Silver paid when the step is done (an obol for the ferryman). */
+  pay?: number;
   /** Out in the country, on the road just outside Delphi, on your home side. */
   nearDelphi?: boolean;
   /**
@@ -37,7 +39,7 @@ export interface ChampStep extends Omit<KitStep, "at"> {
    * a rite done well in the last few days (the Arts), purity (the herb-Art's purifying draught, or sulphur), a great
    * Art upon you. `words` says what's lacking. For a beast to kill, it won't rise until the need is met.
    */
-  need?: { crown?: string; song?: string; rite?: string; pure?: boolean; spell?: string; words: string };
+  need?: { crown?: string; song?: string; rite?: string; pure?: boolean; spell?: string; /** a thing carried, not given ("A|B") */ has?: string; words: string };
 }
 export interface ChampTrial { title: string; favor: number; steps: ChampStep[]; end: string }
 export interface ChampGift { id: string; name: string; greek: string; desc: string; carry: string; home: string }
@@ -488,6 +490,47 @@ export const CHAMPIONS: Record<string, ChampDef> = {
       carry: "Strike the earth with it once a day, and springs of wine, milk and honey well up for you (a measure of each).",
       home: "Set at your altar, it hurries the god's work: wine in your vat finishes working in a single night." },
     epiphany: `You wake to drums. Your yard is full of ivy, overnight, and a vine has grown up your doorpost and hangs heavy with grapes out of season, and a panther is asleep across your threshold, and on your bench, drinking your wine, is Dionysus, ivy in his hair. "I've drunk most of it," he says. "I'll make more." He strikes the ground with the staff in his hand, and wine wells up out of your doorstep. He laughs, and tosses you the staff. "Champion. You let go, every time, and every time you brought them home. That's rarer than you know."`,
+  },
+  Hermes: {
+    god: "Hermes", rival: "Apollo", title: "Champion of Hermes",
+    names: { tName: MEN, cName: ["Hyperenor", "Astyochos", "Melanthios", "Peisandros"] },
+    calling: `You dream you're walking a road at night, and someone falls into step beside you: a young man in a broad traveller's hat, a herald's staff on his shoulder with two snakes twined round it, and wings, small and quick, at his heels. He matches your pace a while without a word. "You go out of your way for strangers," he says at last. "And you can keep your mouth shut. And you're not above lifting a thing or two, are you? Don't look like that. I like it." He grins, and turns off down a road that isn't there, and you wake with your feet aching as if you'd walked all night. (Hermes has marked you as a possible champion. His trials begin with Eudora at the inn: see your quests, O.)`,
+    trials: [
+      { title: "The fallen herm", favor: 6, end: `When the herm stands again, anointed and garlanded, its stone face grinning at the road, a traveller comes along it in a broad hat, whistling, and stops to admire it. "Better than new," he says. He picks a stone off the roadside and sets it on the little cairn at the herm's foot, and you see his sandals have wings at the heels. "That's my name, you know: herma, a heap of stones, the kind every traveller adds to as they pass. Every stone a little prayer: get me home." He winks. "In Athens once some rich drunk boys smashed every herm in the city in one night, and they lost a war over it. Remember that." And he isn't there.`,
+        steps: [
+          { at: "talk", who: "eudora", label: "Ask Eudora what the travellers are saying", hint: "Hermes' first trial: ask Eudora at the inn what the travellers are saying.", far: [2, 4],
+            text: `"Nothing good." Eudora lowers her voice. "Someone's smashed the herm out on the road, {dist} stadia {dir}: knocked it down, broke the face off it. Young men from the city, drunk on a dare, they say." She makes the sign against bad luck. "The carters won't use the road now. Hermes keeps the roads, and he keeps travellers safe on them, and he doesn't forget. Somebody had better set it up again. Stones to wedge it, and oil to anoint it, the way it's done."` },
+          { at: "wild", label: "Raise the fallen herm (Kratos)", hint: "Go {dist} stadia {dir} of home with 2 stones and a measure of olive oil, and raise the fallen herm again (Kratos).", prop: "hermfallen",
+            bring: [["Stone", 2], ["OliveOil", 1]],
+            check: { arete: "Kratos", bouts: true, hurt: 2, fail: "You get it halfway up, and it slips, and comes down on your foot. (Vitality −2) Come back when your back's rested." },
+            arrive: "A herm lies on its side in the dust where the road bends: a square stone pillar, its bearded head broken off and lying beside it, still smiling.",
+            text: "" },
+        ] },
+      { title: "Guide of souls", favor: 8, end: `The shade stands up out of the grave you made, and looks at its own hands, and at you, and for the first time it isn't frightened. Down the road comes a young man with a golden staff, whistling, and the shade goes to him like a child to its father. "{tName}," says Hermes kindly, "you're late. Come on: I know the way." He puts an arm round its shoulders, and they walk off down the road together, into the dark, and are gone, and the road is only a road. In the morning the carters say it feels lighter. Hermes leads all the dead down, every one; but an unburied man can't follow him, and wanders forever. You gave him back his road.`,
+        steps: [
+          { at: "shrine", label: "Pray to Hermes for his second trial", hint: "Hermes' second trial: pray at the village shrine at dusk.", when: "dusk", far: [3, 5],
+            text: `The smoke goes thin and grey. In it you see a road at night, {dist} stadia {dir}, and someone walking up and down it who casts no shadow: a traveller, robbed and killed and left in the ditch, and nobody has buried him, so he can't go down to the dead. He walks the road and frightens the carters, and he can't help it. "I'm the guide of souls," says a voice you know. "I'd take him down myself. But he can't follow me till someone's put earth on him, and sung him off, and given him his fare for the ferryman."` },
+          { at: "wild", label: "Bury the traveller, and pay his fare (Pneuma)", hint: "By night, go {dist} stadia {dir} of home and bury the murdered traveller: sing the Lament first that day, and bring an obol for the ferryman (1 silver) (Pneuma).", when: "night", sprite: "beast:eidolon", pay: 1,
+            need: { song: "lament", words: "The shade watches you from the road, flickering. You can't put a man in the earth without a lament sung for him: sing the Lament first that day (hold V; the keepers of graves and the hermits teach it), and bring his fare for the ferryman, an obol." },
+            check: { arete: "Pneuma", bouts: true, fail: "You dig, and the shade wails, and the earth keeps falling back into the hole. Something isn't right yet. Come back another night." },
+            arrive: "A road in the dark. Someone is walking up and down on it, back and forth, back and forth, and he casts no shadow. In the ditch beside the road something lies under a cloak.",
+            text: "" },
+        ] },
+      { title: "Ares in the bronze jar", favor: 10, end: `The bolt gives with a sigh. Inside the jar, in the dark, something huge stirs, and groans, and a hand comes out over the rim, grey and starved, and then a head: a man's, but taller than a man, gaunt as a winter wolf, with eyes that have been looking at bronze for thirteen months. Ares. You get him out between you, and down the hill, and away, and the giants never wake. At the bottom he sits in the dust and laughs, weakly, horribly. "A thief," he says. "Stolen out of a jar by a thief, like a ham." Then he looks at you, and stops laughing. "I won't forget it." He's gone. Beside you, Hermes is grinning from ear to ear. "I did that once," he says. "Nobody remembers. That's the beauty of it: they never know."`,
+        steps: [
+          { at: "shrine", label: "Pray to Hermes for his third trial", hint: "Hermes' third trial: pray at the village shrine by night.", when: "night", far: [5, 7],
+            text: `The altar flame jumps, and in it you see a cave on a hillside {dist} stadia {dir}, and at its mouth two shapes like hills, asleep and breathing: the Aloadae, Otos and Ephialtes, Poseidon's giant twins, who grow a fathom every year and mean to pile mountains up to heaven. Beside them is a great bronze jar, bolted shut and chained. In it, for thirteen months now, they have kept Ares, the war-god, and he is fading. "The gods can't get near them," says Hermes, at your shoulder, not smiling for once. "I stole him out once, in another telling. It's your turn. Be a thief for me. Go by night, quietly, with a hook-key for the bolt."` },
+          { at: "wild", label: "Steal Ares out of the bronze jar (Techne)", hint: "By night, go {dist} stadia {dir} of home, quietly, with a hook-key, and lift the bolt of the giants' bronze jar (Techne).", when: "night", prop: "bronzejar",
+            need: { has: "HookKey", words: "The jar's bolt is a great bronze bar, through a slot. You'll never lift it with your fingers: you need a hook-key, a thief's tool (the forge makes one from copper)." },
+            check: { arete: "Techne", ex: "locks", bouts: true, hurt: 5, fail: "The bolt shrieks in its slot. Above you, a giant mutters and rolls over, and a hand the size of a cart comes down where you were standing. You run. (Vitality −5) Come back another night." },
+            arrive: "A cave mouth on the hillside, and in it two shapes like hills, rising and falling, snoring like a landslide. In front of them, chained, a bronze jar taller than a man. Something inside it knocks, once, faintly.",
+            text: "" },
+        ] },
+    ],
+    gift: { id: "HermesSandals", name: "Hermes' winged sandals", greek: "pedila", desc: "Golden sandals with little wings at the heels, which flutter when you're thinking of going somewhere. Hermes lent them to Perseus once.",
+      carry: "Bind them on once a day: for the rest of the day you walk half again as fast, and running costs you nothing.",
+      home: "Set at your altar, they bring luck to trade: whatever you sell fetches a fifth more." },
+    epiphany: `You wake because someone is going through your things. A young man in a broad hat is sitting on your floor among your goods, weighing your coins, holding your best cup up to the light. He doesn't look in the least embarrassed. "Not bad," says Hermes. "Not bad at all. You've a good eye." He puts everything back exactly where it was, which is somehow worse. Then he unbinds the sandals from his own feet, and holds them out, wings fluttering. "Champion. Roads, thieves, the dead, a stolen god. You did it all and nobody saw. That's the highest praise I have."`,
   },
 };
 

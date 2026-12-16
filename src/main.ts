@@ -910,7 +910,7 @@ const phantomNow = () => performance.now() < FEAT.phantom;
 /** Structural Intuition or Breaking Point: one blow does it. */
 const oneBlow = () => th("structural") || th("breaking");
 /** Price for what you sell: Mercantile Instinct, Empathic Precision, a Living Contract with this buyer. */
-const thSell = (buyer: string) => (th("mercantile") ? 1.33 : th("empathy") ? 1.1 : 1) * (G.data.thaum?.contract && G.data.thaum.contract.buyer === buyer && G.data.thaum.contract.until >= G.dayNumber ? 1.33 : 1);
+const thSell = (buyer: string) => (G.data.champ?.Hermes?.home ? 1.2 : 1) * (th("mercantile") ? 1.33 : th("empathy") ? 1.1 : 1) * (G.data.thaum?.contract && G.data.thaum.contract.buyer === buyer && G.data.thaum.contract.until >= G.dayNumber ? 1.33 : 1);
 /** " + Hunting 2" for a roll line, when you have it. */
 const exTag = (id: string) => { const n = G.ex(id); return n ? ` + ${EX[id].name} ${n}` : ""; };
 /** A Kardia check: the hunter's heart. d12 at or under Kardia + mod. */
@@ -1574,14 +1574,14 @@ abstract class PlayScene extends Phaser.Scene {
       this.madT += dt; const a = madWobble(madX(G)) * (0.6 * Math.sin(this.madT * 1.9) + 0.4 * Math.sin(this.madT * 5.3 + 1));
       const c0 = Math.cos(a), s0 = Math.sin(a); [vx, vy] = [vx * c0 - vy * s0, vx * s0 + vy * c0];
     }
-    const walk = 70 * aiolosPace(); // a traveler's legs (Aiolos)
+    const walk = 70 * aiolosPace() * (G.songOn("talaria") ? 1.5 : 1); // a traveler's legs (Aiolos; Hermes' sandals)
     let speed = walk;
     const moving = vx !== 0 || vy !== 0;
     if (k.X && Phaser.Input.Keyboard.JustDown(k.X) && !this.paused) this.toggleSneak();
     if (SNEAK.on && !this.sneakOk()) this.toggleSneak(true);
     // Running: each tap of Shift is a quick burst of speed, paid in Air; tap fast and they build into a sprint.
     if (Phaser.Input.Keyboard.JustDown(k.SHIFT) && moving && !this.paused && !SNEAK.on) {
-      const cost = G.warded("Hermes") || phantomNow() ? 0 : skillCost(ESSENCE.runPerTap, G.data.aretai.Aiolos ?? 3) * G.hourDiscount("Aiolos") * Math.max(0.4, 1 - 0.12 * G.boon("Hermes")) * (G.songOn("lark") ? 0.5 : G.crownHas("celery") ? 0.75 : 1) * (1 - 0.3 * G.gear.aiolos);
+      const cost = G.warded("Hermes") || G.songOn("talaria") || phantomNow() ? 0 : skillCost(ESSENCE.runPerTap, G.data.aretai.Aiolos ?? 3) * G.hourDiscount("Aiolos") * Math.max(0.4, 1 - 0.12 * G.boon("Hermes")) * (G.songOn("lark") ? 0.5 : G.crownHas("celery") ? 0.75 : 1) * (1 - 0.3 * G.gear.aiolos);
       if (G.essence.Air >= cost) {
         G.essence.Air -= cost * Math.max(0.6, 1 - 0.07 * G.ex("sprint")); this.dashLvl = Math.min(1, this.dashLvl + 0.34); this.dashT = 0.42; if (Math.random() < 0.2) G.practice("sprint", 1);
         // With something coming at you, a burst may be a true dodge (Aiolos): a moment in which no blow finds you.
@@ -8043,7 +8043,7 @@ abstract class PlayScene extends Phaser.Scene {
   champNeed(st: ChampStep): string {
     const n = st.need; if (!n) return "";
     const today = G.dayNumber, ok = (!n.crown || n.crown.split("|").some((m) => G.crownHas(m))) && (!n.song || n.song.split("|").some((id) => G.data.songUsed[id] === today))
-      && (!n.rite || today - ((G.data.riteDone ?? {})[n.rite] ?? -99) <= 2) && (!n.pure || G.songOn("pure")) && (!n.spell || this.spellOn(n.spell as "flight"));
+      && (!n.rite || today - ((G.data.riteDone ?? {})[n.rite] ?? -99) <= 2) && (!n.pure || G.songOn("pure")) && (!n.spell || this.spellOn(n.spell as "flight")) && (!n.has || n.has.split("|").some((i) => G.count(i) > 0));
     return ok ? "" : n.words;
   }
   /** Try a god's champion step: its time, what it wants, its roll; then on. */
@@ -8053,8 +8053,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
     if ((r.gate ?? 0) > G.dayNumber || !this.kitWhenOk(st as unknown as KitStep, { month: -1 } as unknown as KitDef)) { show(f(st.notYet ?? `Not yet: ${st.when === "dusk" ? "at dusk" : st.when === "night" ? "by night" : st.when === "dawn" ? "at dawn" : "another day"}.`)); return; }
     { const lack = this.champNeed(st); if (lack) { show(f(lack)); return; } }
-    if (!this.champHas(st)) { show(`Not yet: ${this.champHint(god)}`); return; }
-    const take = () => { for (const [ids, n] of st.bring ?? []) { if (st.minQ) UIScene.takeQ(this.champPick(ids, n, st.minQ), n, st.minQ); else G.removeItem(kitPick(G, ids, n), n); } };
+    if (!this.champHas(st) || (st.pay ?? 0) > G.data.silver) { show(`Not yet: ${this.champHint(god)}`); return; }
+    const take = () => { for (const [ids, n] of st.bring ?? []) { if (st.minQ) UIScene.takeQ(this.champPick(ids, n, st.minQ), n, st.minQ); else G.removeItem(kitPick(G, ids, n), n); } if (st.pay) G.data.silver -= st.pay; };
     if (st.fatigue) G.addFatigue(st.fatigue);
     let note = "";
     if (st.check) {
@@ -8248,6 +8248,7 @@ abstract class PlayScene extends Phaser.Scene {
       case "Poseidon": if (G.count("jar")) G.data.jarWater = jarCap(); G.essence.Water = G.essenceMax.Water; buff.row = until;
         G.say("You strike the butt of the trident on the ground, and water answers: a spring wells up at your feet, cold and sweet. Your jar is full, your Water restored, and the sea will be gentle to your boat today."); break;
       case "Hera": buff.argus = until; G.say("The peacock spreads its tail and shivers it, a hundred eyes opening at once, green and gold. For the rest of the day they watch for you: nothing hiding in cover escapes your sight."); break;
+      case "Hermes": buff.talaria = until; G.say("You bind on the winged sandals, and the little wings at your heels flutter and catch. For the rest of the day you walk half again as fast, and running costs you nothing."); break;
       case "Dionysus": G.addOrDrop("Wine", 1); G.addOrDrop("Milk", 1); G.addOrDrop("Honey", 1); G.say("You strike the earth with the thyrsus, and it answers: wine wells up dark where the staff went in, milk where your fingers scratch the soil, and honey drips from the ivy. (+1 Wine, Milk, Honey)"); break;
       case "Apollo": buff.lyre = until; G.say("You play a chord on the golden strings, and the whole world seems to lean in to listen. For the rest of the day every song you play rings true."); break;
       case "Athena": buff.owl = until; G.say("You ask the owl's counsel. She looks at your hands a long while, the way the goddess does, and then hoots, once, softly. For the rest of the day all you make comes out a step finer."); break;
