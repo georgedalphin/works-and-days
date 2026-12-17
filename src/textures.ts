@@ -2901,6 +2901,13 @@ export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
   /** Clothes dyed at the dye vat: item id → color. */ dyed?: Record<string, string>;
   /** The build of their age (Life Stage): an adult's broad shoulders; a youth a head shorter in the body; a child shorter still; an elder grey and stooped. Unset: the plain figure. */ stage?: StageLook }
 /** Any walking person: the player, villagers, the folk of the wild huts. Same 28 frames as the player. */
+/**
+ * How people's eyes are drawn (Dec 17, George to choose): 0 the old two dark pixels side by side under the hair; 1 two
+ * eyes wide-set; 2 wide-set with a strip of forehead (the hair a row higher, facing you); 3 wide-set a row lower, under
+ * a brow of skin; 4 wide-set with a mouth; 5 eyes two pixels tall.
+ */
+export let EYE_STYLE = 0;
+export function setEyeStyle(n: number) { EYE_STYLE = n; }
 export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   if (ex.stage === "elder") look = { ...look, hair: greyHair(look.hair) };
@@ -2947,16 +2954,21 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
         if (ak === "armor" && a2 !== "#b0412f" && !side) p(f === 3 ? 6 : 9, 6, 1, 3, a2); // the jerkin's lacing
       }
       p(5, 9, 6, 1, gArmor?.look.kind === "bronze" ? gArmor.look.col2! : belt);
-      p(6, 1, 4, 5, look.skin); p(6, 1, 4, 2, look.hair);
+      p(6, 1, 4, 5, look.skin); p(6, 1, 4, EYE_STYLE === 2 && f === 0 ? 1 : 2, look.hair);
       if (f === 3) p(6, 1, 4, 4, look.hair);
       if (ex.long) { if (f === 3) p(5, 1, 6, 6, look.hair); else if (side) p(5, 1, 1, 6, look.hair); else { p(5, 2, 1, 5, look.hair); p(10, 2, 1, 5, look.hair); } }
       if (ex.beard && f !== 3) { if (side) p(8, 5, 2, 1, look.hair); else p(6, 5, 4, 1, look.hair); }
       if (ex.veil) { if (f === 3) p(5, 0, 6, 7, ex.veil); else if (side) { p(5, 0, 5, 2, ex.veil); p(5, 2, 1, 6, ex.veil); } else { p(5, 0, 6, 2, ex.veil); p(5, 2, 1, 6, ex.veil); p(10, 2, 1, 6, ex.veil); } }
       // Eyes, which wander when looking around.
+      const ES = EYE_STYLE, ey = ES === 3 ? 4 : 3, eh = ES === 5 ? 2 : 1, lip = "#a0604e";
       if (f === 0) {
-        const ex = pose === 5 ? 8 : pose === 6 ? 6 : 7;
-        p(ex, 3, 1, 1, eye); p(ex + 1, 3, 1, 1, eye);
-      } else if (side) p(pose === 6 ? 8 : 9, 3, 1, 1, eye);
+        if (ES === 0) { const ex = pose === 5 ? 8 : pose === 6 ? 6 : 7; p(ex, 3, 1, 1, eye); p(ex + 1, 3, 1, 1, eye); }
+        else {
+          const sh = pose === 5 ? 1 : pose === 6 ? -1 : 0; // looking aside: the eye on that side moves in toward the other
+          p(6 + Math.max(0, sh), ey, 1, eh, eye); p(9 + Math.min(0, sh), ey, 1, eh, eye);
+          if (ES === 4 && !ex.beard) p(7, 5, 2, 1, lip);
+        }
+      } else if (side) { p(pose === 6 ? 8 : 9, ey, 1, eh, eye); if (ES === 4 && !ex.beard) p(9, 5, 1, 1, lip); }
       // Headgear.
       if (gHead && gHead.look.kind !== "petasos") {
         const hk = gHead.look.kind, h1 = gHead.look.col!, h2 = gHead.look.col2 ?? h1;
