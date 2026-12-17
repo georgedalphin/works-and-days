@@ -24,7 +24,7 @@ async def main():
         print("start: penRoom", await pg.evaluate("G.data.penRoom"), "flockMax", await pg.evaluate("G.flockMax"))
         # find a 7x6 block of open ground (5x4 inside) away from the house and pen
         spot = await pg.evaluate(f"""(()=>{{ const s={Fa}, o=s.objects; const ok=(x,y)=>{{ const t=o.getTileAt(x,y)?.index??-1; return (t===-1||t===30) && !(x>=14&&x<=20&&y>=15&&y<=20) && !(x>=21&&x<=27&&y>=6&&y<=11) && !G.data.placed.some(p=>p.where==='farm'&&p.x===x&&p.y===y); }};
-            for (let y0=4;y0<28;y0++) for (let x0=4;x0<40;x0++) {{ let good=true; for(let y=y0;y<y0+6&&good;y++) for(let x=x0;x<x0+7;x++) if(!ok(x,y)) {{good=false;break;}} if(good) return [x0,y0]; }} return null; }})()""")
+            for (let y0=4;y0<28;y0++) for (let x0=4;x0<40;x0++) {{ let good=true; for(let y=y0-1;y<y0+7&&good;y++) for(let x=x0-1;x<x0+8;x++) if(!ok(x,y)) {{good=false;break;}} if(good) return [x0,y0]; }} return null; }})()""")
         print("block at", spot); x0, y0 = spot
         ring = [(x, y0) for x in range(x0, x0 + 7)] + [(x, y0 + 5) for x in range(x0, x0 + 7)] + [(x0, y) for y in range(y0 + 1, y0 + 5)] + [(x0 + 6, y) for y in range(y0 + 1, y0 + 5)]
         gap = (x0 + 3, y0 + 5)
@@ -46,15 +46,26 @@ async def main():
         a2 = await ins(); print(" 8 s later:", a2)
         await pg.evaluate(f"(()=>{{ const s={Fa}; s.cameras.main.stopFollow(); s.cameras.main.setZoom(2.5); s.cameras.main.centerOn({(x0+3.5)*16}, {(y0+3)*16}); }})()"); await pg.wait_for_timeout(500)
         await pg.screenshot(path="/home/claude/test/pens_enclosure.png")
-        # a gate in the gap; then a second gap
-        await pg.evaluate(f"({PLACE})('Gate', {gap[0]}, {gap[1]})"); print(" gate in the gap: room", await pg.evaluate("G.data.penRoom"))
-        await pg.wait_for_timeout(6000); a3 = await ins(); print(" with the gate, 6 s on:", [v for k, v in a3 if k >= 6])
+        # the ways in: a gate in the gap (still the one way); a gate and a second gap (no); the gap blocked outside (no); no way in (no)
+        room = lambda: pg.evaluate("G.data.penRoom")
+        why = lambda: pg.evaluate(f"({Fa}.enclosures.find(e=>e.tiles.some(([x,y])=>x==={x0+2}&&y==={y0+2}))||{{}}).why || 'counts'")
+        await pg.evaluate(f"({PLACE})('Gate', {gap[0]}, {gap[1]})"); print(" a gate in the gap:", await room(), "|", await why())
+        if await room() != 3: bad.append("a gate as the one way in should count")
+        await pg.wait_for_timeout(6000); a3 = await ins(); print("  with the gate, 6 s on, still inside:", [v for k, v in a3 if k >= 6])
         await pg.evaluate(f"(()=>{{ const s={Fa}; const o=s.placedObjs.find(o=>o.p&&o.p.id==='Fence'&&o.p.x==={x0}&&o.p.y==={y0+2}); s.pickUp(o); }})()"); await pg.wait_for_timeout(300)
-        print(" one fence out (gate + one gap): room", await pg.evaluate("G.data.penRoom"))
-        if await pg.evaluate("G.data.penRoom") != 3: bad.append("gate + one gap should still count")
-        await pg.evaluate(f"(()=>{{ const s={Fa}; const o=s.placedObjs.find(o=>o.p&&o.p.id==='Fence'&&o.p.x==={x0+6}&&o.p.y==={y0+2}); s.pickUp(o); }})()"); await pg.wait_for_timeout(300)
-        print(" a second fence out (two gaps): room", await pg.evaluate("G.data.penRoom"), "|", await pg.evaluate("window._log.slice(-1)[0]"))
-        if await pg.evaluate("G.data.penRoom") != 0: bad.append("two gaps still counted")
+        print(" gate and a gap:", await room(), "|", await why())
+        if await room() != 0: bad.append("gate + gap should not count")
+        await pg.evaluate(f"({PLACE})('Fence', {x0}, {y0+2})"); await pg.wait_for_timeout(200)
+        await pg.evaluate(f"({PLACE})('WaterTrough', {gap[0]}, {gap[1]+1})"); await pg.wait_for_timeout(200)
+        print(" a trough set just outside the gate:", await room(), "|", await why())
+        if await room() != 0: bad.append("blocked gate should not count")
+        await pg.evaluate(f"(()=>{{ const s={Fa}; s.pickUp(s.placedObjs.find(o=>o.p&&o.p.id==='WaterTrough'&&o.p.x==={gap[0]}&&o.p.y==={gap[1]+1})); }})()"); await pg.wait_for_timeout(300)
+        print(" the trough taken away:", await room())
+        await pg.evaluate(f"(()=>{{ const s={Fa}; s.pickUp(s.placedObjs.find(o=>o.p&&o.p.id==='Gate')); }})()"); await pg.wait_for_timeout(300)
+        await pg.evaluate(f"({PLACE})('Fence', {gap[0]}, {gap[1]})"); await pg.wait_for_timeout(200)
+        print(" fenced all round, no way in:", await room(), "|", await why())
+        if await room() != 0: bad.append("no way in should not count")
+        print(" the pen's gate square:", await pg.evaluate(f"{Fa}.placeBlocked(21, 17)"))
         # the barn
         await pg.evaluate(f"({PLACE})('HorseBarn', {x0+10 if x0 < 30 else x0-8}, {y0+3})")
         await pg.evaluate("(()=>{ const b={id:'steedT', kind:'steed', name:'Aithe', since:1, follow:true, wait:{place:'Wild:7,3', x:300, y:200}}; G.data.beasts.push(b); })()")

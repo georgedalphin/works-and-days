@@ -10789,6 +10789,7 @@ class FarmScene extends PlayScene {
     const k = `${tx},${ty}`;
     if (tx < 2 || ty < 2 || tx >= MW - 2 || ty >= MH - 2) return "Not at the very edge of your land.";
     if (inPen(tx, ty)) return "Not inside the goat pen.";
+    if (tx === PEN.x1 + 1 && Math.abs(ty - PEN.gateY) <= 0) return "Keep the pen's gate clear: the flock goes in and out there."; // (Dec 17)
     if (this.baseGround[ty][tx] === T.PATH) return "Leave the path clear.";
     if ((this.objects.getTileAt(tx, ty)?.index ?? -1) !== -1) return "Clear the ground there first.";
     if (G.data.ground[k] || G.data.crops[k] || G.data.vines[k]) return "Not on worked soil.";
@@ -11130,7 +11131,7 @@ class FarmScene extends PlayScene {
     for (const p of G.data.placed) if (p.where === "farm" && p.id !== "Fence" && p.id !== "Gate") for (const [x, y] of footprint(p.id, p.x, p.y)) things.set(`${x},${y}`, p.id);
     const hut = (x: number, y: number) => x >= HUT.tx && x < HUT.tx + 4 && y >= HUT.ty && y < HUT.ty + 4;
     const blocking = (x: number, y: number) => { const t = o.getTileAt(x, y)?.index ?? -1; return t !== -1 && t !== T.FLOWERS && BLOCKING.includes(t); };
-    this.enclosures = findEnclosures(MW, MH,
+    this.enclosures = findEnclosures(MW, MH, (x, y) => gates.has(`${x},${y}`),
       (x, y) => gates.has(`${x},${y}`) || blocking(x, y) || things.get(`${x},${y}`) === "HorseBarn",
       (x, y) => !blocking(x, y) && !hut(x, y) && !things.has(`${x},${y}`) && (o.getTileAt(x, y)?.index ?? -1) !== T.WATER,
       (x, y) => things.has(`${x},${y}`) && things.get(`${x},${y}`) !== "HorseBarn",
@@ -11143,9 +11144,9 @@ class FarmScene extends PlayScene {
     const homes: (Enclosure | null)[] = G.data.goats.map(() => null);
     for (let k = FLOCK_MAX; k < G.data.goats.length; k++) { while (i < ok.length && homes.filter((h) => h === ok[i]).length >= ok[i].room) i++; homes[k] = ok[i] ?? null; }
     this.goats.forEach(({ a }, k) => {
-      const e = homes[k]; if (!e) { a.home.setTo(this.penHome.x, this.penHome.y, this.penHome.width, this.penHome.height); return; }
+      const e = homes[k]; if (!e) { a.home = this.penHome; return; } // (the pen's six share the pen's own rectangle)
       const { x0, y0, x1, y1 } = e.box;
-      a.home.setTo(x0 * TILE + 4, y0 * TILE + 4, (x1 - x0 + 1) * TILE - 8, (y1 - y0 + 1) * TILE - 8);
+      a.home = new Phaser.Geom.Rectangle(x0 * TILE + 4, y0 * TILE + 4, (x1 - x0 + 1) * TILE - 8, (y1 - y0 + 1) * TILE - 8); // (its own: never the shared one)
       if (!e.tiles.some(([x, y]) => x === Math.floor(a.sprite.x / TILE) && y === Math.floor(a.sprite.y / TILE)) && this.herding === "") {
         const free = e.tiles.filter(([x, y]) => !things.has(`${x},${y}`)), [tx, ty] = free[k % free.length] ?? e.tiles[0];
         a.sprite.setPosition(tx * TILE + 8, ty * TILE + 8);
@@ -21642,7 +21643,7 @@ class UIScene extends Phaser.Scene {
       "Hoe tills (right click rakes bare tilled soil back to grass), the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
       "Sow on tilled soil and water daily; crops watered every night or sown in their god's hour grow finer (★). Sell at the pithos.",
       "Working animals (Theron at the mill: hound, donkey, ox and ard; a horse-breeder on the windswept plains: a riding horse). E on one to bring it along or leave it home. The hound finds game, runs down hares, holds deer and boar at bay, guards you and keeps the fox off; the yoked ox ploughs where you walk; the donkey's panniers take what your pack can't; ride the horse. Those kept at home eat from the manger at night.",
-      "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. The pen holds six: fence in more ground (one gap at most, or a gate), put a feed trough and a water trough inside, and it holds one more head for every six open squares. A horse barn is home for a horse; leave fiber at it, and a horse left out in the world comes home by morning. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
+      "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. The pen holds six: fence in more ground with one way in (a single gap, or a gate) clear on both sides, put a feed trough and a water trough inside, and it holds one more head for every six open squares. A horse barn is home for a horse; leave fiber at it, and a horse left out in the world comes home by morning. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
       "Crafting: handwork anywhere (C). Build a workbench, hold it and click to set it down, then E at it for chests, fences, a kiln, a loom, a press (oil, must) and a forge (bronze, tool work).",
       "Tiresias, an old blind seer, sits about the farm. His small requests lead you through the whole world, one a day.",
       "",
