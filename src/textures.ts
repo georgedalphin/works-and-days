@@ -2888,11 +2888,12 @@ export const POSE = { stand: 0, walk1: 1, walk2: 2, raise: 3, strike: 4, lookA: 
  * The player in 4 facings (down, left, right, up) x 7 poses: standing, two walking steps,
  * raising and striking with a tool, and a hand over the brow looking one way, then the other.
  */
-export function makePlayerTexture(scene: Phaser.Scene, look: { tunic: string; hair: string; skin: string }, worn?: Worn, crown?: string[], dyed?: Record<string, string>, stage: StageLook = "adult") { makeFigureTexture(scene, "player", look, { stage, ...(worn ? { gear: worn } : {}), ...(crown?.length ? { crown } : {}), ...(dyed ? { dyed } : {}) }); }
+export function makePlayerTexture(scene: Phaser.Scene, look: { tunic: string; hair: string; skin: string; build?: "a" | "b" }, worn?: Worn, crown?: string[], dyed?: Record<string, string>, stage: StageLook = "adult") { makeFigureTexture(scene, "player", look, { stage, ...(worn ? { gear: worn } : {}), ...(crown?.length ? { crown } : {}), ...(dyed ? { dyed } : {}) }); }
 /** Hair gone grey with age: the color drawn most of the way to ash. */
 export function greyHair(hex: string) { const c = Phaser.Display.Color.HexStringToColor(hex), m = (v: number, g: number) => Math.round(v + (g - v) * 0.7); return Phaser.Display.Color.RGBToString(m(c.red, 206), m(c.green, 204), m(c.blue, 196)); }
 
 export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
+  /** The body's build (Dec 17): "a" (broad shoulders, a knee-length chiton, short hair) or "b" (narrower shoulders, the garment to the ankle, long hair). */ build?: "a" | "b";
   /** A traveler's broad-brimmed hat (petasos), in this color. */ hat?: string;
   /** Something carried upright: a walking staff, a spear, a club, or a bow. */ pole?: "staff" | "spear" | "club" | "bow";
   /** A bundle on the back, in this color. */ pack?: string;
@@ -2908,8 +2909,10 @@ export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
  */
 export let EYE_STYLE = 2; // (George chose the forehead, Dec 17)
 export function setEyeStyle(n: number) { EYE_STYLE = n; }
-export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras = {}) {
+export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string; build?: "a" | "b" }, ex: FigureExtras = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
+  const BB = (ex.build ?? look.build) === "b"; // build B
+  if (BB && !ex.long && !ex.veil && !ex.beard) ex = { ...ex, long: true };
   if (ex.stage === "elder") look = { ...look, hair: greyHair(look.hair) };
   const belt = look.tunic === "#b0412f" ? "#e9e1cf" : "#b0412f";
   const eye = "#2a1d14", tool = "#7a5a33", toolHead = "#9c968a";
@@ -2943,8 +2946,8 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
       const bk = gBody?.look.kind ?? "chiton", bcol = bodyDye ?? (bk === "chiton" ? look.tunic : gBody!.look.col!);
       if (bk === "peplos" || bk === "robes") { p(5, 6, 6, 8, bcol); p(5, 8, 6, 1, "rgba(255,255,255,0.18)"); if (bk === "robes") p(5, 13, 6, 1, gBody!.look.col2!); }
       else if (bk === "exomis") { p(5, 6, 6, 6, bcol); if (!side && f !== 3) p(9, 6, 2, 1, look.skin); else if (side) p(7, 6, 2, 1, look.skin); }
-      else p(5, 6, 6, 7, bcol);
-      if (ex.stage === "adult" && !side) { p(4, 6, 1, 1, bcol); p(11, 6, 1, 1, bcol); } // a grown body's broad shoulders
+      else p(5, 6, 6, BB ? 8 : 7, bcol); // (build B: the chiton to the ankle)
+      if (ex.stage === "adult" && !side && !BB) { p(4, 6, 1, 1, bcol); p(11, 6, 1, 1, bcol); } // a grown body's broad shoulders (build A)
       if (gArmor) {
         const ak = gArmor.look.kind, a1 = gArmor.look.col!, a2 = gArmor.look.col2!;
         p(5, 6, 6, 4, a1);

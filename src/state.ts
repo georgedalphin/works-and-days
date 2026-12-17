@@ -273,7 +273,7 @@ export interface SaveData {
   homeLevel?: number;
   /** When this life was last saved (ms since 1970), for the list of lives. */
   savedAt?: number;
-  look: { tunic: string; hair: string; skin: string };
+  look: { tunic: string; hair: string; skin: string; build?: "a" | "b" };
   /** The ready-made life begun as (HEROES id), if one was. */
   hero?: string;
   birth: { sign: string; birthright: string; training: string; hamartia: [string, string]; astheneia: [string, string]; moros: [string, string] } | null;

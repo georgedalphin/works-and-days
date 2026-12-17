@@ -9580,12 +9580,23 @@ class CreationScene extends Phaser.Scene {
   }
   res = { Wealth: 4, Health: 4, Stealth: 4 };
   name = "";
-  look = { tunic: TUNICS[0], hair: HAIRS[0], skin: SKINS[0] };
+  look: { tunic: string; hair: string; skin: string; build: "a" | "b" } = { tunic: TUNICS[0], hair: HAIRS[0], skin: SKINS[0], build: "a" };
   /** The Life Stage (index into LIFE_STAGES): chosen, never rolled. */
   stage = DEFAULT_STAGE;
   get ls() { return LIFE_STAGES[this.stage]; }
   /** Redraw the one being made, in their colors and at their age. */
   redress() { makePlayerTexture(this, this.look, undefined, undefined, undefined, this.ls.look); }
+  /** The body's build, chosen by picture: two figures in your colors, the chosen one ringed. */
+  buildRow(root: Phaser.GameObjects.Container, txt: (x: number, y: number, t: string, size?: number, color?: string) => Phaser.GameObjects.Text, x: number, y: number, scale: number) {
+    txt(x, y, "Build", 14, "#c9b48f");
+    (["a", "b"] as const).forEach((b, i) => {
+      makeFigureTexture(this, `creation_build_${b}`, { ...this.look, build: b }, { stage: this.ls.look });
+      const on = this.look.build === b, cx = x + 110 + i * (16 * scale + 30);
+      const box = this.add.rectangle(cx, y + 8 * scale / 2 + 4, 16 * scale + 10, 16 * scale + 8, 0x2a2016, 1).setStrokeStyle(on ? 3 : 1, on ? 0xf2c14e : 0x6b4a2b)
+        .setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.look.build = b; this.redress(); this.draw(); });
+      root.add(box); root.add(this.add.image(cx, y + 8 * scale / 2 + 4, `creation_build_${b}`, 0).setScale(scale));
+    });
+  }
   /** Choose a Life Stage: the Aretai are refitted to its points, keeping their shape. */
   setStage(i: number) { this.stage = i; this.fitAretai(); this.fitEx(); this.redress(); this.note = ""; this.draw(); }
   /** Bring the Aretai to exactly this stage's points: take from the highest, or give to the lowest. */
@@ -9636,7 +9647,7 @@ class CreationScene extends Phaser.Scene {
     const br = BIRTHRIGHTS[h.birthright];
     this.res = { Wealth: Math.max(1, h.res[0] - (br.wealth ?? 0)), Health: Math.max(1, h.res[1] - (br.health ?? 0)), Stealth: Math.max(1, h.res[2] - (br.stealth ?? 0)) };
     for (let guard = 0; guard < 20 && this.resLeft() !== 0; guard++) { const d = Math.sign(this.resLeft()); const k = d > 0 ? "Health" : this.res.Health > 1 ? "Health" : "Wealth"; this.res[k] += d; }
-    this.look = { tunic: TUNICS[h.look.tunic], hair: HAIRS[h.look.hair], skin: SKINS[h.look.skin] };
+    this.look = { tunic: TUNICS[h.look.tunic], hair: HAIRS[h.look.hair], skin: SKINS[h.look.skin], build: this.look.build };
     this.redress();
   }
 
@@ -10102,6 +10113,7 @@ class CreationScene extends Phaser.Scene {
           });
         };
         row("Chiton", 240, TUNICS, "tunic"); row("Hair", 290, HAIRS, "hair"); row("Skin", 340, SKINS, "skin");
+        this.buildRow(root, txt, X, 384, 3);
         break;
       }
       case "stage": {
@@ -10344,6 +10356,7 @@ class CreationScene extends Phaser.Scene {
       });
     };
     row("Chiton", y0 + 110, TUNICS, "tunic"); row("Hair", y0 + 145, HAIRS, "hair"); row("Skin", y0 + 180, SKINS, "skin");
+    this.buildRow(root, txt, x0, y0 + 212, 2);
     const pi = this.add.image(x0 + 430, y0 + 160, "player", 0).setScale(4); root.add(pi);
     button(W / 2 - 30, y0 + 270, "Done", () => { this.naming = false; this.draw(); }, true, 18);
   }

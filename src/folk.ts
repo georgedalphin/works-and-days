@@ -69,7 +69,7 @@ export function makeFolk(r: () => number, id: string, age: Folk["age"], female: 
   return {
     id, name, age, female,
     look: { tunic: TUNIC[Math.floor(r() * TUNIC.length)], hair, skin: SKIN[Math.floor(r() * SKIN.length)] },
-    extras: female ? (r() < 0.45 ? { veil: VEIL[Math.floor(r() * VEIL.length)] } : { long: true }) : { beard: age !== "child" && r() < 0.7 },
+    extras: female ? (r() < 0.45 ? { veil: VEIL[Math.floor(r() * VEIL.length)], build: "b" } : { long: true, build: "b" }) : { beard: age !== "child" && r() < 0.7 },
   };
 }
 
