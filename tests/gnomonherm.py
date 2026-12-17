@@ -1,4 +1,4 @@
-"""Kronos' gnomon and the herm of Hermes (Dec 17). The bed offers only sleep; the workbench makes the gnomon (40 Stone, 12
+"""The gnomon (the sundial, Dec 17) and the herm of Hermes. The bed offers only sleep; the workbench makes the gnomon (30 Stone, 12
 Obsidian); the herm refused below Hermes +6, its hard roll (spoiled at a roll the usual need would pass; made at 1); both
 placed on the farm; the gnomon's menu (Chronos, and Aion once a month has passed) and a day in routine from it; the map from
 the tab is no road; the herm's map is, and a click carries you to the village herm. Shots gnomonherm_*.png."""
@@ -31,8 +31,8 @@ async def main():
         await to_farm(pg)
         # making them
         res = await pg.evaluate(f"""(()=>{{ const u={U}; const R=window.RECIPES; G.essence={{...G.essenceMax}}; G.data.fatigue=0;
-          const g=R.find(r=>r.out==='KronosGnomon'), h=R.find(r=>r.out==='HermesHerm'); const out={{}};
-          G.addItem('Stone', 40); G.addItem('Obsidian', 12); window.CRAFT_SURE=true; u.makeRecipe(g); out.gnomon=G.count('KronosGnomon')+' made; stone left '+G.count('Stone');
+          const g=R.find(r=>r.out==='Sundial'), h=R.find(r=>r.out==='HermesHerm'); const out={{}};
+          G.addItem('Stone', 30); G.addItem('Obsidian', 12); window.CRAFT_SURE=true; u.makeRecipe(g); out.gnomon=G.count('Sundial')+' made; stone left '+G.count('Stone');
           G.data.favor.Hermes=4; G.addItem('Marble', 16); G.addItem('NativeSilver', 2); u.makeRecipe(h); out.favor4=window._log.slice(-1)[0]+' | marble '+G.count('Marble');
           G.data.favor.Hermes=7; window.CRAFT_SURE=false; G.data.aretai.Techne=6; window.CRAFT_ROLL=12; G.essence={{...G.essenceMax}}; G.data.fatigue=0; u.makeRecipe(h); out.hardFail=window._log.slice(-1)[0]+' | marble '+G.count('Marble');
           G.addItem('Marble', 8); G.addItem('NativeSilver', 1); window.CRAFT_ROLL=9; G.essence={{...G.essenceMax}}; G.data.fatigue=0; u.makeRecipe(h); out.roll9=window._log.slice(-1)[0].slice(-60)+' | herms '+G.count('HermesHerm');
@@ -41,18 +41,18 @@ async def main():
         for k, v in res.items(): print(f"  {k}: {v}")
         # place both
         await pg.evaluate(f"""(()=>{{ const s={Fa}; const tx=Math.floor(s.player.x/16), ty=Math.floor(s.player.y/16);
-            G.data.placed.push({{id:'KronosGnomon', where:'farm', x:tx+3, y:ty}}); G.data.placed.push({{id:'HermesHerm', where:'farm', x:tx-3, y:ty}});
-            G.removeItem('KronosGnomon',1); G.removeItem('HermesHerm',1); s.scene.restart(); }})()""")
+            G.data.placed.push({{id:'Sundial', where:'farm', x:tx+3, y:ty}}); G.data.placed.push({{id:'HermesHerm', where:'farm', x:tx-3, y:ty}});
+            G.removeItem('Sundial',1); G.removeItem('HermesHerm',1); s.scene.restart(); }})()""")
         await pg.wait_for_timeout(5000)
         labs = await pg.evaluate(f"{Fa}.targets.map(t=>t.label).filter(l=>/gnomon|herm of Hermes/i.test(l))"); print("targets:", labs)
-        await pg.evaluate(f"(()=>{{ const s={Fa}; const p=G.data.placed.find(p=>p.id==='KronosGnomon'); s.cameras.main.stopFollow(); s.cameras.main.setZoom(4); s.cameras.main.centerOn(p.x*16-40, p.y*16-6); }})()")
+        await pg.evaluate(f"(()=>{{ const s={Fa}; const p=G.data.placed.find(p=>p.id==='Sundial'); s.cameras.main.stopFollow(); s.cameras.main.setZoom(4); s.cameras.main.centerOn(p.x*16-40, p.y*16-6); }})()")
         await pg.wait_for_timeout(500); await pg.screenshot(path="/home/claude/test/gnomonherm_farm.png")
         await pg.evaluate(f"(()=>{{ const s={Fa}; s.cameras.main.setZoom(3); s.cameras.main.startFollow(s.player); }})()")
         # the gnomon
-        await pg.evaluate(f"{Fa}.targets.find(t=>t.label===\"Kronos' gnomon\").act()")
+        await pg.evaluate(f"{Fa}.targets.find(t=>t.label===\"The gnomon\").act()")
         g = await pg.evaluate(f"{U}.talkOpts.map(o=>o.label)"); print("gnomon day 20:", g)
         await pg.evaluate(f"{U}.closeTalk(); G.data.day = 25; G.data.month = (G.data.month+1)%12; 0")
-        await pg.evaluate(f"{Fa}.targets.find(t=>t.label===\"Kronos' gnomon\").act()")
+        await pg.evaluate(f"{Fa}.targets.find(t=>t.label===\"The gnomon\").act()")
         g2 = await pg.evaluate(f"{U}.talkOpts.map(o=>o.label)"); print("gnomon later:", g2)
         if not any("Chronos" in l for l in g) or not any("Aion" in l for l in g2): bad.append("gnomon menu")
         await pg.screenshot(path="/home/claude/test/gnomonherm_menu.png")

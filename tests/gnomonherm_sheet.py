@@ -3,7 +3,7 @@ import asyncio, sys
 sys.path.insert(0, "tests")
 from wayfarers import setup
 from playwright.async_api import async_playwright
-KEYS = [["pl_KronosGnomon", "pl_HermesHerm", "herm"]]
+KEYS = [["pl_Sundial"]]
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])

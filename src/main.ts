@@ -2141,13 +2141,14 @@ abstract class PlayScene extends Phaser.Scene {
   }
   sundials: Phaser.GameObjects.Image[] = []; sundialT = 0;
   /** The gnomon's shadow tells the hour to the quarter. */
-  /** Kronos' gnomon (Dec 17, George): where days pass in routine (Chronos) and months go by (Aion), no longer the bed. */
+  /** The gnomon (Dec 17, George: the sundial, with an obsidian pointer): it tells the hour, and by it days pass in routine
+   *  (Chronos) and months go by (Aion), no longer from the bed. */
   gnomonMenu() {
-    const u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    const u = ui(this), opts: { label: string; fn: () => void }[] = [{ label: "Read the hour by its shadow", fn: () => { u.closeTalk(); this.readSundial(); } }];
     if (chronosOpen()) opts.push({ label: "Pass days in routine (Chronos)", fn: () => { u.closeTalk(); u.openChronos(this); } });
     if (chronosOpen() && aionOpen(G)) opts.push({ label: "Let a month go by (Aion)", fn: () => { u.closeTalk(); u.openAion(this); } });
     opts.push({ label: "Leave it", fn: () => u.closeTalk() });
-    u.showTalk("Kronos' gnomon", "the measure of time", `The tall stone throws its shadow across the stepped base. Kronos ate his children to keep time from moving past him; here you ask him to let it run.${chronosOpen() ? "\n\nPass days in routine: the work you know how to do, as much as your Essence allows each day." + (aionOpen(G) ? " Or let a whole month go by in long work." : "\n\n(Live here a month, and you may let whole months go by.)") : "\n\n(Live here a week first: then days may pass in routine.)"}`, opts);
+    u.showTalk("The gnomon", "Kronos' measure of time", `${G.isDay ? "The obsidian pointer throws its shadow across the dial." : "No shadow on the dial tonight; the black pointer stands against the stars."}${chronosOpen() ? "\n\nPass days in routine: the work you know how to do, as much as your Essence allows each day." + (aionOpen(G) ? " Or let a whole month go by in long work." : "\n\n(Live here a month, and you may let whole months go by.)") : "\n\n(Live here a week first: then days may pass in routine.)"}`, opts);
   }
   /** The herm of Hermes on your farm: having it opens Hermes' road on the map (favor +6, once a day); here, a shortcut to it. */
   hermMenu() {
@@ -2159,7 +2160,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   readSundial() {
     const c = G.data.clock, day = G.daylight;
-    if (!G.isDay) { G.say("No shadow falls on the dial: the sun is down. The sundial keeps the day's hours, not the night's."); return; }
+    if (!G.isDay) { G.say("No shadow falls on the dial: the sun is down. The gnomon keeps the day's hours, not the night's."); return; }
     // Greek hours: the daylight in twelve, long in summer and short in winter, as the HUD counts them.
     const hrs = (c / day) * 12, qs = Math.min(47, Math.floor(hrs * 4)), h = Math.floor(qs / 4), q = qs % 4, part = ["", "a quarter into", "halfway through", "three quarters through"][q];
     const hourWord = (n: number) => ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"][n];
@@ -2193,9 +2194,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : "The chest") };
-    else if (p.id === "KronosGnomon") o.t = { ...o.t, label: "Kronos' gnomon", act: () => sc.gnomonMenu() };
     else if (p.id === "HermesHerm") o.t = { ...o.t, label: "The herm of Hermes", act: () => sc.hermMenu() };
-    else if (p.id === "Sundial") { o.t = { ...o.t, label: "Read the sundial", act: () => sc.readSundial() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
+    else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
     else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
