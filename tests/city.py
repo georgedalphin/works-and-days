@@ -15,7 +15,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 3, 3); print("setup ok", flush=True)
-        r = await pg.evaluate(f"""(()=>{{const s={Wd}, seen={{}}, fates={{}}; let first=null; for(let y=-40;y<=40;y++) for(let x=-40;x<=40;x++){{ const f=s.siteFns.fortressAt(G.data.seed,x,y); if(f && !seen[f.id]){{ seen[f.id]=1; fates[f.fate]=(fates[f.fate]??0)+1; if(f.fate==='thriving' && !first) first=f; }} }} return {{fates, first}}; }})()""")
+        r = await pg.evaluate(f"""(()=>{{const s={Wd}, seen={{}}, fates={{}}; let first=null; for(let y=-80;y<=80;y++) for(let x=-80;x<=80;x++){{ const f=s.siteFns.fortressAt(G.data.seed,x,y); if(f && !seen[f.id]){{ seen[f.id]=1; fates[f.fate]=(fates[f.fate]??0)+1; if(f.fate==='thriving' && !first) first=f; }} }} return {{fates, first}}; }})()""")
         print("fates:", r["fates"]); f = r["first"]
         await go(pg, f["x0"] + 1, f["y0"] + 1)
         print("found:", await pg.evaluate("JSON.stringify(Object.values(G.data.sites).map(s=>[s.name,s.fate,s.king]))"), "|", (await pg.evaluate("window._log.filter(t=>/alive|Cyclopean/.test(t)).slice(-1)[0] ?? ''"))[-200:])

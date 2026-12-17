@@ -3466,4 +3466,14 @@ export function makeLionGateTexture(scene: Phaser.Scene) {
     lion(24, 1); lion(48, -1);
     px(c, 0, 0, 72, 1, "rgba(0,0,0,0)");
   });
+  // Any other citadel's gate: the same great jambs and lintel, and above it a plain relieving stone between courses.
+  canvasTex(scene, "citadelgate", 72, 52, (c) => {
+    const S = "#b4aa98", SL = "#d0c8b4", SD = "#888070", SDD = "#666050";
+    px(c, 2, 49, 68, 3, "rgba(0,0,0,0.22)");
+    for (const x0 of [0, 60]) { px(c, x0, 20, 12, 30, S); px(c, x0, 20, 12, 1, SL); px(c, x0, 20, 1, 30, SL); px(c, x0 + 11, 20, 1, 30, SD); px(c, x0, 31, 12, 1, SDD); px(c, x0 + 6, 32, 1, 18, SDD); }
+    px(c, 0, 14, 72, 7, S); px(c, 0, 14, 72, 1, SL); px(c, 0, 20, 72, 1, SDD);
+    for (const [x, w] of [[0, 14], [58, 14]]) { px(c, x, 4, w, 10, S); px(c, x, 4, w, 1, SL); px(c, x, 9, w, 1, SDD); }
+    for (let y = 0; y < 14; y++) { const half = Math.round(((y + 1) / 14) * 22); px(c, 36 - half, y, half * 2, 1, "#a49a86"); }
+    for (const [x, y, w] of [[30, 4, 8], [24, 8, 9], [36, 9, 10], [20, 12, 12], [34, 12, 14]]) px(c, x, y, w, 1, SDD); // the stones that fill it
+  });
 }

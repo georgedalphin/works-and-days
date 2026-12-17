@@ -128,6 +128,8 @@ export interface FortLayout {
   tholos: [number, number]; cistern: [number, number]; gateAt: [number, number];
   /** The houses: [x0, y0, w, h, the door's x] (the door is in the bottom wall). */
   houses: [number, number, number, number, number][];
+  /** Its houses are village cottages (props), not walls of tiles (the Mycenae plan, where people live). */
+  cottages?: boolean;
 }
 
 /** Tile numbers, passed in so this module needn't know the tile sheet. */
@@ -264,7 +266,9 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
   const get = (x: number, y: number) => cells[ty(y)]?.[tx(x)];
   const set = (x: number, y: number, c: FortCell) => { if (x >= 0 && y >= 0 && x < W && y < H) cells[ty(y)][tx(x)] = { ...cells[ty(y)][tx(x)], ...c }; };
   const TERR = T.TERRACE ?? T.WALL, CYP = T.CYPRESS ?? T.TREE;
-  const kept = si.fate === "thriving", ruined = kept ? 0 : si.fate === "haunted" ? 0.03 : 0.05;
+  // Only a haunted citadel is a ruin; one with people in it (a living city, or brigands, or the households a beast has
+  // driven out lately) stands whole, its houses village cottages along the terraces.
+  const haunted = si.fate === "haunted", kept = si.fate === "thriving", ruined = haunted ? 0.05 : 0, cottages = !haunted;
   // The outline of the walls: a rough triangle on the hill, its vertices jittered.
   const V: [number, number][] = [[18, 54], [17, 71], [40, 75], [62, 78], [90, 72], [106, 58], [108, 34], [96, 15], [64, 10], [36, 16], [22, 32]]
     .map(([x, y], i) => (i === 1 || i === 2 ? [x, y] : [x + Math.round((r() - 0.5) * 6), y + Math.round((r() - 0.5) * 5)]) as [number, number]);
@@ -275,7 +279,7 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const inn = insidePoly(x + 0.5, y + 0.5), d = edgeD(x + 0.5, y + 0.5);
     if (inn && d < 3) set(x, y, { o: r() < ruined ? T.STONE : T.WALL, g: T.DIRT }); // the Cyclopean circuit, three blocks thick
-    else if (inn) { const k = r(), L = lvl(x, y); set(x, y, { o: kept ? (k < 0.006 ? T.OLIVE : -1) : k < 0.025 ? T.STONE : k < 0.05 ? T.BRUSH : k < 0.058 ? T.OLIVE : -1, g: L === 2 ? (r() < 0.9 ? T.LIMESTONE : T.FLAGS) : L === 1 ? (r() < 0.9 ? T.LIMESTONE : T.DIRT) : (r() < 0.1 ? T.LIMESTONE : T.DIRT) }); } // each terrace its own even ground
+    else if (inn) { const k = r(), L = lvl(x, y); set(x, y, { o: kept ? (k < 0.006 ? T.OLIVE : -1) : !haunted ? (k < 0.012 ? T.BRUSH : k < 0.018 ? T.OLIVE : -1) : k < 0.025 ? T.STONE : k < 0.05 ? T.BRUSH : k < 0.058 ? T.OLIVE : -1, g: L === 2 ? (r() < 0.9 ? T.LIMESTONE : T.FLAGS) : L === 1 ? (r() < 0.9 ? T.LIMESTONE : T.DIRT) : (r() < 0.1 ? T.LIMESTONE : T.DIRT) }); } // each terrace its own even ground
     else if (d < 9) { const k = r(); set(x, y, { o: d < 1.5 ? -1 : k < 0.035 ? T.STONE : k < 0.06 ? T.BOULDER : k < 0.1 ? T.BRUSH : -1, g: d < 4 ? T.DIRT : undefined }); } // the rocky fall of the hill below the walls
   }
   // Terraces: retaining walls on the contours of the hill (the ramp and the stairs go through them).
@@ -341,9 +345,19 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
   road([[50, 48], [50, 30], [44, 30]]); road([[74, 48], [86, 48], [86, 62]]); road([[62, 48], [74, 48]]);
   // Houses: packed along the terraces, doors to the south, none across the seams between screens; more in a living city.
   const pithoi: [number, number][] = [], houses: FortLayout["houses"] = [];
-  const busyC = (x: number, y: number) => { const c = get(x, y); return !insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 4.2 || c?.g === T.PATH || c?.g === T.FLAGS || (c?.o !== undefined && c.o !== -1 && c.o !== T.STONE && c.o !== T.BRUSH && c.o !== T.OLIVE) || Math.hypot(x - GC[0], y - GC[1]) < 7.5; };
-  const want = kept ? 48 : 26;
+  const taken = new Set<number>(); // tiles a cottage stands on (real coordinates)
+  const busyC = (x: number, y: number) => { const c = get(x, y); if (taken.has(ty(y) * W + tx(x))) return true; return !insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 4.2 || c?.g === T.PATH || c?.g === T.FLAGS || (c?.o !== undefined && c.o !== -1 && c.o !== T.STONE && c.o !== T.BRUSH && c.o !== T.OLIVE) || Math.hypot(x - GC[0], y - GC[1]) < 7.5; };
+  const want = kept ? 48 : cottages ? 34 : 26;
   const house = (x0: number, y0: number, w: number, h: number, outside = false) => {
+    if (cottages) { // a village cottage (3x3 tiles, its door at the foot of the middle) and a storage jar beside it
+      const [ax, ay] = P(x0, y0), [bx, by] = P(x0 + w - 1, y0 + h - 1), rx = Math.min(ax, bx), ry = Math.min(ay, by), cx = flipX ? rx + 1 : rx;
+      if (Math.floor(rx / SW) !== Math.floor((rx + w) / SW) || Math.floor(ry / SH) !== Math.floor((ry + h) / SH)) return false;
+      houses.push([cx, ry, 3, 3, cx + 1]);
+      for (let y = ry; y < ry + h; y++) for (let x = rx; x < rx + w; x++) { cells[y][x] = { ...cells[y][x], o: -1, g: T.DIRT }; taken.add(y * W + x); }
+      props.push([`cottage${(cx * 7 + ry * 3) % 3}`, cx, ry, true]);
+      if (!outside) pithoi.push([flipX ? rx : rx + 3, ry + 2]);
+      return true;
+    }
     // In the real (turned) coordinates: the rectangle, its door in the bottom wall.
     const [ax, ay] = P(x0, y0), [bx, by] = P(x0 + w - 1, y0 + h - 1), rx = Math.min(ax, bx), ry = Math.min(ay, by);
     if (Math.floor(rx / SW) !== Math.floor((rx + w) / SW) || Math.floor(ry / SH) !== Math.floor((ry + h) / SH)) return false;
@@ -357,16 +371,16 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
     return true;
   };
   for (let k = 0, made = 0; k < 4000 && made < want; k++) {
-    const w = 4 + Math.floor(r() * 4), h = 4 + Math.floor(r() * 2), x0 = 20 + Math.floor(r() * 86), y0 = 14 + Math.floor(r() * 58);
+    const w = cottages ? 4 : 4 + Math.floor(r() * 4), h = cottages ? 3 : 4 + Math.floor(r() * 2), x0 = 20 + Math.floor(r() * 86), y0 = 14 + Math.floor(r() * 58);
     let ok = true;
     for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) if (busyC(x, y)) ok = false;
     if (ok && house(x0, y0, w, h)) made++;
   }
   // The artisans' houses below the walls, along the approach (a living city).
   if (kept) for (let k = 0, made = 0; k < 300 && made < 5; k++) {
-    const w = 5 + Math.floor(r() * 2), h = 4, x0 = 64 + Math.floor(r() * 44), y0 = 79 + Math.floor(r() * 4);
+    const w = cottages ? 4 : 5 + Math.floor(r() * 2), h = cottages ? 3 : 4, x0 = 64 + Math.floor(r() * 44), y0 = 79 + Math.floor(r() * 4);
     let ok = true;
-    for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) { const c = get(x, y); if (y >= H - 1 || x >= W - 1 || insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 2 || c?.g === T.PATH || (c?.o !== undefined && c.o !== -1 && c.o !== T.STONE && c.o !== T.BRUSH && c.o !== T.BOULDER)) ok = false; }
+    for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) { const c = get(x, y); if (taken.has(ty(y) * W + tx(x)) || y >= H - 1 || x >= W - 1 || insidePoly(x + 0.5, y + 0.5) || edgeD(x + 0.5, y + 0.5) < 2 || c?.g === T.PATH || (c?.o !== undefined && c.o !== -1 && c.o !== T.STONE && c.o !== T.BRUSH && c.o !== T.BOULDER)) ok = false; }
     if (ok && house(x0, y0, w, h, true)) made++;
   }
   // The beehive tomb beside the approach road, its passage toward the road.
@@ -374,7 +388,7 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
   for (let y = TH0[1] - 4; y <= TH0[1] + 4; y++) for (let x = TH0[0] - 4; x <= TH0[0] + 4; x++) { const d = Math.hypot(x - TH0[0], (y - TH0[1]) * 1.1); if (d <= 4.2) set(x, y, { o: d > 3 ? T.BOULDER : -1, g: T.DIRT }); }
   for (let i = 3; i <= 7; i++) for (const off of [-1, 0, 1]) set(TH0[0] + i, TH0[1] + off, { o: off === 0 ? -1 : T.STONE, g: T.DIRT });
   const tholos = P(TH0[0], TH0[1]);
-  return { cells, props, pithoi, hearth, treasury, throne, altar, tholos, cistern: P(cistern[0], cistern[1]), gateAt, houses };
+  return { cells, props, pithoi, hearth, treasury, throne, altar, tholos, cistern: P(cistern[0], cistern[1]), gateAt, houses, cottages };
 }
 
 // ------------------------------------------------------------------ isles

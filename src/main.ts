@@ -12551,7 +12551,8 @@ class WildScene extends PlayScene {
     // The plan: after Mycenae (Dec 16); a citadel found before then keeps the plan it was found with.
     const rec = this.site; if (rec) rec.layout ??= rec.found < G.dayNumber || rec.looted?.length || Object.keys(rec.marks ?? {}).length ? 1 : 2;
     const tiles = { WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS, TERRACE: T.CYCLO, CYPRESS: T.CYPRESS };
-    const L = (rec?.layout ?? 2) === 2 ? fortressLayoutMycenae(si, tiles) : fortressLayout(si, tiles);
+    const fi = { ...si, fate: rec?.fate ?? si.fate }; // (its fate as found: Tiryns and Pylos are always living cities)
+    const L = (rec?.layout ?? 2) === 2 ? fortressLayoutMycenae(fi, tiles) : fortressLayout(fi, tiles);
     this.fort = L;
     const ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH, within = this.siteSides(wx, wy);
     const borderSide = (x: number, y: number): Side | null => (y === 0 ? "N" : y === WH - 1 ? "S" : x === 0 ? "W" : x === WW - 1 ? "E" : null);
@@ -12568,7 +12569,7 @@ class WildScene extends PlayScene {
     if ((this.site?.fate ?? si.fate) === "thriving") {
       const old = (this.site?.layout ?? 2) !== 2; // (the Mycenae plan keeps its terraces' paving: only the bare earth is swept to lanes)
       for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) { const c = L.cells[oy + y][ox + x]; if (c && (c.g === T.DIRT || (old && c.g === T.LIMESTONE)) && objs[y][x] !== T.CYCLO) ground[y][x] = T.PATH; }
-      L.houses.forEach(([hx, hy, hw, hh, dx], i) => {
+      if (!L.cottages) L.houses.forEach(([hx, hy, hw, hh, dx], i) => {
         for (let y = hy; y < hy + hh; y++) for (let x = hx; x < hx + hw; x++) {
           const lx = x - ox, ly = y - oy; if (lx < 0 || ly < 0 || lx >= WW || ly >= WH) continue;
           // Seen from above: the flat roof over all but the front row, which is the house's whitewashed face. (The parapet
@@ -12655,7 +12656,17 @@ class WildScene extends PlayScene {
     const heart = partOf(s, wx, wy) === "the heart of it";
     if (s.kind === "fortress" && this.fort) {
       const L = this.fort;
-      for (const [key, px2, py2, solid] of L.props) if (here([px2, py2])) prop(key, [px2, py2], solid, key === "liongate" ? 8 : 6); // the Lion Gate, the grave stelae
+      for (const [key, px2, py2, solid] of L.props) {
+        if (!here([px2, py2])) continue;
+        if (key.startsWith("cottage")) { // a cottage, like the village's: its top-left at the tile
+          const [cx, cy] = at([px2, py2]), hx = cx - 8, hy = cy - 8;
+          this.add.image(hx, hy, key).setOrigin(0, 0).setDepth(standDepth(hy + 40)); this.solidAt(hx + 24, hy + 30, 44, 20);
+          if (s.fate === "thriving" && this.ambience) (this.ambience.o.chimneys ??= []).push([hx + 36, hy + 4]);
+          continue;
+        }
+        const k = key === "liongate" && s.name !== "Mycenae" ? "citadelgate" : key; // the lions are Mycenae's alone
+        prop(k, [px2, py2], solid, k === "liongate" || k === "citadelgate" ? 8 : 6);
+      }
       if (s.fate === "thriving") { this.setupCity(s, L, ox, oy, here, at, prop); return; }
       if (here(L.hearth)) {
         prop("hearth", L.hearth, false, 10);
@@ -15907,6 +15918,7 @@ class WildScene extends PlayScene {
    * shaded where it turns back, and a soft shadow on the ground along the foot and the right side.
    */
   houseEdges(L: FortLayout, ox: number, oy: number) {
+    if (L.cottages) return; // (cottages are pictures of their own)
     const g = this.add.graphics().setDepth(1.2), sh = this.add.graphics().setDepth(0.7);
     const r = (gr: Phaser.GameObjects.Graphics, col: number, x: number, y: number, w: number, h: number, a = 1) => { gr.fillStyle(col, a); gr.fillRect(x, y, w, h); };
     for (const [hx, hy, hw, hh] of L.houses) {
