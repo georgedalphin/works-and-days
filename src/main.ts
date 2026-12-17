@@ -25,7 +25,7 @@ import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk
 import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station, HOME_VILLAGE } from "./data";
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
-import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge } from "./divine";
+import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
@@ -3077,7 +3077,7 @@ abstract class PlayScene extends Phaser.Scene {
         const d = Math.hypot(t.x - cx, t.y - cy);
         if (d < bestD) { bestD = d; best = t; }
       }
-      return best;
+      return best ?? this.targetOnPicture(cx, cy, (t) => this.inReach(t.x, t.y));
     }
     const [dx, dy] = DV[this.facing];
     const fx = this.player.x + dx * 10, fy = this.player.y + 4 + dy * 10;
@@ -3086,6 +3086,26 @@ abstract class PlayScene extends Phaser.Scene {
       if (!t.label) continue;
       const d = Math.min(Math.hypot(t.x - fx, t.y - fy), Math.hypot(t.x - this.player.x, t.y - this.player.y - 4) + 6);
       if (d < bestD) { bestD = d; best = t; }
+    }
+    return best ?? this.targetOnPicture(fx, fy, (t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 72);
+  }
+  /** (Dec 17, George: the spot to use a thing sat off from its picture.) A point on a thing's picture finds the
+   *  target that belongs to it: the nearest target lying on (or just under) that picture. Big pictures (rooms,
+   *  backdrops) and the player don't count. */
+  targetOnPicture(px: number, py: number, ok: (t: Target) => boolean): Target | null {
+    let best: Target | null = null, bestD = Infinity;
+    for (const o of this.children.list) {
+      if (o.type !== "Image" || o === (this.player as unknown) || !(o as Phaser.GameObjects.Image).visible || (o as Phaser.GameObjects.Image).alpha < 0.3) continue;
+      const im = o as Phaser.GameObjects.Image, w = im.displayWidth, h = im.displayHeight;
+      if (w * h > 120 * 120 || w < 6 || h < 6 || im.scrollFactorX !== 1) continue;
+      const b = im.getBounds();
+      if (px < b.x || px > b.right || py < b.y || py > b.bottom) continue;
+      for (const t of this.targets) {
+        if (!t.label || !ok(t)) continue;
+        if (t.x < b.x - 8 || t.x > b.right + 8 || t.y < b.y - 8 || t.y > b.bottom + 10) continue;
+        const d = Math.hypot(t.x - px, t.y - py);
+        if (d < bestD) { bestD = d; best = t; }
+      }
     }
     return best;
   }
@@ -8195,8 +8215,9 @@ abstract class PlayScene extends Phaser.Scene {
       return;
     }
     if (st.prop) { // the place itself (the cleft breathes frost, the vent embers, while the step lasts)
-      const im = this.add.image(x - 18, y + 2, st.prop).setOrigin(0.5, 1).setDepth(footDepth(y + 2)), fire = st.prop === "firevent";
-      x += 18;
+      const beside = st.sprite ? 18 : 0; // (with a person or beast there, the place stands beside them; alone, the place is the spot)
+      const im = this.add.image(x - beside, y + 2, st.prop).setOrigin(0.5, 1).setDepth(footDepth(y + 2)), fire = st.prop === "firevent";
+      x += beside;
       if (st.prop === "cleft_dead" || fire) { const breathe = this.time.addEvent({ delay: fire ? 260 : 420, loop: true, callback: () => {
         if (!im.active) { breathe.remove(); return; }
         const p = this.add.rectangle(im.x + Math.round(Math.random() * 6 - 3), im.y - 14, 1, fire ? 1 : 2, fire ? (Math.random() < 0.5 ? 0xffc040 : 0xe86020) : 0xd8e4ee, fire ? 1 : 0.7).setDepth(im.depth + 1);
@@ -23997,7 +24018,8 @@ class UIScene extends Phaser.Scene {
       for (const t of [4, 8, 10]) for (const sgn of [1, -1]) g.fillStyle(0x8d877b).fillRect(mid + sgn * (t / 12) * (bw / 2), y + 11, 1, 3);
       const t = tierOf(f);
       root.add(this.add.text(bx + bw + 10, y, `${f >= 0 ? "+" : ""}${f}  ${TIER_WORDS[t]}`, { ...font, fontSize: "13px", color: f > 0 ? "#fbe39a" : f < 0 ? "#e09080" : "#8d877b" }));
-      if (f < 12) { const n = toNext(f, G.data.favorPts[god]); root.add(this.add.text(bx + bw + 10, y + 14, `${n} more for ${f + 1 >= 0 ? "+" : ""}${f + 1}`, { ...font, fontSize: "9px", color: "#8d877b" })); }
+      const jealous = jealousOf(god, (x) => G.favor(x));
+      if (f < 12 || jealous.length) { const n = f < 12 ? toNext(f, G.data.favorPts[god]) : 0; root.add(this.add.text(bx + bw + 10, y + 14, `${f < 12 ? `${n} more for ${f + 1 >= 0 ? "+" : ""}${f + 1}` : ""}${jealous.length ? `${f < 12 ? " · " : ""}falls ×${RIVAL_MULT} (${jealous.join(", ")})` : ""}`, { ...font, fontSize: "9px", color: jealous.length ? "#e09080" : "#8d877b" })); }
       // The power, when they approve of you enough.
       const px = x0 + 545;
       if (f >= 8) {
@@ -24010,7 +24032,8 @@ class UIScene extends Phaser.Scene {
         root.add(this.add.text(px, y + 1, f <= -4 ? `troubles in ${d.domain.split(",")[0]}` : gname ? `grace: ${gname}` : f !== 0 ? d.passive.split(";")[0] : "", { ...font, fontSize: "11px", color: f !== 0 ? "#c9c0a8" : "#8d877b", wordWrap: { width: 270 } }).setMaxLines(1));
       }
       const gr = GRACES[god], graceLine = gr ? `\nGraces: at +4, ${gr.at4.name}${f >= 4 ? " (yours)" : ""}: ${gr.at4.desc}  At +7, ${gr.at7.name}${f >= 7 ? " (yours)" : ""}: ${gr.at7.desc}` : "";
-      nm.setInteractive({ useHandCursor: true }).on("pointerover", () => detail.setText(`${UIScene.standing(god)}\nDomain: ${d.domain}.${graceLine}`));
+      const rv = rivalsOf(god), rivalLine = rv.length ? `\nRivals: ${rv.join(", ")}. While you stand at +${RIVAL_AT} or more with a rival, ${poss(god)} favor falls ${RIVAL_MULT === 2 ? "twice" : `${RIVAL_MULT} times`} as fast.${jealous.length ? ` (It does now: ${jealous.join(" and ")}.)` : ""}` : "";
+      nm.setInteractive({ useHandCursor: true }).on("pointerover", () => detail.setText(`${UIScene.standing(god)}\nDomain: ${d.domain}.${graceLine}${rivalLine}`));
     });
     root.add(detail);
     root.add(this.add.text(x0 + 20, y0 + h - 140, currencyLine("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
