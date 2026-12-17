@@ -7989,6 +7989,25 @@ abstract class PlayScene extends Phaser.Scene {
    * A trader's fine things: a few pieces, the same till they change (key), bought for silver. Bought ones are gone
    * from that trader's table (G.data.fineSold).
    */
+  /**
+   * A merchant's house (Dec 17), in a village or a living citadel: fine things from far away (two, three for someone
+   * of renown), three rare goods, both changing each month; and they buy, as the traveling merchant does.
+   */
+  merchantShop(name: string, place: string, key: string, seed: number, said?: string) {
+    const u = ui(this), mk = G.data.year * 12 + G.data.month, sd = (seed ^ Math.imul(mk + 1, 7919)) >>> 0, r = rng(sd);
+    const pool = MERCHANT_RARE.filter((id) => ITEMS[id]).sort(() => r() - 0.5).slice(0, 3);
+    const sold = ((G.data.fineSold ??= {})[`${key}:${mk}:goods`] ??= []);
+    const opts: { label: string; fn: () => void }[] = [
+      { label: "Look over their fine things", fn: () => this.fineShop(`${poss(name)} fine things`, `${place} · a merchant's house`, `${key}:${mk}`, [...finePicks("merchant", sd, 1 + (renownTier(G) >= 3 ? 1 : 0)), ...finePicks("caravan", (sd * 3 + 11) >>> 0, 1)], `${name} unwraps them one by one on a cloth on the table. "Came up from the coast this month. You won't see their like again soon."`) },
+      ...pool.filter((id) => !sold.includes(id)).map((id) => { const price = charmBuy(Math.round((ITEMS[id].value ?? 20) * 1.6)); return { label: `${ITEMS[id].name}: ${money(price)}`, fn: () => {
+        if (G.data.silver < price) { this.merchantShop(name, place, key, seed, `"${money(price)}. I don't give credit to strangers."`); return; }
+        G.data.silver -= price; sold.push(id); G.addOrDrop(id, 1); G.practice("mercantile", 1);
+        this.merchantShop(name, place, key, seed, `It's yours: ${ITEMS[id].name.toLowerCase()}. (−${money(price)})`);
+      } }; }),
+      { label: "Sell to them", fn: () => u.openTrader("merchant", name, "a merchant", `"Let's see what you've got. I pay in good silver, and I know what things are worth, so don't try me."`) },
+    ];
+    u.showTalk(name, `${place} · a merchant's house`, said ?? pick([`The house of ${name} smells of cedar and strange spices; there are bales in the corners with foreign marks on them. "Come in. You've a buyer's look."`, `${name} looks up from a tally of knotted cords. "A customer! Sit. Wine? I've things here from across the sea."`, `Jars from Crete, a bale of Tyrian purple, a box of amber from the far north: ${name} trades in everything that comes over the sea. "What are you after?"`]), opts);
+  }
   fineShop(title: string, sub: string, key: string, picks: string[], said = "") {
     const u = ui(this), sold = ((G.data.fineSold ??= {})[key] ??= []), left = picks.filter((id) => !sold.includes(id));
     const opts = left.map((id, i) => { const price = charmBuy(ITEMS[id].value ?? 50); return { label: `${ITEMS[id].name} (${i + 1}): ${money(price)}`, fn: () => {
@@ -11854,6 +11873,8 @@ function sideGates(wx: number, wy: number, side: Side): number[] {
 const HOME_RING = new Set(["1,0", "-1,0", "0,-1", "1,1", "-1,1", "0,2"]);
 /** No sea within this many stadia of home (counted from the farm or the village, whichever is nearer): the home country is all dry land, so no shore runs into it. */
 const DRY_HOME = 3;
+/** What a merchant's house may have of the rare things that come by sea (three of them a month). */
+const MERCHANT_RARE = ["Amber", "Pearl", "Coral", "Electrum", "NativeSilver", "GoldDust", "Murex", "PurpleCloth", "SaffronCloth", "Crystal", "Lodestone", "Saffron"];
 /** How many rivers a world has (rivers.ts, regions.ts). */
 const RIVERS = 11;
 const dryHome = (x: number, y: number) => Math.max(Math.abs(x), Math.min(Math.abs(y), Math.abs(y - 1))) <= DRY_HOME;
@@ -15956,6 +15977,11 @@ class WildScene extends PlayScene {
         this.passerTarget(w, { kind: "townsfolk", place: s.name, king: s.king, god: s.god, trade: trade.name });
       }
       void w;
+      if (i % 17 === 5) { // a merchant's house: amphorae and sacks at the door, fine things within
+        this.add.image(door[0] - 18, door[1] + 2, "v_amphorae").setOrigin(0.5, 1).setDepth(footDepth(door[1] + 2)); this.add.image(door[0] + 20, door[1] + 2, "v_sacks").setOrigin(0.5, 1).setDepth(footDepth(door[1] + 2));
+        this.targets.push({ x: door[0], y: door[1] - 6, label: `The house of ${people[0]}, the merchant`, act: () => (G.isDay ? this.merchantShop(people[0], s.name, `city:${s.name}:merchant${i}`, (s.seed ^ (i * 977)) >>> 0) : G.say(`${poss(people[0])} door stays barred, and there's a dog behind it. It's night in ${s.name}.`)) });
+        return;
+      }
       this.targets.push({ x: door[0], y: door[1] - 6, label: `Knock at ${poss(people[0])} door`, act: () => (G.isDay ? this.hamletHouse(people[0], trade, place) : G.say(`${poss(people[0])} door stays barred. It's night in ${s.name}.`)) });
     });
     // The palace and its court.
@@ -16158,9 +16184,10 @@ class WildScene extends PlayScene {
       this.add.image(hx, hy, `cottage${(hm.seed + i) % 3}`).setOrigin(0, 0).setDepth(standDepth(hy + 40)); this.solidAt(hx + 24, hy + 30, 44, 20);
       if (this.ambience) (this.ambience.o.chimneys ??= []).push([hx + 36, hy + 4]);
       const door: [number, number] = [hx + 24, hy + 48];
-      const shop = i === 0, trade = trades[i % trades.length];
+      const shop = i === 0, merchant = i === 1 && (hm.seed >>> 3) % 4 !== 0, trade = trades[i % trades.length]; // (three villages in four have a merchant)
       if (shop) this.add.image(hx + 10, hy + 44, "vine", 1).setOrigin(0.5, 1).setDepth(footDepth(hy + 44));
-      const n = shop ? 1 : 1 + Math.floor(r() * 3), people: string[] = [];
+      if (merchant) { this.add.image(hx + 6, hy + 50, "v_amphorae").setOrigin(0.5, 1).setDepth(footDepth(hy + 50)); this.add.image(hx + 44, hy + 50, "v_sacks").setOrigin(0.5, 1).setDepth(footDepth(hy + 50)); }
+      const n = shop || merchant ? 1 : 1 + Math.floor(r() * 3), people: string[] = [];
       for (let k = 0; k < n; k++) {
         const f = makeFolk(rng((hm.seed ^ (i * 97 + k * 13)) >>> 0), `${hm.id}h${i}m${k}`, k === 2 ? "child" : r() < 0.15 ? "elder" : "adult", r() < 0.5, used);
         const spot: [number, number] = [(16 + r() * 8) * TILE, (12 + r() * 4) * TILE + 8];
@@ -16169,8 +16196,8 @@ class WildScene extends PlayScene {
         this.passerTarget(w, { kind: "hamlet", place: hm.name, trade: shop ? undefined : trade.name });
       }
       const fam = people[0];
-      this.targets.push({ x: door[0], y: door[1] - 2, get label() { return !G.isDay && SNEAK.on ? `Break into ${poss(fam)} house` : shop ? `The wine-shop of ${fam}` : `Knock at ${poss(fam)} door`; },
-        act: () => (!G.isDay && SNEAK.on ? this.breakIn({ key: `hamlet:${this.key}:${fam}`, kind: "village", title: `${poss(fam)} house`, owner: "they" }) : this.shunnedHere(fam) ? undefined : shop ? this.hamletShop(fam) : this.hamletHouse(fam, trade)) });
+      this.targets.push({ x: door[0], y: door[1] - 2, get label() { return !G.isDay && SNEAK.on ? `Break into ${poss(fam)} house` : shop ? `The wine-shop of ${fam}` : merchant ? `The house of ${fam}, the merchant` : `Knock at ${poss(fam)} door`; },
+        act: () => (!G.isDay && SNEAK.on ? this.breakIn({ key: `hamlet:${this.key}:${fam}`, kind: "village", title: `${poss(fam)} house`, owner: "they" }) : this.shunnedHere(fam) ? undefined : shop ? this.hamletShop(fam) : merchant ? this.merchantShop(fam, hm.name, `hamlet:${hm.id}:merchant`, hm.seed) : this.hamletHouse(fam, trade)) });
     });
     this.targets.push({ x: ax, y: ay - 4, label: `The shrine of ${hm.name}`, act: () => ui(this).openAltar("shrine") });
     this.targets.push({ x: wx0 - 30, y: wy0 - 4, label: "Draw water at the well", act: () => { G.addFatigue(-4); if (G.count("Waterskin") > 0) G.data.skin = 4; G.say(`You draw a bucket from the well of ${hm.name} and drink. Cold and good. (Energy +4${G.count("Waterskin") > 0 ? "; your waterskin filled" : ""})`); } });
