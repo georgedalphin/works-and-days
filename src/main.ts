@@ -9500,7 +9500,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed }); // for the tests
+  Object.assign(window, { LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -22574,7 +22574,8 @@ class UIScene extends Phaser.Scene {
   /** Is what he asked for done? */
   tirReady() { const t = G.data.tir, st = TIRESIAS[t.step]; return !!st && t.said === t.step && st.check(this.tirCtx())[0]; }
   /** Will he ask for the next thing yet? The first few come at once; after that, one a day. */
-  tirCanAsk() { const t = G.data.tir; return !!TIRESIAS[t.step] && t.said !== t.step && (t.step < 3 || t.doneDay < G.dayNumber); }
+  /** (Dec 17, George: no day between his asks; the quest goes at the player's pace.) */
+  tirCanAsk() { const t = G.data.tir; return !!TIRESIAS[t.step] && t.said !== t.step; }
   /** Fix the place he sends you to, and say where it is from your farm. */
   tirWhere(kind: "tirShrine" | "tirGrave" | "cave"): string {
     const a = G.data.anchors;
@@ -22614,7 +22615,7 @@ class UIScene extends Phaser.Scene {
         const got = step.reward(G);
         t.step++; t.doneDay = today; t.base = {}; G.merit(4, "your kindness to a blind old man", "Zeus");
         SOUND.sfx("find");
-        const next = TIRESIAS[t.step] ? (this.tirCanAsk() ? "" : "\n\nHe settles back against the warm stone. \"Enough for one day. Come and see me tomorrow.\"") : "";
+        const next = "";
         this.talkTiresias(`${step.thanks}\n\n(${got}.)${next}`);
       } });
       else opts.push({ label: `About what you asked: ${step.title.toLowerCase()}`, fn: () => this.talkTiresias(`${step.ask.replace("{where}", step.anchor ? this.tirWhere(step.anchor) : "")}\n\n(${step.how} So far: ${prog}.)`) });
@@ -22642,7 +22643,7 @@ class UIScene extends Phaser.Scene {
       this.talkTiresias(`He tilts his head as if listening to birds you can't hear. "${TIR_WEATHER[G.data.nextWeather ?? "clear"]}"`);
     } });
     const line = said ?? (!step ? `"${TIR_CALLS.done[today % TIR_CALLS.done.length]}" He turns his blind face to the sun.`
-      : t.said === t.step ? `"Well? Have you done what I asked?"` : this.tirCanAsk() ? `"Ah, you. Sit, sit. I've been thinking of something you could do for an old man."` : `He's dozing in the sun. "Mm? Tomorrow, child. Come tomorrow."`);
+      : t.said === t.step ? `"Well? Have you done what I asked?"` : `"Ah, you. Sit, sit. I've been thinking of something you could do for an old man."`);
     this.showTalk("Tiresias", sub, line, opts, "tiresias");
   }
   /** He asks for the next thing on his list. */
