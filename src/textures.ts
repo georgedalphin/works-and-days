@@ -2906,7 +2906,7 @@ export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
  * eyes wide-set; 2 wide-set with a strip of forehead (the hair a row higher, facing you); 3 wide-set a row lower, under
  * a brow of skin; 4 wide-set with a mouth; 5 eyes two pixels tall.
  */
-export let EYE_STYLE = 0;
+export let EYE_STYLE = 2; // (George chose the forehead, Dec 17)
 export function setEyeStyle(n: number) { EYE_STYLE = n; }
 export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -2954,7 +2954,8 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
         if (ak === "armor" && a2 !== "#b0412f" && !side) p(f === 3 ? 6 : 9, 6, 1, 3, a2); // the jerkin's lacing
       }
       p(5, 9, 6, 1, gArmor?.look.kind === "bronze" ? gArmor.look.col2! : belt);
-      p(6, 1, 4, 5, look.skin); p(6, 1, 4, EYE_STYLE === 2 && f === 0 ? 1 : 2, look.hair);
+      p(6, 1, 4, 5, look.skin); p(6, 1, 4, EYE_STYLE === 2 && f !== 3 ? 1 : 2, look.hair);
+      if (EYE_STYLE === 2 && side) p(6, 2, 2, 1, look.hair); // in profile, the hair falls behind; the forehead's bare
       if (f === 3) p(6, 1, 4, 4, look.hair);
       if (ex.long) { if (f === 3) p(5, 1, 6, 6, look.hair); else if (side) p(5, 1, 1, 6, look.hair); else { p(5, 2, 1, 5, look.hair); p(10, 2, 1, 5, look.hair); } }
       if (ex.beard && f !== 3) { if (side) p(8, 5, 2, 1, look.hair); else p(6, 5, 4, 1, look.hair); }
@@ -2968,7 +2969,10 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
           p(6 + Math.max(0, sh), ey, 1, eh, eye); p(9 + Math.min(0, sh), ey, 1, eh, eye);
           if (ES === 4 && !ex.beard) p(7, 5, 2, 1, lip);
         }
-      } else if (side) { p(pose === 6 ? 8 : 9, ey, 1, eh, eye); if (ES === 4 && !ex.beard) p(9, 5, 1, 1, lip); }
+      } else if (side) {
+        p(pose === 6 ? 8 : 9, ey, 1, eh, eye); if (ES === 4 && !ex.beard) p(9, 5, 1, 1, lip);
+        if (ES >= 1 && !ex.veil) p(10, ey + 1, 1, 1, look.skin); // a nose, standing out from the face: this is the front of the head
+      }
       // Headgear.
       if (gHead && gHead.look.kind !== "petasos") {
         const hk = gHead.look.kind, h1 = gHead.look.col!, h2 = gHead.look.col2 ?? h1;
