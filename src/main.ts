@@ -2141,6 +2141,22 @@ abstract class PlayScene extends Phaser.Scene {
   }
   sundials: Phaser.GameObjects.Image[] = []; sundialT = 0;
   /** The gnomon's shadow tells the hour to the quarter. */
+  /** Kronos' gnomon (Dec 17, George): where days pass in routine (Chronos) and months go by (Aion), no longer the bed. */
+  gnomonMenu() {
+    const u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    if (chronosOpen()) opts.push({ label: "Pass days in routine (Chronos)", fn: () => { u.closeTalk(); u.openChronos(this); } });
+    if (chronosOpen() && aionOpen(G)) opts.push({ label: "Let a month go by (Aion)", fn: () => { u.closeTalk(); u.openAion(this); } });
+    opts.push({ label: "Leave it", fn: () => u.closeTalk() });
+    u.showTalk("Kronos' gnomon", "the measure of time", `The tall stone throws its shadow across the stepped base. Kronos ate his children to keep time from moving past him; here you ask him to let it run.${chronosOpen() ? "\n\nPass days in routine: the work you know how to do, as much as your Essence allows each day." + (aionOpen(G) ? " Or let a whole month go by in long work." : "\n\n(Live here a month, and you may let whole months go by.)") : "\n\n(Live here a week first: then days may pass in routine.)"}`, opts);
+  }
+  /** The herm of Hermes on your farm: having it opens Hermes' road on the map (favor +6, once a day); here, a shortcut to it. */
+  hermMenu() {
+    const u = ui(this);
+    if (G.favor("Hermes") < 6) { G.say("The marble face is only marble today. Hermes' favor (+6) is what opens his road."); return; }
+    if (G.data.hermDay === G.dayNumber) { G.say("Hermes has carried you once today already."); return; }
+    if (!Object.keys(G.data.herms ?? {}).length) { G.say("You have seen no herm out in the world yet for the god's road to reach."); return; }
+    u.openMap(true);
+  }
   readSundial() {
     const c = G.data.clock, day = G.daylight;
     if (!G.isDay) { G.say("No shadow falls on the dial: the sun is down. The sundial keeps the day's hours, not the night's."); return; }
@@ -2177,6 +2193,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : "The chest") };
+    else if (p.id === "KronosGnomon") o.t = { ...o.t, label: "Kronos' gnomon", act: () => sc.gnomonMenu() };
+    else if (p.id === "HermesHerm") o.t = { ...o.t, label: "The herm of Hermes", act: () => sc.hermMenu() };
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "Read the sundial", act: () => sc.readSundial() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
@@ -11816,10 +11834,8 @@ class HouseScene extends PlayScene {
     const rec = Math.min(G.data.fatigue, hours * 12);
     const early = G.isDay && G.data.clock < G.daylight - 2 ? "\nIt is still day: the rest of today will pass, and only the night's sleep counts." : "";
     const u = ui(this), opts = [{ label: "Sleep until dawn", fn: () => { u.closeTalk(); u.sleep(this, false); } }];
-    if (chronosOpen()) opts.push({ label: "Pass days in routine (Chronos)", fn: () => { u.closeTalk(); u.openChronos(this); } });
-    if (chronosOpen() && aionOpen(G)) opts.push({ label: "Let a month go by (Aion)", fn: () => { u.closeTalk(); u.openAion(this); } });
-    opts.push({ label: "Not yet", fn: () => u.closeTalk() });
-    u.showTalk("Your bed", G.isDay ? "the day still going" : "the night", `Sleep until dawn?${early}\n\nAbout ${hours.toFixed(1)} hours of real sleep, which would restore ${Math.round(rec)} Energy.${chronosOpen() ? "\n\nOr let days pass in routine: the work you know how to do, as much as your Essence allows each day." : "\n\n(Live here a week, and you can let days pass in routine.)"}`, opts);
+    opts.push({ label: "Not yet", fn: () => u.closeTalk() }); // (days and months in routine: at Kronos' gnomon now)
+    u.showTalk("Your bed", G.isDay ? "the day still going" : "the night", `Sleep until dawn?${early}\n\nAbout ${hours.toFixed(1)} hours of real sleep, which would restore ${Math.round(rec)} Energy.`, opts);
   }
 
   tendHearth() {
@@ -24534,11 +24550,12 @@ class UIScene extends Phaser.Scene {
     this.craft?.destroy();
     // Each recipe's lines wrap to the window, and its row grows to fit them: measure them all first.
     const made = list.map((r) => {
-      const ok = needsOf(r).every(([id, n]) => this.haveNear(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
+      const favorOk = !r.favor || G.favor(r.favor[0]) >= r.favor[1];
+      const ok = favorOk && needsOf(r).every(([id, n]) => this.haveNear(id) >= n) && (!r.upgrade || G.count(r.out) > 0);
       const need = needsOf(r).map(([id, n]) => `${n} ${ITEMS[id].name} (${G.count(id)}${this.inChests(id) ? ` + ${this.inChests(id)} in chests` : ""})`).join(", ") + (r.upgrade ? ` + your ${ITEMS[r.out].name.toLowerCase()}` : "");
       const label = r.label ?? (r.upgrade ? toolName(r.out, r.upgrade, ITEMS[r.out].name) : ITEMS[r.out].name);
       const t = this.add.text(64, 0, `${label}${r.qty > 1 ? ` × ${r.qty}` : ""}  ←  ${need}`, { ...font, fontSize: "15px", color: ok ? "#f2e6c9" : "#8d877b", wordWrap: { width: textW } });
-      const dsc = this.add.text(64, 0, r.desc + (r.quality ? " ★" : ""), { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: textW } });
+      const dsc = this.add.text(64, 0, r.desc + (r.quality ? " ★" : "") + (r.favor && !favorOk ? `  (${poss(r.favor[0])} favor +${r.favor[1]} needed; you have ${G.favor(r.favor[0]) >= 0 ? "+" : ""}${G.favor(r.favor[0])})` : "") + (r.hard ? `  (hard work: Techne −${r.hard})` : ""), { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: textW } });
       return { r, ok, t, dsc, h: Math.max(50, t.height + dsc.height + 12) };
     });
     const total = made.reduce((n, m) => n + m.h, 0);
@@ -24646,11 +24663,12 @@ class UIScene extends Phaser.Scene {
   }
   makeRecipe(r: (typeof RECIPES)[number]) {
     if (r.mend) { this.mendThing(r); return; }
+    if (r.favor && G.favor(r.favor[0]) < r.favor[1]) { G.say(`${ITEMS[r.out].name}: only one ${r.favor[0]} favors (+${r.favor[1]}) may make this.`); return; }
     const heavy = r.at && r.at !== "hand";
     if (labor(heavy ? EFFORT.station : EFFORT.hand, heavy ? 2 : 1, "Techne") === null) return;
     // Clumsy hands spoil the work: a d12 over Techne + 7 (Hephaestus' favor helps). Half the stuff is wasted, rounded down; nothing made.
     const xid = craftEx(r, (id) => !!WEAR[id], (id) => id in MELEE || WEAPONS.includes(id)), xl = xid ? G.ex(xid) : 0;
-    const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus") + Math.floor(xl / 2)), need = skill + 7 + xl - Math.floor(xl / 2) - wk(), roll = (globalThis as { CRAFT_ROLL?: number }).CRAFT_ROLL ?? d12(); // (tests can fix CRAFT_ROLL)
+    const skill = Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus") + Math.floor(xl / 2)), need = skill + 7 + xl - Math.floor(xl / 2) - wk() - (r.hard ?? 0), roll = (globalThis as { CRAFT_ROLL?: number }).CRAFT_ROLL ?? d12(); // (tests can fix CRAFT_ROLL)
     if (!r.dye) {
       if (roll > need && !(globalThis as { CRAFT_SURE?: boolean }).CRAFT_SURE) { // (tests set CRAFT_SURE)
         const lost: string[] = [];
@@ -25450,7 +25468,7 @@ class UIScene extends Phaser.Scene {
   /** The map: every screen you've walked, by its land, with the places you've found, your farm, and where you are. */
   mapPanel?: Phaser.GameObjects.Container;
   /**
-   * Hermes' road (Hermes +6, once a day): from wherever you stand outdoors to a herm you've seen, for half the Energy
+   * Hermes' road (Hermes +6, once a day, and a herm of Hermes built on your farm: Dec 17): from wherever you stand outdoors to a herm you've seen, for half the Energy
    * and half the hours the walk would have cost you (some 1.3 times the straight way, at your own pace).
    */
   mapCell?: (gx: number, gy: number) => number[];
@@ -25469,7 +25487,7 @@ class UIScene extends Phaser.Scene {
       G.data.wx = gx; G.data.wy = gy; G.data.entry = "S"; G.data.scene = "Wild"; sc.leaving = false; sc.goTo("Wild");
     });
   }
-  openMap() {
+  openMap(road = false) {
     if (this.mapPanel || this.dialog) return;
     if (this.inv) this.toggleInventory(); this.closeTalk();
     this.modal = true;
@@ -25637,14 +25655,16 @@ class UIScene extends Phaser.Scene {
     const onDown = (p: Phaser.Input.Pointer) => { if (p.rightButtonDown()) { close(); return; } drag = { x: p.x, y: p.y, lx: layer.x, ly: layer.y, moved: false }; };
     const onMove = (p: Phaser.Input.Pointer) => { if (!drag || !p.isDown) return; if (Math.hypot(p.x - drag.x, p.y - drag.y) > 5) drag.moved = true; if (drag.moved && pans) setPan(drag.lx + p.x - drag.x, drag.ly + p.y - drag.y); };
     // Hermes' road (favor 6 or more, once a day): a click on a herm you've seen carries you there.
-    const herms = G.data.herms ?? {}, hermOk = G.favor("Hermes") >= 6, hermToday = G.data.hermDay === G.dayNumber;
+    // (Dec 17, George: the road starts from the map, but only once you've built a herm of Hermes on your farm, and while he favors you)
+    const ownHerm = G.data.placed.some((p) => p.id === "HermesHerm"), herms = G.data.herms ?? {}, hermOk = ownHerm && G.favor("Hermes") >= 6, hermToday = G.data.hermDay === G.dayNumber;
+    void road;
     for (const k of Object.keys(herms)) {
       const [hx, hy] = k.split(",").map(Number); if (!cells.has(k)) continue;
       const [px0, py0] = at(hx, hy), s2 = Math.max(4, Math.round(c / 5));
       const hg = this.add.graphics(); layer.add(hg);
       hg.fillStyle(0x2a1a10, 1).fillRect(px0 + c - s2 - 3, py0 + 2, s2 + 2, s2 * 2 + 2).fillStyle(hermOk && !hermToday ? 0xf2c14e : 0xd8d0c0, 1).fillRect(px0 + c - s2 - 2, py0 + 3, s2, s2 * 2); // a little pillar
     }
-    if (Object.keys(herms).length) root.add(this.add.text(x0 + w - 20, y0 + h - 36, hermOk ? (hermToday ? "Hermes has carried you once today." : "Hermes' road: click a herm (gold) to go there.") : "Herms you've seen are marked.", { ...font, fontSize: "12px", color: hermOk && !hermToday ? "#f2c14e" : "#c9b48f" }).setOrigin(1, 0));
+    if (Object.keys(herms).length) root.add(this.add.text(x0 + w - 20, y0 + h - 36, hermOk ? (hermToday ? "Hermes has carried you once today." : "Hermes' road: click a herm (gold) to go there.") : G.favor("Hermes") >= 6 ? "Herms you've seen are marked. Build a herm of Hermes on your farm, and his road opens." : ownHerm ? "Herms you've seen are marked. Hermes' road opens again at his favor +6." : "Herms you've seen are marked.", { ...font, fontSize: "12px", color: hermOk && !hermToday ? "#f2c14e" : "#c9b48f" }).setOrigin(1, 0));
     this.mapCell = (gx: number, gy: number) => { const [px1, py1] = at(gx, gy); return [layer.x + px1 + c / 2, layer.y + py1 + c / 2]; }; // (where a square is on screen: for tests)
     const hermAt = (p: Phaser.Input.Pointer) => {
       const gx = minX + Math.floor((p.x - layer.x - ox) / c), gy = minY + Math.floor((p.y - layer.y - oy) / c), k = `${gx},${gy}`;

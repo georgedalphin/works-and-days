@@ -183,6 +183,8 @@ export const ITEMS: Record<string, ItemDef> = {
   Workbench: { id: "Workbench", value: 20, name: "Workbench", greek: "ergasterion", kind: "place", desc: "A stout bench for joinery. Place it on your homestead and use it to make larger things." },
   Beehive: { id: "Beehive", value: 30, name: "Beehive", greek: "simblos", kind: "place", desc: "A woven skep daubed with clay, on a flat stone. Set it on your land, then hive a swarm in it. Swarms are caught only in spring: at a bee tree in the wild, when your own bees swarm, or bought from a beekeeper. Bring a basket, and smoke." },
   BeeSwarm: { id: "BeeSwarm", name: "Swarm of bees", greek: "hesmos", kind: "find", desc: "A swarm clustered in your basket, humming. Hive it in an empty beehive today, or it will be gone by morning." },
+  KronosGnomon: { id: "KronosGnomon", value: 160, name: "Kronos' gnomon", greek: "gnomon Kronou", kind: "place", desc: "A tall stone pointer on a stepped base, banded with black obsidian: Kronos' own measure of time. Set it on your land; by it you can pass days in routine (Chronos) and let whole months go by (Aion)." },
+  HermesHerm: { id: "HermesHerm", value: 220, name: "Herm of Hermes", greek: "hermes", kind: "place", desc: "A herm of white marble, the god's bearded head on a square pillar. Set it on your farm: while Hermes favors you (+6), his road is open to you on your map, once a day, to any herm you've seen." },
   Sundial: { id: "Sundial", value: 24, name: "Sundial", greek: "gnomon", kind: "place", desc: "A dressed stone dial with a bronze gnomon. Set it in the sun on your homestead: its shadow tells the hour to the quarter, and the time left till sunset." },
   Kiln: { id: "Kiln", value: 30, name: "Kiln", greek: "kaminos", kind: "place", desc: "A beehive of clay and stone for firing pots. Place it on your homestead." },
   Loom: { id: "Loom", value: 25, name: "Loom", greek: "histos", kind: "place", desc: "An upright warp-weighted loom, Athena's gift. Place it on your homestead." },
@@ -521,7 +523,9 @@ export const STATION_NAME: Record<Station, string> = { hand: "Handwork", workben
 /** A recipe. `upgrade` raises a tool you carry to that level instead of making a new thing. */
 export const RECIPES: { out: string; qty: number; needs: [string, number][]; desc: string; at?: Station; quality?: boolean; upgrade?: number;
   /** A dye vat row that colors something you wear (out is the garment), with its own label. */ dye?: string; label?: string;
-  /** A row that mends something worn (wear.ts): a pack slot, or a place you wear things. */ mend?: { i?: number; worn?: string } }[] = [
+  /** A row that mends something worn (wear.ts): a pack slot, or a place you wear things. */ mend?: { i?: number; worn?: string };
+  /** A god's favor this needs before you can make it (e.g. Hermes 6). */ favor?: [string, number];
+  /** How much harder than usual the crafting roll is (subtracted from what the d12 must beat). */ hard?: number }[] = [
   { out: "Arrow", qty: 4, needs: [["Wood", 1], ["Stone", 1]], desc: "Shafts from wood, points knapped from stone." },
   { out: "bow", qty: 1, needs: [["Wood", 4], ["Fiber", 3]], desc: "A hunting bow of seasoned wood, strung with twisted fiber." },
   { out: "Arrow", qty: 6, needs: [["Wood", 1], ["Obsidian", 1]], desc: "Obsidian points: keener, and more of them." },
@@ -530,6 +534,8 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "Snare", qty: 1, needs: [["Fiber", 2], ["Wood", 1]], desc: "A noose on a bent stick. Set it, and check it after a night." },
   { out: "Garland", qty: 1, needs: [["Flowers", 3], ["Fiber", 1]], desc: "Wildflowers woven on a cord: a gift, or an offering." },
   { out: "Beehive", qty: 1, needs: [["Fiber", 8], ["Clay", 6], ["Wax", 2], ["Wood", 2]], at: "workbench", desc: "A skep of woven fiber, daubed with clay, the inside rubbed with wax to call the bees. It stands empty until you hive a swarm in it." },
+  { out: "KronosGnomon", qty: 1, needs: [["Stone", 40], ["Obsidian", 12]], at: "workbench", desc: "Dress and stack the stone, set the obsidian bands: a gnomon for Kronos. By it, days and months may pass in routine." },
+  { out: "HermesHerm", qty: 1, needs: [["Marble", 16], ["NativeSilver", 2]], at: "workbench", favor: ["Hermes", 6], hard: 4, desc: "Carve the god's head and his pillar from white marble: exacting work, easily spoiled. Only for one Hermes favors (+6). Built, it opens his road on your map." },
   { out: "Sundial", qty: 1, needs: [["Stone", 8], ["Copper", 2]], at: "workbench", desc: "A stone dial and a bronze gnomon: set it on your land, and read the hour by its shadow." },
   { out: "Campfire", qty: 1, needs: [["Fiber", 12], ["Stone", 4]], desc: "Kindling and a ring of stones: sleep out wherever you are (half the rest of a bed)." },
   { out: "Workbench", qty: 1, needs: [["Wood", 8], ["Stone", 2]], desc: "The first station: place it on your homestead to make larger things." },

@@ -485,6 +485,23 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   // The consecrated forge: a dressed-stone hearth with a bronze lip, the god's tongs hung over a brighter fire, horns of
   // consecration at its back corners, a libation bowl at its foot.
+  // Kronos' gnomon (Dec 17): a tall stone pointer, banded with obsidian, on a stepped base with a dial's hour-lines.
+  canvasTex(scene, "pl_KronosGnomon", 28, 48, (c) => {
+    px(c, 1, 45, 26, 3, "rgba(0,0,0,0.25)");
+    px(c, 1, 40, 26, 6, "#9a948a"); px(c, 1, 40, 26, 1, "#bdb5a3"); px(c, 4, 36, 20, 5, "#aaa496"); px(c, 4, 36, 20, 1, "#c8c0ae");
+    for (const x of [3, 7, 11, 16, 20, 24]) px(c, x, 42, 1, 3, "#6a645a"); // the hour-lines
+    px(c, 10, 6, 8, 31, "#b8b2a4"); px(c, 10, 6, 2, 31, "#d4ccba"); px(c, 17, 6, 1, 31, "#8a8478"); px(c, 11, 3, 6, 3, "#c8c0ae"); px(c, 13, 1, 2, 2, "#d4ccba");
+    for (const y of [10, 19, 28]) { px(c, 10, y, 8, 3, "#1a1418"); px(c, 11, y, 3, 1, "#4a4450"); } // the obsidian bands
+    px(c, 18, 38, 8, 2, "rgba(0,0,0,0.3)"); // its shadow across the base
+  });
+  // The herm of Hermes (Dec 17): white marble, the bearded head on a square pillar, a garland at the neck.
+  canvasTex(scene, "pl_HermesHerm", 14, 32, (c) => {
+    px(c, 1, 29, 12, 3, "rgba(0,0,0,0.25)"); px(c, 2, 27, 10, 3, "#c8c2b4"); px(c, 2, 27, 10, 1, "#e4dfd2");
+    px(c, 4, 10, 6, 17, "#ece8de"); px(c, 4, 10, 1, 17, "#fffcf4"); px(c, 9, 10, 1, 17, "#bdb7aa");
+    px(c, 3, 14, 1, 3, "#d8d2c4"); px(c, 10, 14, 1, 3, "#d8d2c4"); // the stub arms
+    px(c, 4, 2, 6, 7, "#f2eee4"); px(c, 4, 1, 6, 2, "#d8d2c4"); px(c, 5, 4, 1, 1, "#5a5448"); px(c, 8, 4, 1, 1, "#5a5448"); px(c, 4, 6, 6, 3, "#d8d2c4"); px(c, 5, 8, 4, 1, "#c8c2b4"); // face and beard
+    px(c, 3, 9, 8, 1, "#4a8a3a"); px(c, 4, 10, 1, 1, "#c84a6a"); px(c, 8, 10, 1, 1, "#e8b030"); // the garland
+  });
   canvasTex(scene, "pl_HolyForge", 24, 24, (c) => {
     px(c, 1, 22, 22, 2, "rgba(0,0,0,0.25)");
     px(c, 2, 10, 18, 12, "#bdb5a3"); px(c, 2, 10, 18, 2, "#d8d0bc"); px(c, 2, 21, 18, 1, "#8a8478"); for (const x of [7, 13]) px(c, x, 12, 1, 9, "#a49c8a");
@@ -2456,7 +2473,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...THEFT_ICON_IDS, ...CHAMP_ICON_IDS, ...HERD_ICON_IDS, ...FINE_IDS, "Kestos", "HindHair", "EleusisEar", "ErosFletching", "AdonisAnemone", "BearRibbon", "PanReed", "KoreNarcissus", "FirstSeed", "SkyIronRing", "FennelStalk", "BridleRing", "SealWhisker", "HearthEmber", "LooseCord", "VeilPin", "OliveCutting", "SerpentRing", "ChousJug", "CharonObol", "HecateKey", "HeraldRibbon", "TwinStars", "HorsehairCrest", "LaurelLeaf", "AxeBlade", "KtesiosJar", "SmithTongs", "TritonShell", "Pomegranate", "BronzeOwl", "Plectrum", "Kantharos", "SandalStrap", "AresSpearhead", "ZeusFeather", "Tripod", "TortoiseShell", "PeacockFeather", "ShadeRing", "ShadeBones", "DrakonTeeth", "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "GoldCup", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
-  "Beehive", "BeeSwarm", "Workbench", "Kiln", "Loom", "Chest", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Beehive", "BeeSwarm", "KronosGnomon", "HermesHerm", "Workbench", "Kiln", "Loom", "Chest", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -2798,6 +2815,8 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Boat": px(c, o + 1, 6, 14, 5, "#7a5a33"); px(c, o, 5, 16, 2, "#9c7445"); px(c, o + 2, 7, 12, 2, "#4a3220"); px(c, o + 3, 2, 1, 5, "#c4a070"); px(c, o + 1, 12, 14, 1, "#3f7fa0"); break;
     case "Beehive": px(c, o + 3, 12, 10, 2, "#9a948a"); px(c, o + 4, 5, 8, 7, "#d9b25e"); px(c, o + 5, 3, 6, 2, "#d9b25e"); px(c, o + 7, 2, 2, 1, "#d9b25e"); for (const y of [5, 7, 9]) px(c, o + 4, y, 8, 1, "#b38f48"); px(c, o + 7, 10, 2, 2, "#3a2c22"); break;
     case "BeeSwarm": px(c, o + 3, 9, 10, 5, "#a0784a"); px(c, o + 4, 10, 8, 3, "#8a6440"); px(c, o + 5, 4, 6, 6, "#2e2214"); px(c, o + 6, 3, 4, 1, "#3a2c1a"); px(c, o + 6, 5, 1, 1, "#f2c14e"); px(c, o + 9, 7, 1, 1, "#f2c14e"); px(c, o + 3, 3, 1, 1, "#f2c14e"); px(c, o + 12, 5, 1, 1, "#f2c14e"); break;
+    case "KronosGnomon": px(c, o + 2, 12, 12, 3, "#9a948a"); px(c, o + 6, 2, 4, 10, "#c8c0ae"); px(c, o + 6, 4, 4, 1, "#1a1418"); px(c, o + 6, 8, 4, 1, "#1a1418"); px(c, o + 7, 1, 2, 1, "#d4ccba"); break;
+    case "HermesHerm": px(c, o + 6, 1, 4, 4, "#f2eee4"); px(c, o + 6, 4, 4, 2, "#d8d2c4"); px(c, o + 5, 6, 6, 1, "#4a8a3a"); px(c, o + 6, 7, 4, 7, "#ece8de"); px(c, o + 5, 14, 6, 2, "#c8c2b4"); break;
     case "Sundial": disc(c, o + 8, 8, 6, 4, "#d8d2c2"); px(c, o + 4, 11, 8, 3, "#8d877b"); px(c, o + 7, 3, 2, 6, "#b8823a"); pline(c, o + 8, 8, o + 3, 6, "#6a6458"); break;
     case "Campfire": for (const [x, y] of [[1, 12], [5, 13], [10, 13], [13, 11], [2, 9], [13, 8]] as [number, number][]) px(c, o + x, y, 3, 2, "#8a8780"); px(c, o + 6, 4, 5, 7, "#e0702a"); px(c, o + 7, 2, 3, 5, "#f2a03a"); px(c, o + 8, 6, 1, 3, "#fff3c0"); break;
     case "Press": px(c, o + 1, 10, 14, 5, "#a49e91"); px(c, o + 3, 11, 10, 2, "#7f7a70"); px(c, o + 2, 2, 2, 9, "#6b4a2b"); px(c, o, 4, 16, 2, "#8a5f35"); px(c, o + 6, 6, 4, 4, "#5e4026"); break;
