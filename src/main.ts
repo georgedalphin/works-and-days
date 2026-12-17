@@ -1,6 +1,7 @@
 import { theftOf, suspicion, raiseSus, shunned, shunWords, thiefSkill, cleanTheft, wrongedXenia, caught, hermesCap, purseOf, HOUSE_GOODS, GRAVE_GOODS, TEMPLE_GOODS, worthOf, BREAK_AGAIN, SUS_DOG, FELT_WEAR, FENCE_STOLEN, KNOWN_CHANCE, rustledLost } from "./theft";
 import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
+import { findEnclosures, SQUARES_PER_HEAD, type Enclosure } from "./pens";
 import { LORE_GODS, likesOf, knowsLike, learnLike, learnNot, knownGodFor, likeToTell, LIKE_SAID, seedGodLikes } from "./godlore";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
@@ -2152,6 +2153,30 @@ abstract class PlayScene extends Phaser.Scene {
   }
   sundials: Phaser.GameObjects.Image[] = []; sundialT = 0;
   /** The gnomon's shadow tells the hour to the quarter. */
+  /** Animals collide with gates; people don't. */
+  private _gates?: Phaser.Physics.Arcade.StaticGroup;
+  get gateBodies() { if (!this._gates || !this._gates.scene) this._gates = this.physics.add.staticGroup(); return this._gates; }
+  /** Something was set down or taken up (the farm works out its enclosures again). */
+  placedChanged(_id: string, _at?: [number, number]) { /* (FarmScene) */ }
+  /** Fodder and water, from a trough you built (the same stores as the pen's manger and trough). */
+  fillFodder() { (this as unknown as FarmScene).fillManger?.(); }
+  fillWater() { (this as unknown as FarmScene).fillTrough?.(); }
+  /** The horse barn: a horse kept at home lives in it; fiber left here brings a horse home from wherever you left it. */
+  barnMenu() {
+    const u = ui(this), out = G.data.beasts.filter((b) => b.kind === "steed" && b.wait), c = G.data.companion;
+    const petOut = c && /horse|pegasus/i.test(c.kind) && c.stay && c.stay.scene !== "Farm" ? c : null;
+    const lost = [...out.map((b) => b.name), ...(petOut ? [petOut.name] : [])];
+    const horses = G.data.beasts.filter((b) => b.kind === "steed").map((b) => b.name).concat(c && /horse|pegasus/i.test(c.kind) ? [c.name] : []);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (G.data.barnCall === G.dayNumber) opts.push({ label: "(The fiber is out. By morning.)", fn: () => u.closeTalk() });
+    else if (lost.length) opts.push({ label: `Leave fiber out for ${lost.join(" and ")} (3 fiber)`, fn: () => {
+      if (G.count("Fiber") < 3) { u.closeTalk(); G.say("You need 3 fiber to leave out."); return; }
+      G.removeItem("Fiber", 3); G.data.barnCall = G.dayNumber; u.closeTalk();
+      G.say(`You fork three bundles of fiber into the barn's rack and leave the door wide. Wherever ${lost.length > 1 ? "they are" : `${lost[0]} is`}, by morning ${lost.length > 1 ? "they'll" : "she'll"} have found the way home.`);
+    } });
+    opts.push({ label: "Leave it", fn: () => u.closeTalk() });
+    u.showTalk("The horse barn", "home for a horse", `Timber walls, a thatched roof, a rack for fodder and a wide door.${horses.length ? ` ${horses.join(" and ")} ${horses.length > 1 ? "live" : "lives"} here when at home.` : " No horse of yours yet."}${lost.length ? `\n\n${lost.join(" and ")} ${lost.length > 1 ? "are" : "is"} out in the world where you left ${lost.length > 1 ? "them" : "her"}. Leave fiber out tonight, and ${lost.length > 1 ? "they'll" : "she'll"} come home by morning.` : ""}`, opts);
+  }
   /** The gnomon (Dec 17, George: the sundial, with an obsidian pointer): it tells the hour, and by it days pass in routine
    *  (Chronos) and months go by (Aion), no longer from the bed. */
   gnomonMenu() {
@@ -2205,6 +2230,14 @@ abstract class PlayScene extends Phaser.Scene {
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : "The chest") };
+    else if (p.id === "Gate") { // you pass; the flock doesn't
+      if (o.body) { o.body.destroy(); o.body = undefined; }
+      const z = this.add.zone(cx, by - 8, 16, 14); this.physics.add.existing(z, true); this.gateBodies.add(z); o.body = z;
+      o.t = { ...o.t, label: "" };
+    }
+    else if (p.id === "FeedTrough") o.t = { ...o.t, get label() { return `Fill the feed trough with fodder (${G.data.manger}/${G.mangerMax})`; }, act: () => sc.fillFodder() };
+    else if (p.id === "WaterTrough") o.t = { ...o.t, get label() { return `Fill the water trough from your jar (${G.data.trough}/${G.troughMax})`; }, act: () => sc.fillWater() };
+    else if (p.id === "HorseBarn") o.t = { ...o.t, y: by - 6, label: "The horse barn", act: () => sc.barnMenu() };
     else if (p.id === "HermesHerm") o.t = { ...o.t, label: "The herm of Hermes", act: () => sc.hermMenu() };
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
@@ -2350,6 +2383,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.addItem(p.id, 1, p.q) > 0) { G.say("Your pack is full."); return; }
     if (p.id === "Fence") { this.objLayer()?.putTileAt(-1, p.x, p.y); this.refreshFences(); }
     if (this.seat?.o === o) this.standUp();
+    this.time.delayedCall(0, () => this.placedChanged(p.id, [p.x, p.y])); // (after it's gone from the list)
     if (this.seatFree === o) this.seatFree = undefined;
     o.img?.destroy(); o.body?.destroy(); (o as { glow?: Phaser.GameObjects.Image }).glow?.destroy();
     if (o.t) this.targets = this.targets.filter((t) => t !== o.t);
@@ -2370,7 +2404,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (STORAGE.has(held.id)) p.store = Array(held.id === "Shelves" ? SHELF_SIZE : CHEST_SIZE).fill(null);
     if (held.id === "Snare") p.set = G.dayNumber;
     if (held.id === "Campfire") p.fuel = G.absHour + CAMP_HOURS_PER_FIBER; // lit with one fiber's worth
-    G.data.placed.push(p); this.spawnPlaced(p); G.note(`place:${held.id}`);
+    G.data.placed.push(p); this.spawnPlaced(p); G.note(`place:${held.id}`); this.placedChanged(p.id, [p.x, p.y]);
     SOUND.sfx("pickup");
     const fd = furn(held.id);
     G.say(held.id === "Boat" ? "You push the boat into the shallows. Get in with E." : held.id === "Snare" ? "You set the snare along a run in the grass. Check it after a night." : held.id === "Tent" ? "You pitch the tent and lay the bedroll inside. Sleep in it (E) when night comes. (Strike it with the axe or mattock to strike camp.)" : held.id === "Fence" ? "You drive in a length of fence." : fd.wall ? `You hang the ${name} on the wall. (Strike it with the axe or mattock to take it down.)` : fd.flat ? `You lay the ${name} on the floor. (Strike it with the axe or mattock to roll it up again.)` : `You set down the ${name}.${fd.seat ? " Sit in it (E) to rest." : ""} (Strike it with the axe or mattock to move it again.)`);
@@ -6288,6 +6322,8 @@ abstract class PlayScene extends Phaser.Scene {
   homeSpot(b: Beast): [number, number] {
     if (b.wait) return [b.wait.x + (Math.random() * 40 - 20), b.wait.y + (Math.random() * 30 - 15)]; // ambling about where it was left
     if (b.kind === "hound") return [DOOR.tx * TILE + 8 + (Math.random() * 40 - 20), (DOOR.ty + 2) * TILE + Math.random() * 12];
+    const barn = b.kind === "steed" ? G.data.placed.find((p) => p.id === "HorseBarn" && p.where === "farm") : undefined;
+    if (barn) return [barn.x * TILE + 8 + (Math.random() * 40 - 20), (barn.y + 1) * TILE + 10 + Math.random() * 8]; // (before its door)
     return [(PEN.x0 + 1.5 + Math.random() * (PEN.x1 - PEN.x0 - 2.5)) * TILE, (PEN.y0 + 2 + Math.random() * (PEN.y1 - PEN.y0 - 3)) * TILE];
   }
   spawnBeast(b: Beast) {
@@ -10888,8 +10924,8 @@ class FarmScene extends PlayScene {
       { ...at(18, 9), get label() { return farm.olivesReady("18,9") ? "Pick olives" : "Look at the olive tree"; }, act: () => this.pickOlives("18,9", "An old olive tree, Athena's gift. Its fruit ripens in autumn.") },
       { ...at(19, 12), get label() { return farm.olivesReady("19,12") ? "Pick olives" : "Look at the olive tree"; }, act: () => this.pickOlives("19,12", "An old olive tree, gnarled and patient. Its fruit ripens in autumn.") },
       ...signs.map((s) => ({ ...at(s.tx, s.ty), label: "Read the sign", act: () => G.say(s.text) })),
-      { x: this.manger.x, y: this.manger.y + 4, get label() { return `Fill the manger with fodder (${G.data.manger}/${MANGER_MAX})`; }, act: () => this.fillManger() },
-      { x: this.trough.x, y: this.trough.y + 4, get label() { return `Fill the trough from your jar (${G.data.trough}/${TROUGH_MAX})`; }, act: () => this.fillTrough() },
+      { x: this.manger.x, y: this.manger.y + 4, get label() { return `Fill the manger with fodder (${G.data.manger}/${G.mangerMax})`; }, act: () => this.fillManger() },
+      { x: this.trough.x, y: this.trough.y + 4, get label() { return `Fill the trough from your jar (${G.data.trough}/${G.troughMax})`; }, act: () => this.fillTrough() },
       { x: hive.x, y: hive.y + 6, get label() { return honeyNow(G.data.hiveDay, G.dayNumber) === "ready" ? "Take honey from the hive" : "Look at the hive"; }, act: () => this.tendHive() },
     ];
     if (G.data.farmSwarm === G.dayNumber) { // your bees have swarmed: a cluster hangs nearby until caught or the day is out
@@ -10926,6 +10962,7 @@ class FarmScene extends PlayScene {
     this.spawnAnimals(r, objs);
     this.drawPlaced();
     this.refreshFences();
+    this.rehomeFlock();
     this.setupTiresias(solids);
     this.threadFarm();
     this.seekerTick();
@@ -11028,7 +11065,7 @@ class FarmScene extends PlayScene {
       const a = new Animal(this, g.sheep ? "sheep" : "goat", penHome.x + 8 + (i % 3) * 26, penHome.y + 6 + (i % 3) * 6 + Math.floor(i / 3) * 16, penHome);
       a.sprite.setTint(g.tint);
       if (young(g)) a.sprite.setScale(0.65);
-      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite); this.physics.add.collider(a.sprite, this.gateBodies);
       this.animals.push(a);
       const t: Target = { x: 0, y: 0, label: "", act: () => this.tendGoat(g, a) };
       this.goats.push({ a, g, t });
@@ -11084,6 +11121,45 @@ class FarmScene extends PlayScene {
     this.tweens.add({ targets: t, y: y - 22, alpha: 0, duration: 1100, onComplete: () => t.destroy() });
   }
 
+  // ---- enclosures (Dec 17, George): fenced spaces with troughs, a head for every six open squares
+  enclosures: Enclosure[] = [];
+  /** Work out the enclosures, record the room they add, and give each beast beyond the pen's six a place in one. */
+  rehomeFlock() {
+    const o = this.objects, gates = new Set(G.data.placed.filter((p) => p.where === "farm" && p.id === "Gate").map((p) => `${p.x},${p.y}`));
+    const things = new Map<string, string>();
+    for (const p of G.data.placed) if (p.where === "farm" && p.id !== "Fence" && p.id !== "Gate") for (const [x, y] of footprint(p.id, p.x, p.y)) things.set(`${x},${y}`, p.id);
+    const hut = (x: number, y: number) => x >= HUT.tx && x < HUT.tx + 4 && y >= HUT.ty && y < HUT.ty + 4;
+    const blocking = (x: number, y: number) => { const t = o.getTileAt(x, y)?.index ?? -1; return t !== -1 && t !== T.FLOWERS && BLOCKING.includes(t); };
+    this.enclosures = findEnclosures(MW, MH,
+      (x, y) => gates.has(`${x},${y}`) || blocking(x, y) || things.get(`${x},${y}`) === "HorseBarn",
+      (x, y) => !blocking(x, y) && !hut(x, y) && !things.has(`${x},${y}`) && (o.getTileAt(x, y)?.index ?? -1) !== T.WATER,
+      (x, y) => things.has(`${x},${y}`) && things.get(`${x},${y}`) !== "HorseBarn",
+      (set) => [...set].some((k) => things.get(k) === "FeedTrough"), (set) => [...set].some((k) => things.get(k) === "WaterTrough"),
+      (x, y) => inPen(x, y));
+    const ok = this.enclosures.filter((e) => e.ok);
+    G.data.penRoom = ok.reduce((n, e) => n + e.room, 0);
+    // The pen keeps the first six; the rest go to the enclosures in turn, as many as each has room for.
+    let i = 0;
+    const homes: (Enclosure | null)[] = G.data.goats.map(() => null);
+    for (let k = FLOCK_MAX; k < G.data.goats.length; k++) { while (i < ok.length && homes.filter((h) => h === ok[i]).length >= ok[i].room) i++; homes[k] = ok[i] ?? null; }
+    this.goats.forEach(({ a }, k) => {
+      const e = homes[k]; if (!e) { a.home.setTo(this.penHome.x, this.penHome.y, this.penHome.width, this.penHome.height); return; }
+      const { x0, y0, x1, y1 } = e.box;
+      a.home.setTo(x0 * TILE + 4, y0 * TILE + 4, (x1 - x0 + 1) * TILE - 8, (y1 - y0 + 1) * TILE - 8);
+      if (!e.tiles.some(([x, y]) => x === Math.floor(a.sprite.x / TILE) && y === Math.floor(a.sprite.y / TILE)) && this.herding === "") {
+        const free = e.tiles.filter(([x, y]) => !things.has(`${x},${y}`)), [tx, ty] = free[k % free.length] ?? e.tiles[0];
+        a.sprite.setPosition(tx * TILE + 8, ty * TILE + 8);
+      }
+    });
+  }
+  placedChanged(id: string, at?: [number, number]) {
+    const before = G.data.penRoom ?? 0; this.rehomeFlock(); const now = G.data.penRoom ?? 0;
+    if (now !== before) { G.say(now > before ? `Your enclosures can hold ${now - before} more head now: room for ${G.flockMax} goats and sheep in all.` : `Your enclosures hold fewer now: room for ${G.flockMax} goats and sheep in all.`); return; }
+    if (!at || !["Fence", "Gate", "FeedTrough", "WaterTrough"].includes(id)) return;
+    // Beside an enclosure that doesn't count yet: say why.
+    const near = this.enclosures.find((e) => !e.ok && e.tiles.some(([x, y]) => Math.abs(x - at[0]) <= 1 && Math.abs(y - at[1]) <= 1));
+    if (near) G.say(`That space won't hold animals yet: ${near.why}.`);
+  }
   // ---- the flock out of the pen, and the young at their mothers' heels
   penHome!: Phaser.Geom.Rectangle;
   herding: "" | "out" | "home" = "";
@@ -11186,9 +11262,9 @@ class FarmScene extends PlayScene {
   }
 
   fillManger() {
-    if (G.data.manger >= MANGER_MAX) { G.say("The manger is full."); return; }
-    const fiber = G.removeItem("Fiber", MANGER_MAX - G.data.manger);
-    const oats = G.removeItem("Oats", MANGER_MAX - G.data.manger - fiber);
+    if (G.data.manger >= G.mangerMax) { G.say("The manger is full."); return; }
+    const fiber = G.removeItem("Fiber", G.mangerMax - G.data.manger);
+    const oats = G.removeItem("Oats", G.mangerMax - G.data.manger - fiber);
     const n = fiber + oats;
     if (!n) { G.say("You have no fodder. Cut brush with the sickle for fiber, or gather wild oats."); return; }
     G.data.manger += n;
@@ -11196,11 +11272,11 @@ class FarmScene extends PlayScene {
   }
 
   fillTrough() {
-    if (G.data.trough >= TROUGH_MAX) { G.say("The trough is full."); return; }
+    if (G.data.trough >= G.troughMax) { G.say("The trough is full."); return; }
     if (!G.count("jar") || G.data.jarWater <= 0) { G.say("Your water jar is empty. Fill it at the well."); return; }
-    const n = Math.min(G.data.jarWater, TROUGH_MAX - G.data.trough);
+    const n = Math.min(G.data.jarWater, G.troughMax - G.data.trough);
     G.data.jarWater -= n; G.data.trough += n;
-    G.say(`You pour water into the trough (${G.data.trough}/${TROUGH_MAX}). Each goat drinks one a night.`);
+    G.say(`You pour water into the trough (${G.data.trough}/${G.troughMax}). Each goat drinks one a night.`);
   }
 
   tendHive() {
@@ -17916,7 +17992,7 @@ class WildScene extends PlayScene {
     if (G.isDay) { G.say("Not by daylight."); return; }
     if (POCKETED.day !== today) { POCKETED.day = today; POCKETED.keys.clear(); }
     if (POCKETED.keys.has(key)) { G.say("Once a night is all the luck a rustler gets at one fold."); return; }
-    const beasts = this.farmGoats.filter((a) => a.sprite.active), room = FLOCK_MAX - G.data.goats.length;
+    const beasts = this.farmGoats.filter((a) => a.sprite.active), room = G.flockMax - G.data.goats.length;
     if (!beasts.length) { G.say("The fold is empty."); return; }
     if (room <= 0) { G.say("Your own fold at home is full: you'd have nowhere to keep them."); return; }
     const most = Math.min(3, room, beasts.length);
@@ -21566,7 +21642,7 @@ class UIScene extends Phaser.Scene {
       "Hoe tills (right click rakes bare tilled soil back to grass), the jar waters (refill at the well), the sickle cuts brush, the axe fells, the mattock breaks stone.",
       "Sow on tilled soil and water daily; crops watered every night or sown in their god's hour grow finer (★). Sell at the pithos.",
       "Working animals (Theron at the mill: hound, donkey, ox and ard; a horse-breeder on the windswept plains: a riding horse). E on one to bring it along or leave it home. The hound finds game, runs down hares, holds deer and boar at bay, guards you and keeps the fox off; the yoked ox ploughs where you walk; the donkey's panniers take what your pack can't; ride the horse. Those kept at home eat from the manger at night.",
-      "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
+      "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. The pen holds six: fence in more ground (one gap at most, or a gate), put a feed trough and a water trough inside, and it holds one more head for every six open squares. A horse barn is home for a horse; leave fiber at it, and a horse left out in the world comes home by morning. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
       "Crafting: handwork anywhere (C). Build a workbench, hold it and click to set it down, then E at it for chests, fences, a kiln, a loom, a press (oil, must) and a forge (bronze, tool work).",
       "Tiresias, an old blind seer, sits about the farm. His small requests lead you through the whole world, one a day.",
       "",
@@ -22465,7 +22541,7 @@ class UIScene extends Phaser.Scene {
       if (G.addItem("Ard", 1)) { this.livestock(v, "\"Your pack's full.\""); return; }
       G.data.silver -= p; this.livestock(v, `"Ash for the beam, oak for the stilt, and a good bronze share. Yoke him, walk where you want your field, and let him do the work." (You have an ard. −${money(p)})`);
     } });
-    if (G.data.goats.length < FLOCK_MAX) opts.push({ label: `Buy a ewe for your flock (${money(EWE_PRICE)})`, fn: () => {
+    if (G.data.goats.length < G.flockMax) opts.push({ label: `Buy a ewe for your flock (${money(EWE_PRICE)})`, fn: () => {
       if (G.data.silver < EWE_PRICE) { this.livestock(v, `"${money(EWE_PRICE)} a ewe. Come back when you have it."`); return; }
       G.data.silver -= EWE_PRICE; SOUND.sfx("pickup");
       const name = SHEEP_NAMES.find((n) => !G.data.goats.some((g) => g.name === n)) ?? `Ewe ${G.data.goats.length + 1}`;

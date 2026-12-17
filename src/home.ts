@@ -116,6 +116,7 @@ export const FURN: Record<string, FurnDef> = {
   Shelves: { w: 1, h: 1, indoor: true },
   Loom: { w: 1, h: 1, indoor: true },
   Workbench: { w: 1, h: 1, indoor: true },
+  HorseBarn: { w: 5, h: 3 }, // (Dec 17: nearly the size of the hovel)
 };
 export const furn = (id: string): FurnDef => FURN[id] ?? { w: 1, h: 1 };
 /** The tiles a piece covers, set down facing (tx, ty). */

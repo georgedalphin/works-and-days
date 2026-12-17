@@ -104,8 +104,8 @@ export function routines(): Routine[] {
       idle: () => flock().length ? null : "You have no flock.",
       run: () => {
         const today = G.dayNumber; let milk = 0, wool = 0, fodder = "";
-        if (G.data.manger < MANGER_MAX) {
-          const need = MANGER_MAX - G.data.manger, have = Math.min(need, homeStock("Fiber"));
+        if (G.data.manger < G.mangerMax) {
+          const need = G.mangerMax - G.data.manger, have = Math.min(need, homeStock("Fiber"));
           if (have) { takeHome("Fiber", have); G.data.manger += have; fodder = ` (${have} fiber into the manger)`; }
           else fodder = " The manger is low and you have no fiber for it.";
         }

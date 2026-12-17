@@ -365,6 +365,8 @@ export interface SaveData {
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */
   godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;
+  /** (Dec 17) The room your enclosures add for the flock (pens.ts), and the day you left fiber at the horse barn. */
+  penRoom?: number; barnCall?: number;
   /** The citadel where Athena's olive grew again from your cuttings (her champion's trial; drawn on its rock). */
   athenaOlive?: string;
   hesperides?: { ladon: "alive" | "slain"; atlas: "waiting" | "tricked" | "lost"; picked: number; giftMonth: number; atlasDay?: number; met?: boolean };
@@ -533,6 +535,11 @@ export class GameState {
     p.isles ??= placeIsles(this.data.seed, p, walked); // a plan from before islands: islands where nothing's been walked
     return p;
   }
+  /** (Dec 17) How much fodder and water the farm keeps: the pen's manger and trough, and each trough you've built. */
+  get mangerMax() { return MANGER_MAX + 10 * this.data.placed.filter((p) => p.id === "FeedTrough").length; }
+  get troughMax() { return TROUGH_MAX + 6 * this.data.placed.filter((p) => p.id === "WaterTrough").length; }
+  /** How many goats and sheep the farm can hold: the old pen's six, and what your enclosures add (worked out on the farm). */
+  get flockMax() { return FLOCK_MAX + (this.data.penRoom ?? 0); }
   get vitalityMax() { return Math.max(6, 6 * Math.max(2, this.data.health) + this.stage.vit) + (this.data.champ?.Ares?.home ? 6 : 0); } // (Ares' helmet on your altar)
   /** Your Life Stage, and how old you are now (a year older every new year). */
   get stage() { return LIFE_STAGES[this.data.lifeStage] ?? LIFE_STAGES[DEFAULT_STAGE]; }
@@ -1293,7 +1300,7 @@ export class GameState {
       const c = f.chore ?? (f.role === "spouse" ? "hearth" : "trade");
       const deliver = (id: string, n: number, what: string) => { const left = this.addOrDrop(id, n); notes.push(`${f.name} ${what}: +${n} ${ITEMS[id].name.toLowerCase()}${left ? ` (your pack was full: ${left} by your feet)` : ""}.`); };
       if (c === "fields") { let n = 0; for (const [k, v] of Object.entries(this.data.ground)) if (v === "tilled") { this.data.ground[k] = "wet"; n++; } notes.push(n ? `${f.name} watered the fields at first light (${n} plot${n > 1 ? "s" : ""}).` : `${f.name} looked over the fields: nothing needed water.`); }
-      else if (c === "goats") { this.data.manger = MANGER_MAX; this.data.trough = TROUGH_MAX; for (const g of this.data.goats) g.affection = Math.min(10, g.affection + 1); notes.push(`${f.name} filled the manger and the trough, and saw to the goats.`); }
+      else if (c === "goats") { this.data.manger = this.mangerMax; this.data.trough = this.troughMax; for (const g of this.data.goats) g.affection = Math.min(10, g.affection + 1); notes.push(`${f.name} filled the manger and the trough, and saw to the goats.`); }
       else if (c === "forage") { const opts = NEAR_FORAGE[this.month.season] ?? NEAR_FORAGE.Summer; deliver(opts[Math.floor(Math.random() * opts.length)], 2, "went out early and came back with something"); }
       else if (c === "hunt") { if (this.dayNumber % 2 === 0) { deliver("Meat", 1 + (Math.random() < 0.3 ? 1 : 0), "came back from the hills with game"); if (this.dayNumber % 6 === 0) deliver("Hide", 1, "brought in a hide, scraped and pegged"); } }
       else if (c === "bard") { if (this.dayNumber % 7 === 0) { const got = this.untoldWhole; if (got) { this.toldUntold(); this.data.currencies.Kleos += got; this.marked("Kleos", got, `${f.name} sang your deeds at the inns`); notes.push(`${f.name} came back from a week of singing at the inns and the halls: your untold deeds are told now. (+${got} Kleos)`); } else notes.push(`${f.name} came back from the inns. "Do something worth singing, and I'll sing it."`); } }
@@ -1469,10 +1476,19 @@ export class GameState {
       else if (this.warded("Hera")) { g.fed = true; } // Hera keeps the household fed
       else { g.fed = false; g.affection = Math.max(0, g.affection - 1); notes.push(`${g.name} went hungry or thirsty in the night.`); }
     }
+    // The horse barn: fiber left out last evening, and a horse left out in the world comes home in the night.
+    if (this.data.barnCall !== undefined && this.data.barnCall < today && this.data.placed.some((p) => p.id === "HorseBarn")) {
+      this.data.barnCall = undefined;
+      const back: string[] = [];
+      for (const b of this.data.beasts) if (b.kind === "steed" && b.wait) { b.wait = undefined; b.follow = false; b.inBoat = false; back.push(b.name); }
+      const c = this.data.companion; const barn = this.data.placed.find((p) => p.id === "HorseBarn")!;
+      if (c && /horse|pegasus/i.test(c.kind) && c.stay && c.stay.scene !== "Farm") { c.stay = { scene: "Farm", wx: 0, wy: 0, x: barn.x * 16 + 8, y: (barn.y + 1) * 16 + 6 }; back.push(c.name); }
+      notes.push(back.length ? `${back.join(" and ")} came home in the night, and stand${back.length > 1 ? "" : "s"} in the barn with the fiber you left.` : "The fiber you left at the barn is untouched: no horse of yours was out to come home.");
+    }
     // The young grow up; in spring a well-kept ewe or nanny bears a lamb or a kid, if there is room in the flock.
     for (const g of this.data.goats) if (g.born !== undefined && today - g.born === GROW_DAYS) notes.push(`${g.name} is grown now: ${g.sheep ? "a young ewe" : "a young nanny"}, with a place of her own in the flock.`);
     if (this.month.season === "Spring") for (const g of [...this.data.goats]) {
-      if (this.data.goats.length >= FLOCK_MAX) break;
+      if (this.data.goats.length >= this.flockMax) break;
       if ((g.born !== undefined && today - g.born < GROW_DAYS * 3) || g.bredYear === this.data.year || !g.fed || g.affection < 3) continue;
       if (Math.random() > 0.07 + (this.blessed("flock") ? 0.05 : 0)) continue;
       g.bredYear = this.data.year; g.kiddedDay = today;
