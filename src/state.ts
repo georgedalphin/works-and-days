@@ -365,6 +365,8 @@ export interface SaveData {
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */
   godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;
+  /** (Dec 17) Birds in flight you've seen (ornis.ts id → times). */
+  flights?: Record<string, number>;
   /** (Dec 17) The room your enclosures add for the flock (pens.ts), and the day you left fiber at the horse barn. */
   penRoom?: number; barnCall?: number;
   /** The citadel where Athena's olive grew again from your cuttings (her champion's trial; drawn on its rock). */

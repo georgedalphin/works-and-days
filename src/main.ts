@@ -1,6 +1,7 @@
 import { theftOf, suspicion, raiseSus, shunned, shunWords, thiefSkill, cleanTheft, wrongedXenia, caught, hermesCap, purseOf, HOUSE_GOODS, GRAVE_GOODS, TEMPLE_GOODS, worthOf, BREAK_AGAIN, SUS_DOG, FELT_WEAR, FENCE_STOLEN, KNOWN_CHANCE, rustledLost } from "./theft";
 import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
+import { FLIGHTS, pickFlight, flightPath, BIRD_WORDS, RARE_FLIGHT, type Flight, type Pt } from "./ornis";
 import { findEnclosures, SQUARES_PER_HEAD, type Enclosure } from "./pens";
 import { LORE_GODS, likesOf, knowsLike, learnLike, learnNot, knownGodFor, likeToTell, LIKE_SAID, seedGodLikes } from "./godlore";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
@@ -2153,6 +2154,51 @@ abstract class PlayScene extends Phaser.Scene {
   }
   sundials: Phaser.GameObjects.Image[] = []; sundialT = 0;
   /** The gnomon's shadow tells the hour to the quarter. */
+  // ---- birds in flight (Dec 17, George): flocks going up or going by, many manners of it (ornis.ts)
+  flight?: { f: Flight; birds: { s: Phaser.GameObjects.Image; rr: number[]; ph: number }[]; t: number; T: number; P: Pt; S: Pt; E: Pt; R: Pt; key: string };
+  flightT = 25 + Math.random() * 40;
+  flightTick(dt: number) {
+    if (!["Wild", "Farm", "Village", "Gym"].includes(this.scene.key) || !this.player) return;
+    const fl = this.flight;
+    if (fl) {
+      if (!this.paused) fl.t += dt / fl.T;
+      const n = fl.birds.length, now = this.time.now;
+      fl.birds.forEach((b, i) => {
+        const [x, y] = flightPath(fl.f.id, Math.min(1, fl.t), i, n, fl.P, fl.S, fl.E, fl.R, b.rr);
+        b.s.setPosition(Math.round(x), Math.round(y));
+        b.s.setTexture(`${fl.key}${Math.floor((now / (fl.key === "fb_crane" ? 260 : 110) + b.ph) % 2)}`);
+        b.s.setAlpha(Math.min(1, fl.t * 8, (1 - fl.t) * 8));
+      });
+      if (fl.t >= 1) { for (const b of fl.birds) b.s.destroy(); this.flight = undefined; }
+      return;
+    }
+    if (this.paused || (this.flightT -= dt) > 0) return;
+    this.flightT = 45 + Math.random() * 90; // (a chance a minute or two apart)
+    const ctx = { season: G.month.season, hour: G.data.clock, daylight: G.daylight, coast: this.scene.key === "Wild" && !!G.data.screens[`${G.data.wx},${G.data.wy}`]?.shore, village: this.scene.key === "Village" };
+    if (G.data.clock > G.daylight + 0.3 || Math.random() > 0.5) return;
+    this.startFlight(pickFlight(ctx, Math.random), ctx);
+  }
+  startFlight(f: Flight, ctx: { season: string; hour: number; daylight: number; coast: boolean; village: boolean }) {
+    const look = f.look(ctx), key = look === "crane" ? "fb_crane" : look === "pale" ? "fb_pale" : "fb_dark";
+    const V = this.cameras.main.worldView, P: Pt = [this.player.x, this.player.y], far = Math.max(V.width, V.height) * 0.75;
+    const [fx, fy] = DV[this.facing], R: Pt = [-fy, fx];
+    let ang = Math.random() * Math.PI * 2;
+    let dir: Pt = [Math.cos(ang), Math.sin(ang) * 0.8];
+    if (f.id === "right") dir = [-R[0], -R[1]]; else if (f.id === "left") dir = [R[0], R[1]];
+    const near = 30 + Math.random() * 30, front: Pt = [P[0] + fx * near + (Math.random() - 0.5) * 30, P[1] + fy * near + (Math.random() - 0.5) * 20];
+    const S: Pt = f.rises ? front : f.id === "thrice" ? [P[0] - dir[0] * far, P[1] - dir[1] * far] : [P[0] - dir[0] * far, P[1] - dir[1] * far - (f.id === "cranes" || f.id === "right" || f.id === "left" ? 40 : 0)];
+    const E: Pt = [P[0] + dir[0] * far, P[1] + dir[1] * far - (f.rises ? 30 : 0)];
+    ang = Math.atan2(dir[1], dir[0]);
+    const n = Phaser.Math.Between(f.count[0], f.count[1]), T = f.secs[0] + Math.random() * (f.secs[1] - f.secs[0]);
+    const birds = Array.from({ length: n }, () => ({ s: this.add.image(S[0], S[1], `${key}0`).setDepth(5000).setAlpha(0), rr: [0, 0, 0, 0, 0, 0].map(() => Math.random()), ph: Math.random() * 2 }));
+    this.flight = { f, birds, t: 0, T, P, S, E, R, key };
+    const [one, many] = BIRD_WORDS[look], other = compassWord(-dir[1], dir[0]);
+    G.say(f.say({ bird: one, birds: many, to: `to the ${compassWord(dir[0], dir[1])}`, from: `to the ${compassWord(-dir[0], -dir[1])}`, side: "", other: `the ${other}`, n }));
+    // What you have seen, for the book; the rarest stir the heart a little.
+    const seen = (G.data.flights ??= {}); seen[f.id] = (seen[f.id] ?? 0) + 1;
+    if (f.weight <= RARE_FLIGHT) G.moved(0.5, "a rare sight in the sky");
+    if (f.rises) SOUND.sfx("flutter");
+  }
   /** Animals collide with gates; people don't. */
   private _gates?: Phaser.Physics.Arcade.StaticGroup;
   get gateBodies() { if (!this._gates || !this._gates.scene) this._gates = this.physics.add.staticGroup(); return this._gates; }
@@ -3553,7 +3599,7 @@ abstract class PlayScene extends Phaser.Scene {
     return true;
   }
   common(dt: number): boolean {
-    this.spellTick(dt); this.fanTick(dt);
+    this.spellTick(dt); this.fanTick(dt); this.flightTick(dt);
     if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
     this.ambience?.update(dt, this.paused);
@@ -9637,7 +9683,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -25528,7 +25574,7 @@ class UIScene extends Phaser.Scene {
     const ids = Object.keys(G.data.lore.tier).filter((id) => LORE[id]);
     ids.sort((a, b) => LORE[a].category.localeCompare(LORE[b].category) || LORE[a].name.localeCompare(LORE[b].name));
     const gods = LORE_GODS.map((g) => `god:${g}`);
-    if (!this.loreSel || !(ids.includes(this.loreSel) || gods.includes(this.loreSel))) this.loreSel = ids[0] ?? gods[0];
+    if (!this.loreSel || !(ids.includes(this.loreSel) || gods.includes(this.loreSel) || this.loreSel === "flights")) this.loreSel = ids[0] ?? gods[0];
     const pips = (t: number) => "●".repeat(t) + "○".repeat(3 - t);
     // The subjects, by kind, in a list that scrolls.
     const list = this.makeScroll(root, x0 + 20, y0 + 66, 250, h - 100, 0, "lore:list");
@@ -25542,6 +25588,12 @@ class UIScene extends Phaser.Scene {
       list.content.add(tx); y += 17;
     }
     y += 6;
+    // (Dec 17) Birds in flight: the manners you've seen.
+    { const seenN = Object.keys(G.data.flights ?? {}).length;
+      list.content.add(this.add.text(0, y, "Signs in the sky", { ...font, fontSize: "12px", color: "#fbe39a" })); y += 17;
+      list.content.add(this.add.text(8, y, `${seenN}/${FLIGHTS.length}  Birds in flight`, { ...font, fontSize: "13px", color: this.loreSel === "flights" ? "#f2c14e" : seenN ? "#f2e6c9" : "#a89f8c" })
+        .setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.loreSel = "flights"; this.buildLore(); }));
+      y += 23; }
     for (const id of ids) {
       const d = LORE[id], t = G.lore(id);
       const label = t >= 1 ? d.category : "Not yet known";
@@ -25552,8 +25604,21 @@ class UIScene extends Phaser.Scene {
       list.content.add(tx); y += Math.max(17, tx.height + 2);
     }
     list.done();
+    // Birds in flight: each manner you've seen, how often, and what it looked like. What it means is yours to read.
+    if (this.loreSel === "flights") {
+      const rx = x0 + 290, rw = w - 310, seen = G.data.flights ?? {}, known = FLIGHTS.filter((f) => seen[f.id]);
+      root.add(this.add.rectangle(rx - 12, y0 + 64, 1, h - 90, 0x6b4a2b).setOrigin(0, 0));
+      root.add(this.add.text(rx, y0 + 66, "Birds in flight", { ...font, fontSize: "20px" }));
+      root.add(this.add.text(rx, y0 + 94, `${known.length} manners of flight seen`, { ...font, fontSize: "13px", color: "#fbe39a" }));
+      const lines = known.length ? known.flatMap((f) => [`${f.name} (seen ${seen[f.id]} time${seen[f.id] === 1 ? "" : "s"})`, `   ${f.note}`, ""])
+        : ["You haven't yet paid attention to the birds. Watch the sky: flocks go up and go over in many ways, and the augurs say no two mean the same."];
+      if (known.length && known.length < FLIGHTS.length) lines.push("There are other ways of flying you haven't seen yet.");
+      const sc = this.makeScroll(root, rx, y0 + 122, rw - 14, h - 160, 0, "lore:body");
+      sc.content.add(this.add.text(0, 0, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 3, wordWrap: { width: rw - 18 } }));
+      sc.done();
+    }
     // A god's page.
-    if (this.loreSel.startsWith("god:")) {
+    else if (this.loreSel.startsWith("god:")) {
       const g = this.loreSel.slice(4), rx = x0 + 290, rw = w - 310, all = likesOf(g), known = all.filter((i) => knowsLike(G.data, g, i)), not = (G.data.godNot?.[g] ?? []).filter((i) => ITEMS[i]);
       root.add(this.add.rectangle(rx - 12, y0 + 64, 1, h - 90, 0x6b4a2b).setOrigin(0, 0));
       root.add(this.add.text(rx, y0 + 66, g, { ...font, fontSize: "20px" }));

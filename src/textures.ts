@@ -485,6 +485,14 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   // The consecrated forge: a dressed-stone hearth with a bronze lip, the god's tongs hung over a brighter fire, horns of
   // consecration at its back corners, a libation bowl at its foot.
+  // (Dec 17) Birds in flight: small and dark, pale (with a dark edge to show on light ground), and cranes; wings up and down.
+  const fb = (key: string, w: number, h: number, rows: string[], col: Record<string, string>) => canvasTex(scene, key, w, h, (c) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (col[ch]) px(c, x, y, 1, 1, col[ch]); })));
+  fb("fb_dark0", 7, 4, ["d.....d", ".d...d.", "..ddd..", "...d..."], { d: "#2a2420" });
+  fb("fb_dark1", 7, 4, ["...d...", "..ddd..", ".d...d.", "d.....d"], { d: "#2a2420" });
+  fb("fb_pale0", 7, 4, ["o.....o", "po...op", ".ppppp.", "..opo.."], { p: "#f4f0e6", o: "#6a6458" });
+  fb("fb_pale1", 7, 4, ["..opo..", ".ppppp.", "po...op", "o.....o"], { p: "#f4f0e6", o: "#6a6458" });
+  fb("fb_crane0", 13, 6, ["g...........g", ".g.........g.", "..gg.....gg..", "....gwwwg....", "..........kk.", "............r"], { g: "#8a8a90", w: "#d8d8dc", k: "#2a2a2e", r: "#a83a2a" });
+  fb("fb_crane1", 13, 6, ["......w......", "....gwwwg....", "..gg.....gg..", ".g.........g.", "g.........kk.", "............r"], { g: "#8a8a90", w: "#d8d8dc", k: "#2a2a2e", r: "#a83a2a" });
   // (Dec 17) Enclosures and the barn.
   canvasTex(scene, "pl_Gate", 16, 18, (c) => { // a field gate: two posts, three rails and a brace
     px(c, 0, 16, 16, 2, "rgba(0,0,0,0.2)"); px(c, 0, 3, 2, 14, "#6a4a2a"); px(c, 14, 3, 2, 14, "#6a4a2a"); px(c, 0, 2, 2, 1, "#8a6a40"); px(c, 14, 2, 2, 1, "#8a6a40");

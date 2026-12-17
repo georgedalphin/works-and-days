@@ -489,12 +489,13 @@ export class SoundScape {
     this.noiseHit(t, 2600, 0.5, 0.008, fx, "bandpass", 2);
   }
 
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "hubris") {
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "flutter" | "hubris") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     switch (name) {
       case "pickup": this.pluck(midi(76), t, 0.08, fx, 0.5); break;
       case "grab": this.grab(t, fx); break;
+      case "flutter": for (let i = 0; i < 9; i++) this.noiseHit(t + i * 0.045 + Math.random() * 0.02, 1800 + Math.random() * 1400, 0.05, 0.006, fx, "bandpass", 2); break; // (wings going up: a quick soft patter)
       case "whistle": this.whistle(t, fx); break;
       case "ambrosia": { // a rising, bell-bright arpeggio over a soft shimmer: the gods' gift
         [72, 76, 79, 84, 88, 91].forEach((m, i) => this.pluck(midi(m), t + i * 0.11, 0.09, fx, 2.6));
