@@ -232,6 +232,17 @@ export const wrathChance = (f: number) => (f <= -12 ? 1 : f <= -10 ? 0.45 : f <=
 export const powerRecharge = (f: number) => (f >= 10 ? 10 : 20);
 /** Every few days, each favor eases a step back toward nothing. */
 export const DRIFT_DAYS = 6;
+/** Rival gods (Dec 17, George): while you stand at RIVAL_AT or higher with one of a pair, every loss of the other's
+ *  favor counts RIVAL_MULT times, the slow fading at dawn too. Pairs from the myths and the champions' rivals. */
+export const RIVAL_PAIRS: [string, string][] = [
+  ["Zeus", "Hera"], ["Apollo", "Hermes"], ["Athena", "Ares"], ["Athena", "Poseidon"], ["Hephaestus", "Ares"],
+  ["Aphrodite", "Artemis"], ["Demeter", "Hades"], ["Hera", "Dionysus"],
+];
+export const RIVAL_AT = 6;
+export const RIVAL_MULT = 2;
+export function rivalsOf(god: string): string[] { return RIVAL_PAIRS.flatMap(([a, b]) => a === god ? [b] : b === god ? [a] : []); }
+/** The rivals of this god you stand high with (whose regard makes this god's favor fall faster). */
+export function jealousOf(god: string, favor: (g: string) => number): string[] { return rivalsOf(god).filter((r) => favor(r) >= RIVAL_AT); }
 
 /** Tier words for each step. */
 export const TIER_WORDS: Record<number, string> = {

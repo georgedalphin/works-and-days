@@ -33,7 +33,7 @@ import { TRADE_WORK, NEAR_FORAGE, CHORE_NAME, type Friend } from "./friends";
 import type { SiteRec } from "./sites";
 import { VILLAGERS } from "./village";
 import type { Request, Rumor } from "./quests";
-import { ALL_GODS, DIVINE, boonOf, giftChance, DRIFT_DAYS } from "./divine";
+import { ALL_GODS, DIVINE, boonOf, giftChance, DRIFT_DAYS, jealousOf, RIVAL_MULT } from "./divine";
 import { START_CURRENCIES, type Currency, favorLabel } from "./gods";
 import { SIGNS, SIGN_DAYS, MAGIC_FINDS, type SignEffect, DREAMS, MOROS_DREAMS, OMEN_MEANING } from "./omens";
 import {
@@ -900,6 +900,8 @@ export class GameState {
   addFavor(god: string, d: number, cap = 12): number {
     if (d > 0 && th("resonance")) d *= 2; // Divine Resonance
     if (d < 0 && this.data.birth?.astheneia[0] === "Priest") d *= 2; // Priest: the gods hold their own to a harder law
+    const jealous = d < 0 ? jealousOf(god, (g) => this.favor(g)) : [];
+    if (jealous.length) { d *= RIVAL_MULT; const k = `rival:${god}`; if (this.data.divine.day[k] !== this.dayNumber) { this.data.divine.day[k] = this.dayNumber; this.say(`${god} has not forgotten that you stand high with ${jealous.join(" and ")}: ${god}${/s$/.test(god) ? "'" : "'s"} favor falls twice as fast while you do.`); } }
     const before = this.favor(god);
     const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
     this.data.favor[god] = after; this.data.favorPts[god] = pts;
@@ -934,7 +936,7 @@ export class GameState {
     for (const god of ALL_GODS) {
       const f = this.favor(god);
       // Drift: every DRIFT_DAYS days (on average) a step back toward 0, either way.
-      if (f !== 0 && !(f > 0 && this.data.champ?.Zeus?.home) && Math.random() < 1 / DRIFT_DAYS) { /* (Zeus' bolt on your altar: no favor fades) */ const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
+      if (f !== 0 && !(f > 0 && this.data.champ?.Zeus?.home) && Math.random() < 1 / DRIFT_DAYS) { /* (Zeus' bolt on your altar: no favor fades) */ const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f) * (f > 0 && jealousOf(god, (g) => this.favor(g)).length ? RIVAL_MULT : 1), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
       const p = giftChance(f);
       if (p && Math.random() < p) {
         if (f > 0 && !dv.gifts.some((g) => g.god === god)) {
