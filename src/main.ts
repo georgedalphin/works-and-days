@@ -7827,7 +7827,8 @@ abstract class PlayScene extends Phaser.Scene {
       if ((a.sightT -= dt) > 0) continue;
       a.sightT = 1.2;
       const body = a.sprite.body as Phaser.Physics.Arcade.Body | undefined, moving = !!body && Math.hypot(body.velocity.x, body.velocity.y) > 8;
-      const need = our + 5 - st - cover - Math.floor(d / 96) + (moving ? 2 : 0) - (dark ? 2 : 0) + (G.lore(a.kind) >= 2 ? 1 : 0) + (viper && d < 64 ? 2 : 0) + (lying ? 2 : 0);
+      const reedy = a.kind === "tortoise" && (this as unknown as { objects?: Phaser.Tilemaps.TilemapLayer }).objects?.getTileAt(Math.floor(a.sprite.x / TILE), Math.floor((a.sprite.y + 4) / TILE))?.index === T.REEDS; // (a tortoise in the reeds: nearly invisible)
+      const need = our + 5 - st - cover - (reedy ? 1 : 0) - Math.floor(d / 96) + (moving ? 2 : 0) - (dark ? 2 : 0) + (G.lore(a.kind) >= 2 ? 1 : 0) + (viper && d < 64 ? 2 : 0) + (lying ? 2 : 0);
       const seen = th("farsight") || d12() <= need - wk() + G.ex("perception");
       if (seen && a.hidden) G.practice("perception", 1);
       if (seen) { a.seenUntil = now + SEEN_MS; a.spotX = a.sprite.x; a.spotY = a.sprite.y; }
@@ -9095,21 +9096,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (day.peacockFeather !== today && Math.random() < 0.25) { day.peacockFeather = today; this.time.delayedCall(4600, () => { if (a.sprite.active) this.dropItem("PeacockFeather", 1, a.sprite.x + (a.sprite.flipX ? 8 : -8), a.sprite.y + 4); }); }
   }
 
-  /** Pick up a tortoise: set it down again, or take its shell for a lyre, as Hermes did. */
-  tortoiseTalk(a: Animal) {
-    if (a.state === "dead" || a.state === "gone") return;
-    const u = ui(this); TALKING.name = "tortoise"; TALKING.rel = undefined;
-    a.state = "idle"; a.timer = 8; a.sprite.setVelocity(0, 0); G.learnTo("tortoise", 1);
-    u.showTalk("Tortoise", "chelys", "You pick up the tortoise. It draws in its head and regards you from inside its shell, unimpressed. Hermes, a day old, met one at the door of his mother's cave, laughed at it, and made the first lyre of its shell.", [
-      { label: "Set it down gently", fn: () => { u.closeTalk(); G.say("You set it down facing the way it was going. After a long while a head comes out, and it goes on, unhurried."); } },
-      { label: "Take its shell, as Hermes did", fn: () => {
-        u.closeTalk(); a.state = "dead"; const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); a.sprite.destroy();
-        G.addOrDrop("TortoiseShell", 1); G.note("kill"); G.note("kill:tortoise");
-        const day = G.data.divine.day, herm = (day.tortoise ?? -99) <= G.dayNumber - 7; if (herm) { day.tortoise = G.dayNumber; G.addFavor("Hermes", 1); }
-        G.say(`It is quickly done, and you are a little sorry, as Hermes was not. You scrape the shell clean: with horns, a hide and gut strings it will make a lyre at a workbench.${herm ? " Somewhere a god laughs, delighted: Hermes knows a good idea when he sees his own." : ""}`);
-      } },
-    ]);
-  }
+
 
   /** Out on the deep in a boat, now and then a few dolphins come and run with you. Tests: window.DOLPHIN_PCT. */
   maybeDolphins(dt: number) {
@@ -14362,7 +14349,7 @@ class WildScene extends PlayScene {
     if (G.isDay && [1, 3, 4, 10, 11, 12].includes(t) && odds("crow", /battlefield|bones|mound/i.test(this.rec.feature ?? "") ? 0.8 : 0.28)) { const at = pickOf(open); if (at) flockOf("crow", 2 + Math.floor(gen() * 3), at); }
     if (winter) return; // (the cold-blooded sleep the winter through, below)
     // A tortoise, plodding through the scrub.
-    if ([1, 3, 4, 8, 10, 12].includes(t) && odds("tortoise", 0.12)) { const at = pickOf(open); if (at) this.makeCreature("tortoise", at[0], at[1]); }
+    if ([1, 3, 4, 5, 8, 10, 12].includes(t) && odds("tortoise", 0.12)) { const at = pickOf(open); if (at) this.makeCreature("tortoise", at[0], at[1]); }
     // Frogs at the water's edge: plop, and gone.
     if (edge.length >= 6) { const n = t === 5 ? 3 + Math.floor(gen() * 4) : odds("frog", 0.6) ? 1 + Math.floor(gen() * 3) : 0; for (let i = 0; i < n; i++) { const at = pickOf(edge); if (at) this.makeCreature("frog", at[0], at[1]); } }
     // A grass snake or two, slipping off into the grass.
@@ -14433,12 +14420,31 @@ class WildScene extends PlayScene {
     G.say(`${food ? `The ${errandWhat(e)} comes for the ${ITEMS[held].name.toLowerCase()}, and` : crook ? "You hook the crook gently round its neck, and" : "You talk low and move slow, and"} you slip a cord over its head. It will follow you now: lead it home to ${e.from.type === "road" ? "the inn" : e.from.name}.`);
   }
 
+  /** A frightened tortoise heads for the nearest reeds (or other low cover), as fast as a tortoise can. */
+  toReeds(a: Animal) {
+    const L = this.objects, tx = Math.floor(a.sprite.x / TILE), ty = Math.floor(a.sprite.y / TILE);
+    let best: [number, number] | null = null, bd = Infinity;
+    for (let y = ty - 9; y <= ty + 9; y++) for (let x = tx - 9; x <= tx + 9; x++) {
+      const t = L.getTileAt(x, y)?.index ?? -1; if (t !== T.REEDS && t !== T.BRUSH && t !== T.THORN) continue;
+      const d = Math.hypot(x - tx, y - ty) * (t === T.REEDS ? 0.6 : 1); // (reeds above all)
+      if (d < bd) { bd = d; best = [x, y]; }
+    }
+    if (!best) return;
+    const gx = best[0] * TILE + 8, gy = best[1] * TILE + 8, sp = a.def.flee, until = this.time.now + 12000;
+    // Keep plodding for it until it's there (a tortoise doesn't change its mind), or a while has passed.
+    const ev = this.time.addEvent({ delay: 120, loop: true, callback: () => {
+      const d = Math.hypot(gx - a.sprite.x, gy - a.sprite.y);
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone" || d < 5 || this.time.now > until) { ev.remove(); if (a.sprite.active && a.state !== "dead") { a.sprite.setVelocity(0, 0); if (a.state === "flee") { a.state = "idle"; a.timer = 6; } } return; }
+      const ang = Math.atan2(gy - a.sprite.y, gx - a.sprite.x);
+      a.state = "flee"; a.timer = 0.5; a.sprite.setVelocity(Math.cos(ang) * sp, Math.sin(ang) * sp);
+    } });
+  }
   makeCreature(kind: Species, x: number, y: number) {
     const range = kind === "deer" ? 110 : kind === "frog" || kind === "tortoise" ? 50 : 70;
     const a = new Animal(this, kind, x, y, new Phaser.Geom.Rectangle(x - range, y - range, range * 2, range * 2), this.freeFor(kind));
     this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
     this.animals.push(a);
-    if (kind === "tortoise") { const sc = this; this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 2; }, get label() { return a.state === "dead" || a.state === "gone" || !a.sprite.active ? "" : "Pick up the tortoise"; }, act: () => sc.tortoiseTalk(a) }); }
+    if (kind === "tortoise") a.bolted = (t) => this.toReeds(t); // (Dec 17, George: frightened, it plods for the reeds)
     return a;
   }
 

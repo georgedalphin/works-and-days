@@ -474,7 +474,7 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   owl: { hp: 3, size: 5, drops: [["OwlFeather", 1]] },
   dolphin: { hp: 10, size: 9, drops: [] },
   crow: { hp: 3, size: 4, drops: [["Feather", 1]] },
-  tortoise: { hp: 6, size: 5, drops: [["TortoiseShell", 1]] },
+  tortoise: { hp: 2, size: 4, drops: [["TortoiseShell", 1], ["Meat", 1]] }, // (Dec 17: easy to kill, a little meat, the shell for a lyre)
   frog: { hp: 1, size: 3, drops: [] },
   grasssnake: { hp: 3, size: 4, drops: [] },
   peacock: { hp: 6, size: 7, drops: [["PeacockFeather", 2], ["Meat", 1]] },

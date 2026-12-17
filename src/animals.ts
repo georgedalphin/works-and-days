@@ -13,7 +13,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
  */
 export const STEALTH: Partial<Record<Species, number>> = {
   hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
-  snake: 7, hind: 3, tortoise: 4, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
+  snake: 7, hind: 3, tortoise: 5, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
@@ -69,7 +69,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   owl: { name: "owl", walk: 0, flee: 70, scare: 24, idle: [3, 8], body: [5, 4, 5, 8], frameRate: 8, aggression: 0, charge: 0, damage: 0, flies: true }, // Athena's, on a branch at dusk
   dolphin: { name: "dolphin", walk: 0, flee: 0, scare: 0, idle: [9, 9], body: [10, 4, 3, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0 }, // runs beside a boat (wildlifeTick moves it)
   crow: { name: "crow", walk: 0, flee: 85, scare: 46, idle: [0.6, 2], body: [5, 3, 5, 10], frameRate: 12, aggression: 0, charge: 0, damage: 0, flies: true }, // where they fly, an omen
-  tortoise: { name: "tortoise", walk: 4, flee: 5, scare: 20, idle: [3, 9], body: [8, 4, 4, 11], frameRate: 3, aggression: 0, charge: 0, damage: 0 },
+  tortoise: { name: "tortoise", walk: 5, flee: 13, scare: 30, idle: [3, 9], body: [8, 4, 4, 11], frameRate: 3, aggression: 0, charge: 0, damage: 0 },
   frog: { name: "frog", walk: 0, flee: 70, scare: 30, idle: [1, 4], body: [5, 3, 5, 12], frameRate: 10, aggression: 0, charge: 0, damage: 0, hides: true },
   grasssnake: { name: "grass snake", walk: 5, flee: 55, scare: 36, idle: [2, 6], body: [9, 3, 3, 12], frameRate: 6, aggression: 0, charge: 0, damage: 0, hides: true },
   peacock: { name: "peacock", walk: 10, flee: 60, scare: 40, idle: [1.5, 4], body: [8, 4, 4, 11], frameRate: 6, aggression: 0, charge: 0, damage: 0 }, // Hera's, very rare
