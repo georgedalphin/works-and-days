@@ -92,6 +92,7 @@ export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jack
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
+  /** Places a champion's deed has changed for good (champions.ts ChampStep.after): drawn on every visit. */ champProps?: { tex: string; x: number; y: number }[];
   /** A bee tree's swarm taken (or lost) this year. */
   swarmTaken?: string;
   /** Regrowth: the screen's first count of plants, the day growth was last reckoned, the part-plant carried over, and felled trees grown back as saplings (day). */

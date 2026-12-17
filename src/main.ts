@@ -570,8 +570,11 @@ const TEACH = "\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier 
 
 /** Something the player can use with E: a door, the bed, a sign. */
 interface Target { x: number; y: number; label: string; act: () => void }
-/** The sheets about you, in tab order. */
-const SHEETS: { id: "self" | "gods" | "skills"; name: string; key: string }[] = [{ id: "self", name: "You", key: "P" }, { id: "gods", name: "The gods", key: "F" }, { id: "skills", name: "Expertise", key: "G" }];
+/** The screens about you and your doings, in tab order (Dec 17, George): one strip of folder tabs on each. */
+type TabId = "self" | "gods" | "skills" | "lore" | "journal" | "quests" | "map";
+const TABS: { id: TabId; name: string; key: string }[] = [{ id: "self", name: "You", key: "P" }, { id: "gods", name: "The gods", key: "F" }, { id: "skills", name: "Expertise", key: "G" }, { id: "lore", name: "Knowledge", key: "K" }, { id: "journal", name: "Journal", key: "J" }, { id: "quests", name: "Quests", key: "O" }, { id: "map", name: "Map", key: "M" }];
+const TAB_H = 22;
+const TAB_KEY: Record<string, TabId> = { p: "self", f: "gods", g: "skills", k: "lore", j: "journal", o: "quests", m: "map" };
 /** The group one of the wild folk belongs to: where, whose, and the group's welcome a good meeting counts toward. */
 interface FolkGroup { where: string; god: string; warm: () => string; cool: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
@@ -8188,6 +8191,7 @@ abstract class PlayScene extends Phaser.Scene {
     const { r, st } = k, V = r.vars, u = ui(this), sc = this, trial0 = r.trial, stage0 = r.stage;
     const live = () => { const T = sc.champNow(god); return !!T && T.open && T.r.trial === trial0 && T.r.stage === stage0; };
     let obj: (Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Transform & { destroy(): void; active: boolean }) | null = null;
+    let placeIm: Phaser.GameObjects.Image | null = null; // the place itself (st.prop), if it has one
     const person = (sp: string, at: [number, number], name?: string) => {
       const [, age, sex0] = sp.split(":"), sex = sex0 === "x" ? String(V.bSex ?? "f") : sex0;
       const folk = makeFolk(rng(G.data.seed ^ hashStr(`${god}${trial0}${stage0}`)), `champ_${god}_${trial0}`, age as Folk["age"], sex === "f", new Set()); if (name) folk.name = name;
@@ -8219,6 +8223,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (st.prop) { // the place itself (the cleft breathes frost, the vent embers, while the step lasts)
       const beside = st.sprite ? 18 : 0; // (with a person or beast there, the place stands beside them; alone, the place is the spot)
       const im = this.add.image(x - beside, y + 2, st.prop).setOrigin(0.5, 1).setDepth(footDepth(y + 2)), fire = st.prop === "firevent";
+      placeIm = im;
       x += beside;
       if (st.prop === "cleft_dead" || fire) { const breathe = this.time.addEvent({ delay: fire ? 260 : 420, loop: true, callback: () => {
         if (!im.active) { breathe.remove(); return; }
@@ -8232,10 +8237,38 @@ abstract class PlayScene extends Phaser.Scene {
     else if (sp) obj = this.add.image(x, y, sp).setOrigin(0.5, 1).setDepth(footDepth(y));
     this.targets.push({ get x() { return obj?.active ? obj.x : x; }, get y() { return (obj?.active ? obj.y : y) + 2; }, get label() {
       const T = sc.champNow(god);
-      if (!live() || !T) { if (obj?.active) { const o = obj; obj = null; sc.tweens.add({ targets: o, alpha: 0, duration: 900, onComplete: () => o.destroy() }); } return ""; }
+      if (!live() || !T) {
+        if (obj?.active) { const o = obj; obj = null; sc.tweens.add({ targets: o, alpha: 0, duration: 900, onComplete: () => o.destroy() }); }
+        if (placeIm?.active) { // the place, once the deed is done: what it becomes, for good; or it goes with the one who was there
+          const im = placeIm; placeIm = null;
+          const done = !T || T.r.trial !== trial0 || T.r.stage > stage0;
+          if (done && st.after) sc.champLeaves(im, st.after);
+          else if (done && st.sprite) sc.tweens.add({ targets: im, alpha: 0, duration: 900, onComplete: () => im.destroy() });
+        }
+        return "";
+      }
       return kitFill(T.st.label, T.r.vars);
     }, act: () => { TALKING.name = god; sc.champTry(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])); } });
     if (st.arrive) this.time.delayedCall(800, () => { if (live()) G.say(kitFill(st.arrive!, V)); });
+  }
+  /** A champion's deed changes a place for good: the picture becomes `tex` now, and on every visit (ScreenRec.champProps).
+   *  A raised herm is a herm again: Hermes' road knows it. */
+  champLeaves(im: Phaser.GameObjects.Image, tex: string) {
+    const x = Math.round(im.x), y = Math.round(im.y);
+    im.setTexture(tex); im.setAlpha(1);
+    const puff = this.add.rectangle(x, y - 4, 20, 6, 0xd8cfb8, 0.6).setDepth(im.depth + 1);
+    this.tweens.add({ targets: puff, alpha: 0, scaleX: 1.6, y: y - 10, duration: 700, onComplete: () => puff.destroy() });
+    if (this.scene.key !== "Wild") return;
+    const key = `${G.data.wx},${G.data.wy}`, rec = G.data.screens[key]; if (!rec) return;
+    (rec.champProps ??= []).push({ tex, x, y });
+    if (tex === "herm") (G.data.herms ??= {})[key] ??= { x, y: y + 4 };
+  }
+  /** The places champions' deeds have changed on this screen, as they are now. */
+  champKept() {
+    for (const p of (G.data.screens[`${G.data.wx},${G.data.wy}`]?.champProps ?? [])) {
+      this.add.image(p.x, p.y, p.tex).setOrigin(0.5, 1).setDepth(footDepth(p.y));
+      if (p.tex === "herm") (this as unknown as WildScene).solidAt(p.x - 4, p.y - 6, 8, 6);
+    }
   }
   /** A song just sung, a crown just put on: a champion's beast out here that waited on it rises now (if it hasn't). */
   champRecheck() {
@@ -13946,6 +13979,7 @@ class WildScene extends PlayScene {
 
   /** Artemis' thread out in the wild: golden hairs on a thorn (the hook), golden hoofprints toward her, and the hind. Tests: window.HIND_SURE. */
   threadWild() {
+    this.champKept();
     this.champWild();
     threadEnsure(G);
     const t = threadNow(G); if (t && t.r.id !== "artemis_hind") { this.threadWildMore(t.r); return; }
@@ -21395,7 +21429,12 @@ class UIScene extends Phaser.Scene {
       }
       if (this.talkPanel && e.key >= "1" && e.key <= "9") { const o = this.talkOpts[Number(e.key) - 1]; if (o) o.fn(); return; }
       if (e.key >= "0" && e.key <= "9" && !this.modal) G.data.selected = (Number(e.key) + 9) % 10;
-      if (this.sheet && (e.key === "Tab" || e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault?.(); this.cycleSheet(e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey) ? -1 : 1); return; }
+      { // the tabbed screens: Tab / Shift+Tab (and ← → but on the map, where they pan), or a screen's own key to go straight to it
+        const tn = this.tabNow();
+        if (tn && (e.key === "Tab" || ((tn !== "map" || !this.mapPans) && (e.key === "ArrowRight" || e.key === "ArrowLeft")))) { e.preventDefault?.(); this.cycleTab(e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey) ? -1 : 1); return; }
+        const kt = TAB_KEY[e.key.toLowerCase()];
+        if (tn && kt && !e.shiftKey) { if (kt === tn) this.closeTabbed(); else this.openTab(kt); return; }
+      }
       if ((e.key === "i" || e.key === "I" || e.key === "Tab") && !this.market && !this.loreBook) this.toggleInventory();
       if (e.key === "`" || e.key === "~") { if (this.devPanel) this.closeDev(); else this.openDev(); }
       if ((e.key === "o" || e.key === "O") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook && !this.ritual) { if (this.talkPanel && this.talkLast?.title === "Your quests") this.closeTalk(); else { if (this.talkPanel) this.closeTalk(); this.openQuests(); } }
@@ -21568,7 +21607,7 @@ class UIScene extends Phaser.Scene {
       ["F", "The gods"],
       ["P", "Who you are"],
       ["G", "Your Expertises"],
-      ["Tab, ← →", "Between You, the gods and Expertise"],
+      ["Tab, ← →", "Between You, the gods, Expertise, knowledge, journal, quests, map"],
       ["Z", "Call on a Thaumata (your heroic gifts)"],
       ["H, /, ?", "This help (← → turn the page)"],
       ["T", "Light or put out your torch or lamp"],
@@ -22134,6 +22173,7 @@ class UIScene extends Phaser.Scene {
     } });
     FLAW_TALK.at = performance.now(); // you've just spoken (Speech and arrows; Silence and spears)
     this.talkLast = { title, sub, text };
+    const tab = this.nextTalkTab; this.nextTalkTab = ""; this.talkTab = tab;
     SOUND.sfx("talk");
     this.talkPanel?.destroy();
     if (this.inv) this.toggleInventory();
@@ -22146,12 +22186,14 @@ class UIScene extends Phaser.Scene {
     const long = text.length > 500;
     const body = this.add.text(0, 0, text, { ...font, fontSize: textPx(long ? 13 : 15), wordWrap: { width: (long ? 760 : 680) - 40 }, lineSpacing: 2 });
     const shownOpts = Math.min(opts.length, 9); // past nine choices, they scroll
-    const optsH = 14 + shownOpts * 24 + 10, room = H - 20 - 86 - optsH - 14; // what's left for the words, at most
+    const TT = tab ? TAB_H + 4 : 0; // (room above for the tabs)
+    const optsH = 14 + shownOpts * 24 + 10, room = H - 20 - TT - 86 - optsH - 14; // what's left for the words, at most
     const fits = body.height <= room;
-    const w = long ? 760 : 680, h = Math.min(H - 20, 100 + (fits ? body.height : room) + optsH), x0 = (W - w) / 2, y0 = Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
+    const w = tab ? 820 : long ? 760 : 680, h = Math.min(H - 20 - TT, 100 + (fits ? body.height : room) + optsH), x0 = (W - w) / 2, y0 = tab ? Math.max(TT, Math.min(H - h - 10, (H - h) / 2 - 10)) : Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
     const root = this.add.container(0, 0).setDepth(24);
     this.talkPanel = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    if (tab) this.drawTabs(root, x0, y0, tab);
     let tx = x0 + 20;
     if (img) { root.add(this.add.rectangle(x0 + 16, y0 + 16, 56, 56, 0x3a2c22).setOrigin(0, 0)); root.add(this.add.image(x0 + 44, y0 + 44, "people", img).setScale(3)); tx = x0 + 86; }
     root.add(this.add.text(tx, y0 + 14, title, { ...font, fontSize: "20px" }));
@@ -22167,7 +22209,13 @@ class UIScene extends Phaser.Scene {
     });
     osc?.done();
   }
-  closeTalk() { if (!this.talkPanel) return; this.talkPanel.destroy(); this.talkPanel = undefined; this.talkOpts = []; this.modal = this.help.visible || !!this.inv || !!this.market || !!this.loreBook || !!this.craft; }
+  /** The tab a talk panel stands for (the journal, the quests), set just before showTalk by whoever opens it. */
+  nextTalkTab: TabId | "" = ""; talkTab: TabId | "" = "";
+  /** Closes the map, if it's open. */
+  mapClose?: () => void;
+  /** Whether the open map is big enough to scroll (then ← → pan it; else they turn the tabs). */
+  mapPans = false;
+  closeTalk() { if (!this.talkPanel) return; this.talkTab = ""; this.talkPanel.destroy(); this.talkPanel = undefined; this.talkOpts = []; this.modal = this.help.visible || !!this.inv || !!this.market || !!this.loreBook || !!this.craft; }
 
   /** A relationship moves by d moments; each level takes as many moments as its number (steps.ts). */
   changeRel(id: string, d: number) { const r = G.npcRec(id); if (d < 0 && G.warded("Aphrodite")) return r.rel; return G.addRel(id, d); }
@@ -23153,7 +23201,8 @@ class UIScene extends Phaser.Scene {
     if (w) add("AT THE FORGE", [`• ${WONDERS[w.wid].name} on your ${ITEMS[w.item]?.name.toLowerCase() ?? w.item}: day ${w.done} of ${w.of}${w.last === G.dayNumber ? " (worked today)" : ""}. Work on it again at a forge.`]);
     const text = sec.length ? sec.join("\n\n") : "Nothing taken on. Villagers, households, travelers, farm folk and hut folk will ask now and then; the gods ask too, at their shrines.";
     const letters = G.data.perses?.letters ?? [];
-    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · J for the journal`, text, [{ label: "Open the journal", fn: () => { this.closeTalk(); this.openJournal(); } },
+    this.nextTalkTab = "quests";
+    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · Tab or ← → for the other screens`, text, [
       ...(letters.length ? [{ label: "Read Perses' letters", fn: () => this.showTalk("Perses' letters", `${letters.length} tablet${letters.length > 1 ? "s" : ""}`, letters.join("\n\n— — —\n\n"), [{ label: "Back", fn: () => this.openQuests() }]) }] : [])]);
   }
   openJournal() {
@@ -23188,7 +23237,8 @@ class UIScene extends Phaser.Scene {
     const er = errandOn();
     const fam = familyLines();
     const text = `${fam.length ? `AT HOME\n${fam.join("\n")}\n\n` : ""}${er ? `ERRAND\n• ${errandWhere(er)[0].toUpperCase() + errandWhere(er).slice(1)}.\n\n` : ""}FESTIVALS\n${fests.join("\n")}\n\nREQUESTS\n${reqs.length ? reqs.join("\n") : "Nothing promised. Ask the villagers if they need anything."}\n\nRUMORS\n${rum.length ? rum.join("\n") : "None. Ask around in the village."}${places.length ? `\n\nPLACES\n${places.join("\n")}` : ""}${growText}${companions}`;
-    this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, [{ label: "Your quests, all together (O)", fn: () => { this.closeTalk(); this.openQuests(); } }, { label: "Look at your map (M)", fn: () => { this.closeTalk(); this.openMap(); } }]);
+    this.nextTalkTab = "journal";
+    this.showTalk("Journal", `${G.dateLabel()} · you are ${directions(G.data.scene === "Wild" ? G.data.wx : 0, G.data.scene === "Wild" ? G.data.wy : 0).replace(" of your farm", "") || "at home"}${G.data.scene === "Wild" ? " of your farm" : ""}`, text, []); // (quests, the map and the rest are tabs now)
   }
 
   smithOptions(v: Villager, opts: { label: string; fn: () => void }[]) {
@@ -23914,8 +23964,42 @@ class UIScene extends Phaser.Scene {
   // ---- the gods and the self: two reference sheets
   sheet: "" | "gods" | "self" | "skills" = "";
   sheetPanel?: Phaser.GameObjects.Container;
-  /** Cycle the sheets about you: Tab or → forward, Shift+Tab or ← back. */
-  cycleSheet(step: number) { const i = SHEETS.findIndex((t) => t.id === this.sheet); if (i < 0) return; this.openSheet(SHEETS[(i + step + SHEETS.length) % SHEETS.length].id); }
+  /** Which tabbed screen is open, if any. */
+  tabNow(): TabId | "" {
+    if (this.sheet) return this.sheet as TabId;
+    if (this.mapPanel) return "map";
+    if (this.loreBook) return "lore";
+    if (this.talkPanel && this.talkTab) return this.talkTab;
+    return "";
+  }
+  /** Close whichever tabbed screen is open. */
+  closeTabbed() { if (this.loreBook) this.closeLore(); if (this.sheet) this.closeSheet(); if (this.talkPanel && this.talkTab) this.closeTalk(); this.mapClose?.(); }
+  /** Go to a tab, closing the one open. */
+  openTab(id: TabId) {
+    this.closeTabbed();
+    if (id === "lore") this.openLore(); else if (id === "journal") this.openJournal(); else if (id === "quests") this.openQuests(); else if (id === "map") this.openMap(); else this.openSheet(id);
+  }
+  /** Tab or → forward, Shift+Tab or ← back. */
+  cycleTab(step: number) { const i = TABS.findIndex((t) => t.id === this.tabNow()); if (i < 0) return; this.openTab(TABS[(i + step + TABS.length) % TABS.length].id); }
+  /** The strip of folder tabs standing on a panel's top edge at (x0, y0); the open one joins the panel. */
+  drawTabs(root: Phaser.GameObjects.Container, x0: number, y0: number, cur: TabId, panel = 0x1f1712) {
+    const font = { fontFamily: FONT, color: "#f2e6c9" };
+    const back = this.add.rectangle(x0 + 8, y0 - TAB_H - 3, 10, TAB_H + 3, 0x120d0a, 0.96).setOrigin(0, 0); root.add(back); // (a dark ledge behind the strip, so the HUD doesn't show between the tabs)
+    let tx = x0 + 12;
+    for (const t of TABS) {
+      const on = cur === t.id;
+      const txt = this.add.text(tx + 9, y0 - TAB_H + 4, `${t.name}  ${t.key}`, { ...font, fontSize: "12px", color: on ? "#f2c14e" : "#c9b48f" });
+      const bw = Math.ceil(txt.width) + 18;
+      const bg = this.add.rectangle(tx, y0 - TAB_H, bw, TAB_H + (on ? 2 : 0), on ? panel : 0x2e2219, 1).setOrigin(0, 0).setStrokeStyle(on ? 2 : 1, on ? 0xc4703f : 0x6b4a2b);
+      if (!on) bg.setInteractive({ useHandCursor: true })
+        .on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev?.stopPropagation?.(); this.openTab(t.id); })
+        .on("pointerover", () => { bg.setFillStyle(0x4a3422); txt.setColor("#f2e6c9"); }).on("pointerout", () => { bg.setFillStyle(0x2e2219); txt.setColor("#c9b48f"); });
+      root.add(bg); root.add(txt);
+      if (on) root.add(this.add.rectangle(tx + 2, y0 - 1, bw - 4, 4, panel, 1).setOrigin(0, 0)); // (the open tab runs into the panel)
+      tx += bw + 4;
+    }
+    back.width = tx - x0 - 4;
+  }
   openSheet(which: "gods" | "self" | "skills") {
     if (this.market || this.dialog || this.craft || this.loreBook) return;
     if (this.inv) this.toggleInventory();
@@ -23928,28 +24012,12 @@ class UIScene extends Phaser.Scene {
   sheetFrame(title: string, sub: string, h = 520) {
     this.sheetPanel?.destroy();
     const font = { fontFamily: FONT, color: "#f2e6c9" };
-    const w = 820, x0 = (W - w) / 2, y0 = (H - h) / 2 - 10;
+    const w = 820, x0 = (W - w) / 2, y0 = Math.max(TAB_H + 4, (H - h) / 2 - 10);
     const root = this.add.container(0, 0).setDepth(23);
     this.sheetPanel = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 1).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
-    // Tabs (Dec 17, George): the three sheets about you, one click (or Tab, ← →) apart.
-    let tabsRight = x0;
-    if (SHEETS.some((t) => t.id === this.sheet)) {
-      let tx = x0 + 10;
-      for (const t of SHEETS) {
-        const on = this.sheet === t.id, label = `${t.name}  ${t.key}`;
-        const txt = this.add.text(tx + 8, y0 + 9, label, { ...font, fontSize: "12px", color: on ? "#1f1712" : "#e8dcc0" });
-        const bw = Math.ceil(txt.width) + 16;
-        const bg = this.add.rectangle(tx, y0 + 6, bw, 20, on ? 0xf2c14e : 0x3a2a18, 1).setOrigin(0, 0).setStrokeStyle(1, on ? 0xf2c14e : 0x8a6a3a);
-        if (!on) bg.setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev?.stopPropagation?.(); this.openSheet(t.id); })
-          .on("pointerover", () => bg.setFillStyle(0x5a3e22)).on("pointerout", () => bg.setFillStyle(0x3a2a18));
-        root.add(bg); root.add(txt); tx += bw + 6;
-      }
-      tabsRight = tx;
-    }
-    const tt = this.add.text(W / 2, y0 + 12, title, { ...font, fontSize: "20px" }).setOrigin(0.5, 0);
-    for (let fs = 19; tt.width / 2 > W / 2 - tabsRight - 8 && fs >= 13; fs--) tt.setFontSize(fs); // (room for the tabs)
-    root.add(tt);
+    this.drawTabs(root, x0, y0, this.sheet as TabId);
+    root.add(this.add.text(W / 2, y0 + 12, title, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     const st = this.add.text(W / 2, y0 + 38, sub, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
     for (let fs = 11; st.width > w - 30 && fs >= 9; fs--) st.setFontSize(fs); // (keep it inside the panel)
     root.add(st);
@@ -24019,7 +24087,7 @@ class UIScene extends Phaser.Scene {
       });
       root.add(t);
     });
-    root.add(this.add.text(W / 2, y0 + h - 22, "G or Esc to close   ·   Tab or ← → for the other sheets", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 22, "G or Esc to close   ·   Tab or ← → for the other screens", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   buildGods() {
@@ -24064,7 +24132,7 @@ class UIScene extends Phaser.Scene {
     });
     root.add(detail);
     root.add(this.add.text(x0 + 20, y0 + h - 140, currencyLine("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
-    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "F or Esc to close   ·   Tab or ← → for the other sheets", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "F or Esc to close   ·   Tab or ← → for the other screens", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   buildSelf() {
@@ -24153,7 +24221,7 @@ class UIScene extends Phaser.Scene {
     if (b) {
       root.add(this.add.text(ax, y, `Hamartia: ${b.hamartia[0]}. ${b.hamartia[1]}${G.data.flaw?.weak ? ` Weakened now: ${G.data.flaw.weak.why}; mended by ${G.data.flaw.weak.mend}.` : FLAW_RULES[b.hamartia[0]] ? ` (Mended by ${FLAW_RULES[b.hamartia[0]].mendWords}.)` : ""}\nAstheneia: ${b.astheneia[0]}. ${b.astheneia[1]}\nMoros: hidden by the Fates.`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 548 }, lineSpacing: 1 }));
     }
-    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "P or Esc to close   ·   Tab or ← → for the other sheets", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "P or Esc to close   ·   Tab or ← → for the other screens", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   // ---- rituals: plan, then perform
@@ -25295,6 +25363,7 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(23);
     this.loreBook = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    this.drawTabs(root, x0, y0, "lore");
     root.add(this.add.text(W / 2, y0 + 12, "What you know", { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     root.add(this.add.text(W / 2, y0 + 38, "Investigate things with Q, and listen when people talk: each time, you may learn one thing more about that kind of thing.", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const ids = Object.keys(G.data.lore.tier).filter((id) => LORE[id]);
@@ -25337,7 +25406,7 @@ class UIScene extends Phaser.Scene {
         root.add(this.add.text(rx, y0 + h - 50, `Studying it (Q) teaches one thing more on a Gnosis roll of 1–${target} of 12 (+2 in Hera's hour; deeper things come harder).`, { ...font, fontSize: "12px", color: "#c9b48f", wordWrap: { width: rw } }));
       }
     }
-    root.add(this.add.text(W / 2, y0 + h - 22, "K or Esc to close", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 22, "K or Esc to close   ·   Tab or ← → for the other screens", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   marketMode: "cart" | "mill" | "stall" = "cart";
@@ -25370,9 +25439,10 @@ class UIScene extends Phaser.Scene {
     if (this.inv) this.toggleInventory(); this.closeTalk();
     this.modal = true;
     const font = { fontFamily: FONT, color: "#f2e6c9" };
-    const w = 820, h = 540, x0 = (W - w) / 2, y0 = (H - h) / 2 - 30;
+    const w = 820, h = 540, x0 = (W - w) / 2, y0 = Math.max(TAB_H + 4, (H - h) / 2 - 30);
     const root = this.add.container(0, 0).setDepth(26); this.mapPanel = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x2a2016, 0.98).setOrigin(0, 0).setStrokeStyle(3, 0x8a6a3a));
+    this.drawTabs(root, x0, y0, "map", 0x2a2016);
     root.add(this.add.rectangle(x0 + 10, y0 + 44, w - 20, h - 130, 0xd8c8a0, 1).setOrigin(0, 0)); // the painted cloth
     root.add(this.add.text(W / 2, y0 + 12, "Your map: the lands you've walked", { ...font, fontSize: "19px" }).setOrigin(0.5, 0));
     const COL: Record<number, number> = { 1: 0xb8c46a, 2: 0x4f6b2c, 3: 0xa7a34e, 4: 0x9c8a6a, 5: 0x6a7a4a, 6: 0x3a6a8a, 7: 0x7aa0b0, 8: 0xd8b070, 9: 0x8a8a90, 10: 0xc8b060, 11: 0xa0563a, 12: 0xb8b0a0 };
@@ -25528,7 +25598,7 @@ class UIScene extends Phaser.Scene {
     if (pans) { const [hx2, hy2] = at(here[0], here[1]); setPan(vx0 + vw / 2 - (hx2 + c / 2), vy0 + vh / 2 - (hy2 + c / 2)); }
     let drag: { x: number; y: number; lx: number; ly: number; moved: boolean } | null = null;
     const PAN_KEYS: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1], A: [1, 0], D: [-1, 0], W: [0, 1], S: [0, -1] };
-    const onKey = (e: KeyboardEvent) => { const k = PAN_KEYS[e.key]; if (k && pans) { setPan(layer.x + k[0] * c * 2, layer.y + k[1] * c * 2); return; } close(); };
+    const onKey = (e: KeyboardEvent) => { if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return; if (e.key === "Tab" || TAB_KEY[e.key.toLowerCase()] && !e.shiftKey) return; /* (the tabs: handled above) */ if (!pans && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return; const k = PAN_KEYS[e.key]; if (k && pans) { setPan(layer.x + k[0] * c * 2, layer.y + k[1] * c * 2); return; } close(); };
     const onDown = (p: Phaser.Input.Pointer) => { if (p.rightButtonDown()) { close(); return; } drag = { x: p.x, y: p.y, lx: layer.x, ly: layer.y, moved: false }; };
     const onMove = (p: Phaser.Input.Pointer) => { if (!drag || !p.isDown) return; if (Math.hypot(p.x - drag.x, p.y - drag.y) > 5) drag.moved = true; if (drag.moved && pans) setPan(drag.lx + p.x - drag.x, drag.ly + p.y - drag.y); };
     // Hermes' road (favor 6 or more, once a day): a click on a herm you've seen carries you there.
@@ -25551,9 +25621,10 @@ class UIScene extends Phaser.Scene {
       if (hit && !(hit.gx === here[0] && hit.gy === here[1])) { close(); this.hermRoad(hit.k, hit.gx, hit.gy, here as [number, number]); return; }
       close();
     };
-    const close = () => { this.mapPanel?.destroy(); clip.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", onKey); this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp); };
-    drawArrows();
-    this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", onKey); this.input.on("pointerdown", onDown); this.input.on("pointermove", onMove); this.input.on("pointerup", onUp); });
+    let shut = false;
+    const close = () => { if (shut) return; shut = true; if (this.mapClose === close) this.mapClose = undefined; this.mapPanel?.destroy(); clip.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", onKey); this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp); };
+    drawArrows(); this.mapClose = close; this.mapPans = pans;
+    this.time.delayedCall(200, () => { if (shut) return; this.input.keyboard!.on("keydown", onKey); this.input.on("pointerdown", onDown); this.input.on("pointermove", onMove); this.input.on("pointerup", onUp); });
   }
   openMarket(mode: "cart" | "mill" = "cart") { if (this.market || this.dialog) return; if (this.inv) this.toggleInventory(); this.closeTalk(); this.marketMode = mode; this.modal = true; this.buildMarket(); }
   closeMarket() { this.market?.destroy(); this.market = undefined; this.modal = this.help.visible || !!this.inv; }

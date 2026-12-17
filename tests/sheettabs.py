@@ -12,9 +12,7 @@ async def main():
         sh = lambda: pg.evaluate(f"{U}.sheet")
         await pg.keyboard.press("p"); await pg.wait_for_timeout(400); seq=[await sh()]
         await pg.screenshot(path="/home/claude/test/sheettabs_self.png")
-        for k in ["Tab", "Tab", "Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowRight"]:
-            await pg.keyboard.press(k); await pg.wait_for_timeout(350); seq.append(f"{k}->{await sh()}")
-        print("keys:", seq, "| inventory open?", await pg.evaluate(f"!!{U}.inv"))
+        print("(the tab keys: tests/tabs.py)")
         # click the 'The gods' tab with the mouse
         xy = await pg.evaluate(f"(()=>{{ const t={U}.sheetPanel.list.find(o=>o.type==='Text'&&o.text.startsWith('The gods  F')); const r=game.canvas.getBoundingClientRect(), k=r.width/game.canvas.width; return [r.left+(t.x+t.width/2)*k, r.top+(t.y+t.height/2)*k]; }})()")
         await pg.mouse.click(xy[0], xy[1]); await pg.wait_for_timeout(400); print("clicked tab ->", await sh())

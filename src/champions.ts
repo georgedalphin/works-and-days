@@ -24,6 +24,8 @@ export interface ChampStep extends Omit<KitStep, "at"> {
   minQ?: number;
   /** A place drawn there, beside the step's sprite ("cleft_dead", "firevent"): it breathes frost or embers. */
   prop?: string;
+  /** What the place becomes once the step is done, kept on that screen for good (the fallen herm stands again). */
+  after?: string;
   /** Whose name the person there bears (a var: "bName", "kName"). */
   named?: string;
   /** This step (a shrine's) points you to Delphi: {dist}/{dir} are Delphi's. */
@@ -504,7 +506,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
         steps: [
           { at: "talk", who: "eudora", label: "Ask Eudora what the travellers are saying", hint: "Hermes' first trial: ask Eudora at the inn what the travellers are saying.", far: [2, 4],
             text: `"Nothing good." Eudora lowers her voice. "Someone's smashed the herm out on the road, {dist} stadia {dir}: knocked it down, broke the face off it. Young men from the city, drunk on a dare, they say." She makes the sign against bad luck. "The carters won't use the road now. Hermes keeps the roads, and he keeps travellers safe on them, and he doesn't forget. Somebody had better set it up again. Stones to wedge it, and oil to anoint it, the way it's done."` },
-          { at: "wild", label: "Raise the fallen herm (Kratos)", hint: "Go {dist} stadia {dir} of home with 2 stones and a measure of olive oil, and raise the fallen herm again (Kratos).", prop: "hermfallen",
+          { at: "wild", label: "Raise the fallen herm (Kratos)", hint: "Go {dist} stadia {dir} of home with 2 stones and a measure of olive oil, and raise the fallen herm again (Kratos).", prop: "hermfallen", after: "herm",
             bring: [["Stone", 2], ["OliveOil", 1]],
             check: { arete: "Kratos", bouts: true, hurt: 2, fail: "You get it halfway up, and it slips, and comes down on your foot. (Vitality −2) Come back when your back's rested." },
             arrive: "A herm lies on its side in the dust where the road bends: a square stone pillar, its bearded head broken off and lying beside it, still smiling.",
