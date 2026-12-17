@@ -470,6 +470,8 @@ export interface SaveData {
   calypso?: { stays: number; restDay?: number; lost?: number; lostMonths?: number; offered?: "stayed" | "refused"; let?: boolean; raft?: boolean; stars?: boolean; wed?: boolean };
   /** Lemnos: your days with its queen, the truth told, Aphrodite's altar woken, her gift, and what she asked of you. */
   lemnos?: { rel: number; talkDay?: number; asked?: number; truth?: boolean; altar?: boolean; gift?: boolean; feastDay?: number; asked2?: boolean };
+  /** Herms you've seen (screen key → where it stands, and in which scene), the day Hermes last carried you to one, and a herm to arrive beside. */
+  herms?: Record<string, { x: number; y: number; scene?: string }>; hermDay?: number; hermArrive?: boolean;
   creteSeen?: boolean; // Crete (the island) has been come to
   riverGen?: number; // 2: rivers planned with the regions (more of them, from the heights) // a world explored before rivers were planned: its old rivers run on as well
   seaPlan?: SeaPlan; // where this world's sea lies (seaplan.ts)

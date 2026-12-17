@@ -1515,6 +1515,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   makePlayer(x: number, y: number) {
+    if (G.data.hermArrive) this.time.delayedCall(0, () => this.arriveAtHerm()); // (once the scene has laid out its herm)
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
     this.ambience = undefined;
@@ -1528,6 +1529,16 @@ abstract class PlayScene extends Phaser.Scene {
 
   get paused() { return this.leaving || ui(this).modal; }
 
+  /** Set down beside a herm (Hermes' road): just south of it, facing down the road. */
+  arriveAtHerm() {
+    if (!G.data.hermArrive) return;
+    G.data.hermArrive = false;
+    const h = G.data.herms?.[this.scene.key === "Village" ? "0,1" : this.scene.key === "Gym" ? "1,1" : `${G.data.wx},${G.data.wy}`];
+    if (!h || !this.player) return;
+    this.player.setPosition(h.x, h.y + 18); this.player.body && (this.player.body as Phaser.Physics.Arcade.Body).reset(h.x, h.y + 18);
+    this.cameras.main.centerOn(h.x, h.y + 18);
+    this.time.delayedCall(500, () => G.say("A gust on the road, a glimpse of winged sandals, and you are standing by the herm, a little dizzy, with the dust of the way still settling. Hermes has carried you."));
+  }
   goTo(key: string) {
     if (this.leaving) return;
     this.leaving = true;
@@ -13639,6 +13650,7 @@ class WildScene extends PlayScene {
       if (p[0] !== "herm") return p;
       const [x, y] = this.dryStand(lm.x + p[1], lm.y + p[2]);
       if (x !== lm.x + p[1] || y !== lm.y + p[2]) { this.objects.removeTileAt(x, y); this.removeTrunk?.(x, y); }
+      (G.data.herms ??= {})[this.key] ??= { x: x * TILE + 8, y: y * TILE + 14 };
       return [p[0], x - lm.x, y - lm.y, p[3], p[4]];
     });
   }
@@ -14580,6 +14592,7 @@ class WildScene extends PlayScene {
       const hx = htx * TILE + 6, hy = hty * TILE + 14;
       this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy));
       this.solidAt(hx, hy - 3, 8, 6);
+      (G.data.herms ??= {})[this.key] = { x: hx, y: hy };
       // Hecate's wise woman keeps one crossroads of her own, with no other of her kind within two stadia; there she comes most nights.
       if (rec.hecateHome === undefined) rec.hecateHome = !Object.entries(G.data.screens).some(([k, o]) => {
         if (!o.hecateHome || k === this.key) return false;
@@ -20595,6 +20608,7 @@ class VillageScene extends PlayScene {
       }
     }
     prop("herm", 440, 286, 6, 4);
+    (G.data.herms ??= {})["0,1"] = { x: 440, y: 290, scene: "Village" };
     this.targets.push({ x: 440, y: 290, label: "The herm", act: () => { // Hermes' stone in the agora: a stone on its heap by day, once a day (the same day's count as any herm)
       if (!G.isDay) { G.say("The herm stands in the dark agora, grinning. Hermes is out on the roads at night; come back by day to add your stone."); return; }
       if (G.data.offered.herm === G.dayNumber) { G.say("You've added your stone today. Hermes keeps count."); return; }
@@ -21020,6 +21034,7 @@ class GymScene extends PlayScene {
     }
     // The herm of Hermes, lord of the gymnasion.
     const hx = 3 * TILE + 8, hy = 14 * TILE + 6;
+    (G.data.herms ??= {})["1,1"] = { x: hx, y: hy, scene: "Gym" };
     this.add.image(hx, hy, "herm").setOrigin(0.5, 1).setDepth(footDepth(hy)); solid(hx, hy - 3, 8, 6);
     const sc = this;
     this.targets = [
@@ -25266,6 +25281,26 @@ class UIScene extends Phaser.Scene {
   stall?: { id: string; keeper: string; said: string; trade: string; relId?: string };
   /** The map: every screen you've walked, by its land, with the places you've found, your farm, and where you are. */
   mapPanel?: Phaser.GameObjects.Container;
+  /**
+   * Hermes' road (Hermes +6, once a day): from wherever you stand outdoors to a herm you've seen, for half the Energy
+   * and half the hours the walk would have cost you (some 1.3 times the straight way, at your own pace).
+   */
+  mapCell?: (gx: number, gy: number) => number[];
+  hermRoad(k: string, gx: number, gy: number, from: [number, number]) {
+    const sc = this.scene.manager.getScenes(true).find((s) => (s as PlayScene).goTo) as PlayScene | undefined;
+    if (!sc) return;
+    if (G.data.hermDay === G.dayNumber) { G.say("Hermes has carried you once today already."); return; }
+    if (!["Wild", "Farm", "Village", "Gym"].includes(sc.scene.key)) { G.say("Hermes' road starts out of doors. Go outside first."); return; }
+    if (sc.boat) { G.say("Not from a boat: Hermes' road is a road. Come ashore first."); return; }
+    const dist = Math.hypot(gx - from[0], gy - from[1]) * 1.3, hours = (dist * 560) / (70 * aiolosPace()) / G.secondsPerClockHour / 2, energy = (dist * stadionCost()) / 2;
+    const h = G.data.herms![k], name = h.scene === "Village" ? "the herm in the agora at home" : h.scene === "Gym" ? "the herm of the gymnasion" : `the herm ${Math.round(Math.max(Math.abs(gx), Math.abs(gy)))} stadia from home`;
+    this.choose(`Ask Hermes to carry you to ${name}?\n\nIt will cost about ${Math.round(energy)} Energy and ${hours < 1 ? "less than an hour" : `${Math.round(hours)} hour${Math.round(hours) === 1 ? "" : "s"}`}: half what the walk would.`, () => {
+      G.data.hermDay = G.dayNumber; G.addFatigue(energy); G.data.clock = Math.min(G.data.clock + hours, 23.9); G.note("hermroad");
+      G.data.hermArrive = true;
+      if (h.scene) { G.data.scene = h.scene as "Village" | "Gym"; sc.goTo(h.scene); return; }
+      G.data.wx = gx; G.data.wy = gy; G.data.entry = "S"; G.data.scene = "Wild"; sc.leaving = false; sc.goTo("Wild");
+    });
+  }
   openMap() {
     if (this.mapPanel || this.dialog) return;
     if (this.inv) this.toggleInventory(); this.closeTalk();
@@ -25432,7 +25467,26 @@ class UIScene extends Phaser.Scene {
     const onKey = (e: KeyboardEvent) => { const k = PAN_KEYS[e.key]; if (k && pans) { setPan(layer.x + k[0] * c * 2, layer.y + k[1] * c * 2); return; } close(); };
     const onDown = (p: Phaser.Input.Pointer) => { if (p.rightButtonDown()) { close(); return; } drag = { x: p.x, y: p.y, lx: layer.x, ly: layer.y, moved: false }; };
     const onMove = (p: Phaser.Input.Pointer) => { if (!drag || !p.isDown) return; if (Math.hypot(p.x - drag.x, p.y - drag.y) > 5) drag.moved = true; if (drag.moved && pans) setPan(drag.lx + p.x - drag.x, drag.ly + p.y - drag.y); };
-    const onUp = () => { const d = drag; drag = null; if (d && !d.moved) close(); };
+    // Hermes' road (favor 6 or more, once a day): a click on a herm you've seen carries you there.
+    const herms = G.data.herms ?? {}, hermOk = G.favor("Hermes") >= 6, hermToday = G.data.hermDay === G.dayNumber;
+    for (const k of Object.keys(herms)) {
+      const [hx, hy] = k.split(",").map(Number); if (!cells.has(k)) continue;
+      const [px0, py0] = at(hx, hy), s2 = Math.max(4, Math.round(c / 5));
+      const hg = this.add.graphics(); layer.add(hg);
+      hg.fillStyle(0x2a1a10, 1).fillRect(px0 + c - s2 - 3, py0 + 2, s2 + 2, s2 * 2 + 2).fillStyle(hermOk && !hermToday ? 0xf2c14e : 0xd8d0c0, 1).fillRect(px0 + c - s2 - 2, py0 + 3, s2, s2 * 2); // a little pillar
+    }
+    if (Object.keys(herms).length) root.add(this.add.text(x0 + w - 20, y0 + h - 36, hermOk ? (hermToday ? "Hermes has carried you once today." : "Hermes' road: click a herm (gold) to go there.") : "Herms you've seen are marked.", { ...font, fontSize: "12px", color: hermOk && !hermToday ? "#f2c14e" : "#c9b48f" }).setOrigin(1, 0));
+    this.mapCell = (gx: number, gy: number) => { const [px1, py1] = at(gx, gy); return [layer.x + px1 + c / 2, layer.y + py1 + c / 2]; }; // (where a square is on screen: for tests)
+    const hermAt = (p: Phaser.Input.Pointer) => {
+      const gx = minX + Math.floor((p.x - layer.x - ox) / c), gy = minY + Math.floor((p.y - layer.y - oy) / c), k = `${gx},${gy}`;
+      return herms[k] ? { k, gx, gy } : null;
+    };
+    const onUp = (p: Phaser.Input.Pointer) => {
+      const d = drag; drag = null; if (!d || d.moved) return;
+      const hit = hermOk ? hermAt(p) : null;
+      if (hit && !(hit.gx === here[0] && hit.gy === here[1])) { close(); this.hermRoad(hit.k, hit.gx, hit.gy, here as [number, number]); return; }
+      close();
+    };
     const close = () => { this.mapPanel?.destroy(); clip.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", onKey); this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp); };
     drawArrows();
     this.time.delayedCall(200, () => { this.input.keyboard!.on("keydown", onKey); this.input.on("pointerdown", onDown); this.input.on("pointermove", onMove); this.input.on("pointerup", onUp); });
