@@ -8144,6 +8144,7 @@ abstract class PlayScene extends Phaser.Scene {
     const { r, def, trial, st } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (r.stage >= trial.steps.length - 1) {
       const i = r.trial; r.trial++; r.stage = 0; r.tries = 0; r.gate = G.dayNumber + 1;
+      if (god === "Athena" && trial.title === "The burned olive" && V.city) G.data.athenaOlive = String(V.city); // (its shoot stands on the citadel's rock for good)
       const v = G.addFavor(god, TRIAL_FAVOR[i]); G.addFavor(def.rival, -RIVAL_COOL);
       G.earn("Kleos", 1, `${poss(god)} trial: ${trial.title}`); G.moved(0.5, `${god} near`); G.note(`champ:${god}`);
       if (V.hId && i === 0) ui(this).changeRel(String(V.hId), 2);
@@ -8253,16 +8254,19 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** A champion's deed changes a place for good: the picture becomes `tex` now, and on every visit (ScreenRec.champProps).
    *  A raised herm is a herm again: Hermes' road knows it. */
-  champLeaves(im: Phaser.GameObjects.Image, tex: string) {
+  champLeaves(im: Phaser.GameObjects.Image, tex: string, keep = tex) {
     const x = Math.round(im.x), y = Math.round(im.y);
-    im.setTexture(tex); im.setAlpha(1);
+    im.setTexture(tex); im.setAlpha(1); im.setVisible(true);
+    if (tex === "k_beacon0") { const flick = this.time.addEvent({ delay: 220, loop: true, callback: () => { if (!im.active) { flick.remove(); return; } im.setTexture(im.texture.key === "k_beacon0" ? "k_beacon1" : "k_beacon0"); } }); }
     const puff = this.add.rectangle(x, y - 4, 20, 6, 0xd8cfb8, 0.6).setDepth(im.depth + 1);
     this.tweens.add({ targets: puff, alpha: 0, scaleX: 1.6, y: y - 10, duration: 700, onComplete: () => puff.destroy() });
     if (this.scene.key !== "Wild") return;
     const key = `${G.data.wx},${G.data.wy}`, rec = G.data.screens[key]; if (!rec) return;
-    (rec.champProps ??= []).push({ tex, x, y });
+    (rec.champProps ??= []).push({ tex: keep, x, y });
     if (tex === "herm") (G.data.herms ??= {})[key] ??= { x, y: y + 4 };
   }
+  /** The golden apple tree (its picture follows the apples picked); the rattles on Athena's marsh altar. */
+  hespTreeImg?: Phaser.GameObjects.Image; stymRattles?: Phaser.GameObjects.Image;
   /** The places champions' deeds have changed on this screen, as they are now. */
   champKept() {
     for (const p of (G.data.screens[`${G.data.wx},${G.data.wy}`]?.champProps ?? [])) {
@@ -8541,9 +8545,20 @@ abstract class PlayScene extends Phaser.Scene {
     }
     else if (sp) obj = this.add.image(x, y, sp).setOrigin(0.5, 1).setDepth(footDepth(y));
     const live = () => { const T = sc.kitNow(); return !!T && T.r.id === id && T.st.at === at && (T.st.sprite ?? "") === sp; };
+    const stage0 = r.stage;
     this.targets.push({ get x() { return obj?.active ? obj.x : x; }, get y() { return (obj?.active ? obj.y : y) + 2; }, get label() {
       const T = sc.kitNow();
-      if (!live() || !T) { if (obj?.active) { const o = obj; obj = null; sc.tweens.add({ targets: o, alpha: 0, duration: 900, onComplete: () => o.destroy() }); } return ""; }
+      if (!live() || !T) {
+        if (obj?.active) {
+          const o = obj; obj = null; const R = G.data.godThread;
+          const done = !!R && R.id === id && (!!R.done || R.stage > stage0); // (finished, not merely out of season or the month gone)
+          if (done && st.after && o instanceof Phaser.GameObjects.Image) {
+            sc.champLeaves(o, st.after, st.keep);
+            if (st.bring?.some(([b]) => b === "dish_hecate")) sc.add.image(o.x + 2, o.y + 5, "k_supper").setOrigin(0.5, 1).setDepth(footDepth(o.y + 5)); // (her supper, left at the herm's foot)
+          } else sc.tweens.add({ targets: o, alpha: 0, duration: 900, onComplete: () => o.destroy() });
+        }
+        return "";
+      }
       obj?.setVisible(sc.kitWhenOk(T.st, T.def) && threadReady(G));
       return kitFill(T.st.label, T.r.vars);
     }, act: () => {
@@ -16077,6 +16092,12 @@ class WildScene extends PlayScene {
       this.targets.push({ x: kx, y: ky + 4, label: `Seek an audience with King ${s.king}`, act: () => sc.kingTalk(s) });
       this.targets.push({ x: kx + 28, y: ky + 4, get label() { return !G.isDay && SNEAK.on ? "The king's storeroom" : ""; }, act: () => sc.breakIn({ key: `palace:${s.name}`, kind: "treasury", title: `${poss("King " + (s.king ?? ""))} storeroom`, owner: "the guards", dogs: true }) });
     }
+    if (here(L.altar)) { // Athena's olive (her champion's trial): a black stump while it waits, the green shoot once it has grown
+      const ca = G.data.champ?.Athena, ti = CHAMPIONS.Athena.trials.findIndex((t) => t.title === "The burned olive");
+      const grown = G.data.athenaOlive === s.name, burned = !grown && !!ca && ca.trial === ti && (ca.vars.city === s.name);
+      if (grown || burned) { const [ax, ay] = at(L.altar), oy = ay + 4; this.add.image(ax + 30, oy, grown ? "oliveshoot" : "olivestump").setOrigin(0.5, 1).setDepth(footDepth(oy)); this.solidAt(ax + 30, oy - 3, 10, 5);
+        this.targets.push({ x: ax + 30, y: oy - 2, label: grown ? "Athena's olive" : "The burned olive", act: () => G.say(grown ? "Out of the black stump, a young olive, green and strong. The people of the citadel touch it as they pass." : "Athena's sacred olive, burned to a black stump by raiders in the night.") }); }
+    }
     if (here(L.altar)) { prop("altar", L.altar); this.targets.push({ x: at(L.altar)[0], y: at(L.altar)[1] + 4, label: `Make an offering to ${s.god} at the palace altar`, act: () => ui(sc).priestTalk(s.god, "", `the altar of ${s.name}`, true, 6) }); }
     // The court: townsfolk about it by day, and a trader under an awning.
     if (here(L.altar)) {
@@ -16559,6 +16580,8 @@ class WildScene extends PlayScene {
     }
     const ax = 13 * TILE + 8, ay = 9 * TILE + 14;
     this.add.image(ax, ay, "altar").setOrigin(0.5, 1).setDepth(footDepth(ay)); this.solidAt(ax, ay - 4, 12, 6);
+    this.stymRattles = s.krotala ? undefined : this.add.image(ax, ay - 9, "k_krotala").setOrigin(0.5, 1).setDepth(footDepth(ay) + 0.01);
+    if (s.left <= 0) this.stymFeathers();
     this.targets.push({ x: ax, y: ay - 4, get label() { return s.krotala ? "Athena's old altar" : "Athena's old altar, with bronze rattles on it"; }, act: () => this.stymAltar() });
     if (s.left <= 0) { this.time.delayedCall(900, () => G.say("The marsh is quiet. Bronze feathers lie green and rusting among the reeds.")); return; }
     const home = new Phaser.Geom.Rectangle((cx - 9) * TILE, (cy - 7) * TILE, 18 * TILE, 14 * TILE);
@@ -16575,7 +16598,7 @@ class WildScene extends PlayScene {
     const favored = G.favor("Athena") >= 1, oil = G.count("OliveOil") > 0;
     if (!favored && !oil) { G.say("An old altar of Athena, half sunk in the reeds. On it lie a pair of bronze clappers, green with age, left as an offering long ago. You would want her goodwill, or at least an offering of oil, before you took them."); return; }
     if (!favored) G.removeItem("OliveOil", 1);
-    s.krotala = true; G.addOrDrop("Krotala", 1); G.addFavor("Athena", 1);
+    s.krotala = true; this.stymRattles?.destroy(); this.stymRattles = undefined; G.addOrDrop("Krotala", 1); G.addFavor("Athena", 1);
     G.say(`${favored ? "You pray to Athena" : "You pour oil on the old altar and pray to Athena"}, and take up the bronze clappers. They are heavier than they look. (The bronze rattles: hold them and press Space, and the birds panic.)`);
   }
   stymKilled() {
@@ -16583,6 +16606,16 @@ class WildScene extends PlayScene {
     if (s.left > 0) { if (s.left <= 3) G.say(`${s.left} of the bronze birds left.`); return; }
     G.note("kill:stymphalos"); G.earn("Kleos", 5, "you cleared the Stymphalian marsh of its bronze birds"); G.addFavor("Athena", 1); G.addFavor("Hephaestus", 1);
     G.say("The last of the bronze birds falls clattering into the reeds. The marsh is quiet for the first time in a long age.");
+    this.stymFeathers();
+  }
+  /** Bronze feathers, green and rusting, lying among the reeds where the birds fell. */
+  stymFeathers() {
+    const r = rng((screenSeed(G.data.wx, G.data.wy) ^ 0xb40) >>> 0), cx = 22, cy = 15;
+    for (let i = 0; i < 14; i++) {
+      const a = r() * Math.PI * 2, d = 3.6 + r() * 3, x = (cx + Math.cos(a) * d * 1.25) * TILE + 8, y = (cy + Math.sin(a) * d) * TILE + 8;
+      if (this.depthAt(x, y) === 2) continue;
+      this.add.image(x, y, "k_bfeather").setOrigin(0.5, 1).setDepth(2.5).setFlipX(r() < 0.5);
+    }
   }
 
   // The Chimaera on its smoking ground: fire along a line, and a spear down its throat.
@@ -16710,7 +16743,9 @@ class WildScene extends PlayScene {
     for (let i = 0; i < 26; i++) { const x = 10 + Math.floor(gr() * 21), y = 7 + Math.floor(gr() * 16); if (Math.abs(x - 20) + Math.abs(y - 13) > 4 && !this.objects.getTileAt(x, y)) this.objects.putTileAt(T.FLOWERS, x, y); }
     void gl;
     const tx = 20 * TILE + 8, ty = 12 * TILE + 14;
-    this.add.image(tx, ty, "goldtree").setOrigin(0.5, 1).setDepth(standDepth(ty)); this.solidAt(tx, ty - 5, 12, 8);
+    const treeKey = () => ["goldtree", "goldtree_1", "goldtree_2", "goldtree_3"][Math.max(0, Math.min(3, h.picked))];
+    const tree = this.add.image(tx, ty, treeKey()).setOrigin(0.5, 1).setDepth(standDepth(ty)); this.solidAt(tx, ty - 5, 12, 8);
+    this.hespTreeImg = tree;
     this.targets.push({ x: tx, y: ty + 2, get label() { return h.picked >= 3 && h.ladon === "slain" ? "" : "The golden apples"; }, act: () => this.hespTree() });
     // The three sisters, singing.
     const sisters: Phaser.GameObjects.Sprite[] = [];
@@ -16732,7 +16767,7 @@ class WildScene extends PlayScene {
     const h = G.data.hesperides!, a = this.serpent;
     if (a && a.state !== "dead" && a.sleepT <= 0) { G.say("The apples hang just out of reach, gold among the leaves. Ladon lifts its heads and hisses: not while it wakes."); a.rolled = true; a.charge(8); return; }
     if (h.picked >= 3) { G.say("The tree is bare. Hera's apples are not for the taking again."); return; }
-    h.picked++; G.addOrDrop("GoldenApple", 1); G.addFavor("Hera", -1); SOUND.sfx("find"); G.note("goldenapple");
+    h.picked++; this.hespTreeImg?.setTexture(["goldtree", "goldtree_1", "goldtree_2", "goldtree_3"][Math.min(3, h.picked)]); G.addOrDrop("GoldenApple", 1); G.addFavor("Hera", -1); SOUND.sfx("find"); G.note("goldenapple");
     if (a && a.state !== "dead") { const v = G.addRel("hesperides", -3); void v; }
     G.say(`You pick a golden apple. It is heavy as metal and warm as fruit. (${3 - h.picked} left on the tree. Hera -1${a && a.state !== "dead" ? "; the sisters saw" : ""})`);
   }

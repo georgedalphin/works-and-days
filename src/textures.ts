@@ -796,6 +796,31 @@ export function makeTextures(scene: Phaser.Scene) {
   canvasTex(scene, "k_olive", 34, 40, (c) => { px(c, 13, 22, 8, 17, "#5a4a36"); px(c, 11, 30, 3, 9, "#4a3a2a"); px(c, 20, 26, 4, 13, "#4a3a2a"); px(c, 15, 28, 3, 6, "#2a2018");
     for (const [x, y, w, h] of [[2, 8, 30, 12], [6, 3, 22, 8], [0, 14, 12, 8], [22, 13, 12, 8]]) px(c, x, y, w, h, "#6a7a4a");
     for (const [x, y] of [[5, 10], [12, 6], [20, 9], [27, 15], [8, 17], [16, 14], [24, 5]]) px(c, x, y, 3, 2, "#a8b48a"); px(c, 8, 39, 20, 1, "rgba(0,0,0,0.3)"); });
+  // (Dec 17) What places become once a month story's step is done, and their "before".
+  canvasTex(scene, "k_grave", 22, 14, (c) => { // a fresh mound with a little upright stone
+    px(c, 1, 12, 20, 2, "rgba(0,0,0,0.22)"); px(c, 2, 8, 18, 5, "#6a5238"); px(c, 4, 6, 14, 3, "#7a6244"); px(c, 6, 5, 10, 2, "#8a7050"); px(c, 5, 7, 4, 1, "#9a805c");
+    px(c, 14, 1, 4, 8, "#9a948a"); px(c, 14, 1, 4, 1, "#b8b2a6"); px(c, 17, 2, 1, 7, "#7a746a"); px(c, 3, 11, 2, 1, "#4a7a2c"); px(c, 9, 12, 3, 1, "#4a7a2c"); });
+  canvasTex(scene, "k_stele_over", 18, 26, (c) => { // a grave-stone in brambles and dead grass
+    px(c, 1, 24, 16, 2, "rgba(0,0,0,0.22)"); px(c, 5, 4, 8, 20, "#8a8478"); px(c, 5, 4, 8, 2, "#a29c90"); px(c, 12, 5, 1, 19, "#6a645a"); px(c, 6, 9, 6, 1, "#6a645a"); px(c, 6, 12, 5, 1, "#6a645a");
+    for (const [x, y, w] of [[0, 17, 6], [1, 14, 4], [11, 16, 7], [13, 13, 4], [2, 20, 14], [7, 18, 4]]) px(c, x, y, w, 3, "#4a5a2a");
+    for (const [x, y] of [[1, 16], [4, 14], [14, 15], [16, 18], [9, 19], [3, 21]]) px(c, x, y, 1, 1, "#8a3a2a"); px(c, 6, 3, 3, 2, "#6a7a3a"); });
+  canvasTex(scene, "k_stele_tended", 18, 26, (c) => { // the same stone, cleared, with flowers and a bowl at its foot
+    px(c, 1, 24, 16, 2, "rgba(0,0,0,0.22)"); px(c, 5, 4, 8, 20, "#8a8478"); px(c, 5, 4, 8, 2, "#a29c90"); px(c, 12, 5, 1, 19, "#6a645a"); px(c, 6, 9, 6, 1, "#6a645a"); px(c, 6, 12, 5, 1, "#6a645a");
+    px(c, 1, 22, 16, 2, "#6a5a3a"); px(c, 2, 20, 3, 2, "#e8e0c8"); px(c, 3, 21, 1, 1, "#e8b030"); px(c, 13, 21, 4, 2, "#b86a3a"); px(c, 13, 20, 4, 1, "#d88a4a"); px(c, 14, 20, 2, 1, "#f4f0e4");
+    px(c, 4, 19, 1, 3, "#4a7a2c"); px(c, 3, 18, 3, 1, "#c84a6a"); });
+  canvasTex(scene, "k_beacon0", 20, 30, (c) => { beaconPile(c); beaconFire(c, 0); });
+  canvasTex(scene, "k_beacon1", 20, 30, (c) => { beaconPile(c); beaconFire(c, 1); });
+  canvasTex(scene, "k_ashes", 20, 10, (c) => { // a burnt-out beacon
+    px(c, 1, 8, 18, 2, "rgba(0,0,0,0.22)"); px(c, 2, 5, 16, 4, "#3a3430"); px(c, 4, 3, 11, 3, "#2a2420"); px(c, 6, 4, 2, 1, "#6a6058"); px(c, 11, 3, 3, 1, "#5a5048"); px(c, 3, 6, 3, 1, "#1a1614"); px(c, 13, 5, 2, 1, "#8a3a1a"); });
+  canvasTex(scene, "k_supper", 10, 6, (c) => { px(c, 1, 2, 8, 3, "#9a5a2a"); px(c, 0, 1, 10, 1, "#b8743a"); px(c, 2, 0, 6, 1, "#d8c8a0"); px(c, 4, 0, 2, 1, "#e8b030"); });
+  canvasTex(scene, "olivestump", 22, 22, (c) => { // Athena's olive, burned
+    px(c, 2, 19, 18, 3, "rgba(0,0,0,0.25)"); px(c, 7, 6, 8, 15, "#2a2420"); px(c, 5, 15, 3, 6, "#221c18"); px(c, 14, 13, 4, 8, "#221c18"); px(c, 8, 3, 3, 4, "#2a2420"); px(c, 12, 5, 2, 3, "#1a1614");
+    px(c, 9, 9, 1, 6, "#4a3a30"); px(c, 11, 12, 1, 1, "#8a3a1a"); px(c, 3, 19, 16, 2, "#3a3430"); });
+  canvasTex(scene, "oliveshoot", 22, 30, (c) => { // the same stump, with the green shoot that grew in a night
+    px(c, 2, 27, 18, 3, "rgba(0,0,0,0.25)"); px(c, 7, 14, 8, 15, "#2a2420"); px(c, 5, 23, 3, 6, "#221c18"); px(c, 14, 21, 4, 8, "#221c18"); px(c, 9, 17, 1, 6, "#4a3a30"); px(c, 3, 27, 16, 2, "#3a3430");
+    px(c, 11, 3, 1, 12, "#6a8a3a"); for (const [x, y, d] of [[7, 3, 1], [12, 1, 1], [7, 7, 1], [12, 6, 1], [8, 11, 1], [12, 10, 1]]) { px(c, x, y, 4, 2, "#7aa04a"); px(c, x + d, y, 2, 1, "#a8c87a"); } });
+  canvasTex(scene, "k_krotala", 10, 5, (c) => { px(c, 0, 1, 4, 3, "#a8803a"); px(c, 1, 1, 2, 1, "#d8b060"); px(c, 6, 1, 4, 3, "#a8803a"); px(c, 7, 1, 2, 1, "#d8b060"); px(c, 4, 2, 2, 1, "#6a5030"); px(c, 2, 4, 2, 1, "#4a7a6a"); });
+  canvasTex(scene, "k_bfeather", 7, 4, (c) => { px(c, 0, 2, 6, 1, "#5a8a6a"); px(c, 1, 1, 5, 1, "#8a7a3a"); px(c, 2, 0, 3, 1, "#b89a4a"); px(c, 6, 2, 1, 1, "#3a5a4a"); px(c, 1, 3, 4, 1, "#3a6a5a"); });
   canvasTex(scene, "k_bones", 22, 10, (c) => { px(c, 1, 5, 20, 4, "#6a5a3a"); px(c, 3, 3, 9, 3, "#7a6a8a"); px(c, 14, 3, 5, 4, "#d8d0b8"); px(c, 15, 4, 1, 1, "#2a241c"); px(c, 17, 4, 1, 1, "#2a241c"); px(c, 4, 7, 8, 1, "#d8d0b8"); px(c, 6, 6, 1, 3, "#d8d0b8"); px(c, 9, 6, 1, 3, "#d8d0b8"); });
   canvasTex(scene, "k_snake", 16, 8, (c) => { px(c, 2, 4, 12, 3, "#6a5030"); px(c, 4, 3, 8, 1, "#6a5030"); px(c, 5, 5, 6, 1, "#8a7048"); px(c, 12, 2, 3, 3, "#7a5c38"); px(c, 14, 3, 1, 1, "#e0c040"); px(c, 1, 7, 14, 1, "rgba(0,0,0,0.25)"); });
   strip("boar", (c, o, f) => {
@@ -2139,12 +2164,15 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 7, 0, 2, 2, "#6a4a2a"); px(c, 2, 2, 12, 8, "#d8a830"); px(c, 3, 2, 10, 1, "#f8e070"); px(c, 1, 4, 2, 5, "#d8a830"); px(c, 13, 4, 2, 5, "#d8a830");
     for (const x of [3, 6, 9, 12]) px(c, x, 4, 1, 1, "#f8e070"); px(c, 3, 10, 3, 3, "#c89020"); px(c, 10, 10, 3, 3, "#c89020"); px(c, 6, 10, 4, 2, "#d8a830");
   });
-  canvasTex(scene, "goldtree", 48, 56, (c) => {
+  // The golden apple tree, with 9, 6, 3 or no apples left (Dec 17: the tree goes bare as the three are picked).
+  ["goldtree", "goldtree_1", "goldtree_2", "goldtree_3"].forEach((key, picked) => canvasTex(scene, key, 48, 56, (c) => {
     px(c, 8, 52, 32, 4, "rgba(0,0,0,0.25)");
     px(c, 21, 30, 6, 24, "#6a4a2a"); px(c, 22, 30, 2, 24, "#8a6a40"); px(c, 17, 50, 14, 3, "#6a4a2a");
     leafy(c, [[24, 18, 18], [12, 24, 10], [36, 24, 10], [24, 8, 11], [16, 12, 9], [32, 12, 9]], "#2e5a24", "#4a8a34", "#7ab84a", 7);
-    for (const [x, y] of [[14, 20], [22, 14], [32, 18], [26, 26], [18, 28], [36, 26], [28, 8], [10, 26], [20, 6]]) { px(c, x, y, 3, 3, "#e8b830"); px(c, x, y, 1, 1, "#fff0a0"); }
-  });
+    const apples = [[14, 20], [22, 14], [32, 18], [26, 26], [18, 28], [36, 26], [28, 8], [10, 26], [20, 6]].slice(0, 9 - picked * 3);
+    for (const [x, y] of apples) { px(c, x, y, 3, 3, "#e8b830"); px(c, x, y, 1, 1, "#fff0a0"); }
+    if (picked) for (const [x, y] of [[14, 20], [22, 14], [32, 18], [26, 26], [18, 28], [36, 26], [28, 8], [10, 26], [20, 6]].slice(9 - picked * 3)) px(c, x + 1, y, 1, 1, "#5a3a1a"); // (a bare stalk where each hung)
+  }));
   canvasTex(scene, "atlas", 32, 52, (c) => {
     disc(c, 16, 9, 14, 9, "#4a5a8a"); disc(c, 16, 9, 12, 7, "#5a6a9a"); for (const [x, y] of [[10, 6], [18, 4], [22, 9], [13, 11], [25, 6]]) px(c, x, y, 1, 1, "#f8f0c8"); // the sky's vault, starred
     px(c, 3, 48, 26, 4, "rgba(0,0,0,0.25)");
@@ -2909,6 +2937,16 @@ export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
  */
 export let EYE_STYLE = 2; // (George chose the forehead, Dec 17)
 export function setEyeStyle(n: number) { EYE_STYLE = n; }
+function beaconPile(c: CanvasRenderingContext2D) {
+  px(c, 1, 28, 18, 2, "rgba(0,0,0,0.22)");
+  for (const [x, y, w] of [[2, 25, 16], [3, 22, 14], [5, 19, 10]]) { px(c, x, y, w, 3, "#6a4a2a"); px(c, x + 1, y, w - 2, 1, "#8a6a40"); }
+  px(c, 4, 26, 1, 2, "#3a2a1a"); px(c, 10, 23, 1, 2, "#3a2a1a"); px(c, 14, 26, 1, 2, "#3a2a1a");
+}
+function beaconFire(c: CanvasRenderingContext2D, f: number) {
+  const tops = f ? [[5, 10], [8, 4], [11, 7], [14, 11]] : [[5, 8], [8, 6], [11, 3], [14, 9]];
+  for (const [x, top] of tops) { px(c, x - 1, top + 4, 4, 20 - top - 4, "#c83a1a"); px(c, x, top + 2, 2, 20 - top - 2, "#f08a2a"); px(c, x, top + 7, 2, 12 - top, "#ffd860"); }
+  px(c, 6, 16, 8, 3, "#ffd860"); px(c, 8, 15, 4, 1, "#fff0b0");
+}
 export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tunic: string; hair: string; skin: string; build?: "a" | "b" }, ex: FigureExtras = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const BB = (ex.build ?? look.build) === "b"; // build B

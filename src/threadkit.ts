@@ -42,6 +42,9 @@ export interface KitStep {
   far?: [number, number];
   /** What stands there: a texture, or "folk:<age>:<f|m>[:<tint hex>]" for a person, or "beast:<species>". */
   sprite?: string;
+  /** What the step's picture becomes once the step is done (shown at once, kept on that screen for good); `keep`, if
+   *  different, is what later visits see (a beacon burns tonight; ashes after). Without it the picture goes. */
+  after?: string; keep?: string;
   trail?: string; trailWords?: string;
   arrive?: string;
   text: string;
@@ -248,7 +251,7 @@ export const KIT: KitDef[] = [
     steps: [
       { at: "talk", who: "myrrhine", label: "Is there a wedding coming, Myrrhine?", hint: "",
         text: `"{hName}'s, at the month's end: Gamelion, the month of weddings, when Zeus took Hera." Myrrhine frowns. "And no water for the bride's bath. It has to come from a spring that's never been drunk from by a beast, they say, and ours has. There's one out in the hills, {dist} stadia {dir}. And sesame cake for the guests: nobody's made one."\n\n(Hera's month: a thread to follow, if you like. Your quests (O) keep track.)`, far: FAR },
-      { at: "wild", label: "Fill an amphora at the spring", hint: "Fill an amphora at the untouched spring, {dist} stadia {dir}, for {poss_hName} bridal bath.", sprite: "k_spring", bring: [["Amphora", 1]], short: "You need an empty amphora to carry the water in.",
+      { at: "wild", label: "Fill an amphora at the spring", hint: "Fill an amphora at the untouched spring, {dist} stadia {dir}, for {poss_hName} bridal bath.", sprite: "k_spring", after: "k_spring", bring: [["Amphora", 1]], short: "You need an empty amphora to carry the water in.",
         arrive: "A spring in a cleft of the rock, clear and cold, with no tracks round it at all.", text: "You fill the amphora to the neck. It's very heavy." },
       { at: "talk", who: "myrrhine", label: "Give Myrrhine the bath-water and the cake", hint: "Bring Myrrhine the spring water and a sesame wedding cake (cook one).", bring: [["dish_weddingcake", 1]],
         short: `"The water, good. And the wedding cake: sesame and honey, a cook can make it."`, text: `"There," says Myrrhine. "Now all she needs is the procession. Tonight, from the well, with torches. Be there."`, wait: 1 },
@@ -261,7 +264,7 @@ export const KIT: KitDef[] = [
     steps: [
       { at: "talk", who: "myrrhine", label: "What's wrong with the olive, Myrrhine?", hint: "",
         text: `The old olive by the shrine, the one the village says Athena planted, has gone black at the tips of every branch. "Blight," Myrrhine says. "It's dying from the crown. There's only one cure the old people know: a cutting from a tree older still, grafted on. There's a wild olive out in the hills, {dist} stadia {dir}, they say was old when the village was a sheepfold."\n\n(Athena's month: a thread to follow, if you like. Your quests (O) keep track.)`, far: FARTHER },
-      { at: "wild", label: "Take a cutting from the ancient olive", hint: "Take a cutting from the ancient wild olive, {dist} stadia {dir} (Gnosis).", sprite: "k_olive",
+      { at: "wild", label: "Take a cutting from the ancient olive", hint: "Take a cutting from the ancient wild olive, {dist} stadia {dir} (Gnosis).", sprite: "k_olive", after: "k_olive",
         arrive: "On a bare hillside, a wild olive, split and hollow and twisted into knots, still green.",
         check: { arete: "Gnosis", ex: "herbalism", base: 1, fail: "You cut, and the wood's dead inside, and you've wasted it. Look for a better shoot tomorrow." }, text: "You find a green shoot low down, and cut it clean, and wrap it in wet cloth." },
       { at: "shrine", label: "Graft the cutting onto the sacred olive", hint: "Graft the cutting onto the sacred olive by the shrine (Techne).", when: "day",
@@ -278,7 +281,7 @@ export const KIT: KitDef[] = [
         text: `"Worse." {hName} pulls back the curtain: {eName} on the bed, a leg wrapped in bandages that smell bad. "A cut from a sickle, at harvest. It won't close. The herb-women have tried everything." {HHe} lowers {hHis} voice. "Myrrhine says go to Asclepius: sleep at a healing spring, and the god sends a dream, and the dream's the cure. But {eName} can't walk, and I can't leave {eHim}."\n\n(Asclepius' month: a thread to follow, if you like. Your quests (O) keep track.)` },
       { at: "talk", who: "myrrhine", label: "Ask Myrrhine where to sleep for a dream", hint: "Bring Myrrhine honey and laurel for the god, and ask where to sleep for his dream.", bring: [["Honey", 1], ["Laurel", 2]],
         short: `"An offering first: honey, and two sprigs of laurel, his father's tree."`, text: `Myrrhine burns the laurel and pours the honey. "There's a spring out {dist} stadia {dir}, where the snakes come to drink. Sleep by it, at night. Don't be afraid of the snakes."`, far: FAR },
-      { at: "wild", label: "Lie down by the spring, and sleep", hint: "Sleep by the healing spring, {dist} stadia {dir}, at night, and dream (Pneuma).", when: "night", sprite: "k_spring",
+      { at: "wild", label: "Lie down by the spring, and sleep", hint: "Sleep by the healing spring, {dist} stadia {dir}, at night, and dream (Pneuma).", when: "night", sprite: "k_spring", after: "k_spring",
         arrive: "A spring among rocks, and in the moonlight, something long and dark sliding away into the grass.", notYet: "You must sleep here at night.",
         check: { arete: "Pneuma", ex: "divination", base: 1, fail: "You sleep, and dream only of your own field, and wake stiff and cold. Another night." }, text: "" },
     ],
@@ -292,7 +295,7 @@ export const KIT: KitDef[] = [
       { at: "well", label: "Speak with the shade by the well", hint: "At night, by the well, ask the shade who it is and what it wants (Pneuma).", when: "night", sprite: "folk:adult:m:#8090a8",
         notYet: "Shades walk at night.", check: { arete: "Pneuma", ex: "soulsense", base: 1, fail: "It looks through you, and murmurs, and you can't make it out. Try again another night." },
         text: `"{shade}," it whispers, at last. "I lived here. Nobody pours for me. My grave's out {dist} stadia {dir}, all grown over. Every year at the feast I come to drink, and there's nothing in the cup."`, far: FAR },
-      { at: "wild", label: "Pour milk and honey on {poss_shade} grave", hint: "Find {poss_shade} grave, {dist} stadia {dir}, clear it, and pour milk and honey for the dead.", sprite: "stele", bring: [["Milk", 1], ["Honey", 1]],
+      { at: "wild", label: "Pour milk and honey on {poss_shade} grave", hint: "Find {poss_shade} grave, {dist} stadia {dir}, clear it, and pour milk and honey for the dead.", sprite: "k_stele_over", after: "k_stele_tended", bring: [["Milk", 1], ["Honey", 1]],
         short: "Milk and honey, for the dead: you have not got both.", arrive: "A stele, fallen and grown over with thistles. You can just make out the name: {shade}.", text: "" },
     ],
     end: { who: "Dionysus", sub: "lord of the jugs, and of the dead who drink", text: `You set the stele up, and clear the thistles, and pour the milk and the honey into the earth. "Out of doors, spirits," you say, the old words: "it's no longer Anthesteria." In the village that night there's no shade by the well, and in the morning there's a little painted wine-jug on the grave, the kind children are given on the Day of Jugs, with a vine and a laughing god on it.` },
@@ -304,7 +307,7 @@ export const KIT: KitDef[] = [
     steps: [
       { at: "talk", who: "eudora", label: "You look like you haven't slept, Eudora", hint: "",
         text: `"I haven't." Eudora sits down. "A man lodged here last month, {stranger}, a traveller, quiet. He went up into the hills to look at the old workings and never came back. Owed me for six nights." She pulls her shawl round. "Now every night, after the lamps are out, someone knocks on the door. Three times. And there's nobody there. He wants burying. They do."\n\n(Hades' month: a thread to follow, if you like. Your quests (O) keep track.)`, far: FARTHER },
-      { at: "wild", label: "Bury {stranger}, with the ferryman's coin", hint: "Find {poss_stranger} body, {dist} stadia {dir}, and give him burial: an old coin for Charon, and wine poured.", sprite: "k_bones", bring: [["OldCoin", 1], ["Wine", 1]],
+      { at: "wild", label: "Bury {stranger}, with the ferryman's coin", hint: "Find {poss_stranger} body, {dist} stadia {dir}, and give him burial: an old coin for Charon, and wine poured.", sprite: "k_bones", after: "k_grave", bring: [["OldCoin", 1], ["Wine", 1]],
         short: "For burial: an old coin, for the ferryman, and wine to pour. You haven't both.", trail: "k_scorch", trailWords: "Crows going up from the scrub ahead, and coming down, in one place.",
         arrive: "In a gully below the old workings: what the crows left of a man, and his travelling cloak.", text: `You scrape a grave with your hands and a stick, and lay him in it, and put the coin in his mouth for the ferryman, and pour the wine, and cover him. It takes the afternoon. When you stand up the gully is very quiet. (Then tell Myrrhine, to say the words.)`, fatigue: 20 },
       { at: "talk", who: "myrrhine", label: "Tell Myrrhine of {stranger}", hint: "Tell Myrrhine, so she says the words for {stranger}.", text: "" },
@@ -319,7 +322,7 @@ export const KIT: KitDef[] = [
       { at: "talk", who: "myrrhine", label: "Ask Myrrhine about Hecate's supper", hint: "Cook Hecate's supper and show it to Myrrhine.", bring: [["dish_hecate", 1]],
         short: `"Hecate's supper," Myrrhine says. "A cook knows it: cakes, eggs, a little cheese. Bring it me first; I'll bless it."`,
         text: `Myrrhine sprinkles the supper with water and a pinch of barley. "There's a crossroads out {dist} stadia {dir}, with a herm. At night: three roads meet there, and she's the goddess of three ways. Set it down, and walk home, and whatever you hear behind you, don't turn round."`, far: FAR, give: "dish_hecate" },
-      { at: "wild", label: "Set down Hecate's supper, and walk away", hint: "At night, at the crossroads {dist} stadia {dir}, set down Hecate's supper and walk away without looking back (Thymos).", when: "night", sprite: "herm", bring: [["dish_hecate", 1]],
+      { at: "wild", label: "Set down Hecate's supper, and walk away", hint: "At night, at the crossroads {dist} stadia {dir}, set down Hecate's supper and walk away without looking back (Thymos).", when: "night", sprite: "herm", after: "herm", bring: [["dish_hecate", 1]],
         short: "You've no supper for the goddess.", arrive: "Three tracks meet here, and a herm stands where they cross. The air is very still.", notYet: "Hecate eats at night.",
         check: { arete: "Thymos", ex: "bravery", base: 1, lose: true, fail: "You set the supper down and walk, and behind you dogs begin to howl, and something calls your name in your mother's voice, and you turn. There's nothing there. The supper's gone. You'll need another, and another night. (Hecate's supper lost)" }, text: "" },
     ],
@@ -343,7 +346,7 @@ export const KIT: KitDef[] = [
         text: `"My sister's boy, {sailor}. He went out in a trading boat, first voyage of the season, and the weather's turning." Eudora looks west. "When it's black, the boats can't find the harbour mouth. The old people used to light a beacon on the headland, for the twins, Kastor and Polydeukes, who look after sailors. Nobody does now."\n\n(The Twins' month: a thread to follow, if you like. Your quests (O) keep track.)` },
       { at: "talk", who: "eudora", label: "Tell Eudora you'll light the beacon", hint: "Bring 5 wood and a torch, for a beacon on the headland.", bring: [["Wood", 5], ["Torch", 1]],
         short: `"Five good wood for the beacon, and a torch to light it," says Eudora. "Any headland on the coast that looks west, three stadia out or more."`, text: `Eudora grips your hands. "Tonight. The storm's coming tonight."` },
-      { at: "coast", label: "Light the beacon on the headland", hint: "At night, on the shore 3 stadia out or more, light the beacon for the boats (Kardia).", when: "night", sprite: "v_woodpile",
+      { at: "coast", label: "Light the beacon on the headland", hint: "At night, on the shore 3 stadia out or more, light the beacon for the boats (Kardia).", when: "night", sprite: "v_woodpile", after: "k_beacon0", keep: "k_ashes",
         arrive: "A spit of rock into the sea, and the wind already rising.", notYet: "The beacon is lit at night.", fatigue: 15,
         check: { arete: "Kardia", ex: "meteorology", base: 1, fail: "The rain comes sideways and the fire won't take. You crouch over it till your hands are raw. Another night. (Energy −15)" }, text: "" },
     ],
