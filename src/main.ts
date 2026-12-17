@@ -1,7 +1,7 @@
 import { theftOf, suspicion, raiseSus, shunned, shunWords, thiefSkill, cleanTheft, wrongedXenia, caught, hermesCap, purseOf, HOUSE_GOODS, GRAVE_GOODS, TEMPLE_GOODS, worthOf, BREAK_AGAIN, SUS_DOG, FELT_WEAR, FENCE_STOLEN, KNOWN_CHANCE, rustledLost } from "./theft";
 import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
-import { LORE_GODS, likesOf, knowsLike, learnLike, learnNot, knownGodFor, likeToTell, LIKE_SAID } from "./godlore";
+import { LORE_GODS, likesOf, knowsLike, learnLike, learnNot, knownGodFor, likeToTell, LIKE_SAID, seedGodLikes } from "./godlore";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
@@ -9596,11 +9596,12 @@ function dressPlayer(scene: Phaser.Scene) {
 /** Begin (or resume) a life: dress the player in their colors and open the world. */
 function startLife(scene: Phaser.Scene, state: GameState) {
   G = state; bindChronos(state); bindThaum(state); bindFlaws(state);
+  seedGodLikes(G.data); // (a life knows, from the start, a thing each god likes per point of favor)
   (window as unknown as { G: GameState }).G = G; // for testing from the console
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { godLikeTalk, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);

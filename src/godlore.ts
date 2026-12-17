@@ -33,3 +33,16 @@ export const LIKE_SAID = [
   (who: string, god: string, item: string) => `${cap(who)} talks of an altar where people leave ${item} for ${god}, and of how the god favored them for it.`,
   (who: string, god: string, item: string) => `"${cap(item)}?" says ${who}. "That's ${poss(god)}, of course. Give it to anyone else and it's wasted."`,
 ];
+/** A life begins knowing as many things each god likes as its favor with them (Dec 17, George): +2 with Demeter, two
+ *  of hers. Once only (a save with nothing recorded, old or new); chosen by the world's seed, so the same each load. */
+export function seedGodLikes(d: GodLoreData & { favor: Record<string, number>; seed: number }) {
+  if (d.godLikes) return;
+  d.godLikes = {};
+  let s = (d.seed ^ 0x60d5) >>> 0;
+  const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  for (const g of LORE_GODS) {
+    const n = Math.max(0, Math.floor(d.favor[g] ?? 0)); if (!n) continue;
+    const pool = likesOf(g);
+    for (let i = 0; i < n && pool.length; i++) learnLike(d, g, pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  }
+}
