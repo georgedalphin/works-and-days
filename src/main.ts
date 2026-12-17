@@ -1,6 +1,7 @@
 import { theftOf, suspicion, raiseSus, shunned, shunWords, thiefSkill, cleanTheft, wrongedXenia, caught, hermesCap, purseOf, HOUSE_GOODS, GRAVE_GOODS, TEMPLE_GOODS, worthOf, BREAK_AGAIN, SUS_DOG, FELT_WEAR, FENCE_STOLEN, KNOWN_CHANCE, rustledLost } from "./theft";
 import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
+import { LORE_GODS, likesOf, knowsLike, learnLike, learnNot, knownGodFor, likeToTell, LIKE_SAID } from "./godlore";
 import { threadNow, threadReady, threadStep, threadDone, threadEnsure, fineGrain, GRAINS_FINE, DYED_CLOTH, reckoning, type ThreadRec } from "./godthreads";
 import { offersToday, proposal, wagerOdds, TOPICS, type ContestKind, CONTEST, FALLS, DEBATE_ROUNDS, CLAIM_NAME, CLAIM_COLOR, BEATS, answerBonus, claimLine, deckFor, type ContestSpec, type ContestResult, type Card, type Claim } from "./contests";
 import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from "./wear";
@@ -992,8 +993,18 @@ function talkLearn(o: { who: string; topics?: string; god?: string; terrain?: nu
   if (roll > need) return "";
   const recipeFirst = Math.random() < 0.35;
   const lore = () => hearsay(o), food = () => o.noFood ? "" : recipeTalk({ who: o.cook ?? o.who, topics: o.topics, friend: o.friend, pron: o.pron });
-  const got = (recipeFirst ? food() : lore()) || (recipeFirst ? lore() : food());
+  // (Dec 17) Now and then, what pleases a god: a priestess' talk often, anyone's sometimes.
+  const godFirst = Math.random() < (o.topics === "myrrhine" ? 0.6 : 0.2);
+  const got = (godFirst ? godLikeTalk(o.who, o.god) : "") || (recipeFirst ? food() : lore()) || (recipeFirst ? lore() : food());
   return got ? `${got}\n(You listened well: Logos d12 ${roll}, needed 1–${Math.min(12, need)}.)` : "";
+}
+/** Someone mentions what pleases a god (godlore.ts): learned, and noted in your book. */
+function godLikeTalk(who: string, god?: string): string {
+  const t = likeToTell(G.data, god, Math.random); if (!t) return "";
+  const [g, item] = t, name = ITEMS[item].name.toLowerCase(), say = LIKE_SAID[Math.floor(Math.random() * LIKE_SAID.length)];
+  learnLike(G.data, g, item);
+  const w = /^[A-Z]/.test(who) || /^the /.test(who) ? who : `the ${who}`;
+  return `\n\n${say(w, g, name)} (Now you know: ${g} is pleased by ${name}. Press K: the gods.)`;
 }
 function hearsay(o: { who: string; topics?: string; god?: string; terrain?: number; chance?: number }): string {
   const topics = (TALK_TOPICS[o.topics ?? ""] ?? []).filter((id) => LORE[id]);
@@ -9589,7 +9600,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { godLikeTalk, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -23942,7 +23953,9 @@ class UIScene extends Phaser.Scene {
     if (held && ITEMS[held.id].kind !== "tool") {
       const artemisShare = G.data.deerDebt > 0 && (held.id === "Antler" || held.id === "Meat");
       const god = artemisShare ? "Artemis" : OFFER_PATRON[held.id];
-      if (god) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()} to ${CHTHONIC.includes(god) ? "the one below" : god}`, fn: () => this.offer(where, held.id, god, cap) });
+      // (Dec 17, George) Which god it pleases is something you find out: by offering it, or by hearing it from people.
+      if (god && (artemisShare || knowsLike(G.data, god, held.id))) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()} to ${CHTHONIC.includes(god) ? "the one below" : god}`, fn: () => this.offer(where, held.id, god, cap) });
+      else if (god) opts.push({ label: `Offer your ${ITEMS[held.id].name.toLowerCase()} to one of the gods…`, fn: () => this.offerToWhom(where, held.id, god, cap) });
       // Wine can be poured out to any god: a libation.
       if (held.id === "Figurine" || held.id === "Garland") opts.push({ label: `Dedicate the ${ITEMS[held.id].name.toLowerCase()} to another god`, fn: () => this.showTalk("To whom?", "A votive may be given to any god", "", TWELVE.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => this.offer(where, held.id, g, cap) }))) });
       if (held.id === "Wine") opts.push({ label: "Pour a libation to another god", fn: () => this.showTalk("A libation to whom?", "Wine poured out is welcome to every god", "", TWELVE.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => this.offer(where, "Wine", g, cap) }))) });
@@ -23974,8 +23987,23 @@ class UIScene extends Phaser.Scene {
     this.showTalk("Pray to whom?", "Choose one god today. Each day of prayer counts toward their notice.", "", opts);
   }
 
+  /** An offering whose god you don't know yet: choose one. The right god: as any offering, and now you know. The wrong
+   *  one: the thing is burned for nothing, and you know that much (it costs no day's offering). */
+  offerToWhom(where: "home" | "shrine", item: string, god: string, cap: number) {
+    const name = lowerName(item), not = (g: string) => !!G.data.godNot?.[g]?.includes(item);
+    const opts = LORE_GODS.map((g) => ({ label: `${g}${CHTHONIC.includes(g) ? " (below, by night)" : ""}${not(g) ? "  (not theirs)" : ""}`, fn: () => {
+      if (g === god) { const news = learnLike(G.data, g, item); this.offer(where, item, g, cap); if (news) G.say(`Now you know: ${g} is pleased by ${name}. (K: the gods.)`); return; }
+      if (not(g)) { this.openAltar(where, `You already know the ${name} is not ${poss(g)}.`); return; }
+      if (CHTHONIC.includes(g) && G.isDay) { this.openAltar(where, `The powers below take nothing by daylight. Try ${g} after dark, if it's theirs.`); return; }
+      G.removeItem(item, 1); learnNot(G.data, g, item); G.note("offer");
+      this.openAltar(where, `You offer the ${name} to ${g}. The smoke goes up thin and straight, and no sign comes: it is not ${poss(g)}. (You'll know that next time; it cost you no day's offering.)`);
+    } }));
+    opts.push({ label: "Not now", fn: () => this.openAltar(where) });
+    this.showTalk(`Offer the ${name} to whom?`, "You don't know yet whose it is", `Hold it up and name a god. If it is theirs, the smoke will say so; if not, it is burned for nothing.${likesOf(god).length ? "" : ""}`, opts);
+  }
   offer(where: "home" | "shrine", item: string, god: string, cap: number) {
     const today = G.dayNumber;
+    learnLike(G.data, god, item); // (offering it to its own god: now you know whose it is)
     const name = lowerName(item);
     // The chthonic powers take nothing by daylight, and only in the old ways.
     if (CHTHONIC.includes(god)) {
@@ -25421,11 +25449,21 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.text(W / 2, y0 + 38, "Investigate things with Q, and listen when people talk: each time, you may learn one thing more about that kind of thing.", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
     const ids = Object.keys(G.data.lore.tier).filter((id) => LORE[id]);
     ids.sort((a, b) => LORE[a].category.localeCompare(LORE[b].category) || LORE[a].name.localeCompare(LORE[b].name));
-    if (!this.loreSel || !ids.includes(this.loreSel)) this.loreSel = ids[0] ?? "";
+    const gods = LORE_GODS.map((g) => `god:${g}`);
+    if (!this.loreSel || !(ids.includes(this.loreSel) || gods.includes(this.loreSel))) this.loreSel = ids[0] ?? gods[0];
     const pips = (t: number) => "●".repeat(t) + "○".repeat(3 - t);
     // The subjects, by kind, in a list that scrolls.
     const list = this.makeScroll(root, x0 + 20, y0 + 66, 250, h - 100, 0, "lore:list");
     let y = 0, cat = "";
+    // (Dec 17) The gods: what pleases each, as you find it out.
+    list.content.add(this.add.text(0, y, "The gods: what pleases them", { ...font, fontSize: "12px", color: "#fbe39a" })); y += 17;
+    for (const g of LORE_GODS) {
+      const key = `god:${g}`, n = G.data.godLikes?.[g]?.length ?? 0, all = likesOf(g).length;
+      const tx = this.add.text(8, y, `${n}/${all}  ${g}`, { ...font, fontSize: "13px", color: key === this.loreSel ? "#f2c14e" : n ? "#f2e6c9" : "#a89f8c" })
+        .setInteractive({ useHandCursor: true }).on("pointerdown", () => { this.loreSel = key; this.buildLore(); });
+      list.content.add(tx); y += 17;
+    }
+    y += 6;
     for (const id of ids) {
       const d = LORE[id], t = G.lore(id);
       const label = t >= 1 ? d.category : "Not yet known";
@@ -25436,8 +25474,25 @@ class UIScene extends Phaser.Scene {
       list.content.add(tx); y += Math.max(17, tx.height + 2);
     }
     list.done();
+    // A god's page.
+    if (this.loreSel.startsWith("god:")) {
+      const g = this.loreSel.slice(4), rx = x0 + 290, rw = w - 310, all = likesOf(g), known = all.filter((i) => knowsLike(G.data, g, i)), not = (G.data.godNot?.[g] ?? []).filter((i) => ITEMS[i]);
+      root.add(this.add.rectangle(rx - 12, y0 + 64, 1, h - 90, 0x6b4a2b).setOrigin(0, 0));
+      root.add(this.add.text(rx, y0 + 66, g, { ...font, fontSize: "20px" }));
+      root.add(this.add.text(rx, y0 + 94, `${known.length} of ${all.length} offerings that please ${CHTHONIC.includes(g) ? "the one below" : g} known · favor ${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)}`, { ...font, fontSize: "13px", color: "#fbe39a" }));
+      const lines: string[] = [];
+      if (DIVINE[g]?.domain) lines.push(`${poss(g)} domain: ${DIVINE[g].domain}.`, "");
+      lines.push(known.length ? "What pleases them:" : "You don't yet know what pleases them. Offer things at an altar and see; or listen when people talk of the gods.");
+      for (const i of known) lines.push(`  ·  ${ITEMS[i].name}${DISH_GOD[i] === g ? " (their own dish)" : ""}`);
+      if (known.length && known.length < all.length) lines.push(`  ·  · · ·  ${all.length - known.length} more you haven't found out`);
+      if (not.length) lines.push("", `Not theirs (no sign came): ${not.map((i) => ITEMS[i].name.toLowerCase()).join(", ")}.`);
+      if (CHTHONIC.includes(g)) lines.push("", "The powers below take offerings only by night, crushed and given to the earth.");
+      const sc = this.makeScroll(root, rx, y0 + 122, rw - 14, h - 160, 0, "lore:body");
+      sc.content.add(this.add.text(0, 0, lines.join("\n"), { ...font, fontSize: "13px", lineSpacing: 4, wordWrap: { width: rw - 18 } }));
+      sc.done();
+    }
     // The selected subject.
-    if (this.loreSel) {
+    else if (this.loreSel) {
       const d = LORE[this.loreSel], t = G.lore(this.loreSel);
       const rx = x0 + 290, rw = w - 310;
       root.add(this.add.rectangle(rx - 12, y0 + 64, 1, h - 90, 0x6b4a2b).setOrigin(0, 0));

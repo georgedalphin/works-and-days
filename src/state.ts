@@ -363,6 +363,8 @@ export interface SaveData {
   /** The Golden Fleece in Ares' grove: still hanging, or yours; the sleepless serpent under it, alive or slain. */
   fleece?: { state: "hanging" | "taken"; drakon: "alive" | "slain"; met?: boolean };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
+  /** What you know pleases each god (godlore.ts), and what you found does not. */
+  godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;
   /** The citadel where Athena's olive grew again from your cuttings (her champion's trial; drawn on its rock). */
   athenaOlive?: string;
   hesperides?: { ladon: "alive" | "slain"; atlas: "waiting" | "tricked" | "lost"; picked: number; giftMonth: number; atlasDay?: number; met?: boolean };
