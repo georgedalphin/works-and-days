@@ -232,6 +232,30 @@ export const wrathChance = (f: number) => (f <= -12 ? 1 : f <= -10 ? 0.45 : f <=
 export const powerRecharge = (f: number) => (f >= 10 ? 10 : 20);
 /** Every few days, each favor eases a step back toward nothing. */
 export const DRIFT_DAYS = 6;
+/** What a god's everyday favor does against you (Dec 17, George: the gods page should say what disfavor does,
+ *  not "more (or less)"). Checked against the code: Artemis' snares, Dionysus' vines don't suffer; Hephaestus' arrows do. */
+export const DISFAVOR: Record<string, string> = {
+  Aphrodite: "Chats and gifts warm people less.",
+  Artemis: "Wild creatures shy from you sooner and are quicker to anger.",
+  Demeter: "Harvests may come a measure short; tending goes worse.",
+  Hephaestus: "Poorer work at every station; fewer arrows made.",
+  Poseidon: "Your water jar holds less.",
+  Hera: "Study comes harder.",
+  Athena: "Her cunning works against you in calming beasts.",
+  Apollo: "Your arrows land farther from your aim.",
+  Dionysus: "Rites with his followers go worse.",
+  Hermes: "Running costs more Air, and goods sell for less.",
+  Ares: "A penalty to land blows, and to throw the spear.",
+  Zeus: "Heavy labor tires you more.",
+  Hades: "Caves give up less of their ore.",
+  Hecate: "The dark hinders you more.",
+};
+/** The everyday effect as it stands for you: the favor side (the "(or …)" asides dropped) or the disfavor side. */
+export function passiveNow(god: string, f: number): string {
+  const d = DIVINE[god]; if (!d) return "";
+  if (f < 0) return DISFAVOR[god] ?? d.passive.replace(/(\S+) \(or ([^)]*)\)/g, "$2");
+  return d.passive.replace(/ \(or [^)]*\)/g, "");
+}
 /** Rival gods (Dec 17, George): while you stand at RIVAL_AT or higher with one of a pair, every loss of the other's
  *  favor counts RIVAL_MULT times, the slow fading at dawn too. Pairs from the myths and the champions' rivals. */
 export const RIVAL_PAIRS: [string, string][] = [

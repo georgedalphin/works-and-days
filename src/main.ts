@@ -25,7 +25,7 @@ import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk
 import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station, HOME_VILLAGE } from "./data";
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
-import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT } from "./divine";
+import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT, passiveNow } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
@@ -570,6 +570,8 @@ const TEACH = "\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier 
 
 /** Something the player can use with E: a door, the bed, a sign. */
 interface Target { x: number; y: number; label: string; act: () => void }
+/** The sheets about you, in tab order. */
+const SHEETS: { id: "self" | "gods" | "skills"; name: string; key: string }[] = [{ id: "self", name: "You", key: "P" }, { id: "gods", name: "The gods", key: "F" }, { id: "skills", name: "Expertise", key: "G" }];
 /** The group one of the wild folk belongs to: where, whose, and the group's welcome a good meeting counts toward. */
 interface FolkGroup { where: string; god: string; warm: () => string; cool: () => void }
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
@@ -21393,6 +21395,7 @@ class UIScene extends Phaser.Scene {
       }
       if (this.talkPanel && e.key >= "1" && e.key <= "9") { const o = this.talkOpts[Number(e.key) - 1]; if (o) o.fn(); return; }
       if (e.key >= "0" && e.key <= "9" && !this.modal) G.data.selected = (Number(e.key) + 9) % 10;
+      if (this.sheet && (e.key === "Tab" || e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault?.(); this.cycleSheet(e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey) ? -1 : 1); return; }
       if ((e.key === "i" || e.key === "I" || e.key === "Tab") && !this.market && !this.loreBook) this.toggleInventory();
       if (e.key === "`" || e.key === "~") { if (this.devPanel) this.closeDev(); else this.openDev(); }
       if ((e.key === "o" || e.key === "O") && !this.market && !this.inv && !this.craft && !this.chestPanel && !this.loreBook && !this.ritual) { if (this.talkPanel && this.talkLast?.title === "Your quests") this.closeTalk(); else { if (this.talkPanel) this.closeTalk(); this.openQuests(); } }
@@ -21565,6 +21568,7 @@ class UIScene extends Phaser.Scene {
       ["F", "The gods"],
       ["P", "Who you are"],
       ["G", "Your Expertises"],
+      ["Tab, ← →", "Between You, the gods and Expertise"],
       ["Z", "Call on a Thaumata (your heroic gifts)"],
       ["H, /, ?", "This help (← → turn the page)"],
       ["T", "Light or put out your torch or lamp"],
@@ -22901,12 +22905,12 @@ class UIScene extends Phaser.Scene {
     const f = G.favor(god), t = tierOf(f), d = DIVINE[god];
     const lines = [`${god}: ${f >= 0 ? "+" : ""}${f}, ${TIER_WORDS[t]}.`];
     if (t === 0) lines.push(`${god} does not know you yet.`);
-    if (t >= 1) lines.push(`Noticed: ${d.passive}`);
+    if (t >= 1) lines.push(`Noticed: ${passiveNow(god, f)}`);
     if (t >= 4) lines.push(`Known: gifts are left for you in ${d.domain}.`);
     if (t >= 8) lines.push(`Approval: you may call on ${d.power.name.toLowerCase()} there. ${d.power.desc}`);
     if (t >= 10) lines.push(`Chosen: your ${d.aretai} is one higher while it lasts.`);
     if (t >= 12) lines.push(`Protection: ${d.ward}`);
-    if (t <= -1) lines.push(`Displeased: ${d.passive.replace(/\(or ([^)]*)\)/g, "($1)")} works against you.`);
+    if (t <= -1) lines.push(`Displeased: ${passiveNow(god, f)}`);
     if (t <= -4) lines.push(`Disapproval: troubles wait for you in ${d.domain}: ${d.trouble.toLowerCase()}`);
     if (t <= -8) lines.push(`Anger: ${d.wrath}`);
     if (t <= -10) lines.push(`Accursed: your ${d.aretai} is one lower until you make amends.`);
@@ -23910,6 +23914,8 @@ class UIScene extends Phaser.Scene {
   // ---- the gods and the self: two reference sheets
   sheet: "" | "gods" | "self" | "skills" = "";
   sheetPanel?: Phaser.GameObjects.Container;
+  /** Cycle the sheets about you: Tab or → forward, Shift+Tab or ← back. */
+  cycleSheet(step: number) { const i = SHEETS.findIndex((t) => t.id === this.sheet); if (i < 0) return; this.openSheet(SHEETS[(i + step + SHEETS.length) % SHEETS.length].id); }
   openSheet(which: "gods" | "self" | "skills") {
     if (this.market || this.dialog || this.craft || this.loreBook) return;
     if (this.inv) this.toggleInventory();
@@ -23926,8 +23932,27 @@ class UIScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(23);
     this.sheetPanel = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 1).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
-    root.add(this.add.text(W / 2, y0 + 12, title, { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
-    root.add(this.add.text(W / 2, y0 + 38, sub, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    // Tabs (Dec 17, George): the three sheets about you, one click (or Tab, ← →) apart.
+    let tabsRight = x0;
+    if (SHEETS.some((t) => t.id === this.sheet)) {
+      let tx = x0 + 10;
+      for (const t of SHEETS) {
+        const on = this.sheet === t.id, label = `${t.name}  ${t.key}`;
+        const txt = this.add.text(tx + 8, y0 + 9, label, { ...font, fontSize: "12px", color: on ? "#1f1712" : "#e8dcc0" });
+        const bw = Math.ceil(txt.width) + 16;
+        const bg = this.add.rectangle(tx, y0 + 6, bw, 20, on ? 0xf2c14e : 0x3a2a18, 1).setOrigin(0, 0).setStrokeStyle(1, on ? 0xf2c14e : 0x8a6a3a);
+        if (!on) bg.setInteractive({ useHandCursor: true }).on("pointerdown", (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev?.stopPropagation?.(); this.openSheet(t.id); })
+          .on("pointerover", () => bg.setFillStyle(0x5a3e22)).on("pointerout", () => bg.setFillStyle(0x3a2a18));
+        root.add(bg); root.add(txt); tx += bw + 6;
+      }
+      tabsRight = tx;
+    }
+    const tt = this.add.text(W / 2, y0 + 12, title, { ...font, fontSize: "20px" }).setOrigin(0.5, 0);
+    for (let fs = 19; tt.width / 2 > W / 2 - tabsRight - 8 && fs >= 13; fs--) tt.setFontSize(fs); // (room for the tabs)
+    root.add(tt);
+    const st = this.add.text(W / 2, y0 + 38, sub, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0);
+    for (let fs = 11; st.width > w - 30 && fs >= 9; fs--) st.setFontSize(fs); // (keep it inside the panel)
+    root.add(st);
     return { root, font, w, h, x0, y0 };
   }
 
@@ -23994,7 +24019,7 @@ class UIScene extends Phaser.Scene {
       });
       root.add(t);
     });
-    root.add(this.add.text(W / 2, y0 + h - 22, "G or Esc to close   ·   P for who you are", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + h - 22, "G or Esc to close   ·   Tab or ← → for the other sheets", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   buildGods() {
@@ -24029,7 +24054,9 @@ class UIScene extends Phaser.Scene {
         b.setInteractive({ useHandCursor: !why }).on("pointerover", () => detail.setText(`${d.power.name}: ${d.power.desc}${why ? `\n${why}` : ""}`)).on("pointerdown", () => { if (!why && ps) { this.closeSheet(); ps.invokePower(god); } });
       } else {
         const gr = GRACES[god], gname = f >= 7 ? gr?.at7.name : f >= 4 ? gr?.at4.name : "";
-        root.add(this.add.text(px, y + 1, f <= -4 ? `troubles in ${d.domain.split(",")[0]}` : gname ? `grace: ${gname}` : f !== 0 ? d.passive.split(";")[0] : "", { ...font, fontSize: "11px", color: f !== 0 ? "#c9c0a8" : "#8d877b", wordWrap: { width: 270 } }).setMaxLines(1));
+        const line2 = f <= -4 ? `and troubles wait in ${d.domain.split(",")[0]}` : gname ? `grace: ${gname}` : "";
+        if (f !== 0) root.add(this.add.text(px, y + 1, passiveNow(god, f), { ...font, fontSize: "11px", color: f < 0 ? "#e0b0a0" : "#c9c0a8", wordWrap: { width: 300 } }).setMaxLines(1));
+        if (line2) root.add(this.add.text(px, y + 14, line2, { ...font, fontSize: "9px", color: f < 0 ? "#e09080" : "#c9b48f" }));
       }
       const gr = GRACES[god], graceLine = gr ? `\nGraces: at +4, ${gr.at4.name}${f >= 4 ? " (yours)" : ""}: ${gr.at4.desc}  At +7, ${gr.at7.name}${f >= 7 ? " (yours)" : ""}: ${gr.at7.desc}` : "";
       const rv = rivalsOf(god), rivalLine = rv.length ? `\nRivals: ${rv.join(", ")}. While you stand at +${RIVAL_AT} or more with a rival, ${poss(god)} favor falls ${RIVAL_MULT === 2 ? "twice" : `${RIVAL_MULT} times`} as fast.${jealous.length ? ` (It does now: ${jealous.join(" and ")}.)` : ""}` : "";
@@ -24037,7 +24064,7 @@ class UIScene extends Phaser.Scene {
     });
     root.add(detail);
     root.add(this.add.text(x0 + 20, y0 + h - 140, currencyLine("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
-    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "F or Esc to close   ·   P for your Aretai", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "F or Esc to close   ·   Tab or ← → for the other sheets", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   buildSelf() {
@@ -24126,7 +24153,7 @@ class UIScene extends Phaser.Scene {
     if (b) {
       root.add(this.add.text(ax, y, `Hamartia: ${b.hamartia[0]}. ${b.hamartia[1]}${G.data.flaw?.weak ? ` Weakened now: ${G.data.flaw.weak.why}; mended by ${G.data.flaw.weak.mend}.` : FLAW_RULES[b.hamartia[0]] ? ` (Mended by ${FLAW_RULES[b.hamartia[0]].mendWords}.)` : ""}\nAstheneia: ${b.astheneia[0]}. ${b.astheneia[1]}\nMoros: hidden by the Fates.`, { ...font, fontSize: "11px", color: "#c9b48f", wordWrap: { width: 548 }, lineSpacing: 1 }));
     }
-    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "P or Esc to close   ·   F for the gods   ·   G for your Expertises", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
+    root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "P or Esc to close   ·   Tab or ← → for the other sheets", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
   // ---- rituals: plan, then perform
