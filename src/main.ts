@@ -1533,6 +1533,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   makePlayer(x: number, y: number) {
+    this.brokenTicks.clear(); // (a new screen: everything gets a fresh chance)
     if (G.data.hermArrive) this.time.delayedCall(0, () => this.arriveAtHerm()); // (once the scene has laid out its herm)
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
@@ -2159,6 +2160,9 @@ abstract class PlayScene extends Phaser.Scene {
   flightT = 25 + Math.random() * 40;
   flightTick(dt: number) {
     if (!["Wild", "Farm", "Village", "Gym"].includes(this.scene.key) || !this.player) return;
+    // A flock belongs to the screen it started on: scenes are reused, so one still "in the air" from the last screen
+    // has birds that were destroyed with it (Dec 21, George: entering a new map, all black and no keys: this was why).
+    if (this.flight && this.flight.birds.some((b) => !b.s.active || b.s.scene !== this)) { for (const b of this.flight.birds) if (b.s.active) b.s.destroy(); this.flight = undefined; }
     const fl = this.flight;
     if (fl) {
       if (!this.paused) fl.t += dt / fl.T;
@@ -3598,8 +3602,15 @@ abstract class PlayScene extends Phaser.Scene {
     ]);
     return true;
   }
+  /** (Dec 21) The small per-frame extras run through this: if one throws, it is set aside on this screen (logged once)
+   *  instead of the error stopping the whole game's frame, which leaves the screen black and the keys dead. */
+  private brokenTicks = new Set<string>();
+  safeTick(name: string, fn: () => void) {
+    if (this.brokenTicks.has(name)) return;
+    try { fn(); } catch (e) { this.brokenTicks.add(name); console.error(`[Works & Days] ${name} failed and is set aside on this screen:`, e); }
+  }
   common(dt: number): boolean {
-    this.spellTick(dt); this.fanTick(dt); this.flightTick(dt);
+    this.safeTick("spells", () => this.spellTick(dt)); this.safeTick("admirers", () => this.fanTick(dt)); this.safeTick("birds in flight", () => this.flightTick(dt));
     if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
     this.ambience?.update(dt, this.paused);
