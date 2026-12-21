@@ -86,7 +86,9 @@ const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divi
  * so one great day brings one gift, not three. Tuned so a good, dutiful player sees one to three a week (about 8 merit a
  * day brings one or two; 25 a day, three or so).
  */
-const KHARIS_GIFT = 40, KHARIS_MORE = 20, KHARIS_BANK = 20;
+/** How much the small everyday stirrings of Pathos count (moved with n under 1). */
+const PATHOS_SMALL = 0.1;
+const KHARIS_GIFT = 110, KHARIS_MORE = 55, KHARIS_BANK = 30; // (Dec 21, George: slower: about one a week at full tilt, one a fortnight with ordinary good play)
 /** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
 export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
@@ -630,11 +632,11 @@ export class GameState {
     const week = Math.floor(today / 7); if (k.week !== week) { k.week = week; k.wgifts = 0; }
     const need = KHARIS_GIFT + KHARIS_MORE * (k.wgifts ?? 0);
     k.pts = Math.min(need + KHARIS_BANK, k.pts + n);
-    if (n >= k.bestN || !k.why) { k.bestN = n; k.why = why; k.god = god; }
     if (k.pts < need) return;
     k.pts -= need; k.gifts++; k.wgifts = (k.wgifts ?? 0) + 1; k.last = today;
-    const who = k.god ?? this.dearestGod();
-    this.giftAmbrosia(who, k.why || "the way you live");
+    // (Dec 21, George) The gift is for what you just did: the deed that tipped it over, and its own god if it has one.
+    const who = god ?? this.dearestGod();
+    this.giftAmbrosia(who, why || "the way you live");
     k.why = ""; k.god = undefined; k.bestN = 0;
   }
   /** The god who loves you best (favor), for a gift no one god earned. */
@@ -1021,10 +1023,13 @@ export class GameState {
   moved(n: number, why: string, great = false, daily?: string) {
     if (great) { this.earn("Pathos", n, why); return; }
     if (daily) { const d = (this.data.pathosDays ??= {}); if (d[daily] === this.dayNumber) return; d[daily] = this.dayNumber; }
-    const t = (this.data.pathosPart ?? 0) + n, whole = Math.floor(t + 1e-9);
+    // (Dec 21, George: Pathos came in a day or two of good talk and songs; it should take a week or two at full speed.)
+    // The small everyday stirrings count a tenth of what they say; whole moments (n of 1 or more) count as they are.
+    const m = n < 1 ? n * PATHOS_SMALL : n;
+    const t = (this.data.pathosPart ?? 0) + m, whole = Math.floor(t + 1e-9);
     this.data.pathosPart = t - whole;
-    if (whole) this.earn("Pathos", whole, why);
-    else if (n >= 0.2) this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
+    if (whole) this.earn("Pathos", whole, why); // (named for what just moved you: this)
+    else if (n >= 0.25) this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
   }
   /**
    * A kill for the tale of your hunting (HUNT_KLEOS): it isn't Kleos till it's told, and then only whole points of it,

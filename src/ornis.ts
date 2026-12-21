@@ -37,25 +37,25 @@ export const FLIGHTS: Flight[] = [
   { id: "cranes", name: "Cranes in a wedge", weight: 6, look: () => "crane", count: [9, 15], secs: [10, 13], when: (c) => c.season === "Autumn" || c.season === "Spring",
     note: "Cranes, high, in a long wedge, calling. In autumn their voice is the sign for ploughing.",
     say: (w) => `Far up, cranes in a long wedge, calling as they go ${w.to}.${w.to.includes("south") ? " The crane's cry from the clouds: the season for ploughing." : ""}` },
-  { id: "wheel", name: "The wheel and return", weight: 5, look: small, count: [7, 12], secs: [8, 10], note: "They go out, turn together, pass back over you, and leave the other way.",
+  { id: "wheel", name: "The wheel and return", weight: 4, look: small, count: [7, 12], secs: [8, 10], note: "They go out, turn together, pass back over you, and leave the other way.",
     say: (w) => `A flock of ${w.birds} flies out ${w.from}, turns all together, comes back over your head and leaves ${w.to}.` },
-  { id: "split", name: "The parting", weight: 5, look: small, count: [8, 14], secs: [5, 7], note: "The flock divides around you as though you were a rock in a stream, and joins again beyond.",
+  { id: "split", name: "The parting", weight: 4, look: small, count: [8, 14], secs: [5, 7], note: "The flock divides around you as though you were a rock in a stream, and joins again beyond.",
     say: (w) => `A flock of ${w.birds} comes at you, parts around you like water round a stone, and joins again beyond, going ${w.to}.` },
-  { id: "pairs", name: "Two by two", weight: 4, look: small, count: [6, 10], secs: [6, 8], rises: true, note: "They rise in pairs, one pair after another, all going the same way.",
+  { id: "pairs", name: "Two by two", weight: 3, look: small, count: [6, 10], secs: [6, 8], rises: true, note: "They rise in pairs, one pair after another, all going the same way.",
     say: (w) => `${cap(w.birds)} rise two by two, one pair after another, and all go off ${w.to}.` },
-  { id: "laggard", name: "The one left behind", weight: 4, look: small, count: [6, 10], secs: [7, 9], rises: true, note: "The flock goes; one stays behind a moment, circling, then hurries after.",
+  { id: "laggard", name: "The one left behind", weight: 3, look: small, count: [6, 10], secs: [7, 9], rises: true, note: "The flock goes; one stays behind a moment, circling, then hurries after.",
     say: (w) => `A flock of ${w.birds} goes up and off ${w.to}; one stays behind a moment, circling over the place, then hurries after the rest.` },
-  { id: "zigzag", name: "The tumbling", weight: 3, look: small, count: [7, 12], secs: [6, 8], note: "Jinking this way and that all together, as if something hunted them that you can't see.",
+  { id: "zigzag", name: "The tumbling", weight: 1.5, look: small, count: [7, 12], secs: [6, 8], note: "Jinking this way and that all together, as if something hunted them that you can't see.",
     say: (w) => `A flock of ${w.birds} tumbles past ${w.to}, jinking this way and that all together, as if something you can't see were after them.` },
-  { id: "crossing", name: "Two flocks crossing", weight: 2, look: small, count: [10, 16], secs: [6, 8], note: "Two flocks from two quarters cross over you, and neither turns aside.",
+  { id: "crossing", name: "Two flocks crossing", weight: 0.8, look: small, count: [10, 16], secs: [6, 8], note: "Two flocks from two quarters cross over you, and neither turns aside.",
     say: (w) => `Two flocks come from two quarters, ${w.from} and ${w.other}, and cross over your head; neither turns aside.` },
-  { id: "murmur", name: "The murmuration", weight: 2, look: () => "dark", count: [40, 60], secs: [14, 17], when: (c) => dusk(c) && (c.season === "Autumn" || c.season === "Winter"),
+  { id: "murmur", name: "The murmuration", weight: 1, look: () => "dark", count: [40, 60], secs: [14, 17], when: (c) => dusk(c) && (c.season === "Autumn" || c.season === "Winter"),
     note: "At dusk, a cloud of starlings that pours and folds on itself like smoke, a thousand birds moving as one thing.",
     say: () => "In the dusk a cloud of starlings comes over, pouring and folding on itself like smoke, a thousand birds moving as one thing, and settles somewhere out of sight." },
-  { id: "thrice", name: "Thrice round", weight: 1, look: small, count: [7, 11], secs: [11, 13], note: "A flock circles over you, three times round, close, before it goes.",
+  { id: "thrice", name: "Thrice round", weight: 0.3, look: small, count: [7, 11], secs: [11, 13], note: "A flock circles over you, three times round, close, before it goes.",
     say: (w) => `A flock of ${w.birds} circles over you: once, twice, three times round, close enough to hear their wings, and then goes ${w.to}.` },
 ];
-export const RARE_FLIGHT = 2; // (a weight this low or lower: a little Pathos to see it)
+export const RARE_FLIGHT = 1; // (a weight this low or lower: a little Pathos to see it)
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 export const BIRD_WORDS: Record<BirdLook, [string, string]> = { dark: ["finch", "finches"], pale: ["dove", "doves"], crane: ["crane", "cranes"] };
 /** Pick a flight that may happen now, by weight. */

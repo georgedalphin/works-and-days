@@ -945,9 +945,9 @@ function chatWarmth(base: number): { gain: number; note: string } {
   const c = charmCheck(4 + G.ex("flattery") + (G.count("Kantharos") ? 1 : 0));
   // A bad miss (three or more over what you needed): you say the wrong thing, and they think a little less of you.
   // Charming folk never miss so badly; the awkward do, now and then, and a run of them wears a friendship down.
-  if (!c.ok && c.roll >= c.need + 3) { G.moved(0.1, "a talk gone sour"); return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` }; }
+  if (!c.ok && c.roll >= c.need + 3) { G.moved(0.1, "a talk gone sour", false, "talkSour"); return { gain: -1, note: `Somehow you say the wrong thing, and the talk goes sour. (Phoenix d12 ${c.roll}, needed 1–${c.need}: −1.)` }; }
   if (!c.ok) return { gain: 0, note: `The talk never quite catches. (Phoenix d12 ${c.roll}, needed 1–${c.need}: no warmer.)` };
-  if (c.warm) { G.moved(0.1, "a warm talk"); G.note("warm"); }
+  if (c.warm) { G.moved(0.1, "a warm talk", false, "talkWarm"); G.note("warm"); }
   return { gain: base + (c.warm ? 1 : 0), note: c.warm ? ` (Phoenix d12 ${c.roll}: a warm talk, +1.)` : "" };
 }
 /** The secret crafts are asked about only by those who are nearly close enough to be taught: within two of the friendship needed. */
@@ -957,7 +957,7 @@ function giftCharm(d: number): { d: number; note: string } {
   const out = giftCharm0(d);
   if (out.d >= 2) G.note("warm"); // a gift gladly taken (Love Thirst)
   if (out.d > 0 && G.count("Kestos")) { out.d += 1; out.note += " (Aphrodite's kestos: it lands warmer, +1.)"; }
-  if (out.d >= 3) G.moved(0.1, "a gift that was loved"); else if (out.d <= -2) G.moved(0.1, "a gift that fell flat");
+  if (out.d >= 3) G.moved(0.1, "a gift that was loved", false, "giftLoved"); else if (out.d <= -2) G.moved(0.1, "a gift that fell flat", false, "giftFlat");
   return out;
 }
 function giftCharm0(d: number): { d: number; note: string } {
@@ -2177,9 +2177,9 @@ abstract class PlayScene extends Phaser.Scene {
       return;
     }
     if (this.paused || (this.flightT -= dt) > 0) return;
-    this.flightT = 45 + Math.random() * 90; // (a chance a minute or two apart)
+    this.flightT = 120 + Math.random() * 180; // (a chance every two to five minutes; Dec 21, George: less often)
     const ctx = { season: G.month.season, hour: G.data.clock, daylight: G.daylight, coast: this.scene.key === "Wild" && !!G.data.screens[`${G.data.wx},${G.data.wy}`]?.shore, village: this.scene.key === "Village" };
-    if (G.data.clock > G.daylight + 0.3 || Math.random() > 0.5) return;
+    if (G.data.clock > G.daylight + 0.3 || Math.random() > 0.4) return;
     this.startFlight(pickFlight(ctx, Math.random), ctx);
   }
   startFlight(f: Flight, ctx: { season: string; hour: number; daylight: number; coast: boolean; village: boolean }) {
@@ -15515,7 +15515,7 @@ class WildScene extends PlayScene {
     if (sk) { sk.sprite.destroy(); this.animals.splice(this.animals.indexOf(sk), 1); this.monster = undefined; }
     this.bones?.setAlpha(0.55);
     if (this.bones) this.add.image(this.bones.x + 9, this.bones.y - 6, "items", "Stone").setDepth(this.bones.y - 2).setScale(0.6);
-    G.addFavor("Hades", 1, 3); G.moved(1, "the dead you laid to rest"); G.data.silver += 15;
+    G.addFavor("Hades", 1, 3); G.moved(0.5, "the dead you laid to rest"); G.data.silver += 15;
     G.say(`You pour the ${ITEMS[held].name.toLowerCase()} over the bones, heap stones above them and speak the old words. They are still (${odds}). Among them, 15 silver in old grave goods. (The dead remember you.)`);
   }
 
@@ -20317,7 +20317,7 @@ class CaveScene extends PlayScene {
     this.rec.boss = what;
     const k = a.kind;
     if (what === "appeased") {
-      if (k === "eidolon") { G.addFavor("Hades", 1, 3); G.say("The shade drinks the offering, sighs, and is still. It is at rest at last. (Something below is grateful.)"); G.moved(1, "a shade at rest at last"); }
+      if (k === "eidolon") { G.addFavor("Hades", 1, 3); G.say("The shade drinks the offering, sighs, and is still. It is at rest at last. (Something below is grateful.)"); G.moved(0.5, "a shade at rest at last"); }
       if (k === "lampad") { G.giftAmbrosia("Hecate", "the honor you showed her nymph"); G.addFavor("Hecate", 1, 3); G.say("The lampad raises her torch, and for a moment you see every hidden thing in the cave. (+1 Ambrosia; Hecate's hidden favor stirs.)"); }
       if (k === "myrmex") G.say("The great ant tastes the honey, clicks its jaws, and lets you pass.");
     } else {
