@@ -174,6 +174,48 @@ export function makeUnderTextures(scene: Phaser.Scene) {
   tex(scene, "asphclump", 12, 12, 1, (c, o) => { for (const [x, h] of [[2, 8], [5, 11], [8, 9], [10, 7]]) { px(c, o + x, 12 - h, 1, h, "#4a5a3a"); px(c, o + x - 1, 12 - h, 3, 2, "#f0f0e8"); px(c, o + x, 12 - h + 2, 1, 1, "#e8e8dc"); } });
   tex(scene, "elyoak", 26, 30, 1, (c, o) => { px(c, o + 12, 18, 3, 12, "#5a3a22"); leafy(c, [[8, 12, 8], [18, 11, 8], [13, 6, 7]], "#2a5a22", "#4a8a3a", "#7aba5a", 8); });
   tex(scene, "firevent", 12, 10, 2, (c, o, f) => { disc(c, o + 6, 7, 5, 3, "#1a0a08"); px(c, o + 4, 4 - f, 4, 4, f ? "#ffd040" : "#ff7a1a"); px(c, o + 5, 2 - f, 2, 2, "#fff0a0"); });
+  // ---- a Poine: a spirit of retribution, dark-winged, a woman's shape, a whip. 16 × 18; frames 0–1 hovering, 2 the lash.
+  tex(scene, "poine", 16, 18, 3, (c, o, f) => {
+    const D = "#1a1418", M = "#3a2a34", S = "#8a7a7e", R = "#c83a1a";
+    ppoly(c, [[o + 7, 6], [o + 1, 2 + (f === 1 ? 2 : 0)], [o + 2, 10]], D); ppoly(c, [[o + 9, 6], [o + 15, 2 + (f === 1 ? 2 : 0)], [o + 14, 10]], D); // wings
+    px(c, o + 6, 6, 4, 9, M); px(c, o + 6, 6, 1, 9, "#4a3a44"); px(c, o + 6, 2, 4, 4, S); px(c, o + 7, 3, 1, 1, R); px(c, o + 9, 3, 1, 1, R); px(c, o + 5, 1, 6, 2, D); // body, head, eyes, dark hair
+    px(c, o + 6 + (f % 2), 15, 4, 2, "rgba(30,20,28,0.6)"); // the trailing hem, no feet
+    if (f === 2) { pline(c, o + 10, 8, o + 15, 14, "#6a4a2a"); px(c, o + 14, 15, 2, 2, "#e8d0b0"); } else pline(c, o + 10, 8, o + 12, 15, "#6a4a2a"); // the whip
+  });
+  // ---- the three Erinyes, the great ones: taller, snakes in their hair, a torch and a scourge. 20 × 28; two frames.
+  tex(scene, "erinysqueen", 20, 28, 2, (c, o, f) => {
+    const D = "#140e12", M = "#2e1e28", S = "#9a8a86", R = "#e83a1a", SN = "#3a5a2a";
+    ppoly(c, [[o + 9, 9], [o + 0, 3 + f], [o + 2, 16]], D); ppoly(c, [[o + 11, 9], [o + 20, 3 + f], [o + 18, 16]], D);
+    px(c, o + 7, 9, 6, 16, M); px(c, o + 7, 9, 1, 16, "#4a3240"); px(c, o + 6, 24, 8, 3, M); px(c, o + 7, 3, 6, 6, S); px(c, o + 8, 5, 1, 1, R); px(c, o + 11, 5, 1, 1, R); px(c, o + 9, 7, 2, 1, "#4a1a1a");
+    for (const [x, y] of [[6, 2], [8, 1], [10, 0], [12, 1], [14, 2], [5, 5], [15, 5]]) { px(c, o + x, y + (f && x % 4 === 0 ? 1 : 0), 1, 3, SN); px(c, o + x, y - 1 + (f && x % 4 === 0 ? 1 : 0), 1, 1, "#7a9a4a"); }
+    px(c, o + 3, 10, 1, 10, "#6a4a2a"); px(c, o + 2, 7 - f, 3, 3, f ? "#ffd040" : "#ff7a1a"); px(c, o + 3, 6 - f, 1, 1, "#fff0a0"); // the torch
+    pline(c, o + 14, 12, o + 18, 22 + f, "#6a4a2a"); // the scourge
+  });
+  // ---- the nameless tormented of Tartarus, four ways: chained kneeling to a post, a stone on the back, in a fire-pit, bound to a stake. 18 × 22; frames 2k, 2k+1.
+  tex(scene, "tsinner", 18, 22, 8, (c, o, f) => {
+    const k = f >> 1, a = f & 1, SK = "#b89a86", SD = "#8a6a5a", CH = "#5a5a60";
+    const man = (x: number, y: number, bent: boolean) => { px(c, o + x, y + (bent ? 3 : 0), 4, bent ? 5 : 8, SK); px(c, o + x, y - 3 + (bent ? 3 : 0), 4, 3, SK); px(c, o + x, y - 3 + (bent ? 3 : 0), 4, 1, "#3a2a22"); px(c, o + x, y + 8, 2, 3, SD); px(c, o + x + 2, y + 8, 2, 3, SD); };
+    if (k === 0) { px(c, o + 13, 4, 2, 18, "#3a2a22"); man(6, 11 + a, true); pline(c, o + 9, 15 + a, o + 13, 12, CH); px(c, o + 5, 16 + a, 2, 1, CH); }
+    else if (k === 1) { man(7, 9, true); disc(c, o + 9, 9 - a, 5, 3, "#6a625a"); px(c, o + 7, 7 - a, 3, 1, "#8a827a"); }
+    else if (k === 2) { man(7, 7 + a, false); px(c, o + 2, 17, 14, 5, "#2a1a14"); for (let i = 0; i < 6; i++) px(c, o + 2 + i * 2 + a, 14 - ((i + a) % 3), 2, 4, i % 2 ? "#ffd040" : "#ff6a1a"); }
+    else { px(c, o + 8, 0, 2, 22, "#4a3020"); man(7, 6, false); px(c, o + 5, 8, 8, 1, CH); px(c, o + 5, 14, 8, 1, CH); px(c, o + (a ? 4 : 12), 9, 1, 3, SK); }
+  });
+  // ---- landscape below, for variety: a dead tree, a wrecked boat, a grave-stele, the elm of false dreams (dreams hang from it like bats), will-o'-wisps, a stalagmite,
+  // poppies of Hypnos, an iron cage, a cauldron on a fire, a seat of white marble, a brazier, a statue in black stone, a white poplar.
+  tex(scene, "deadtree", 22, 30, 1, (c, o) => { px(c, o + 10, 10, 3, 20, "#2a2224"); pline(c, o + 11, 14, o + 3, 6, "#2a2224", 2); pline(c, o + 12, 12, o + 19, 3, "#2a2224", 2); pline(c, o + 6, 9, o + 4, 2, "#2a2224"); pline(c, o + 16, 7, o + 20, 9, "#2a2224"); px(c, o + 11, 10, 1, 20, "#3e3436"); });
+  tex(scene, "uwwreck", 30, 14, 1, (c, o) => { ppoly(c, [[o + 1, 6], [o + 28, 4], [o + 24, 12], [o + 5, 13]], "#3a2a1e"); px(c, o + 4, 6, 22, 1, "#5a4230"); for (const x of [8, 13, 18, 23]) px(c, o + x, 2, 1, 6, "#4a3828"); px(c, o + 14, 9, 6, 3, "#141018"); });
+  tex(scene, "uwstele", 10, 18, 1, (c, o) => { px(c, o + 2, 2, 6, 15, "#8a8890"); px(c, o + 2, 2, 6, 1, "#aaa8b0"); px(c, o + 1, 0, 8, 3, "#9a98a0"); px(c, o + 3, 6, 4, 1, "#5a5860"); px(c, o + 3, 8, 3, 1, "#5a5860"); px(c, o + 3, 10, 4, 1, "#5a5860"); px(c, o + 1, 17, 8, 1, "rgba(0,0,0,0.3)"); });
+  tex(scene, "dreamelm", 36, 40, 2, (c, o, f) => { px(c, o + 16, 22, 4, 18, "#3a3034"); leafy(c, [[10, 16, 10], [26, 15, 10], [18, 9, 10]], "#1a2a24", "#2a3a34", "#3a4a44", 5);
+    for (const [x, y] of [[8, 20], [14, 23], [22, 22], [28, 20], [18, 25]]) { px(c, o + x, y + f, 2, 3, "#c8c0e0"); px(c, o + x, y + 3 + f, 1, 1, "#8a80b0"); } });
+  tex(scene, "wisp", 8, 8, 2, (c, o, f) => { px(c, o + 3, 3 - f, 2, 2, "#c8f0ff"); px(c, o + 2, 2 - f, 4, 4, "rgba(140,220,255,0.35)"); px(c, o + 3, 6, 1, 1, "rgba(140,220,255,0.3)"); });
+  tex(scene, "stalag", 10, 22, 1, (c, o) => { ppoly(c, [[o + 1, 22], [o + 4, 2], [o + 6, 2], [o + 9, 22]], "#2a2630"); px(c, o + 4, 4, 1, 16, "#3e3a46"); });
+  tex(scene, "poppies", 16, 10, 1, (c, o) => { for (const [x, h] of [[2, 6], [5, 8], [8, 5], [11, 7], [14, 6]]) { px(c, o + x, 10 - h, 1, h, "#4a6a3a"); px(c, o + x - 1, 10 - h - 1, 3, 2, "#c8202a"); px(c, o + x, 10 - h, 1, 1, "#1a0a0a"); } });
+  tex(scene, "uwcage", 16, 22, 1, (c, o) => { px(c, o + 1, 2, 14, 2, "#4a4a52"); px(c, o + 1, 20, 14, 2, "#4a4a52"); for (const x of [1, 4, 7, 10, 13]) px(c, o + x, 2, 2, 20, "#3a3a42"); px(c, o + 6, 10, 4, 8, "#8a6a5a"); px(c, o + 6, 7, 4, 3, "#8a6a5a"); px(c, o + 7, 0, 2, 2, "#5a5a62"); });
+  tex(scene, "cauldron", 18, 16, 2, (c, o, f) => { for (let i = 0; i < 5; i++) px(c, o + 3 + i * 3, 12 - ((i + f) % 2) * 2, 2, 4, i % 2 ? "#ffd040" : "#ff6a1a"); disc(c, o + 9, 8, 8, 5, "#1a1618"); px(c, o + 2, 4, 14, 2, "#3a3436"); px(c, o + 6, 2 - f, 2, 2, "rgba(200,200,200,0.5)"); px(c, o + 10, 1 + f, 2, 2, "rgba(200,200,200,0.4)"); });
+  tex(scene, "marbleseat", 22, 10, 1, (c, o) => { px(c, o + 1, 3, 20, 3, "#e8e8ec"); px(c, o + 1, 3, 20, 1, "#ffffff"); px(c, o + 2, 6, 3, 4, "#c8c8d0"); px(c, o + 17, 6, 3, 4, "#c8c8d0"); px(c, o + 1, 0, 2, 3, "#e8e8ec"); px(c, o + 19, 0, 2, 3, "#e8e8ec"); });
+  tex(scene, "brazier", 10, 18, 2, (c, o, f) => { px(c, o + 4, 8, 2, 10, "#3a3034"); px(c, o + 2, 16, 6, 2, "#3a3034"); px(c, o + 1, 6, 8, 3, "#5a4a3a"); px(c, o + 2, 2 - f, 6, 4, f ? "#ffd040" : "#ff7a1a"); px(c, o + 4, 0 - f + 1, 2, 2, "#fff0a0"); });
+  tex(scene, "blackstatue", 14, 28, 1, (c, o) => { px(c, o + 2, 22, 10, 6, "#2a2428"); px(c, o + 2, 22, 10, 1, "#3e3640"); px(c, o + 5, 9, 5, 13, "#141016"); px(c, o + 5, 4, 5, 5, "#141016"); px(c, o + 3, 10, 2, 7, "#141016"); px(c, o + 10, 8, 1, 12, "#5a4a3a"); px(c, o + 6, 5, 1, 1, "#3a3440"); });
+  tex(scene, "whitepoplar", 14, 34, 1, (c, o) => { px(c, o + 6, 26, 2, 8, "#c8c8c0"); disc(c, o + 7, 14, 6, 14, "#a8b0a8"); disc(c, o + 6, 12, 4, 10, "#d8e0d8"); px(c, o + 4, 6, 2, 2, "#f0f4f0"); });
   // ---- a heap of dark stones (Erebus, the meadows). 16 × 12.
   tex(scene, "uwrock", 16, 12, 1, (c, o) => { disc(c, o + 8, 8, 7, 4, "#1a181c"); disc(c, o + 7, 6, 5, 3, "#2e2a30"); px(c, o + 5, 4, 3, 1, "#46404a"); });
 }

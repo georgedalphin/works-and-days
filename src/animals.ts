@@ -5,14 +5,14 @@ export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "talos" | "ketos" | "porphyrion" | "python" | "hoplite" | "lykaon" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
-  | "cerberus" | "kampe" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
+  | "cerberus" | "kampe" | "poine" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
  * badly or not at all (−3 or less: never). Fliers and the tame are always seen.
  */
 export const STEALTH: Partial<Record<Species, number>> = {
-  cerberus: -6, kampe: -6, hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
+  cerberus: -6, kampe: -6, poine: 2, hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, hind: 3, tortoise: 5, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
@@ -97,6 +97,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   porphyrion: { name: "giant", walk: 18, flee: 40, scare: 999, notice: 150, idle: [2, 5], body: [16, 6, 9, 52], frameRate: 3, aggression: 12, charge: 70, damage: 22, temper: "hunter" },
   ketos: { name: "sea-beast", walk: 14, flee: 0, scare: 999, notice: 160, idle: [2, 5], body: [36, 8, 5, 21], frameRate: 3, aggression: 12, charge: 84, damage: 20, temper: "hunter" },
   // (Dec 21) the hound at the gate of the dead, and the jailer of the Titans (who cannot be killed: her hp is beyond any blow).
+  poine: { name: "Poine", walk: 26, flee: 60, scare: 0, notice: 90, idle: [1, 3], body: [8, 6, 4, 10], frameRate: 6, aggression: 10, charge: 104, damage: 9, giveUp: 600, temper: "hunter" },
   cerberus: { name: "Cerberus", walk: 10, flee: 40, scare: 999, notice: 46, idle: [2, 5], body: [30, 10, 11, 26], frameRate: 3, aggression: 12, charge: 92, damage: 24, giveUp: 260, temper: "defender" },
   kampe: { name: "Kampe", walk: 8, flee: 40, scare: 999, notice: 64, idle: [2, 5], body: [26, 10, 11, 34], frameRate: 2, aggression: 12, charge: 80, damage: 36, giveUp: 120, temper: "defender" },
   talos: { name: "bronze man", walk: 16, flee: 40, scare: 999, notice: 150, idle: [2, 5], body: [14, 6, 8, 42], frameRate: 4, aggression: 12, charge: 66, damage: 21, temper: "hunter" },
@@ -164,7 +165,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["swan", "dolphin", "frog", "erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
+export const SURE_FOOTED = new Set<string>(["poine", "swan", "dolphin", "frog", "erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
 export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
 

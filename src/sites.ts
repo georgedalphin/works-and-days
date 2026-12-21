@@ -14,7 +14,7 @@ export const SW = 40, SH = 30; // a screen, in tiles
 export type SiteKind = "fortress" | "isle" | "delphi" | "knossos";
 /** What holds a citadel now: a living city under its king, brigands, a beast, or the restless dead. */
 export type Fate = "thriving" | "brigands" | "beast" | "haunted";
-export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete";
+export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete" | "nekyia";
 export type Side = "N" | "S" | "E" | "W";
 
 /** What the seed says is at a place: pure, the same every time it is asked. */
@@ -461,13 +461,14 @@ export const ISLES: Record<IsleType, { names: string[]; god: string; land: numbe
   sacred: { names: ["Delos"], god: "Apollo", land: 12, line: "Delos, the island that once floated free, where Leto clung to the palm and bore Apollo and Artemis. A single palm stands over an old altar." },
   forge: { names: ["Lemnos"], god: "Hephaestus", land: 11, line: "Lemnos, where Hephaestus fell from heaven and kept his forge. The ground is warm, and smoke rises from cracks in it." },
   reef: { names: ["a nameless reef"], god: "Poseidon", land: 7, line: "A low reef of sand and rock, a ship's ribs bleaching on it." },
+  nekyia: { names: ["the Isle of Cypresses"], god: "Hades", land: 12, line: "A small dark island a little off the coast, ringed with cypresses, where no birds sing. In the middle of it a cleft goes down into the dark: the way to the dead." },
   crete: { names: ["Crete"], god: "Zeus", land: 3, line: "Crete of the hundred cities, out in the wine-dark sea: Minos' island, where Zeus was born in a cave on Ida. Somewhere on it stands Knossos." },
 };
 
 /** Is a tile of the isle (site coordinates) dry land? A wandering blob in the middle, smaller for a reef. */
 export function isleLand(si: SiteInfo) {
   const W = si.w * SW, H = si.h * SH, r = rng(si.seed ^ 0x1a7d);
-  const cx = W / 2, cy = H / 2, scale = si.isle === "reef" ? 0.32 : si.isle === "islet" ? 0.55 : si.isle === "crete" ? 0.94 : 0.82;
+  const cx = W / 2, cy = H / 2, scale = si.isle === "reef" ? 0.32 : si.isle === "islet" ? 0.55 : si.isle === "nekyia" ? 0.74 : si.isle === "crete" ? 0.94 : 0.82;
   const A = (W / 2 - 6) * scale, B = (H / 2 - 5) * scale, p = [r() * 6.28, r() * 6.28, r() * 6.28];
   return (x: number, y: number) => {
     if (x < 4 || y < 4 || x > W - 5 || y > H - 5) return 9; // open water all round the isle's edges

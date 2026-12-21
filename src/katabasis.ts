@@ -43,6 +43,8 @@ export interface KataRec {
   did?: string[];
   dug?: boolean;
   /** Where you are below (underrealm.ts): the screen, its land and name; the screens you have seen; where a shade or Hecate told you he keeps. */
+  /** The way down is the Isle of Cypresses off the coast (anchors.deep a sea screen), not the old inland cleft. */
+  isle?: boolean;
   ux?: number; uy?: number; ut?: string; uname?: string; seen?: string[]; toldAt?: string;
   /** Which cave you came down by (its key in G.data.caves). */
   cave?: string;
@@ -129,6 +131,26 @@ export const MESSAGE_FROM: Record<string, { from: string; words: string }[]> = {
   theron: [{ from: "an old miller's shade", words: "Tell my boy at the mill to dress the stones more often. He never would. Tell him I said so." }],
   lykos: [{ from: "a smith's shade", words: "Tell the smith he quenches too soon. And that I'm proud of him. The quenching first." }],
   myrrhine: [{ from: "a priestess' shade", words: "Tell the priestess the god heard her, the winter she prayed for the child. He heard. It was not his to give." }],
+};
+
+/** The nameless damned of Tartarus, for the wrongs Hesiod names (Works and Days 327–334, and his crooked kings): what each one says. */
+export const CRIMES: { id: string; words: string }[] = [
+  { id: "stranger", words: "\"I turned a stranger from my door in the rain. He died on the road. I didn't know him. Does that matter? It doesn't matter.\"" },
+  { id: "suppliant", words: "\"A man took hold of my knees in my own courtyard, a suppliant, and I shook him off and gave him up to the men who wanted him. Zeus was watching. I know that now.\"" },
+  { id: "orphans", words: "\"I took the orphans' field when their father died. Who was going to stop me? Somebody, it turns out. Somebody.\"" },
+  { id: "father", words: "\"I struck my father, when he was old and slow, and cursed him at his own door. They make me hear it. Every word, in his voice.\"" },
+  { id: "brother", words: "\"I went in to my brother's wife while he was at sea. He never knew. Down here everyone knows.\"" },
+  { id: "oath", words: "\"I swore by the gods to a lie, at the market, for twenty drachmas. Twenty. Orkos keeps the count, the child of Strife who punishes false oaths: twenty drachmas, forever.\"" },
+  { id: "boundary", words: "\"I moved my neighbour's boundary stone, a handspan a year, for thirty years. A handspan. They make me carry it now, the stone, round and round the field I stole.\"" },
+  { id: "judge", words: "\"I gave crooked judgments, and ate the gifts for them, the way kings do. Justice was dragged through the streets, and I didn't look. I look now. I can't stop looking.\"" },
+  { id: "kin", words: "\"I killed a man of my own blood, and said it was a boar. The Erinyes knew. They always know.\"" },
+  { id: "altar", words: "\"I took the meat off the god's altar for my own table, and laughed. I'm not laughing.\"" },
+];
+/** The three Erinyes, who rule the Poinai, and what they say to the living. */
+export const ERINYES: Record<string, { sub: string; text: string }> = {
+  Tisiphone: { sub: "the avenger of murder, who keeps the gate of Tartarus", text: "She sits at the head of the road where the bridge comes down, in a robe stiff with old blood, a torch in one hand and a scourge in the other, and she does not sleep. Snakes move in her hair.\n\n\"Living,\" she says. \"Not ours. Not yet. Look well, and remember, up there, when you are angry with your brother.\"" },
+  Alecto: { sub: "the unresting", text: "On a black rock above the pits, she watches, and the Poinai come and go from her like hounds from a huntsman. When a soul lies still too long, she lifts a finger, and a Poine goes.\n\n\"We are not cruel,\" she says. \"We are exact.\"" },
+  Megaera: { sub: "the grudging, who keeps the count", text: "Beside her sister on the rock, keeping the tally of every wrong on a tablet of lead that never fills. She looks you over, slowly, as a merchant looks over goods.\n\n\"Nothing written against you yet that the gods won't forgive. Yet. Keep it so.\"" },
 };
 
 /** Tartarus' sinners and their words. */
