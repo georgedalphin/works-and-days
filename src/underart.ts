@@ -248,35 +248,106 @@ export function screenGrid(g: UCell[][], cell: UCell, disOpen: boolean): number[
   return out;
 }
 
-const UPAL: Record<string, [string, string[]]> = {
-  shore: ["#3a383c", ["#4a484c", "#2e2c30"]], cocytus: ["#262c2c", ["#323a3a", "#1a2020", "#3a4440"]], asphodel: ["#6a7064", ["#7a8074", "#5e6458", "#e8e8dc", "#d8dccc"]],
-  erebus: ["#121014", ["#1a181c", "#0c0a0e"]], mourning: ["#28362a", ["#324432", "#1e2a20", "#5a3a4a"]], lethe: ["#6a7480", ["#7a8490", "#5a6470", "#e0e4ec"]],
-  phlegethon: ["#3a1a14", ["#4a2418", "#2a120e"]], tartarus: ["#3a1a14", ["#4a2418", "#2a120e", "#5a2a1a"]], elysium: ["#4a8a3a", ["#5a9a4a", "#3a7a2a", "#e8d040", "#f0f0f0", "#d86a8a"]], dis: ["#1e1a1c", ["#2a2428", "#141012"]],
+// ---------------------------------------------------------------- painting a screen below
+// (Dec 21, George: the flat ellipses looked effortless; give the lands texture and drama.) Each land has five shades of
+// its own ground, laid by a stepped noise with an ordered dither between the steps, so the ground has weight and grain
+// in whole pixels; then what is particular to the land (cracks with fire in them, grass tufts, sand ripples, mist,
+// sunlight, flagstones), rock with chiselled rims and the shadow it casts, water with currents and a lit edge, the river
+// of fire as crust over a glow, and a stepped darkening toward the screen's edges.
+const GPAL: Record<string, string[]> = {
+  shore: ["#232126", "#2d2b30", "#38363b", "#444247", "#525055"], cocytus: ["#11171a", "#182023", "#20292c", "#2a3436", "#353f40"],
+  asphodel: ["#464c40", "#555b4e", "#646a5c", "#74796a", "#858a7a"], erebus: ["#060508", "#0b0a0e", "#110f14", "#17141b", "#1e1a22"],
+  mourning: ["#15201a", "#1c2a20", "#233427", "#2b3f2f", "#354a37"], lethe: ["#47505c", "#535d69", "#606a76", "#6e7884", "#7d8792"],
+  phlegethon: ["#1a0a07", "#26100b", "#341710", "#432016", "#542a1d"], tartarus: ["#1a0a07", "#26100b", "#341710", "#432016", "#542a1d"],
+  elysium: ["#2a5422", "#36662c", "#437a36", "#538e42", "#66a352"], dis: ["#120e11", "#181317", "#1f191e", "#262026", "#2e272e"],
 };
-/** Paint a screen below: its ground, its waters and fires, its rock, the walls of Dis. */
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function lattice(seed: number) {
+  const h = (x: number, y: number) => { let n = (x * 374761393 + y * 668265263 + seed * 2246822519) >>> 0; n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const sm = (t: number) => t * t * (3 - 2 * t);
+  const v = (x: number, y: number) => { const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi); const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; };
+  return (x: number, y: number) => 0.55 * v(x / 56, y / 56) + 0.3 * v(x / 22 + 7, y / 22 + 3) + 0.15 * v(x / 8 + 13, y / 8 + 11);
+}
 export function paintScreen(scene: Phaser.Scene, key: string, cell: UCell, grid: number[][]) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const T = 16, W = UW_W * T, H = UW_H * T, t = scene.textures.createCanvas(key, W, H)!, c = t.getContext(); c.imageSmoothingEnabled = false;
   seed = ((cell.x + 1) * 7919 + (cell.y + 1) * 104729) >>> 0;
-  const [base, dots] = UPAL[cell.t];
-  px(c, 0, 0, W, H, base);
-  // broad patches of a tone lighter or darker, so the ground isn't one flat sheet
-  for (let i = 0; i < 26; i++) { const x = rnd() * W, y = rnd() * H, rx = 18 + rnd() * 50, ry = 10 + rnd() * 28; disc(c, x, y, rx, ry, dots[i % 2]); }
-  for (let i = 0; i < 900; i++) px(c, rnd() * W, rnd() * H, 2, 1, dots[Math.floor(rnd() * dots.length)]);
-  if (cell.t === "asphodel") for (let i = 0; i < 160; i++) { const x = rnd() * W, y = rnd() * H; px(c, x, y, 1, 3, "#4a5a3a"); px(c, x - 1, y - 1, 3, 1, "#f0f0e8"); }
-  if (cell.t === "tartarus" || cell.t === "phlegethon") for (let i = 0; i < 50; i++) { const x = rnd() * W, y = rnd() * H; pline(c, x, y, x + 6 + rnd() * 10, y + (rnd() - 0.5) * 8, "#180a08"); }
-  if (cell.t === "elysium") for (let i = 0; i < 60; i++) px(c, rnd() * W, rnd() * H, 2, 2, ["#e8d040", "#f0f0f0", "#d86a8a"][Math.floor(rnd() * 3)]);
-  if (cell.hub) { const road = (x0: number, y0: number, x1: number, y1: number) => px(c, Math.min(x0, x1) * T, Math.min(y0, y1) * T, (Math.abs(x1 - x0) + 1) * T, (Math.abs(y1 - y0) + 1) * T, "#8a8a80"); road(0, 14, 39, 15); road(19, 0, 20, 29); }
-  if (cell.t === "dis") { px(c, 7 * T, 8 * T, 26 * T, 18 * T, "#2e2830"); for (let y = 8; y < 26; y += 2) for (let x = 7; x < 33; x += 2) px(c, x * T, y * T, T * 2 - 1, T * 2 - 1, (x + y) % 4 ? "#2a242c" : "#322a34"); }
-  for (let y = 0; y < UW_H; y++) for (let x = 0; x < UW_W; x++) {
-    const v = grid[y][x], X = x * T, Y = y * T;
-    if (v === 1) { px(c, X, Y, T, T, "#141014"); if (grid[y + 1]?.[x] === 0) px(c, X, Y + T - 3, T, 3, "#2e2a30"); }
-    else if (v === 2) { px(c, X, Y, T, T, cell.t === "lethe" ? "#4a5a6a" : cell.t === "cocytus" ? "#0e1418" : "#141c28"); if (rnd() < 0.25) px(c, X + rnd() * 10, Y + rnd() * 12, 4 + rnd() * 5, 1, cell.t === "lethe" ? "#7a8a9a" : "#2a3a4e"); }
-    else if (v === 3) { px(c, X, Y, T, T, "#c83a10"); if (rnd() < 0.6) px(c, X + rnd() * 12, Y + rnd() * 12, 3, 3, rnd() < 0.5 ? "#ffd040" : "#ff7a1a"); }
-    else if (v === 4) { px(c, X, Y, T, T, "#0e0a0c"); px(c, X, Y, T, 2, "#2a2228"); }
-    else if (v === 5) { px(c, X, Y, T, T, "#2a4a22"); px(c, X + 2, Y + 2, 12, 12, "#3a6a2e"); }
-    else if (v === 6) { px(c, X, Y, T, T, cell.t === "phlegethon" ? "#2a2220" : "#8a9aa8"); if (cell.t === "phlegethon") px(c, X, Y, 1, T, "#1a1412"); }
+  const tt = cell.t, pal = GPAL[tt].map(hex), noise = lattice(seed), at = (x: number, y: number) => grid[Math.floor(y / T)]?.[Math.floor(x / T)] ?? 1;
+  // 1. The ground: five shades, stepped, dithered at the steps; darker toward the screen's edges in steps.
+  const img = c.createImageData(W, H), d = img.data;
+  const edgeTiles = (x: number, y: number) => Math.min(x / T, y / T, (W - x) / T, (H - y) / T);
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+    let n = noise(x, y) * 1.25 - 0.12 + (BAYER[(y >> 1) & 3][(x >> 1) & 3] / 16 - 0.5) * 0.18;
+    const e = edgeTiles(x, y); n -= e < 2 ? 0.28 : e < 4 ? 0.16 : e < 6 ? 0.07 : 0; // the dark at the edges of things
+    if (tt === "elysium") n += 0.08; // more light there
+    const k = Math.max(0, Math.min(4, Math.floor(n * 5))), [r, g, b] = pal[k];
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ((y + dy) * W + x + dx) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }
   }
-  if (cell.y === 0) { px(c, 0, 23 * T, W, 1, "#5a5a60"); } if (cell.y === 1) px(c, 0, 6 * T - 1, W, 1, "#5a5a60");
+  c.putImageData(img, 0, 0);
+  const open = (x: number, y: number) => { const v = at(x, y); return v === 0 || v === 6; };
+  const dark = GPAL[tt][0], lite = GPAL[tt][4];
+  // 2. What is particular to the land.
+  const crack = (x: number, y: number, len: number, col: string, glow?: string) => { let a = rnd() * Math.PI * 2; for (let i = 0; i < len; i++) { if (!open(x, y)) return; if (glow) px(c, x - 1, y - 1, 3, 3, glow); px(c, x, y, 1, 1, col); a += (rnd() - 0.5) * 1.1; x += Math.round(Math.cos(a) * 2); y += Math.round(Math.sin(a) * 2); if (rnd() < 0.06) crack(x, y, Math.floor(len / 2), col, glow); } };
+  const tuft = (x: number, y: number, a: string, b: string) => { if (!open(x, y)) return; px(c, x, y - 3, 1, 3, a); px(c, x + 2, y - 4, 1, 4, b); px(c, x - 2, y - 2, 1, 2, a); };
+  if (tt === "tartarus" || tt === "phlegethon") {
+    for (let i = 0; i < 26; i++) crack(rnd() * W, rnd() * H, 10 + rnd() * 30, "#ffb030", "rgba(200,60,16,0.35)"); // fire in the cracks
+    for (let i = 0; i < 40; i++) crack(rnd() * W, rnd() * H, 4 + rnd() * 10, "#0c0504");
+    for (let i = 0; i < 260; i++) { const x = rnd() * W, y = rnd() * H; if (open(x, y)) px(c, x, y, 1, 1, rnd() < 0.5 ? "#6a6060" : "#ff9a40"); } // ash and embers
+  }
+  if (tt === "erebus") { for (let i = 0; i < 30; i++) crack(rnd() * W, rnd() * H, 8 + rnd() * 20, "#26222e"); for (let i = 0; i < 18; i++) crack(rnd() * W, rnd() * H, 6, "#3a4a6a"); }
+  if (tt === "cocytus") {
+    for (let i = 0; i < 50; i++) crack(rnd() * W, rnd() * H, 5 + rnd() * 9, "#0a0e10"); // drying mud
+    for (let i = 0; i < 18; i++) { const x = rnd() * W, y = rnd() * H; for (let k = 0; k < 6; k++) px(c, x + k * 9 + rnd() * 4, y + (k % 2), 6, 1, "rgba(180,200,210,0.10)"); } // mist
+  }
+  if (tt === "shore") for (let y = 8; y < H; y += 7 + Math.floor(rnd() * 4)) { let x = 0; while (x < W) { const len = 6 + rnd() * 14, yy = y + Math.round(Math.sin(x / 13 + y) * 2); if (open(x, yy) && rnd() < 0.7) px(c, x, yy, len, 1, rnd() < 0.5 ? lite : dark); x += len + 3 + rnd() * 8; } } // sand ripples
+  if (tt === "asphodel" || tt === "lethe" || tt === "mourning") {
+    for (let i = 0; i < 520; i++) tuft(rnd() * W, rnd() * H, GPAL[tt][1], GPAL[tt][3]);
+    if (tt !== "mourning") for (let i = 0; i < 140; i++) { const x = rnd() * W, y = rnd() * H; if (open(x, y)) { px(c, x, y, 1, 3, "#4a5a3a"); px(c, x - 1, y - 1, 3, 1, "#eeeee4"); px(c, x, y - 2, 1, 1, "#ffffff"); } } // asphodel in flower
+    if (tt === "lethe") for (let i = 0; i < 26; i++) { const x = rnd() * W, y = rnd() * H; for (let k = 0; k < 8; k++) px(c, x + k * 7 + rnd() * 3, y + (k % 2), 5, 1, "rgba(220,228,240,0.12)"); }
+    if (tt === "mourning") for (let i = 0; i < 160; i++) { const x = rnd() * W, y = rnd() * H; if (open(x, y)) px(c, x, y, 1, 1, rnd() < 0.6 ? "#7a4a5a" : "#c8a0b0"); } // fallen myrtle flowers
+    // paths worn by the shades
+    for (let i = 0; i < 3; i++) { let x = rnd() * W, y = rnd() * H, a = rnd() * 6.28; for (let k = 0; k < 120; k++) { if (open(x, y)) px(c, x, y, 3, 2, GPAL[tt][3]); a += (rnd() - 0.5) * 0.4; x += Math.cos(a) * 3; y += Math.sin(a) * 2; } }
+  }
+  if (tt === "elysium") {
+    for (let i = 0; i < 700; i++) tuft(rnd() * W, rnd() * H, GPAL[tt][1], GPAL[tt][4]);
+    for (let i = 0; i < 30; i++) { const cx = rnd() * W, cy = rnd() * H, col = ["#f0e060", "#f8f8f8", "#e888a8", "#a8c8f8"][Math.floor(rnd() * 4)]; for (let k = 0; k < 14; k++) { const x = cx + (rnd() - 0.5) * 30, y = cy + (rnd() - 0.5) * 16; if (open(x, y)) { px(c, x, y, 2, 2, col); px(c, x, y + 2, 1, 1, "#2a5a22"); } } } // drifts of flowers
+    for (let b = 0; b < 4; b++) { const x0 = rnd() * W; for (let y = 0; y < H; y += 2) for (let w = 0; w < 26; w += 2) if ((y / 2 + w / 2) % 2 === 0) { const x = x0 + w + y * 0.5; if (open(x, y)) px(c, x, y, 1, 1, "rgba(255,240,170,0.22)"); } } // light from nowhere, falling slant
+  }
+  if (tt === "dis") { // the hall: flagstones with dark mortar and a red runner up the middle to the thrones
+    for (let y = 8 * T; y < 26 * T; y++) for (let x = 7 * T; x < 33 * T; x++) if (x % 24 === 0 || y % 16 === 0) px(c, x, y, 1, 1, "#0a0709");
+    for (let i = 0; i < 30; i++) crack(7 * T + rnd() * 26 * T, 8 * T + rnd() * 18 * T, 6, "#3a2030");
+    px(c, 18 * T + 8, 8 * T, 3 * T, 7 * T, "#5a1418"); px(c, 18 * T + 8, 8 * T, 3 * T, 1, "#7a2028"); for (let y = 8 * T; y < 15 * T; y += 6) px(c, 18 * T + 10, y, 3 * T - 4, 1, "#6a1a20");
+  }
+  // 3. Water, fire, rock, walls, hedge, fords: each a material, not a colour.
+  for (let ty = 0; ty < UW_H; ty++) for (let tx = 0; tx < UW_W; tx++) {
+    const v = grid[ty][tx], X = tx * T, Y = ty * T, below = grid[ty + 1]?.[tx], above = grid[ty - 1]?.[tx];
+    if (v === 1) {
+      px(c, X, Y, T, T, "#0f0c10"); for (let i = 0; i < 3; i++) px(c, X + rnd() * 12, Y + rnd() * 12, 3 + rnd() * 3, 2, rnd() < 0.5 ? "#1a161c" : "#08060a");
+      if (below === 0 || below === 6) { px(c, X, Y + T - 5, T, 5, "#2a2430"); px(c, X, Y + T - 5, T, 1, "#4a4250"); px(c, X + rnd() * 10, Y + T - 4, 3, 1, "#1a1620"); } // the rock's face, lit along its top
+      if (above === 0) px(c, X, Y, T, 1, "#2a2430");
+    } else if (v === 2) {
+      const deep = tt === "lethe" ? ["#3e4c5c", "#4a5a6a", "#5e6e7e"] : tt === "cocytus" ? ["#080c0e", "#0e1418", "#18222a"] : ["#0c121c", "#121a26", "#1c2838"];
+      px(c, X, Y, T, T, deep[1]); for (let i = 0; i < 4; i++) { const yy = Y + rnd() * T; px(c, X + rnd() * 6, yy, 5 + rnd() * 8, 1, rnd() < 0.6 ? deep[2] : deep[0]); } // the current
+      if (above === 0 || above === 6) px(c, X, Y, T, 2, "#7a8894"); if (below === 0) px(c, X, Y + T - 1, T, 1, "#5a6874"); // the lit edge where it meets the shore
+    } else if (v === 3) {
+      px(c, X, Y, T, T, "#c8400c"); for (let i = 0; i < 5; i++) px(c, X + rnd() * 12, Y + rnd() * 12, 2 + rnd() * 4, 2, rnd() < 0.5 ? "#ffd040" : "#ff8a20");
+      for (let i = 0; i < 2; i++) px(c, X + rnd() * 10, Y + rnd() * 10, 4 + rnd() * 4, 3, "#4a1a0c"); // crust riding on it
+      if (above === 0 || below === 0) px(c, X, above === 0 ? Y : Y + T - 2, T, 2, "#ff6a10");
+    } else if (v === 4) {
+      px(c, X, Y, T, T, "#0c090b"); for (const yy of [0, 8]) { px(c, X, Y + yy, T, 1, "#1e181c"); px(c, X + ((ty + yy / 8) % 2 ? 4 : 12), Y + yy, 1, 8, "#1e181c"); }
+      if (below === 0) { px(c, X, Y + T - 3, T, 3, "#2a2228"); px(c, X, Y + T - 3, T, 1, "#4a3e46"); }
+    } else if (v === 5) {
+      px(c, X, Y, T, T, "#1e3a1a"); for (let i = 0; i < 9; i++) px(c, X + rnd() * 13, Y + rnd() * 13, 3, 3, ["#2a4a22", "#3a6a2e", "#4a7a36"][Math.floor(rnd() * 3)]); px(c, X + rnd() * 12, Y + rnd() * 12, 2, 2, "#f0f0f0");
+    } else if (v === 6) {
+      if (tt === "phlegethon") { px(c, X, Y, T, T, "#2a2220"); px(c, X, Y, 1, T, "#3a302c"); px(c, X + 8, Y, 1, T, "#141010"); px(c, X, Y + 7, T, 1, "#141010"); } // black stone slabs of the bridge
+      else { px(c, X, Y, T, T, "#7a8a98"); for (let i = 0; i < 3; i++) px(c, X + rnd() * 10, Y + rnd() * 14, 5, 1, "#a8b8c4"); px(c, X + rnd() * 12, Y + rnd() * 12, 2, 2, "#5a6a74"); } // the ford: shallow, stones under it
+    }
+    // the shadow each solid thing casts onto the open ground below it, and a little to the side
+    if ((v === 1 || v === 4 || v === 5) && (below === 0 || below === 6) && ty + 1 < UW_H) for (let k = 0; k < 4; k += 2) for (let x = X; x < X + T; x += 2) if ((x / 2 + k / 2) % 2 === 0 || k === 0) px(c, x, Y + T + k, 2, 2, "rgba(0,0,0,0.35)");
+  }
+  // 4. The Styx along the foot of the near shore and the head of the far one: a crisp lit line of shore.
+  if (cell.y === 0) px(c, 0, 23 * T, W, 1, "#6a6a72"); if (cell.y === 1) px(c, 0, 6 * T - 1, W, 1, "#6a6a72");
+  if (cell.hub) { for (let x = 0; x < W; x += 2) for (const yy of [14 * T + 2, 15 * T + 12]) px(c, x, yy, 2, 2, ((x / 2) % 3) ? "#9a9a8e" : "#7a7a70"); for (let y = 0; y < H; y += 2) for (const xx of [19 * T + 2, 20 * T + 12]) if (open(xx, y)) px(c, xx, y, 2, 2, ((y / 2) % 3) ? "#9a9a8e" : "#7a7a70"); } // the crossroads, two ways of beaten earth
   t.refresh();
 }
