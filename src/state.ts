@@ -9,6 +9,7 @@ import { th, thUse, newThaum } from "./thaumata";
 import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { KEEP_EX } from "./threadkit";
 import { dreamFor } from "./dreams";
+import { kataWants, makeSeek, dreamText, FATHER_NAMES, type KataRec } from "./katabasis";
 import { SATYR_GIFTS } from "./wildfolk";
 import { WEARS, wears, RECIPES_MADE } from "./wear";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
@@ -188,7 +189,7 @@ export interface SaveData {
   /** Each month's thread, and how it went: done, left unfinished, or let pass (for the year's reckoning). */
   threadLog?: ThreadLog[];
   treeHits: Record<string, number>;
-  scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops";
+  scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops" | "Underworld";
   /** A festival footrace waiting to be run at the gymnasion (the festival's id). */
   raceFor?: string;
   /** Contests (contests.ts): the day you last prayed before each kind; and the people you have beaten, or lost to. */
@@ -205,7 +206,8 @@ export interface SaveData {
   wx: number; wy: number; // the wilderness screen, in screens from home (0,0)
   /** Where along the side you walk in (tile x for N/S, tile y for E/W), so you arrive at the gap you left by. */
   entryAt?: number | null;
-  entry: "" | "N" | "S" | "E" | "W" | "C" | "U" | "D" | "Y"; // Y: out of (or into) the Cyclops' cave // D: down into the Labyrinth // C: out of a cave mouth; U: up from a deeper cave level // the side of the next map the player walks in from
+  entry: "" | "N" | "S" | "E" | "W" | "C" | "U" | "D" | "Y" | "G"; // G: back up through the gate of the dead (katabasis)
+   // Y: out of (or into) the Cyclops' cave // D: down into the Labyrinth // C: out of a cave mouth; U: up from a deeper cave level // the side of the next map the player walks in from
   lastTerrain: number; // terrain of the screen the player just left
   screens: Record<string, ScreenRec>;
   px: number; py: number;
@@ -360,6 +362,8 @@ export interface SaveData {
    * name (a living citadel he wronged, a lair he fled, the brigands' citadel that holds him), and how it ends.
    */
   perses?: PersesRec;
+  /** The road down to the dead (katabasis.ts). */
+  kata?: KataRec;
   /** Strayed beasts you brought home to their people: they stay about that person's place now (main.ts spawnKept). */
   kept?: { where: string; at: string; beast: "goat" | "sheep"; young?: boolean; owner: string; day: number }[];
   /** The Golden Fleece in Ares' grove: still hanging, or yours; the sleepless serpent under it, alive or slain. */
@@ -404,8 +408,8 @@ export interface SaveData {
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
-  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
-  caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec }>;
+  anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
+  caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec; deep?: { out: [number, number] } }>;
   cave: { key: string; level: number }; // where you are underground
   torchLit: boolean; // some light is burning (your torch or lamp, a fire-bound weapon, Hecate's torch): set each frame
   /** Your torch or lamp: lit or not; seconds left on the torch you're burning, and oil in the lamp. */
@@ -861,8 +865,9 @@ export class GameState {
     if (this.data.scene === "Village") return `${HOME_VILLAGE}, the village · a stadion from home`;
     if (this.data.scene === "Gym") return "The gymnasion · east of the village";
     if (this.data.scene === "Cyclops") return "The Cyclops' cave";
+    if (this.data.scene === "Underworld") { const x = this.data.px / 16, y = this.data.py / 16; return `The house of Hades · ${y < 8 ? "the near shore of the Styx" : x < 16 ? "Tartarus" : x > 48 ? "Elysium" : y > 35 ? "Dis" : "the Asphodel meadows"}`; }
     if (this.data.scene === "Labyrinth") return `The Labyrinth beneath Knossos${this.data.torchLit ? " · torchlit" : " · in darkness"}`;
-    if (this.data.scene === "Cave") { const c = this.data.caves[this.data.cave.key]; if (c?.small) return `${c.small.name}${this.data.torchLit ? " · torchlit" : ""}`; return `A ${c?.type ?? ""} cave · level ${this.data.cave.level}${this.data.torchLit ? " · torchlit" : " · in darkness"}`; }
+    if (this.data.scene === "Cave") { const c = this.data.caves[this.data.cave.key]; if (c?.small) return `${c.small.name}${this.data.torchLit ? " · torchlit" : ""}`; if (c?.deep) return `The cave of the dead · level ${this.data.cave.level} of 3${this.data.torchLit ? " · torchlit" : " · in darkness"}`; return `A ${c?.type ?? ""} cave · level ${this.data.cave.level}${this.data.torchLit ? " · torchlit" : " · in darkness"}`; }
     const rec = this.data.screens[`${this.data.wx},${this.data.wy}`];
     const dist = Math.abs(this.data.wx) + Math.abs(this.data.wy);
     const site = rec?.site ? this.data.sites[rec.site] : undefined;
@@ -873,7 +878,7 @@ export class GameState {
   get archery() { return this.ex("archery"); }
   /** An Expertise's level as it counts now: never at or above its Arete. */
   ex(id: string): number {
-    const k = KEEP_EX[id], d = EX[id], lv = (this.data.ex?.lv[id] ?? 0) + (k && this.count(k) ? 1 : 0); if (!d || !lv) return 0; /* (a month's keepsake, carried: a level more) */
+    const k = KEEP_EX[id], d = EX[id], lv = (this.data.ex?.lv[id] ?? 0) + (k && this.count(k) ? 1 : 0) + (id === "farming" && this.count("FatherSickle") ? 1 : 0); if (!d || !lv) return 0; /* (a month's keepsake, carried: a level more) */
     return Math.max(0, Math.min(lv, (this.data.aretai[d.arete] ?? 3) - 1));
   }
   /**
@@ -1428,6 +1433,12 @@ export class GameState {
       for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "tilled") this.data.ground[k] = "wet";
       notes.push("Rain is falling: the fields are watered.");
     } else if (this.data.weather !== "clear") notes.push(`${WEATHER_WORD[this.data.weather]} today.`);
+    // (Dec 21) The dead man who cannot speak: the first dream of the road down (katabasis.ts), once, when the time is right.
+    if (!collapsed && kataWants(this.data, this.dayNumber) && Math.random() < 0.5) {
+      const young = !!this.data.family?.parents.some((p) => !p.female);
+      const k: KataRec = this.data.kata = { stage: 1, seek: makeSeek(this.data.seed ^ 0x6a7a, young, FATHER_NAMES), dreamDay: this.dayNumber };
+      notes.push(dreamText(k.seek!)); this.data.lastDream = notes[notes.length - 1]; this.data.dreamDay = this.dayNumber;
+    } else
     // Dreams, about one night in five. Some circle your hidden doom; a god who knows you well may stand by your bed.
     if (!collapsed && Math.random() < 0.4) {
       this.data.dreamDay = this.dayNumber;

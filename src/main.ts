@@ -10,6 +10,9 @@ import { WEARS, FOOT_WEAR, ARMOR_WEAR, wearFrame, wearLook, wears, mendOf } from
 import { seaField, onCrete, creteD } from "./seaplan";
 import { regionTerrain, heightAt as landHeight, riverSprings } from "./regions";
 import { planRivers } from "./rivers";
+import { KATA_DEPTH, KATA_LANDS, BOUGH_DEPTH, DEEP_LEVELS, CAKES_NEED, CAKES_MADE, HECATE_PRICE, BUILDS, GAITS, BEARINGS, ZONES, crowd, looks, DEAD_FOOD, SAD, HINT_LINE, MESSAGE_FROM, SINNERS, type KataRec, type ShadeDef } from "./katabasis";
+import "./underitems";
+import { makeUnderTextures, UW, UWR, ZONE_RECTS, uwSolid } from "./underart";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
@@ -24,7 +27,7 @@ import type { SiteRec } from "./sites";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
 import { SOUND } from "./audio";
-import { villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, folkTexKey, TRADES, type Household, type Folk } from "./folk";
+import { MEN as FOLK_MEN, WOMEN as FOLK_WOMEN, villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, folkTexKey, TRADES, type Household, type Folk } from "./folk";
 import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME, ELEMENT_OF, EFFORT, ESSENCE, skillCost, SLEEP_RECOVERY_PER_HOUR, type Station, HOME_VILLAGE } from "./data";
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
@@ -1396,6 +1399,7 @@ function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
   s.qty--; if (s.qty <= 0) G.data.slots[i] = null; G.data.ateAt = G.absHour;
+  if (DEAD_FOOD.has(id)) { const k = (G.data.kata ??= { stage: 4 }); k.bound = id; G.note("deadfood"); G.addFatigue(-100); G.say("Sweeter than anything you have ever eaten. And as you swallow you feel the ground of this place take hold of your feet, the way a field holds a stone. You have eaten the food of the dead: Charon will not carry you back. (Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.)"); return; }
   /* Food is for strength (two good meals see you through a day's work); a few dishes also mend, a little (MEND_DISH). */
   const plain = ["Bread", "Cheese", "Maza", "meal_plain", "dish_rations", "dish_roadbread"].includes(id), energy = plain ? 15 + 5 * q : 22 + 8 * q;
   const v0 = G.data.vitality; if (MEND_DISH[id]) G.heal(MEND_DISH[id] + (q - 1));
@@ -2481,7 +2485,7 @@ abstract class PlayScene extends Phaser.Scene {
   divineT = 0; hazardT: Record<string, number> = {}; madUntil = 0; powerHinted = false;
   /** The wild screen's record, if this is one. */
   get wildRec(): ScreenRec | null { return this.scene.key === "Wild" ? (this as unknown as { rec: ScreenRec }).rec : null; }
-  get outdoors() { return this.scene.key !== "House" && this.scene.key !== "Cave"; }
+  get outdoors() { return this.scene.key !== "House" && this.scene.key !== "Cave" && this.scene.key !== "Underworld"; }
   /** Is this place (now) in the god's domain? */
   inDomain(god: string): boolean {
     const def = DIVINE[god]; if (!def) return false;
@@ -9155,7 +9159,7 @@ abstract class PlayScene extends Phaser.Scene {
 // ------------------------------------------------------------------ boot and title
 class BootScene extends Phaser.Scene {
   constructor() { super("Boot"); }
-  create() { makeTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); this.scene.start("Title"); }
+  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); this.scene.start("Title"); }
 }
 
 /** Lines of Hesiod for the title screen (Works and Days, tr. H. G. Evelyn-White, 1914). */
@@ -10609,6 +10613,8 @@ const HUT = { tx: 22, ty: 7, w: 4 }; // in tiles
 const DOOR = { tx: 24, ty: 10 };
 const DOOR_X = HUT.tx * TILE + 32; // the door's centre in pixels
 const WELL = { tx: 30, ty: 9 };
+/** The boundary stone (horos) your father set between your half of the land and Perses' (katabasis: what he buried under it). */
+const HOROS = { tx: 40, ty: 6 };
 /** The farm's west gate (row) and north gate (column). */
 const FARM_WEST_Y = 23, FARM_NORTH_X = 27;
 const PEN = { x0: 14, y0: 15, x1: 20, y1: 20, gateY: 17 }; // fence on the border, gate gap on the east side
@@ -10692,6 +10698,23 @@ function visitCompanion(c: Caller, all: Caller[], taken: Set<string>): Caller | 
 }
 
 class FarmScene extends PlayScene {
+  /** The boundary stone: and, once your father has told you, what is under it. */
+  horos() {
+    const k = G.data.kata, rel = k?.seek?.rel === "grandfather" ? "your grandfather" : "your father";
+    if (!k || k.stage < 8) { G.say(`The boundary stone between your land and what was Perses': ${rel} set it, the year he divided the farm. Lichen on it now.${k && k.stage >= 1 && k.stage < 8 ? " In the dream he pointed here." : ""}`); return; }
+    if (k.stage === 8) {
+      const tool = G.selectedItem?.id; if (tool !== "mattock" && tool !== "hoe") { G.say(`An arm's length down, ${rel} said, on your side. Hold the mattock or the hoe and dig.`); return; }
+      const b = labor(EFFORT.dig ?? 3, 10, "Kratos"); if (b === null) return;
+      k.stage = 9; k.dug = true; G.data.silver += 80; G.note("katabasis");
+      ui(this).showTalk("The boundary stone", `what ${rel} kept back`, `An arm's length down, on your side, the blade strikes a pot. You dig round it with your hands: a jar sealed with pitch, and in it silver, a hundred and sixty drachmas in a leather bag, and, wrapped in oiled wool, the old bronze sickle you remember in his hand.
+
+Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("FatherSickle", 1)}; Perses' half kept for him)${b}\n\nYou pour a little wine on the stone before you go in.`, [{ label: "Go on", fn: () => ui(this).closeTalk() }]);
+      G.moved(1, `what ${rel} left you`, true);
+      return;
+    }
+    if (G.count("Wine") && (G.data.divine.day as Record<string, number>).horos !== G.dayNumber) { (G.data.divine.day as Record<string, number>).horos = G.dayNumber; G.removeItem("Wine", 1); const v = G.addFavor("Hades", 1, 4); G.say(`You pour a little wine on the boundary stone, for ${rel}, as he asked. (${favorNow("Hades", v)})`); return; }
+    G.say(`The boundary stone ${rel} set. ${G.count("Wine") ? "" : "He asked you to pour for him here sometimes: bring wine."}`);
+  }
   /** Friends from the village come up to see you: walking up, waiting to talk, ambling about with you, going home. */
   visitors: { c: Caller; w: Walker; phase: "come" | "wait" | "amble" | "leave"; t: number; nextT: number; sayT: number; stay: number; gift?: [string, number]; talked: boolean; target: Target; off: number }[] = [];
   /** Plan the day's callers (once a day): each friend rolls by their own friendship and temper, and may bring someone along. */
@@ -10884,6 +10907,7 @@ class FarmScene extends PlayScene {
     objs[9][18] = T.OLIVE; objs[12][19] = T.OLIVE;
     for (let y = HUT.ty; y < HUT.ty + 5; y++) for (let x = HUT.tx - 2; x < HUT.tx + HUT.w + 1; x++) objs[y][x] = -1;
     for (let y = WELL.ty - 1; y <= WELL.ty + 1; y++) for (let x = WELL.tx - 1; x <= WELL.tx + 1; x++) objs[y][x] = -1;
+    for (let y = HOROS.ty - 1; y <= HOROS.ty + 1; y++) for (let x = HOROS.tx - 1; x <= HOROS.tx + 1; x++) objs[y][x] = -1; // the boundary stone
     for (let y = 12; y <= 13; y++) for (let x = 20; x <= 21; x++) objs[y][x] = -1; // the treading vat
     for (const k of Object.keys(G.data.vines)) { const [x, y] = k.split(",").map(Number); if (objs[y]) objs[y][x] = -1; }
     // The goat pen west of the path, and the beehive among flowers to the east.
@@ -10927,6 +10951,7 @@ class FarmScene extends PlayScene {
     this.chimneys = [[hut.x + 46, hut.y + 6]];
     this.add.image(WELL.tx * TILE + 8, WELL.ty * TILE + 6, "well").setDepth(standDepth(WELL.ty * TILE + 15));
     solid(WELL.tx * TILE + 8, WELL.ty * TILE + 10, 18, 10);
+    this.add.image(HOROS.tx * TILE + 8, HOROS.ty * TILE + 14, "horos").setOrigin(0.5, 1).setDepth(standDepth(HOROS.ty * TILE + 14)); solid(HOROS.tx * TILE + 8, HOROS.ty * TILE + 11, 8, 5);
     const pithos = { x: (HUT.tx + 4.3) * TILE, y: (HUT.ty + 3) * TILE };
     this.add.image(pithos.x, pithos.y, "pithos").setDepth(standDepth(pithos.y + 7));
     solid(pithos.x, pithos.y + 4, 10, 6);
@@ -10965,6 +10990,7 @@ class FarmScene extends PlayScene {
       { x: DOOR_X, y: (DOOR.ty + 1) * TILE, get label() { return `Enter the ${homeNow().name}`; }, act: () => this.enterHouse() },
       { x: DOOR_X, y: DOOR.ty * TILE - 8, get label() { return `Enter the ${homeNow().name}`; }, act: () => this.enterHouse() }, // (the door's upper half, too)
       { x: HUT.tx * TILE - 6, y: (HUT.ty + 3) * TILE + 6, get label() { return (G.data.homeLevel ?? 1) < HOMES.length - 1 ? `Build onto your ${homeNow().name}` : ""; }, act: () => this.buildHome() },
+      { x: HOROS.tx * TILE + 8, y: HOROS.ty * TILE + 18, get label() { const k = G.data.kata; return k && k.stage === 8 ? "Dig at the boundary stone" : "The boundary stone"; }, act: () => this.horos() },
       { ...at(WELL.tx, WELL.ty), label: "Look at the well", act: () => G.say("A stone-lined well. With your water jar in hand, press Space here to fill it.") },
       { x: pithos.x, y: pithos.y + 6, label: "Trade with the miller's cart", act: () => ui(this).openMarket() },
       { x: this.vat.x, y: this.vat.y - 2, get label() { return farm.vatLabel(); }, act: () => this.useVat() },
@@ -12017,7 +12043,7 @@ Object.assign(PROFILES, {
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 /** How much less often the scarcer plants turn up on a stretch of country. */
 const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.2, Rare: 0.05 };
-const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 }, CYC = { x: 26, y: 6 };
+const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 }, CYC = { x: 26, y: 6 }, DEEP_AT = { x: 20, y: 8 }, BOUGH_AT = { x: 30, y: 15 };
 /** The one Cyclops in the world (cyclops.ts). */
 const cycHere0 = () => !!(globalThis as { CYCLOPS_HERE?: boolean }).CYCLOPS_HERE;
 const cycRec = (): CyclopsRec => (G.data.cyclops ??= newCyclops());
@@ -12245,7 +12271,7 @@ class WildScene extends PlayScene {
   key = "";
   hasSpring = false;
   hasRevel = false;
-  hasCave = false;
+  hasCave = false; hasDeep = false; hasBough = false;
   hasCyclops = false;
   cragAdded = 0; // (boulders the crags added on this screen)
   regrown = 0; // (plants grown back on this screen since your last visit)
@@ -12567,9 +12593,23 @@ class WildScene extends PlayScene {
     }
     // The lie of the land: heights from the world's own field, and cliffs where it drops too sharply.
     makeVillageProps(this); // (the places of the wild borrow the village's jars, sacks and woodpiles: places.ts)
+    // (Dec 21) The road down: the deep cave of the dead and the wood of the golden bough, settled once the wise woman has
+    // shown you the way (katabasis.ts): the first fitting screen far enough out, with nothing else of its kind on it.
+    { const k = G.data.kata, A = G.data.anchors, d0 = Math.abs(wx) + Math.abs(wy);
+      const free = plain && !this.hamlet && !this.uniqueHere && !Object.entries(A).some(([n, v]) => n !== "deep" && n !== "bough" && v === this.key);
+      const clearOf = (p: { x: number; y: number }) => !this.lm || Math.hypot(this.lm.x - p.x, this.lm.y - p.y) > this.lm.def.r + 6; // (not on top of the screen's place)
+      if (k && k.stage >= 3 && free) {
+        if (!A.deep && KATA_LANDS.includes(this.rec.terrain) && d0 >= KATA_DEPTH && clearOf(DEEP_AT)) A.deep = this.key;
+        else if (!A.bough && this.rec.terrain === 2 && d0 >= BOUGH_DEPTH && A.deep !== this.key && clearOf(BOUGH_AT)) A.bough = this.key;
+      }
+      this.hasDeep = A.deep === this.key && plain; this.hasBough = A.bough === this.key && plain && A.deep !== this.key;
+      if (this.hasDeep) ring0(DEEP_AT.x, DEEP_AT.y + 1, 4, (x, y) => { objs[y][x] = -1; });
+      if (this.hasBough) ring0(BOUGH_AT.x, BOUGH_AT.y + 1, 3, (x, y) => { objs[y][x] = -1; }); }
     this.relief = makeRelief(G.data.seed, wx, wy, WW, WH, this.isSea ? 6 : this.landTerrain);
     if (plain) {
       const keepClear: [number, number, number][] = [];
+      if (this.hasDeep) keepClear.push([DEEP_AT.x, DEEP_AT.y + 1, 5]);
+      if (this.hasBough) keepClear.push([BOUGH_AT.x, BOUGH_AT.y + 1, 4]);
       if (this.lm) keepClear.push([this.lm.x, this.lm.y, this.lm.def.r + 2]);
       if (this.hasCave) keepClear.push([CAVE_AT.x, CAVE_AT.y + 1, 4]);
       if (this.hasCyclops) keepClear.push([CYC.x, CYC.y + 3, 7]);
@@ -12647,6 +12687,8 @@ class WildScene extends PlayScene {
     if (plain) this.spawnMythborn();
     if (this.hasCyclops) this.setupCyclops(); else { this.cyc = undefined; this.cycFlock = []; }
     if (this.hasCave) this.placeCaveMouth();
+    if (this.hasDeep) this.placeDeepMouth();
+    if (this.hasBough) this.placeBough();
     this.setupBarrow();
     this.monster = undefined;
     this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
@@ -14499,6 +14541,43 @@ class WildScene extends PlayScene {
       return a;
     }
     return undefined;
+  }
+
+  /** (Dec 21) The mouth of the cave of the dead: a cleft in black rock, steps going down into the dark, Hecate's torch. */
+  placeDeepMouth() {
+    const mx = DEEP_AT.x * TILE + 8, my = DEEP_AT.y * TILE + 8, img = this.add.sprite(mx, my, "deepmouth", 0).setDepth(standDepth(my + 8));
+    this.time.addEvent({ delay: 380, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" ? 1 : 0) });
+    const blocks = this.physics.add.staticGroup(), b = blocks.create(mx, my, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(38, 16);
+    this.physics.add.collider(this.player, blocks);
+    this.targets.push({ x: mx, y: my + 16, label: "Go down into the cave of the dead", act: () => this.enterDeep() });
+    if (!G.data.caves[`${this.key}:deep`]) G.say("A cleft in black rock, and steps cut in it going down, and the air coming up out of it cold as a well. A torch burns on a post beside it that no one living lit. This is the way down.");
+  }
+  enterDeep() {
+    if (this.leaving) return;
+    const key = `${this.key}:deep`;
+    G.data.caves[key] ??= { type: "chthonic", boss: "slain", hoard: true, mined: {}, deep: { out: [DEEP_AT.x * TILE + 8, DEEP_AT.y * TILE + 30] } };
+    G.data.torchLit = lightBurning();
+    if (!heldLight() && !flameCarried()) G.say("No daylight reaches far down there. You'll want a torch (T lights one you hold).");
+    G.note("cave"); G.data.cave = { key, level: 1 }; G.data.entry = "N"; G.data.scene = "Cave";
+    this.goTo("Cave");
+  }
+  /** (Dec 21) The wood of the golden bough: by day an oak like any other; by night, one branch of it is gold. */
+  placeBough() {
+    const k = G.data.kata!, mx = BOUGH_AT.x * TILE + 8, my = BOUGH_AT.y * TILE + 8, night = !G.isDay;
+    const img = this.add.sprite(mx, my, "goldtree", 0).setDepth(standDepth(my + 10));
+    if (!night || k.bough) img.setTint(0x9aa088).setFrame(0); else this.time.addEvent({ delay: 500, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" ? 1 : 0) });
+    const blocks = this.physics.add.staticGroup(), b = blocks.create(mx, my + 8, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(8, 6);
+    this.physics.add.collider(this.player, blocks);
+    this.targets.push({ x: mx, y: my + 18, get label() { return k.bough ? "" : !G.isDay ? "Reach for the golden bough" : "An old oak"; }, act: () => {
+      if (G.isDay) { G.say("An old holm oak, darker than the trees round it. Nothing about it by day, except that the birds keep off it."); return; }
+      const tried = (G.data.divine.day as Record<string, number>).bough === G.dayNumber;
+      if (tried) { G.say("It will not come tonight. Another night."); return; }
+      (G.data.divine.day as Record<string, number>).bough = G.dayNumber;
+      const roll = d12(), need = (G.data.aretai.Kardia ?? 3) + 2 + (G.favor("Hecate") >= 3 ? 2 : 0) + (G.favor("Hades") >= 3 ? 1 : 0);
+      if (roll <= need) { k.bough = true; img.setTint(0x9aa088).setFrame(0); G.say(`Among the dark leaves one branch is gold, leaf and twig, and it chimes when the wind moves it. You put your hand to it, and it comes away as if it wanted to: it is meant for you. (${give("GoldenBough", 1)}; Kardia d12 ${roll}, needed 1–${need})`); G.moved(0.5, "the golden bough"); }
+      else G.say(`You take hold of the golden branch and pull, and it will not come, and no blade would cut it: it comes only to those the Fates allow, and only when they allow. Another night. (Kardia d12 ${roll}, needed 1–${need})`);
+    } });
+    if (night && !k.bough) G.say("Somewhere among the trees something glints, gold, in the dark.");
   }
 
   placeCaveMouth() {
@@ -19983,13 +20062,16 @@ class CaveScene extends PlayScene {
   objects!: Phaser.Tilemaps.TilemapLayer;
   dark!: Phaser.GameObjects.Image;
   boss?: Animal;
-  rec!: { type: CaveType; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec };
+  rec!: { type: CaveType; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec; deep?: { out: [number, number] } };
   level = 1;
   exitUp = { x: 20, y: 1 };
   exitDown = { x: 20, y: 27 };
   hoardAt = { x: 20, y: 27 };
 
   constructor() { super("Cave"); }
+  /** How deep it goes: the cave of the dead has three levels (katabasis), every other two. */
+  get levels() { return this.rec?.deep ? DEEP_LEVELS : CAVE_LEVELS; }
+  cerb?: Animal;
 
   create() {
     this.leaving = false;
@@ -20006,7 +20088,7 @@ class CaveScene extends PlayScene {
     let grid: number[][] = [];
     for (let y = 0; y < CH; y++) { grid.push([]); for (let x = 0; x < CW; x++) grid[y].push(!inBox(x, y) || gen() < (small ? 0.4 : 0.44) ? 1 : 0); }
     const start = { x: 20, y: 2 };
-    const end = small ? { x: box.x0 + 2 + Math.floor(gen() * (box.x1 - box.x0 - 3)), y: box.y1 - 3 } : level < CAVE_LEVELS ? { x: 6 + Math.floor(gen() * 28), y: 26 } : { x: 20, y: 24 };
+    const end = small ? { x: box.x0 + 2 + Math.floor(gen() * (box.x1 - box.x0 - 3)), y: box.y1 - 3 } : level < this.levels ? { x: 6 + Math.floor(gen() * 28), y: 26 } : { x: 20, y: 24 };
     const path: [number, number][] = [];
     let px = start.x, py = start.y;
     for (let i = 0; i < 400 && (px !== end.x || py !== end.y); i++) {
@@ -20033,12 +20115,12 @@ class CaveScene extends PlayScene {
       if (small.kind === "satyrs") for (let y = 4; y < box.y1; y++) for (let x = box.x0 + 1; x < box.x1; x++) if (Math.hypot((x - 20) / 1.6, y - 8) <= 4.2) grid[y][x] = 0; /* (their hall, round the fire) */
       this.exitDown = { x: -99, y: -99 }; this.hoardAt = { x: -99, y: -99 };
     } else {
-      if (level === CAVE_LEVELS) {
+      if (level === this.levels) {
         for (let y = 19; y <= 28; y++) for (let x = 14; x <= 26; x++) if (Math.hypot((x - 20) / 1.3, y - 24) <= 4.6 && y < CH - 1) grid[y][x] = 0;
       } else open(end.x, end.y, 1);
-      this.exitDown = { x: end.x, y: end.y + (level < CAVE_LEVELS ? 1 : 0) };
+      this.exitDown = { x: end.x, y: end.y + (level < this.levels ? 1 : 0) };
       this.hoardAt = { x: 20, y: 27 };
-      if (level === CAVE_LEVELS) grid[27][20] = 0;
+      if (level === this.levels) grid[27][20] = 0;
       else grid[end.y + 1][end.x] = 0;
     }
     for (let x = start.x - 1; x <= start.x + 1; x++) grid[1][x] = 1; // the mouth itself, drawn over this row
@@ -20135,9 +20217,11 @@ class CaveScene extends PlayScene {
     // or the keeper's chamber and its hoard.
     this.add.image(start.x * TILE + 8, 2 * TILE + 2, level === 1 ? "caveexit" : "caveup").setOrigin(0.5, 1).setDepth(2 * TILE - 6);
     this.targets.push({ x: start.x * TILE + 8, y: 2 * TILE, get label() { return level > 1 ? "Climb back up" : `${small?.kind === "den" ? "Crawl back out" : "Go out"}${G.isDay ? " into the daylight" : " into the night"}`; }, act: () => this.climb(-1) });
-    if (small) { /* a single chamber: nothing deeper */ } else if (level < CAVE_LEVELS) {
+    if (small) { /* a single chamber: nothing deeper */ } else if (level < this.levels) {
       this.add.image(this.exitDown.x * TILE + 8, this.exitDown.y * TILE + 8, "hole").setDepth(this.exitDown.y * TILE);
       this.targets.push({ x: this.exitDown.x * TILE + 8, y: this.exitDown.y * TILE + 4, label: "Go deeper", act: () => this.climb(1) });
+    } else if (this.rec.deep) {
+      /* the gate of the dead, and its hound: set up below (deepGate) */
     } else {
       this.add.image(this.hoardAt.x * TILE + 8, this.hoardAt.y * TILE + 8, "hoard").setDepth(this.hoardAt.y * TILE + 10);
       const sc = this;
@@ -20145,6 +20229,7 @@ class CaveScene extends PlayScene {
     }
     let sx = start.x * TILE + 8, sy = 2.6 * TILE;
     if (G.data.entry === "U") { sx = this.exitDown.x * TILE + 8; sy = (this.exitDown.y - 1) * TILE + 8; }
+    if (G.data.entry === "G") { sx = this.hoardAt.x * TILE + 8; sy = (this.hoardAt.y - 1) * TILE + 4; } // back up from the dead
     if (G.data.entry === "" && G.data.px > 0) { sx = G.data.px; sy = G.data.py; }
     G.data.entry = ""; G.data.scene = "Cave";
     this.makePlayer(sx, sy);
@@ -20160,7 +20245,8 @@ class CaveScene extends PlayScene {
       this.animals.push(new Animal(this, "bat", bx * TILE + 8, by * TILE + 8, new Phaser.Geom.Rectangle(bx * TILE - 40, by * TILE - 40, 80, 80)));
     }
     this.boss = undefined;
-    if (level === CAVE_LEVELS && this.rec.boss !== "slain") {
+    if (this.rec.deep && level === this.levels) this.deepGate();
+    if (level === this.levels && this.rec.boss !== "slain") {
       const kind = CAVE_KINDS[this.rec.type].boss;
       const a = new Animal(this, kind, 20 * TILE + 8, 24 * TILE, new Phaser.Geom.Rectangle(16 * TILE, 21 * TILE, 8 * TILE, 5 * TILE));
       this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
@@ -20174,10 +20260,12 @@ class CaveScene extends PlayScene {
     {
       const r = hashStr(`${G.data.cave.key}:${level}:dead:${G.dayNumber}`) % 100, forced = (window as unknown as { CAVE_DEAD?: string }).CAVE_DEAD;
       const chance = small ? (small.kind === "den" ? 4 : small.kind === "satyrs" ? 0 : 14) : CAVE_DEAD_BASE + CAVE_DEAD_LEVEL * level;
-      if (forced || r < chance) {
-        const n = 1 + (r % 2), kind: Species = (forced as Species) ?? (r % 5 < 2 ? "eidolon" : "skeleton");
+      const deep = !!this.rec.deep; // (the cave of the dead: always, and many, the deeper the more)
+      if (deep || forced || r < chance) {
+        const n = deep ? 2 + level * 2 : 1 + (r % 2);
         for (let i = 0; i < n; i++) {
-          const [px, py] = small ? [end.x, end.y] : path[Math.floor(path.length * (0.45 + 0.4 * ((r * (i + 3)) % 97) / 97))] ?? [end.x, end.y];
+          const kind: Species = deep ? ((r + i) % 3 === 0 ? "eidolon" : "skeleton") : (forced as Species) ?? (r % 5 < 2 ? "eidolon" : "skeleton");
+          const [px, py] = small ? [end.x, end.y] : path[Math.floor(path.length * (deep ? 0.15 + 0.7 * (i + 0.5) / n : 0.45 + 0.4 * ((r * (i + 3)) % 97) / 97))] ?? [end.x, end.y];
           let x = px * TILE + 8 + (i ? 16 : 0), y = py * TILE + 8;
           if (!this.openGround(x, y)) { x = px * TILE + 8; y = py * TILE + 8; }
           const a = new Animal(this, kind, x, y, new Phaser.Geom.Rectangle(x - 60, y - 50, 120, 100));
@@ -20218,7 +20306,7 @@ class CaveScene extends PlayScene {
     this.cameras.main.fadeIn(300);
     if (small) { if (!this.rec.mined.seen) { this.rec.mined.seen = ["1"]; G.say(HOLLOW_FIRST[small.kind]); } }
     else if (level === 1 && !this.rec.mined.seen) { this.rec.mined.seen = ["1"]; G.say(CAVE_KINDS[this.rec.type].signs); }
-    if (level === CAVE_LEVELS && this.rec.boss === "alive") G.say("The passage opens into a chamber. Something here is awake.");
+    if (level === this.levels && this.rec.boss === "alive") G.say("The passage opens into a chamber. Something here is awake.");
   }
 
   /** The satyrs' den inside: the fire in the middle of their hall, jars and garlands about the walls, the heap, and the rest of them dancing. */
@@ -20262,6 +20350,7 @@ class CaveScene extends PlayScene {
       const e = errandOn();
       if (e && e.kind === "rescue" && e.state === "found") { e.state = "rescued"; G.note("rescue"); this.time.delayedCall(900, () => G.say(`${e.person!.name} comes up into the daylight behind you, blinking and laughing. "Air! Sky! I'll go straight home, ${e.from.name} will be out of ${e.from.female ? "her" : "his"} mind. Come and see us." (Tell ${e.from.type === "road" ? "the traveler at the inn" : e.from.name}.)`)); }
       if (this.rec.small) { G.data.entry = ""; [G.data.px, G.data.py] = this.rec.small.out; }
+      else if (this.rec.deep) { G.data.entry = ""; [G.data.px, G.data.py] = this.rec.deep.out; const k = G.data.kata; if (k && k.stage === 7) { k.stage = 8; G.earn("Kleos", 4, "you went down to the dead and came back"); G.moved(1, "the road back from the dead", true); G.say(`Daylight, or starlight: air that moves. You came back. Not many do. ${k.spoke ? `Now home, to the boundary stone, as ${k.seek?.rel === "grandfather" ? "your grandfather" : "your father"} told you.` : ""}`); } }
       else G.data.entry = "C";
       G.data.scene = "Wild"; G.data.torchLit = false; this.goTo("Wild"); return;
     }
@@ -20315,6 +20404,7 @@ class CaveScene extends PlayScene {
 
   /** The keeper of the deep chamber, slain or won over. */
   creatureEvent(a: Animal, what: "slain" | "appeased") {
+    if (a === this.cerb && what === "slain") { this.cerbSlain(); return; }
     const h = this.rec.small;
     if (h && what === "slain" && this.denFolk.includes(a) && this.denFolk.every((b) => b === a || b.state === "dead" || !b.sprite.active)) { h.empty = G.dayNumber + 30; G.say("The den is yours now. Nothing else lies up in here."); }
     if (a !== this.boss) return;
@@ -20336,6 +20426,7 @@ class CaveScene extends PlayScene {
     this.wildkinTick(dt); /* (the satyrs of a den, dancing) */
     this.updateAnimals(dt);
     this.dark.setPosition(this.player.x, this.player.y); this.shade();
+    if (this.cerb) this.cerbTick(dt);
     if (this.rec.small) this.denWake();
     if (!this.common(dt)) return;
   }
@@ -20434,6 +20525,100 @@ class CaveScene extends PlayScene {
     }
     if (obj === T.STALAG) { G.say("A stalagmite: stone grown up from the floor, drip by drip, over an age. Leave it be."); return; }
     if (obj === T.CAVEWALL || obj === T.CAVEFACE) { G.say("Solid rock."); return; }
+  }
+
+  // ---------------------------------------------------------------- the gate of the dead (katabasis)
+  /** At the bottom of the cave of the dead: the gate, and Cerberus before it, unless he is past. */
+  deepGate() {
+    const k = G.data.kata ?? (G.data.kata = { stage: 3 }), sc = this, today = G.dayNumber;
+    if (k.headsDay !== today) { k.heads = 0; k.headsDay = today; }
+    const gx = this.hoardAt.x * TILE + 8, gy = this.hoardAt.y * TILE + 12;
+    this.add.image(gx, gy, "deadgate").setOrigin(0.5, 1).setDepth(gy - 6);
+    this.targets.push({ x: gx, y: gy - 8, label: "Go through the gate of the dead", act: () => this.throughGate() });
+    this.cerb = undefined;
+    if (k.cerberus === "slain") { this.add.image(gx + 30, gy - 30, "cerberus", 2).setTint(0x6a5a5a).setDepth(gy - 30); return; }
+    const a = new Animal(this, "cerberus", gx, gy - 3 * TILE, new Phaser.Geom.Rectangle(gx - 3 * TILE, gy - 5 * TILE, 6 * TILE, 3 * TILE));
+    this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
+    a.decide = () => {}; a.rolled = true; a.held = 1e9; a.appeased = true;
+    this.animals.push(a); this.cerb = a; this.cerbFight = false; this.cerbLook();
+    this.targets.push({ x: gx, y: gy - 6 * TILE, get label() { return !sc.cerb || sc.cerb.state === "dead" ? "" : sc.cerbCalm() ? "The hound at the gate" : "Face the hound at the gate"; }, act: () => this.cerbTalk() });
+    if (!this.cerbCalm()) G.say(G.lore("cerberus") >= 1 ? "Cerberus: at the bottom of the dark, before a gate of black stone, the hound of Hades. Three heads lift and turn to you." : "Before a gate of black stone something huge lifts its heads, three of them, and looks at you with six red eyes.");
+  }
+  /** Whether he lets you by now: passed for good (wrestled, or dead), all three heads asleep today, or going home with Hades' leave. */
+  cerbCalm() { const k = G.data.kata; return !!k && (k.cerberus === "wrestled" || k.cerberus === "slain" || !!k.leave || ((k.heads ?? 0) >= 3 && k.headsDay === G.dayNumber)); }
+  /** Asleep (all three heads, today), he lies down with his eyes shut; otherwise he stands across the gate. */
+  cerbAsleep() { const k = G.data.kata; return !!k && (k.heads ?? 0) >= 3 && k.headsDay === G.dayNumber && k.cerberus !== "wrestled" && !k.leave; }
+  cerbLook() {
+    const a = this.cerb; if (!a) return;
+    if (a.state !== "charge" && a.state !== "recoil") { a.appeased = true; a.held = 1e9; a.sprite.setVelocity(0, 0); }
+    if (this.cerbAsleep()) { a.sprite.anims?.stop(); a.sprite.setFrame(2); }
+  }
+  cerbFight = false; cerbSnap = 0;
+  /** Each frame: asleep he stays down; awake, he stands across the gate, and a head snaps at you if you come too near. */
+  cerbTick(dt: number) {
+    const a = this.cerb; if (!a || a.state === "dead" || !a.sprite.active) return;
+    if (a.state === "charge" || a.state === "recoil" || !a.appeased) this.cerbFight = true;
+    if (this.cerbFight) return;
+    this.cerbLook();
+    if (this.cerbCalm() || this.paused) return;
+    const d = Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+    if (d < 30 && (this.cerbSnap -= dt) <= 0) { this.cerbSnap = 1.6; G.say("A head snaps at you."); this.struck(a); }
+  }
+  cerbTalk(said?: string) {
+    const k = G.data.kata!, a = this.cerb, u = ui(this); if (!a || a.state === "dead") return;
+    if (k.headsDay !== G.dayNumber) { k.heads = 0; k.headsDay = G.dayNumber; }
+    const heads = k.heads ?? 0, back = (t: string) => this.cerbTalk(t);
+    if (this.cerbCalm()) {
+      u.showTalk("Cerberus", "the hound of Hades", said ?? (k.cerberus === "wrestled" ? "He knows you: the one who put him on his back. He thumps a tail, three heads watching you go by." : k.leave ? "He sniffs you, all three heads, and knows his master's leave on you, and lies down again." : "All three heads asleep, snoring in three voices. Step softly past."), [{ label: "Go on", fn: () => u.closeTalk() }]);
+      return;
+    }
+    const opts: { label: string; fn: () => void }[] = [];
+    const lunge = () => { u.closeTalk(); if (this.cerb && this.cerb.state !== "dead") this.struck(this.cerb); };
+    const sleepOne = (how: "sopped" | "sung") => { k.heads = (k.heads ?? 0) + 1; if (k.heads >= 3) { k.cerberus = how; this.cerbLook(); G.note("cerberus"); G.earn("Kleos", 1, "you put Cerberus to sleep"); } };
+    const left = () => (k.heads ?? 0) >= 3 ? "\n\nThe last head sinks. All three are asleep." : ` ${3 - (k.heads ?? 0)} still awake.`;
+    if (G.count("SopCake")) opts.push({ label: `Throw a poppy honey-cake to a waking head (Metis; you have ${G.count("SopCake")})`, fn: () => {
+      G.removeItem("SopCake", 1);
+      const roll = d12(), need = (G.data.aretai.Metis ?? 3) + 2 + (G.grace("Hecate") >= 4 ? 1 : 0) - wk();
+      if (roll <= need) { sleepOne("sopped"); back(`A head snaps the cake out of the air, gulps it, and its eyes go heavy, and it lays itself down on its paws. (Metis d12 ${roll}, needed 1–${need})${left()}`); }
+      else if (Math.random() < 0.4) { G.say(`The cake goes wide, and two heads fight over it, and the third comes for you. (Metis d12 ${roll}, needed 1–${need})`); lunge(); }
+      else back(`A head catches it, chews, and spits out the poppy in disgust. No sleepier. (Metis d12 ${roll}, needed 1–${need})`);
+    } });
+    const inst = G.selectedItem && INSTRUMENTS[G.selectedItem.id] ? INSTRUMENTS[G.selectedItem.id] : undefined;
+    const song = ["lullaby", "lament", "nightingale", "naiad"].find((id) => G.data.songs.includes(id));
+    if (song) opts.push({ label: `Sing him to sleep: ${melody(song)!.name}${inst ? ` on ${inst.name}` : ""} (Pneuma)`, fn: () => {
+      if (G.data.fatigue > 90) { back("You haven't the breath for it. Rest first."); return; }
+      G.addFatigue(6); G.practice("music", 2);
+      const m = melody(song)!, skill = UIScene.songSkill(m, inst ?? curInstrument()) - (song === "lullaby" ? 1 : 3), roll = d12();
+      if (roll <= skill) { sleepOne("sung"); back(`You play, and a head lowers to listen, and its eyes close. (d12 ${roll}, needed 1–${skill}; −6 Energy)${(k.heads ?? 0) >= 3 ? "\n\nThe last head sinks. All three sleep, as they slept for Orpheus." : left()}`); }
+      else {
+        const woke = (k.heads ?? 0) > 0; if (woke) k.heads = (k.heads ?? 1) - 1;
+        if (Math.random() < 0.35) { G.say(`A note goes wrong. ${woke ? "A sleeping head jerks awake, and " : ""}the hound comes at you. (d12 ${roll}, needed 1–${skill})`); lunge(); }
+        else back(`A note goes wrong.${woke ? " A sleeping head jerks awake." : " The heads go on watching."} (d12 ${roll}, needed 1–${skill}; −6 Energy)`);
+      }
+    } });
+    opts.push({ label: "Wrestle him to the ground, bare-handed, as Heracles did", fn: () => {
+      const pelt = Object.values(G.data.worn ?? {}).includes("NemeanPelt");
+      u.contest({ kind: "wrestle", title: "Cerberus", sub: "at the gate of the dead", foes: [{ name: "Cerberus", lv: pelt ? 9 : 11 }], crowd: 0, stakes: `Three heads, and the weight of a bull. Throw him and he is yours to pass, now and after.${pelt ? " The lion's pelt on your back: his teeth will not go through it." : ""}` }, (r) => {
+        if (!r) { this.cerbTalk("You think better of it."); return; }
+        if (r.win) { k.cerberus = "wrestled"; this.cerbLook(); G.note("cerberus"); G.earn("Kleos", 3, "you wrestled Cerberus"); G.addFavor("Hades", 1); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nYou have him down, your arms round all three necks, and you hold him till the snakes of his mane go slack and he whines. When you let him up he lies down by the gate and watches you, and does not stop you. He'll know you, after this.`, [{ label: "Go on", fn: () => u.closeTalk() }]); }
+        else { G.data.vitality = Math.max(1, G.data.vitality - (pelt ? 3 : 6)); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nHe throws you off like a dog shakes off water, and a head gets its teeth in you before you roll clear. (−${pelt ? 3 : 6} Vitality)`, [{ label: "Back away", fn: () => u.closeTalk() }]); }
+      });
+    } });
+    opts.push({ label: "Fight him", fn: () => { u.closeTalk(); a.held = 0; a.appeased = false; a.rolled = true; a.charge(999); G.say("You raise your hand against the hound of Hades. All three heads come down, and he comes."); } });
+    opts.push({ label: "Back away", fn: () => u.closeTalk() });
+    u.showTalk("Cerberus", "the hound of Hades, at the gate of the dead", said ?? `${heads ? `${heads} of his heads asleep. ` : ""}He stands across the gate. The snakes of his mane lift. He lets the dead in, and none out; and the living not at all.\n\n${G.lore("cerberus") >= 2 ? "Four ways past him: cakes for the heads, a song for all three, your arms round his necks, or your blade." : "(The wise woman told you: cakes for the heads, or a song, or your bare hands, or your blade.)"}`, opts);
+  }
+  throughGate() {
+    if (this.leaving) return;
+    const k = G.data.kata;
+    if (!this.cerbCalm() && this.cerb && this.cerb.state !== "dead") { G.say("The hound is between you and the gate."); return; }
+    if (k) { k.stage = Math.max(k.stage, 4); k.across = false; k.cave = G.data.cave.key; }
+    G.data.scene = "Underworld"; G.data.entry = "N"; G.data.px = -1; this.goTo("Underworld");
+  }
+  cerbSlain() {
+    const k = G.data.kata!; k.cerberus = "slain"; this.cerb = undefined;
+    const v = G.addFavor("Hades", -8); G.earn("Hubris", 2, "you killed the hound of Hades", "Hades"); G.earn("Kleos", 4, "you killed Cerberus"); G.note("cerberus");
+    this.time.delayedCall(900, () => G.say(`Cerberus falls across the gate of the dead, all three heads, and the snakes of his mane go still. Somewhere below, someone has felt it. (${favorNow("Hades", v)})`));
   }
 }
 
@@ -20672,6 +20857,414 @@ class CyclopsScene extends PlayScene {
     this.common(dt);
   }
 }
+
+// ------------------------------------------------------------------ the underworld (katabasis)
+/**
+ * The world below (Dec 21, George): one map, 64 × 48 tiles. The near shore of the Styx, where the unburied wait and
+ * Charon lands; the river; across it the Asphodel meadows, thick with shades; the crossroads of the three roads, with
+ * Hecate's pillar; Tartarus west across the Phlegethon, with its sinners and Kampe at the bronze gate of the Titans
+ * (which no one passes); Elysium east behind its hedge; and south, the black walls of Dis and the house of Hades and
+ * Persephone. No sun rises here: the hours stand still while you are below. Eat nothing (DEAD_FOOD).
+ */
+interface UwShade { d: ShadeDef; s: Phaser.Physics.Arcade.Sprite; tx: number; ty: number; wait: number; ft: number; drank?: boolean }
+class UnderworldScene extends PlayScene {
+  objects!: Phaser.Tilemaps.TilemapLayer;
+  ferry!: Phaser.GameObjects.Sprite;
+  shades: UwShade[] = [];
+  waiting: Phaser.Physics.Arcade.Sprite[] = [];
+  kampe?: Animal;
+  gate!: Phaser.GameObjects.Sprite;
+  anim: { s: Phaser.GameObjects.Sprite; n: number; ms: number; t: number; seq?: number[] }[] = [];
+  constructor() { super("Underworld"); }
+  get k(): KataRec { return (G.data.kata ??= { stage: 4 }); }
+  get disOpen() { return !!this.k.boughLaid || G.favor("Hades") >= 6; }
+
+  create() {
+    this.leaving = false; this.shades = []; this.waiting = []; this.anim = []; this.kampe = undefined;
+    const k = this.k, T = TILE;
+    this.add.image(0, 0, "uwground").setOrigin(0, 0).setDepth(-10);
+    const map = this.make.tilemap({ tileWidth: T, tileHeight: T, width: UW.w, height: UW.h });
+    const ts = map.addTilesetImage("tiles", "tiles", T, T, 0, 0)!;
+    this.objects = map.createBlankLayer("objects", ts)!;
+    for (let y = 0; y < UW.h; y++) for (let x = 0; x < UW.w; x++) if (uwSolid(x, y, this.disOpen)) this.objects.putTileAt(T_WALL(), x, y);
+    this.objects.setCollision(SOLID).setAlpha(0);
+    this.cameras.main.setBackgroundColor("#0a080a");
+    this.physics.world.setBounds(0, 0, UW.w * T, UW.h * T); this.cameras.main.setBounds(0, 0, UW.w * T, UW.h * T);
+    this.setupInput(); inDark = false; this.targets = []; this.solids = [];
+    // where you come in: down the steps from the gate, onto the near shore (or back where you were)
+    let sx = 32 * T + 8, sy = 4 * T;
+    if (G.data.entry === "" && G.data.px > 0 && G.data.scene === "Underworld") { sx = G.data.px; sy = G.data.py; }
+    G.data.entry = ""; G.data.scene = "Underworld";
+    this.makePlayer(sx, sy); this.player.setCollideWorldBounds(true);
+    this.physics.add.collider(this.player, this.objects);
+    this.buildTrunks(); this.animals = [];
+    this.setupShore(); this.setupMeadows(); this.setupTartarus(); this.setupElysium(); this.setupDis();
+    for (const g of this.solids) this.physics.add.collider(this.player, g);
+    this.cameras.main.fadeIn(500);
+    if (!(k.met ?? []).includes("arrived")) { (k.met ??= []).push("arrived"); G.note("katabasis"); this.time.delayedCall(600, () => G.say("Down the last steps, and out onto grey sand, under no sky at all. A wide black river slides by without a sound. On this shore the dead sit waiting, and out on the water a boat is coming, poled by a hooded old man. No sun here: no hour passes while you are below.")); }
+  }
+  solids: Phaser.Physics.Arcade.StaticGroup[] = [];
+  put(key: string, tx: number, ty: number, solid?: [number, number], frames = 1, ms = 400, seq?: number[]) {
+    const img = this.add.sprite(tx * TILE + 8, ty * TILE + 16, key, 0).setOrigin(0.5, 1).setDepth(footDepth(ty * TILE + 16));
+    if (solid) { const g = this.physics.add.staticGroup(), b = g.create(tx * TILE + 8, ty * TILE + 16 - solid[1] / 2 - 1, "") as Phaser.Physics.Arcade.Sprite; b.setVisible(false); (b.body as Phaser.Physics.Arcade.StaticBody).setSize(solid[0], solid[1]); this.solids.push(g); }
+    if (frames > 1 || seq) this.anim.push({ s: img, n: frames, ms, t: 0, seq });
+    return img;
+  }
+  target(tx: number, ty: number, label: string | (() => string), act: () => void) {
+    this.targets.push({ x: tx * TILE + 8, y: ty * TILE + 8, get label() { return typeof label === "string" ? label : label(); }, act });
+  }
+  talk(title: string, sub: string, text: string, opts: { label: string; fn: () => void }[] = []) {
+    ui(this).showTalk(title, sub, text, opts.length ? opts : [{ label: "Go on", fn: () => ui(this).closeTalk() }]);
+  }
+  mark(id: string) { const m = (this.k.did ??= []); if (m.includes(id)) return false; m.push(id); return true; }
+
+  // ---------------------------------------------------------------- the near shore, the Styx, Charon
+  setupShore() {
+    const k = this.k, sc = this;
+    this.ferry = this.add.sprite(32 * TILE + 8, (k.across ? 14.6 : 7.9) * TILE, "charon", 0).setOrigin(0.5, 1).setDepth(8 * TILE);
+    this.anim.push({ s: this.ferry, n: 2, ms: 900, t: 0 });
+    this.target(32, 6, () => k.across ? "" : "Hail the ferryman", () => this.charon());
+    this.target(32, 15, () => k.across ? "Ask Charon to take you back across" : "", () => this.charonBack());
+    this.target(32, 2.6, () => k.across ? "" : "Climb back up to the gate", () => this.upToGate());
+    // the unburied: no coin, no grave, a hundred years on this shore
+    for (let i = 0; i < 7; i++) {
+      const x = (6 + i * 8 + (i % 2) * 3) * TILE, y = (4 + (i % 3)) * TILE, s = this.physics.add.sprite(x, y, "unburied").setAlpha(0.7).setDepth(y);
+      this.waiting.push(s); const n = i;
+      this.targets.push({ get x() { return s.x; }, get y() { return s.y + 2; }, get label() { return k.across ? "" : "Speak to the waiting shade"; }, act: () => this.unburied(n) });
+    }
+  }
+  charon(said?: string) {
+    const k = this.k, opts: { label: string; fn: () => void }[] = [];
+    const go = (how: string) => { k.across = true; k.stage = Math.max(k.stage, 5); this.cross(true, how); };
+    if (G.count("GoldenBough")) opts.push({ label: "Show him the golden bough", fn: () => go("He looks a long time at the gold branch in your hand, and says nothing, and holds the boat steady for you. It is a long time since he saw one. The boat sinks low under you: it was made for the weightless.") });
+    if (G.favor("Hades") >= 8) opts.push({ label: "Speak the name of the lord of the dead, as one he knows", fn: () => go("\"So he knows you, does he.\" He spits in the river. \"Get in.\"") });
+    const inst = G.selectedItem && INSTRUMENTS[G.selectedItem.id] ? INSTRUMENTS[G.selectedItem.id] : undefined, song = ["lament", "lullaby", "nightingale"].find((id) => G.data.songs.includes(id));
+    if (song && inst) opts.push({ label: `Play for him: ${melody(song)!.name} (Pneuma)`, fn: () => {
+      const skill = UIScene.songSkill(melody(song)!, inst) - 3, roll = d12(); G.addFatigue(6); G.practice("music", 2);
+      if (roll <= skill) go(`He leans on his pole and listens, and for a while he forgets to be what he is. "Orpheus played better," he says at last. "Get in." (d12 ${roll}, needed 1–${skill})`);
+      else this.charon(`He listens, and shakes his head. "I've heard Orpheus." (d12 ${roll}, needed 1–${skill}; −6 Energy)`);
+    } });
+    if (G.data.silver >= 1) opts.push({ label: "Offer him an obol", fn: () => this.charon("\"The dead pay me an obol. The living pay me nothing, because I don't carry them.\" He doesn't touch the coin.") });
+    opts.push({ label: "Back", fn: () => ui(this).closeTalk() });
+    this.talk("Charon", "the ferryman of the dead", said ?? "He brings the boat in to the sand and looks at you from under his hood with eyes like coals. \"You're warm. You're breathing. I don't carry the breathing. Go back the way you came.\"", opts);
+  }
+  /** Over the water, in his boat: a darkness, and the other shore. */
+  cross(south: boolean, words: string) {
+    const u = ui(this); u.closeTalk(); this.leaving = true;
+    this.cameras.main.fadeOut(500);
+    this.time.delayedCall(600, () => {
+      this.player.setPosition(32 * TILE + 8, (south ? 15.6 : 6.4) * TILE); this.ferry.setY((south ? 14.6 : 7.9) * TILE);
+      if (!south) { // the food of the dead does not cross back with the living
+        let ash = 0; for (let i = 0; i < G.data.slots.length; i++) { const sl = G.data.slots[i]; if (sl && DEAD_FOOD.has(sl.id)) { ash += sl.qty; G.data.slots[i] = null; } }
+        if (ash) words += " Halfway over, what you carried of the food of the dead goes to grey ash in your pack.";
+      }
+      this.cameras.main.fadeIn(500); this.leaving = false; G.say(words);
+    });
+  }
+  charonBack() {
+    const k = this.k;
+    if (k.bound) { this.talk("Charon", "the ferryman of the dead", `He looks at your mouth. "You ate." It isn't a question. "Whoever eats here, stays here. Go and ask the queen what it costs you. Or the one at the crossroads."`); return; }
+    if (!k.leave) { this.talk("Charon", "the ferryman of the dead", "\"Back?\" He laughs, a dry sound. \"Nobody goes back. Unless the master says so. Has he said so? Then no.\""); return; }
+    this.talk("Charon", "the ferryman of the dead", "\"The master's leave is on you. I can smell it.\" He holds the boat steady.", [
+      { label: "Get in", fn: () => this.cross(false, "He poles you back across the black water without a word, and the near shore comes out of the dark.") },
+      { label: "Not yet", fn: () => ui(this).closeTalk() }]);
+  }
+  upToGate() {
+    if (this.leaving) return;
+    const key = this.k.cave && G.data.caves[this.k.cave] ? this.k.cave : `${G.data.anchors.deep}:deep`;
+    if (!G.data.caves[key]) { G.say("The way back up is gone in the dark."); return; }
+    G.data.cave = { key, level: DEEP_LEVELS }; G.data.entry = "G"; G.data.scene = "Cave"; G.data.px = -1;
+    this.goTo("Cave");
+  }
+  unburied(i: number) {
+    const k = this.k, id = `obol${i}`, words = ["\"No one buried me. I fell in the mountains, and the snow came.\"", "\"My sons were going to bury me. Something must have happened to them.\"", "\"A hundred years on this sand, he says. Has it been a hundred years?\"", "\"I had a coin for him. They took it off me when I drowned. The fish, I suppose.\""][i % 4];
+    const opts: { label: string; fn: () => void }[] = [];
+    if (!(k.did ?? []).includes(id) && G.data.silver >= 1) opts.push({ label: "Give the shade an obol for the ferryman (1 silver)", fn: () => {
+      this.mark(id); G.data.silver -= 1; const v = G.addFavor("Hades", 1, 6); G.moved(0.4, "an obol for one of the unburied");
+      this.talk("A waiting shade", "one of the unburied", `It takes the coin in its mouth, as the dead carry it, and goes down to the water, and Charon, grumbling, takes it on board. (${favorNow("Hades", v)})`);
+    } });
+    opts.push({ label: "Go on", fn: () => ui(this).closeTalk() });
+    this.talk("A waiting shade", "one of the unburied", words, opts);
+  }
+
+  // ---------------------------------------------------------------- the Asphodel meadows
+  setupMeadows() {
+    const k = this.k, seek = k.seek;
+    for (const [x, y] of [[38, 15], [41, 16], [44, 15], [39, 19], [43, 20], [46, 18], [40, 22]]) this.put("blackpoplar", x, y, [6, 4]);
+    this.put("whitecypress", UWR.lethe.x + 3, UWR.lethe.y - 2, [4, 3]);
+    this.target(UWR.lethe.x, UWR.lethe.y + 2, "Kneel at the pool of Lethe", () => this.lethe());
+    this.put("hekataion", UWR.cross.x + 2, UWR.cross.y - 1, [8, 4], 2, 300);
+    this.target(UWR.cross.x + 2, UWR.cross.y, "Hecate's pillar at the crossroads", () => this.hecate());
+    if (!seek) return;
+    const defs = crowd(seek, { men: [...FOLK_MEN], women: [...FOLK_WOMEN] }), sc = this;
+    const SC: Record<number, [number, number]> = { 0: [1, 1.15], 1: [1, 0.88], 2: [1.22, 1], 3: [0.85, 0.82], 4: [0.8, 1.08] };
+    for (const d of defs) {
+      const Z = ZONE_RECTS[d.zone], r = rng(d.seed), x = (Z.x0 + r() * (Z.x1 - Z.x0)) * TILE, y = (Z.y0 + r() * (Z.y1 - Z.y0)) * TILE;
+      const s = this.physics.add.sprite(x, y, d.female ? "uwshadew" : "uwshade", 0).setAlpha(d.him && k.spoke ? 0.85 : 0.6).setScale(...SC[d.build]).setDepth(y);
+      if (d.him && k.spoke) s.setTexture("fathershade");
+      s.setSize(6, 4).setOffset(3, 14); this.physics.add.collider(s, this.objects);
+      const sh: UwShade = { d, s, tx: x, ty: y, wait: r() * 4, ft: r() };
+      this.shades.push(sh);
+      this.targets.push({ get x() { return s.x; }, get y() { return s.y + 2; }, get label() { return d.him && k.spoke ? `${seek.name}, your ${seek.rel}` : sh.drank ? `${d.name}'s shade` : "Look at the shade"; }, act: () => sc.lookAt(sh) });
+    }
+  }
+  /** Drift: each shade wanders its own part of the meadows, slowly, and the halt ones go haltingly. */
+  driftShades(dt: number) {
+    for (const sh of this.shades) {
+      const s = sh.s; if (!s.active) continue;
+      if (this.paused) { s.setVelocity(0, 0); continue; }
+      sh.ft += dt; if (sh.ft > 0.6) { sh.ft = 0; s.setFrame(s.frame.name === "0" ? 1 : 0); }
+      const dx = sh.tx - s.x, dy = sh.ty - s.y, dd = Math.hypot(dx, dy);
+      if (dd < 3 || (sh.wait -= dt) < -14) {
+        s.setVelocity(0, 0);
+        if (sh.wait <= 0 && dd < 3) { sh.wait = 2 + Math.random() * 6; }
+        if (sh.wait <= 0 || sh.wait < -14) { const Z = ZONE_RECTS[sh.d.zone]; sh.tx = (Z.x0 + Math.random() * (Z.x1 - Z.x0)) * TILE; sh.ty = (Z.y0 + Math.random() * (Z.y1 - Z.y0)) * TILE; sh.wait = 0.01; }
+        continue;
+      }
+      const halt = sh.d.gait === 0 || sh.d.gait === 2 ? 0.55 + 0.45 * Math.abs(Math.sin(this.time.now / 300 + sh.d.i)) : 1;
+      const v = 9 * halt; s.setVelocity((dx / dd) * v, (dy / dd) * v); s.setDepth(s.y);
+    }
+  }
+  lookAt(sh: UwShade) {
+    const k = this.k, seek = k.seek!, d = sh.d;
+    if (d.him && k.spoke) { this.talk(`${seek.name}`, `your ${seek.rel}, among the dead`, "He looks at you, and smiles, the way he smiled when you were small. He has said what he had to say. The dead do not get to say much."); return; }
+    if (sh.drank) { this.talk(`${d.name}'s shade`, "it has drunk and spoken", `It drifts, thinning again. It has said what it had to say. (It had ${BEARINGS[d.bearing]}.)`); return; }
+    this.talk("A shade", "among the asphodel", `${looks(d)}\n\nNo face to speak of: the dead are smoke in the shape of what they were. Nor will it answer you. The shades speak only when they have drunk: honey, milk or wine poured out for them, or blood.`, [...this.pours((what) => this.drink(sh, what)), { label: "Leave it", fn: () => ui(this).closeTalk() }]);
+  }
+  /** What you can pour for a shade: honey, milk, wine, or your own blood. */
+  pours(fn: (what: string) => void): { label: string; fn: () => void }[] {
+    const out: { label: string; fn: () => void }[] = [];
+    for (const [id, w] of [["Honey", "honey"], ["Milk", "milk"], ["Wine", "wine"]]) if (G.count(id)) out.push({ label: `Pour out ${w} for it (you have ${G.count(id)})`, fn: () => { G.removeItem(id, 1); fn(w); } });
+    if (G.data.vitality > 4) out.push({ label: "Cut your palm and let it drink your blood (−3 Vitality)", fn: () => { G.data.vitality -= 3; fn("blood"); } });
+    return out;
+  }
+  drink(sh: UwShade, what: string) {
+    const k = this.k, seek = k.seek!, d = sh.d; sh.drank = true;
+    const drank = `It stoops to the ${what} on the ground and drinks, and color comes into it, a little, and a face.`;
+    if (d.him) { this.father(true, drank); return; }
+    k.wrong = (k.wrong ?? 0) + 1;
+    const r = Math.random(), opts: { label: string; fn: () => void }[] = [];
+    let line: string;
+    const ms = (k.messages ??= []), to = Object.keys(MESSAGE_FROM).find((v) => !ms.some((m) => m.to === v));
+    if (r < 0.45) { const z = Math.random() < 0.75 ? seek.zone : Math.floor(Math.random() * ZONES.length); if (z === seek.zone) k.zoneTold = z; line = `${HINT_LINE(z, seek.rel)}${G.data.aretai.Gnosis >= 6 ? "" : ""}`; }
+    else if (r < 0.7 && to) { const m = MESSAGE_FROM[to][0]; ms.push({ to, from: m.from, words: m.words }); line = `"${m.words}" (A message for ${VILLAGERS[to]?.name ?? to}, from ${m.from}. It is in your quests, O.)`; }
+    else line = SAD[Math.floor(Math.random() * SAD.length)];
+    sh.s.setAlpha(0.8); this.time.delayedCall(4000, () => sh.s.active && sh.s.setAlpha(0.6));
+    this.talk(`${d.name}'s shade`, "it has drunk", `${drank} Not his. ${d.female ? "She" : "He"} had ${BEARINGS[d.bearing]}.\n\n${line}`, opts);
+  }
+  /** Him, at last. */
+  father(first: boolean, drank = "") {
+    const k = this.k, seek = k.seek!, rel = seek.rel, u = ui(this), back = () => this.father(false);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (!k.did?.includes("f_ask")) opts.push({ label: "Ask what he was trying to tell you", fn: () => { this.mark("f_ask"); u.showTalk(seek.name, `your ${rel}`, `"The boundary stone. When I divided the land between you and your brother, I knew Perses: I knew what he'd do with his half. So I kept a jar back from him, and from you, because you'd have given him half the day he asked. Under the boundary stone, an arm's length down, on your side. Half of it is his. When he comes home, and he will, if anyone goes and gets him: give him his half."`, [{ label: "Go on", fn: back }]); } });
+    if (!k.did?.includes("f_farm")) opts.push({ label: "Tell him about the farm", fn: () => { this.mark("f_farm"); G.moved(0.5, `telling your ${rel} about the farm`); u.showTalk(seek.name, `your ${rel}`, `You tell him about the land: what you sowed, what came up, the goats, the well. He listens with his whole face, and asks after the old olive by the gate as if it were a person.\n\n"Good," he says. "Good. You do it better than I did. Don't tell your mother I said so."`, [{ label: "Go on", fn: back }]); } });
+    if (!k.did?.includes("f_come")) opts.push({ label: "Ask him to come back up with you", fn: () => { this.mark("f_come"); u.showTalk(seek.name, `your ${rel}`, `He shakes his head. "And be what, up there? A smell of earth in the house? Orpheus tried it, and look. No. My bones are in the ground where they ought to be. Pour for me at the boundary stone sometimes. That's all the dead want: to be remembered at the right time, and then left alone."`, [{ label: "Go on", fn: back }]); } });
+    if (G.data.perses && !k.did?.includes("f_perses")) opts.push({ label: "Tell him about Perses", fn: () => { this.mark("f_perses"); u.showTalk(seek.name, `your ${rel}`, `${(G.data.perses?.step ?? 0) >= 3 ? `"Home? You brought him home?" Something like color comes into his face. "Then I can stop worrying. Even down here, I worried."` : `"In trouble. Of course in trouble." He closes his eyes. "Go and get him. Not for his sake. For yours: you'd never forgive yourself."`}`, [{ label: "Go on", fn: back }]); } });
+    opts.push({ label: k.spoke ? "Go" : "Say goodbye", fn: () => {
+      if (!k.spoke) { k.spoke = true; k.stage = Math.max(k.stage, 6); G.moved(1, `you found your ${rel} among the dead`, true); const v = G.addFavor("Hades", 1, 8); G.note("katabasis"); G.say(`He goes back into the asphodel, and you lose him among the others before you have finished looking. (${favorNow("Hades", v)}) Now: to Dis, and Hades' leave to go home.`); }
+      const sh = this.shades.find((s) => s.d.him); sh?.s.setTexture("fathershade").setAlpha(0.85);
+      u.closeTalk();
+    } });
+    u.showTalk(seek.name, `your ${rel}, among the dead`, first ? `${drank}\n\nAnd it is him. ${seek.name}, your ${rel}, ${BUILDS[seek.build]}, with ${BEARINGS[seek.bearing]}, as always.\n\n"You came all this way?" His voice is thin as a reed. "You were always stubborn. I'm glad. I couldn't make you hear me, up there."` : `"There's not long," he says. "The blood goes out of us so quickly."`, opts);
+  }
+  lethe() {
+    this.talk("The pool of Lethe", "the water of forgetting", "Still grey water, under the white cypress. The shades come and drink here, and forget the sun. Your mouth is dry as dust; you have been walking a long time.", [
+      { label: "Drink (it would ease your weariness)", fn: () => {
+        G.data.fatigue = 0; const known = Object.keys(G.data.lore.facts).filter((id) => G.knownFacts(id).length > 1); let n = 0;
+        for (let i = 0; i < 3 && known.length; i++) { const id = known.splice(Math.floor(Math.random() * known.length), 1)[0]; G.forgetFact(id); n++; }
+        this.talk("The pool of Lethe", "the water of forgetting", `Cold and sweet. The weariness goes out of you, and something else goes with it, you're not sure what. (Energy full; ${n} things you knew are gone)`);
+      } },
+      { label: "Don't", fn: () => ui(this).closeTalk() }]);
+  }
+  hecate(said?: string) {
+    const k = this.k, seek = k.seek, opts: { label: string; fn: () => void }[] = [];
+    if (seek && !k.spoke && k.zoneTold !== seek.zone) {
+      const free = G.favor("Hecate") >= 4, cost = (G.data.currencies.Pathos ?? 0) >= 1;
+      if (free || cost) opts.push({ label: `Ask her where your ${seek.rel} keeps${free ? "" : " (1 Pathos)"}`, fn: () => {
+        if (!free) G.data.currencies.Pathos -= 1;
+        k.zoneTold = seek.zone; this.hecate(`The three faces turn together, and one of them speaks: "${ZONES[seek.zone].name[0].toUpperCase()}${ZONES[seek.zone].name.slice(1)}. Look at the way they walk."`);
+      } });
+    }
+    if (k.bound && G.count("Torch") >= HECATE_PRICE.torches && G.data.lifeThread > 2) opts.push({ label: `Ask her to undo the binding: give her ${HECATE_PRICE.torches} torches and a thread of your life`, fn: () => {
+      G.removeItem("Torch", HECATE_PRICE.torches); G.data.lifeThread -= HECATE_PRICE.thread; const ate = k.bound; k.bound = "";
+      this.hecate(`The torches go into the pillar's hands and burn there, and something is cut, and you feel the length of your life grow a little shorter, the way you feel a step that isn't there. "Done. What you ate of ${ate === "DeadSeeds" ? "the queen's fruit" : "ours"} no longer holds you. Don't do it again." (Life Thread −${HECATE_PRICE.thread})`);
+    } });
+    opts.push({ label: "Back", fn: () => ui(this).closeTalk() });
+    this.talk("Hecate", "of the three roads, at the crossroads of the dead", said ?? `Three faces on one pillar, three torches, and the roads going off: west to Tartarus, east to Elysium, south to Dis. The pillar is stone; and then, when you look again, there is someone in it.${k.bound ? `\n\n"You ate," she says. "Persephone could undo it, with a flower of the upper air. Or I could: for torches, and a thread of your life."` : ""}`, opts);
+  }
+
+  // ---------------------------------------------------------------- Tartarus
+  setupTartarus() {
+    const k = this.k;
+    this.put("sisyphus", 6, 19, [30, 8], 1, 0, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4]);
+    this.anim[this.anim.length - 1].ms = 700;
+    this.target(4, 20, "Sisyphus and his stone", () => this.sinner("sisyphus"));
+    this.put("tantalus", 4, 27, [26, 8], 2, 1500); this.target(4, 28, "Tantalus in his pool", () => this.sinner("tantalus"));
+    this.put("danaids", 10, 24, [36, 6], 2, 800); this.target(10, 25, "The women with the cracked jar", () => this.sinner("danaids"));
+    this.put("ixion", 9, 33, [10, 6], 4, 120); this.target(9, 34, "Ixion on his wheel", () => this.sinner("ixion"));
+    this.put("tityos", 6, 39, [52, 10], 2, 700); this.target(6, 40, "The pinned giant", () => this.sinner("tityos"));
+    this.put("titangate", UWR.kampeGate.x, 45.4, [44, 12]);
+    this.target(UWR.kampeGate.x, 43.2, "The bronze doors in the rock", () => this.titanGate());
+    const a = new Animal(this, "kampe", (UWR.kampeGate.x + 4) * TILE, 42 * TILE, new Phaser.Geom.Rectangle((UWR.kampeGate.x - 1) * TILE, 40 * TILE, 9 * TILE, 4 * TILE));
+    this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
+    a.rolled = false; this.animals.push(a); this.kampe = a;
+    void k;
+  }
+  sinner(id: keyof typeof SINNERS) {
+    const S = SINNERS[id], k = this.k, opts: { label: string; fn: () => void }[] = [], back = (t: string) => this.talk(S.name, S.sub, t);
+    if (!(k.met ??= []).includes(id)) k.met.push(id);
+    if (id === "sisyphus" && !(k.did ?? []).includes("sisyphus")) opts.push({ label: "Hold the stone for him (Kratos)", fn: () => {
+      this.mark("sisyphus"); const roll = d12(), need = (G.data.aretai.Kratos ?? 3) - 1;
+      if (roll <= need) { G.practice("heavy", 6); back(`You set your shoulder to it beside his, and the weight of it is not a stone's weight: it is the weight of a sentence. You hold it. He sits on the slope, breathing. Then he stands, and takes it back, and grins. "You see? A trick or two still. Even here." Then it turns under both your hands and goes down. (Kratos d12 ${roll}, needed 1–${need})`); }
+      else { G.data.vitality = Math.max(1, G.data.vitality - 4); back(`You get your shoulder under it, and it rolls over you like a cart, and on down the hill. He is already walking down after it, laughing. (Kratos d12 ${roll}, needed 1–${need}; −4 Vitality)`); }
+    } });
+    if (id === "tantalus") {
+      if (!(k.did ?? []).includes("tantalus")) opts.push({ label: "Reach up and pick him a pear", fn: () => {
+        this.mark("tantalus"); back(`The branch doesn't lift away from you: you're not him. The pear comes off in your hand, heavy and gold and smelling of every summer you remember. (${give("TantalusPear", 1)})\n\n"Give it to me. Give it here."`);
+      } });
+      if (G.count("TantalusPear")) opts.push({ label: "Put the pear to his lips", fn: () => { G.removeItem("TantalusPear", 1); G.moved(0.3, "pity for Tantalus"); back("You hold it to his mouth. It goes to dust against his teeth, and the dust blows away. He doesn't even weep. He's used to it."); } });
+    }
+    if (id === "danaids" && G.count("Clay") && !(k.did ?? []).includes("danaids")) opts.push({ label: "Stop the crack in the jar with clay", fn: () => {
+      this.mark("danaids"); G.removeItem("Clay", 1); G.moved(0.5, "mending the Danaids' jar");
+      back("You work the clay into the crack and smooth it, and for a moment the water stands in the jar, and all fifty of them stop and look at it. Then it seeps through the clay and runs out again. One of them touches your hand as she goes back to the spring. \"Thank you. It was nice, to see it full.\"");
+    } });
+    if (id === "ixion" && !(k.did ?? []).includes("ixion")) opts.push({ label: "Look at the ground, as he tells you", fn: () => { this.mark("ixion"); const v = G.addFavor("Hera", 1, 6); back(`You look at the ground, and keep looking, until the screaming is behind you. (${favorNow("Hera", v)})`); } });
+    opts.push({ label: "Go on", fn: () => ui(this).closeTalk() });
+    this.talk(S.name, S.sub, S.text, opts);
+  }
+  titanGate() {
+    const near = this.kampe && this.kampe.state !== "dead";
+    this.talk("The bronze doors", "the way down to the Titans", `Bronze doors in the black rock, taller than a temple, with bars across them as thick as a man. From below them comes a sound like the sea, or breathing: Kronos and his brothers, chained in the dark since the beginning, as far below Hades' house as the earth is below the sky.${near ? "\n\nAnd before the doors, Kampe, who keeps them, coiled, watching you with her girdle of beasts' heads all turning at once. No one passes her. No one ever has, but Zeus." : ""}\n\n${G.lore("kampe") < 1 ? "" : "There is no going in."}`, [{ label: "Turn back", fn: () => ui(this).closeTalk() }]);
+    (G.data.lore.tier.kampe ?? 0) < 1 && G.learnTo("kampe", 1);
+  }
+
+  // ---------------------------------------------------------------- Elysium
+  setupElysium() {
+    this.put("rhadamanthys", 50, 28, [6, 4]); this.target(50, 29, "Rhadamanthys, at the way into Elysium", () => this.talk("Rhadamanthys", "who judges the dead", "An old man in white, very upright, with a staff. \"You are not dead,\" he says, \"and so I cannot judge you, and so I cannot keep you out. Walk here a little, living one, and rest, if you must: under these trees the weary may sleep an hour, even your kind. But eat nothing. You know that. Everyone knows that, and still they eat.\""));
+    this.put("kadmos", 57, 25, [6, 4]); this.put("harmonia", 59, 25, [6, 4]);
+    this.target(58, 26, "Kadmos and Harmonia", () => {
+      const first = this.mark("kadmos");
+      this.talk("Kadmos and Harmonia", "the founder of Thebes, and Ares' daughter", "They sit together under an apple tree, holding hands, very old and very happy. \"I sowed a dragon's teeth once,\" Kadmos says, \"and armed men came up out of the furrows, and killed each other, all but five. Those five built Thebes with me. The gods give you strange seed. Sow it anyway.\" Harmonia laughs at him. \"He tells everyone that.\"");
+      if (first) G.moved(0.3, "the old lovers in Elysium");
+    });
+    for (const [x, y] of [[52, 34], [56, 33], [60, 35], [54, 17]]) { this.put("elytree", x, y, [6, 4]); this.target(x, y + 1, "Pick an apple of Elysium", () => this.talk("An apple tree of Elysium", "the fruit of the blessed dead", "Golden apples, and the smell of them goes right through you. You're so hungry. You've been walking for what feels like days.", [
+      { label: "Pick one", fn: () => { G.say(`It comes off in your hand. (${give("ElysianApple", 1)}) Eat it, and you stay.`); ui(this).closeTalk(); } },
+      { label: "Leave them", fn: () => ui(this).closeTalk() }])); }
+    this.target(UWR.mnemosyne.x, UWR.mnemosyne.y + 2, "The spring of Mnemosyne", () => this.talk("The spring of Mnemosyne", "the water of memory", "Cold clear water coming up out of white stone. The initiates are taught to say, when they come here: \"I am a child of Earth and starry Heaven; give me to drink of the water of Memory.\"", [
+      { label: "Say it, and drink", fn: () => {
+        if (!this.mark("mnemosyne")) { this.talk("The spring of Mnemosyne", "the water of memory", "You drink again. It is only water now: memory comes once."); return; }
+        const ids = Object.keys(LORE).filter((id) => G.lore(id) >= 1 && G.lore(id) < 3); let n = 0;
+        for (let i = 0; i < 4 && ids.length; i++) { const id = ids.splice(Math.floor(Math.random() * ids.length), 1)[0]; if (G.learnFact(id, 3)) n++; }
+        this.talk("The spring of Mnemosyne", "the water of memory", `It is so cold it hurts your teeth, and then everything you ever half knew comes clear, like a field when the mist burns off. (${n} things you knew a little, you know better now)`);
+      } }, { label: "Leave it", fn: () => ui(this).closeTalk() }]));
+    this.target(55, 37, "Lie down in the grass under the trees", () => {
+      if (!this.mark(`rest${G.dayNumber}`)) { this.talk("Under the trees of Elysium", "", "You have rested here already. Rest does not come twice."); return; }
+      G.data.fatigue = 0; G.heal(G.vitalityMax);
+      this.talk("Under the trees of Elysium", "", "You lie down in the grass, and sleep, the only sleep the living have below, and dream of nothing. You wake whole. (Energy and Vitality full)");
+    });
+  }
+
+  // ---------------------------------------------------------------- Dis
+  setupDis() {
+    const k = this.k, G0 = UWR.disGate;
+    this.gate = this.put("disgate", G0.x, G0.y + 0.2, undefined).setFrame(this.disOpen ? 1 : 0);
+    this.put("aiakos", G0.x - 3, G0.y - 1, [6, 4]);
+    this.target(G0.x - 3, G0.y - 0.4, () => this.disOpen ? "Aiakos, at the gate of Dis" : "Aiakos, who keeps the gate of Dis", () => this.aiakos());
+    this.target(G0.x, G0.y - 1, () => this.disOpen ? "" : "The gate of Dis", () => this.aiakos());
+    this.put("thrones", 32, 40.6, [54, 10]); this.target(32, 41.4, "Approach the thrones", () => this.audience());
+    this.put("pomtree", 39, 44, [8, 4]); this.target(39, 44.8, "Persephone's pomegranate tree", () => this.talk("Persephone's pomegranate tree", "in the garden of Dis", "A pomegranate tree, the only living green in the house of the dead, and its fruit split open on the branch, red as wounds.", [
+      { label: "Take a few seeds", fn: () => { G.say(`(${give("DeadSeeds", 1)}) Persephone ate six. Eat them and you stay.`); ui(this).closeTalk(); } },
+      { label: "Leave it", fn: () => ui(this).closeTalk() }]));
+    const tg = this.add.graphics().setDepth(footDepth(43 * TILE)); tg.fillStyle(0x3a2a22, 1).fillRect(24 * TILE, 42 * TILE, 4 * TILE, 12).fillStyle(0x5a4232, 1).fillRect(24 * TILE, 42 * TILE, 4 * TILE, 2).fillStyle(0x8a8a80, 1).fillRect(25 * TILE, 41.6 * TILE, 6, 4).fillRect(26.5 * TILE, 41.6 * TILE, 8, 4);
+    this.target(26, 43.4, "Hades' table", () => this.talk("Hades' table", "the feast of the dead", "A long table, and grey bread on it, and black wine, and the dead at it eating without tasting. A place is laid for you. A servant you can't quite see pulls out the bench.", [
+      { label: "Sit and eat", fn: () => { this.bind("DisBread", "You eat the grey bread, and it is warm, and tastes of nothing, and the moment you swallow you feel the ground of this place take hold of your feet."); } },
+      { label: "Take a loaf with you", fn: () => { G.say(`(${give("DisBread", 1)})`); ui(this).closeTalk(); } },
+      { label: "Thank them, and don't", fn: () => ui(this).closeTalk() }]));
+    void k;
+  }
+  /** Eating the food of the dead: you belong to them now. */
+  bind(id: string, words: string) {
+    const k = this.k; k.bound = id; G.note("deadfood");
+    this.talk("Bound", "the food of the dead", `${words}\n\nYou have eaten the food of the dead. Charon will not carry you back. Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.`);
+  }
+  aiakos() {
+    const k = this.k, u = ui(this);
+    if (this.disOpen) { this.talk("Aiakos", "who keeps the keys of Hades' house", `"Go in," he says. "They know you're here. They knew before you crossed."`); return; }
+    const opts: { label: string; fn: () => void }[] = [];
+    if (G.count("GoldenBough")) opts.push({ label: "Lay the golden bough at the threshold, for Persephone", fn: () => {
+      G.removeItem("GoldenBough", 1); k.boughLaid = true; this.openDis();
+      this.talk("Aiakos", "who keeps the keys of Hades' house", "You lay the gold branch on the black threshold, as the custom is, for the queen. Aiakos looks at it a long while. Then he takes out his keys. \"She'll like that,\" he says. \"She misses things that grow.\"");
+    } });
+    opts.push({ label: "Back", fn: () => u.closeTalk() });
+    this.talk("Aiakos", "who keeps the keys of Hades' house", "An old king with a ring of iron keys at his belt, before a gate of black stone. \"The house of Hades. The dead go in by the other door. The living don't go in at all, unless they bring the queen her gift.\"", opts);
+  }
+  openDis() {
+    this.gate.setFrame(1);
+    for (let x = UWR.disGate.x - 1; x <= UWR.disGate.x + 1; x++) this.objects.removeTileAt(x, UWR.disGate.y);
+  }
+  audience(said?: string) {
+    const k = this.k, u = ui(this), opts: { label: string; fn: () => void }[] = [], seek = k.seek, back = (t: string) => this.audience(t);
+    if (!(k.met ??= []).includes("hades")) { k.met.push("hades"); G.note("katabasis"); }
+    if (!k.leave) {
+      if (k.cerberus === "slain" && !k.did?.includes("hadesNo")) opts.push({ label: "Ask Hades for leave to go back to the living", fn: () => { this.mark("hadesNo"); back("Hades looks at you, and the hall gets colder. \"You killed my hound. He was old when Zeus was young. You will stay, and keep the gate yourself, until I find another.\"\n\nPersephone puts her hand on his arm. She says nothing, yet."); } });
+      else if (k.cerberus !== "slain") opts.push({ label: "Ask Hades for leave to go back to the living", fn: () => {
+        if (!k.spoke) { back(`"You came for someone." His voice is low as a landslide far off. "Find ${seek?.rel === "grandfather" ? "your grandfather" : "your father"} first. Then ask me."`); return; }
+        k.leave = true; k.stage = Math.max(k.stage, 7); const v = G.addFavor("Hades", 1, 10);
+        back(`He looks at you for a long time. "You found him. And you did not try to steal him back, like the singer did. Good." He lifts two fingers. "Go. Charon will carry you; my hound will let you by. And do not come back until you come to stay." (${favorNow("Hades", v)})`);
+      } });
+      if (k.cerberus === "slain" && k.did?.includes("hadesNo")) opts.push({ label: "Kneel to Persephone, and ask her to speak for you (Logos)", fn: () => {
+        if (!k.spoke) { back("\"Find the one you came for,\" Persephone says. \"Then we'll see.\""); return; }
+        const roll = d12(), need = (G.data.aretai.Logos ?? 3) + (G.favor("Demeter") >= 4 ? 3 : 0) + (G.count("Narcissus") ? 2 : 0) - wk(); G.addFatigue(10);
+        if (roll <= need) { k.leave = true; k.stage = Math.max(k.stage, 7); back(`You talk about the upper air: the light on the barley, your mother at the loom, the smell of rain. Persephone listens with her eyes shut. Then she turns to her husband, and something passes between them, and Hades lifts two fingers, without looking at you. "Go. Before I think better of it." (Logos d12 ${roll}, needed 1–${need})`); }
+        else back(`You talk, and she listens, and shakes her head. "Not yet. Come back to me when you have something to say that I haven't heard." (Logos d12 ${roll}, needed 1–${need}; −10 Energy)`);
+      } });
+    }
+    if (k.bound && G.count("Narcissus")) opts.push({ label: "Give Persephone a narcissus from the upper air, and ask her to undo the binding", fn: () => {
+      G.removeItem("Narcissus", 1); k.bound = ""; const v = G.addFavor("Demeter", 1, 8);
+      back(`She takes the narcissus and holds it to her face a long time, and she is a girl in a meadow in Sicily again, reaching for a flower, before the ground opened. "This was the flower," she says. "You knew that." She touches your mouth. "There. Go home." (You are free of the food of the dead; ${favorNow("Demeter", v)})`);
+    } });
+    if (!k.did?.includes("seeds")) opts.push({ label: "Persephone holds out a split pomegranate", fn: () => {
+      this.mark("seeds");
+      u.showTalk("Persephone", "queen of the dead", "\"You must be hungry,\" she says, \"after so long a road.\" She holds it out to you, split, the seeds red and wet.", [
+        { label: "Eat from her hand", fn: () => this.bind("DeadSeeds", "The seeds burst sweet and sour on your tongue. She watches you, and doesn't smile. \"Now you know,\" she says, \"what it was like.\"") },
+        { label: "Thank her, and refuse (Logos)", fn: () => { const roll = d12(), need = (G.data.aretai.Logos ?? 3) + 2 - wk(); if (roll <= need) back(`"You're kind. But I want to see my fields again." She lowers the fruit. "Clever. They warned you." She almost smiles. (Logos d12 ${roll}, needed 1–${need})`); else { const v = G.addFavor("Demeter", -1); back(`You refuse too quickly, and she hears the fear in it, and her face shuts like a door. (Logos d12 ${roll}, needed 1–${need}; ${favorNow("Demeter", v)})`); } } }]);
+    } });
+    if (!k.did?.includes("mother")) opts.push({ label: "Ask Persephone about her mother", fn: () => { this.mark("mother"); const v = G.addFavor("Demeter", 1, 8); back(`"She makes the world grieve, every winter, for me. Every spring she makes it glad." Persephone looks at her hands. "Tell her, if you see her at the harvest: I'm well. I'm a queen. I'd still rather be in the barley." (${favorNow("Demeter", v)})`); } });
+    opts.push({ label: "Withdraw", fn: () => u.closeTalk() });
+    this.talk("Hades and Persephone", "in the house of Dis", said ?? `Two thrones in a hall without windows. On one, Hades, dark-bearded, with a staff of two prongs; on the other, Persephone, pale, a crown of leaves on her hair, a pomegranate in her lap. The dead stand along the walls like pillars.\n\n"A living one," Hades says. "In my house. It has been a long time."${k.bound ? "\n\nPersephone's eyes go to your mouth. She knows you ate." : ""}`, opts);
+  }
+
+  // ---------------------------------------------------------------- the rest
+  struckDown(_a: Animal | string) {
+    // No dying twice: you come to on the bank, beaten, among the dead who watch you without curiosity.
+    const k = this.k; ui(this).closeTalk();
+    G.data.vitality = Math.max(1, Math.ceil(G.vitalityMax / 2)); G.data.fatigue = Math.max(G.data.fatigue, 60);
+    this.player.setPosition(32 * TILE + 8, (k.across ? 15.6 : 4) * TILE); this.cameras.main.flash(400, 20, 0, 0);
+    for (const a of this.animals) if (a.state === "charge" || a.state === "recoil") a.settle?.();
+    G.say("Everything goes dark, and then grey. You come to on the bank of the Styx, among the dead, who watch you without curiosity. (Vitality half)");
+  }
+  mapKey() { return "underworld"; }
+  openGround(x: number, y: number) { return !uwSolid(Math.floor(x / TILE), Math.floor(y / TILE), this.disOpen); }
+  clearObject(_x: number, _y: number) { /* nothing grows or breaks here */ }
+  subjectAt(): string | null { const a = this.creatureAhead?.(); return a ? a.kind : null; }
+  useItem() {
+    const tool = G.selectedItem && ITEMS[G.selectedItem.id].kind === "tool" ? G.selectedItem.id : null;
+    if (this.tryStrike(tool)) return;
+    G.say("Nothing here answers to tools.");
+  }
+  update(_t: number, dms: number) {
+    const dt = dms / 1000, clock = G.data.clock;
+    this.updateAnimals(dt);
+    this.driftShades(dt);
+    for (const s of this.waiting) if (s.active) s.setVelocity(0, 0);
+    for (const A of this.anim) { A.t += dms; if (A.t >= A.ms) { A.t = 0; if (A.seq) { const i = ((A as { i?: number }).i = (((A as { i?: number }).i ?? 0) + 1) % A.seq.length); A.s.setFrame(A.seq[i]); } else A.s.setFrame((Number(A.s.frame.name) + 1) % A.n); } }
+    // Kampe keeps to her doors: she goes back to them when you go away.
+    const kp = this.kampe; if (kp && kp.state !== "dead") { kp.hp = Math.max(kp.hp, 9000); }
+    this.common(dt);
+    G.data.clock = clock; // no hour passes below
+  }
+}
+const T_WALL = () => T.CAVEWALL;
 
 // ------------------------------------------------------------------ the village
 const VW = 40, VH = 30;
@@ -22058,6 +22651,7 @@ class UIScene extends Phaser.Scene {
     if (outdoor && ecl.includes("sunEclipse")) { const k = 1 - Math.abs(c - day / 2) / 1.5; col = 0x2a1a10; a = Math.max(a, 0.62 * Math.min(1, k * 1.6)); }
     if (outdoor && ecl.includes("moonEclipse")) { col = 0x3a0a0a; a = Math.max(a, 0.72); }
     if (G.data.scene === "House") a = 0; // the house has its own light (HouseScene.light)
+    if (G.data.scene === "Underworld") { col = 0x1a1030; a = 0.24; } // (no sun below: a violet half-light, always the same)
     // At night outdoors, firelight cuts through the dark: your torch or lamp, campfires, travelers' fires.
     const ps = this.playScene() as PlayScene | undefined, lights = outdoor && c >= day && a > 0.25 && ps ? ps.fireLights() : [];
     if (lights.length) {
@@ -22517,6 +23111,7 @@ class UIScene extends Phaser.Scene {
       const words = this.play()?.laidToRest(undefined, ringPlea, `Myrrhine turns the ring over, and her face changes. "I know whose this was. There's a family in the lane by the mill who have waited a long time for word." She closes her hand on it. "I'll take it to them tonight, and we'll pour for ${ringPlea.name} together.${late ? " Late, but not too late, I hope." : ""}"`) ?? "";
       this.talkTo(v, words);
     } });
+    this.kataVillager(v, opts);
     if (v.id === "myrrhine" && !G.data.arts.includes("hospitality") && teachNear(rec.rel, ARTS.hospitality.teachAt)) opts.push({ label: "Ask her to teach you an Art", fn: () => {
       if (rec.rel < ARTS.hospitality.teachAt) { this.talkTo(v, `"The Arts are not for strangers. Come to know me better first." (Friendship +${ARTS.hospitality.teachAt} needed)`); return; }
       G.data.arts.push("hospitality"); G.practice("ritual", 10, true);
@@ -23203,6 +23798,7 @@ class UIScene extends Phaser.Scene {
         this.priestTalk2(god, who, `"Bring ${qty} ${ITEMS[item].name.toLowerCase()} for ${god}, to this shrine or any of the god's. It would be well received."\n\n(Your journal, J, keeps it. Reward: favor +2, up to +10, and Kleos.)`);
       } });
     }
+    if (name && role === "Hecate's wise woman") this.kataWise(god, who, opts);
     if (name && role === "Hecate's wise woman" && G.favor("Hecate") >= (G.data.arts.includes("invisibility") ? 8 : 6) && (!G.data.arts.includes("invisibility") || !G.data.arts.includes("flight"))) opts.push({ label: "Ask her about the arts of the crossroads", fn: () => {
       const id = !G.data.arts.includes("invisibility") ? "invisibility" : "flight";
       if (G.data.wiseDay === G.dayNumber) { this.priestTalk2(god, who, `"One thing a night. Come back when the moon has moved."`); return; }
@@ -23234,6 +23830,53 @@ class UIScene extends Phaser.Scene {
     const line = name ? (chthonic ? `"Speak softly here. What do you need of the ${god === "Hades" ? "lord below" : "goddess of the crossroads"}?"` : `"Be welcome at ${poss(god)} shrine. What do you seek?"`)
       : atAltar ? `${chthonic ? "The graves are quiet." : `${poss(god)} altar, its fire tended.`} ${held ? "" : "Hold something to offer it."}` : "";
     this.showTalk(who, d.domain, line, opts);
+  }
+  // ---------------------------------------------------------------- the road down (katabasis)
+  /** At a villager's: Myrrhine and the dream; messages from the dead for those they loved. */
+  kataVillager(v: Villager, opts: { label: string; fn: () => void }[]) {
+    const k = G.data.kata; if (!k?.seek) return;
+    const who = k.seek.rel === "grandfather" ? "your grandfather" : "your father";
+    if (v.id === "myrrhine" && k.stage === 1) opts.push({ label: `Tell her about the dream of ${who}`, fn: () => {
+      k.stage = 2; G.note("katabasis");
+      this.talkTo(v, `She listens without moving, and then she pours a little wine on the floor of the shrine, for him.\n\n"The dead who come and can't speak have something they must say. It sits on them like a stone. There's one way to hear it: you go down to where they are, and give them to drink, and they speak.\n\n"The way down is Hecate's to show. Her wise women keep homes at crossroads far out: go to one by night. Pour to the goddess first, at a crossroads, until she knows you; she won't open the road to a stranger."`);
+    } });
+    if (v.id === "myrrhine" && k.stage >= 2 && k.stage < 4) opts.push({ label: "Ask her about the road down again", fn: () => this.talkTo(v, k.stage === 2 ? `"Hecate's wise women, at crossroads far out, by night. Honor the goddess first.${G.favor("Hecate") < 2 ? " She doesn't know you yet." : " She knows you now: go."}"` : `"You know the way now. Remember what she told you: give them to drink before you ask them anything, and eat nothing down there. Nothing. Not one seed."`) });
+    for (const m of k.messages ?? []) if (m.to === v.id && !m.given) opts.push({ label: `Give ${v.name} the message from ${m.from}`, fn: () => {
+      m.given = true; G.addRel(v.id, 2); G.moved(0.5, "a message carried up from the dead");
+      this.talkTo(v, `You tell ${v.name} what ${m.from} said, the words as you heard them: "${m.words}"\n\n${v.name} says nothing for a long while. Then: "${{ eudora: "Quick. Good. I always hoped it was quick.", theron: "Ha! He would. He would say that. Even dead, he'd say that.", lykos: "...The quenching first. Yes. That's him.", myrrhine: "Thank you. I didn't know I'd been waiting to hear that." }[v.id] ?? "Thank you."}" (Friendship +2)`);
+    } });
+  }
+  /** At Hecate's wise woman's: the way down, and the cakes for the hound. */
+  kataWise(god: string, who: string, opts: { label: string; fn: () => void }[]) {
+    const k = G.data.kata; if (!k?.seek || k.stage >= 9) return;
+    const rel = k.seek.rel;
+    if (k.stage === 2 && G.favor("Hecate") >= 2) opts.push({ label: "Ask her the way down to the dead", fn: () => {
+      k.stage = 3; G.note("katabasis"); G.learnTo("cerberus", 1);
+      this.priestTalk2(god, who, `She looks at you a long time over the fire. "For your ${rel}. Yes. I see him on you.\n\n"Far out, seven stadia and more, in the high rough country, there is a cleft in black rock with steps going down, and a torch by it that no living hand lit. Down there the dead are thick, and they don't love the living; and at the bottom is the gate, and the hound. Cakes of honey and barley, with poppy in them, one for each head: bring me three measures of honey and three of barley and some poppy and I'll bake them. Or a song, if you can sing the dead to sleep. Or your arms, if you are Heracles. Or your blade, and then the lord below will never forgive you.\n\n"Then the river, and the ferryman, who doesn't carry the living. In a wood four stadia out or more there is an oak with a golden bough: by night, if the Fates allow it, it comes away in your hand. Show it to him. Lay it at the queen's door.\n\n"The shades don't speak until they drink: take honey, milk, wine; or bleed for them. And hear me: eat nothing down there. Nothing, not one seed. Whoever eats the food of the dead belongs to them."`);
+    } });
+    if (k.stage >= 3 && k.stage < 8 && Object.entries(CAKES_NEED).every(([id, n]) => G.count(id) >= n)) opts.push({ label: `Ask her to bake the poppy honey-cakes (${Object.entries(CAKES_NEED).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`).join(", ")})`, fn: () => {
+      for (const [id, n] of Object.entries(CAKES_NEED)) G.removeItem(id, n);
+      k.cakesMade = (k.cakesMade ?? 0) + CAKES_MADE;
+      this.priestTalk2(god, who, `She grinds the poppy with her thumb, kneads it into the barley and honey, and bakes the cakes in the ashes, muttering. "One for each head. If your hand shakes, you'll want more." (${give("SopCake", CAKES_MADE)})`);
+    } });
+    if (k.stage === 3) opts.push({ label: "Ask her about the way down again", fn: () => this.priestTalk2(god, who, `"The cleft in black rock, seven stadia out and more, in high rough country.${G.data.anchors.deep ? " (You've found it.)" : ""} The oak with the golden bough, in a wood four stadia out or more, by night.${k.bough ? " (You have it.)" : G.data.anchors.bough ? " (You've found the wood.)" : ""} Cakes for the hound. Drink for the dead. And eat nothing."`) });
+  }
+  /** Your quests (O): the road down, where you are on it. */
+  kataLines(): string[] {
+    const k = G.data.kata; if (!k?.seek || k.stage >= 9) return [];
+    const rel = k.seek.rel, out: string[] = [];
+    const step = ["", `${k.seek.name}, your ${rel}, came to you in a dream and could not speak. Tell Myrrhine.`,
+      `Find one of Hecate's wise women (at a crossroads far out, by night)${G.favor("Hecate") < 2 ? ", once Hecate knows you (favor 2)" : ""}, and ask her the way down to the dead.`,
+      `Find the cleft in black rock (seven stadia or more, in high rough country)${G.data.anchors.deep ? ": found" : ""}, and the golden bough (an oak in a wood four stadia or more out, by night)${k.bough ? ": you have it" : ""}. The wise woman bakes cakes for Cerberus from 3 honey, 3 barley and 1 poppy.`,
+      "Get past Cerberus, through the gate of the dead.",
+      `Across the Styx. Find your ${rel} among the shades in the Asphodel meadows: he is ${BUILDS[k.seek.build]}, ${GAITS[k.seek.gait]}${k.zoneTold === k.seek.zone ? `, and keeps ${ZONES[k.seek.zone].name}` : ""}. Shades speak only when they drink (honey, milk, wine, or blood).`,
+      "Go to Dis, the house of Hades, and ask for leave to go home.",
+      "You have Hades' leave. Cross back over the Styx, and up through the cave.",
+      `Home: dig at the boundary stone, as your ${rel} told you (stand by it with the mattock or the hoe).`][k.stage] ?? "";
+    if (step) out.push(step);
+    if (k.bound) out.push("You ate the food of the dead, and Charon will not carry you. Persephone might undo it for a narcissus of the upper air, or Hecate at the crossroads below for a price.");
+    for (const m of k.messages ?? []) if (!m.given) out.push(`A message from ${m.from} for ${VILLAGERS[m.to]?.name ?? m.to}.`);
+    return out;
   }
   priestTalk2(god: string, who: string, text: string) {
     this.showTalk(who, DIVINE[god].domain, text, [{ label: "Back", fn: () => this.priestTalk(...this.priestCtx) }]);
@@ -23370,6 +24013,7 @@ class UIScene extends Phaser.Scene {
       if (dd && de && dd.said === dd.step) { const [ok, prog] = de.check(deedCtx(G)); add("A GREAT DEED", [`• ${de.title}, for ${VILLAGERS[de.from].name} (${TIER_NAME[de.tier]}). ${ok ? `Done: go and tell ${VILLAGERS[de.from].name}.` : `${cap1(prog)}.`} ${de.how}${de.place || de.rumor ? ` Where: ${deedWhere(G, de)}.` : ""}`]); } }
     const ts = G.data.tir, st = TIRESIAS[ts.step];
     add(G.data.family?.elder ? "FAMILY" : "AT HOME", familyLines());
+    add("THE ROAD DOWN", this.kataLines().map((l) => `• ${l}`));
     { const p = G.data.perses, lines: string[] = [];
       const L = persesLead(p);
       if (p && p.trail && L && p.step < 3) {
@@ -25780,6 +26424,11 @@ class UIScene extends Phaser.Scene {
       if (!cells.has(`${mark[0]},${mark[1]}`)) g.lineStyle(1, 0x6a5038, 0.8).strokeRect(mx, my, c - 1, c - 1);
       marks.push([mx + c / 2, my + c / 2]); layer.add(this.add.text(mx + c / 2, my + c / 2, "✕", { ...font, fontSize: `${Math.max(10, Math.min(22, c))}px`, color: "#f2c14e", stroke: "#3a1a10", strokeThickness: 3 }).setOrigin(0.5));
     }
+    // (Dec 21) The road down: the cleft of the dead, and the wood of the golden bough, once found.
+    for (const [key, sym, col] of [[G.data.anchors.deep, "▼", "#c8b8e8"], [G.data.anchors.bough, "♣", "#e8c040"]] as [string | undefined, string, string][]) {
+      if (!key) continue; const [kx, ky] = key.split(",").map(Number), [mx, my] = at(kx, ky);
+      marks.push([mx + c / 2, my + c / 2]); layer.add(this.add.text(mx + c / 2, my + c / 2, sym, { ...font, fontSize: `${Math.max(9, Math.min(18, c))}px`, color: col, stroke: "#1a1020", strokeThickness: 3 }).setOrigin(0.5));
+    }
     // Celestial Navigation: every place anyone has told of.
     for (const [n, nx, ny] of nav) { const [mx, my] = at(nx, ny); marks.push([mx + c / 2, my + c / 2]); layer.add(this.add.text(mx + c / 2, my + c / 2, "◆", { ...font, fontSize: `${Math.max(9, Math.min(18, c))}px`, color: "#a8d8ff", stroke: "#10203a", strokeThickness: 3 }).setOrigin(0.5)); layer.add(this.add.text(mx + c / 2, my + c + 2, n, { ...font, fontSize: "10px", color: "#a8d8ff", stroke: "#10203a", strokeThickness: 2 }).setOrigin(0.5, 0)); }
     // The great deed's place: a star.
@@ -26744,7 +27393,7 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
   pixelArt: true,
   physics: { default: "arcade", arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UIScene, SettingsScene],
+  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UnderworldScene, UIScene, SettingsScene],
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;

@@ -5,14 +5,14 @@ export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "talos" | "ketos" | "porphyrion" | "python" | "hoplite" | "lykaon" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
-  | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
+  | "cerberus" | "kampe" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
  * badly or not at all (−3 or less: never). Fliers and the tame are always seen.
  */
 export const STEALTH: Partial<Record<Species, number>> = {
-  hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
+  cerberus: -6, kampe: -6, hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, hind: 3, tortoise: 5, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
@@ -96,6 +96,9 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   python: { name: "dead serpent", walk: 14, flee: 40, scare: 999, notice: 170, idle: [2, 5], body: [44, 8, 6, 27], frameRate: 3, aggression: 12, charge: 78, damage: 22, temper: "hunter" },
   porphyrion: { name: "giant", walk: 18, flee: 40, scare: 999, notice: 150, idle: [2, 5], body: [16, 6, 9, 52], frameRate: 3, aggression: 12, charge: 70, damage: 22, temper: "hunter" },
   ketos: { name: "sea-beast", walk: 14, flee: 0, scare: 999, notice: 160, idle: [2, 5], body: [36, 8, 5, 21], frameRate: 3, aggression: 12, charge: 84, damage: 20, temper: "hunter" },
+  // (Dec 21) the hound at the gate of the dead, and the jailer of the Titans (who cannot be killed: her hp is beyond any blow).
+  cerberus: { name: "Cerberus", walk: 10, flee: 40, scare: 999, notice: 46, idle: [2, 5], body: [30, 10, 11, 26], frameRate: 3, aggression: 12, charge: 92, damage: 24, giveUp: 260, temper: "defender" },
+  kampe: { name: "Kampe", walk: 8, flee: 40, scare: 999, notice: 64, idle: [2, 5], body: [26, 10, 11, 34], frameRate: 2, aggression: 12, charge: 80, damage: 36, giveUp: 120, temper: "defender" },
   talos: { name: "bronze man", walk: 16, flee: 40, scare: 999, notice: 150, idle: [2, 5], body: [14, 6, 8, 42], frameRate: 4, aggression: 12, charge: 66, damage: 21, temper: "hunter" },
   // The viper: lies still in the warm grass and rocks, and strikes at the foot that comes too close. Gone below in winter.
   snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 32, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 8, charge: 72, damage: 9, temper: "defender" },
@@ -198,7 +201,7 @@ export const FIGHT: Record<string, FightStyle> = {
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
   nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), gcrab: STYLE([1, 2], ["circle", "display"], 0.6, 1.3, 40), gscorpion: STYLE([1, 2], ["circle", "display"], 0.55, 1.4, 42), gsnake: STYLE([0, 1], ["display", "circle"], 0.45, 1.6, 40), drakon: STYLE([1, 2], ["display", "circle"], 0.55, 1.6, 40), ladon: STYLE([1, 2], ["display", "circle"], 0.5, 1.6, 40), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
   gorgon: STYLE([1, 2], ["circle", "display"], 0.6, 1.35, 40), // she circles slowly, hair writhing, then strikes
-  bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), talos: STYLE([0, 1], ["display"], 0.9, 1.3, 34), ketos: STYLE([0, 1], ["display", "circle"], 0.6, 1.5, 48), porphyrion: STYLE([1, 2], ["display", "circle"], 0.85, 1.35, 40), python: STYLE([1, 2], ["display", "circle"], 0.7, 1.5, 50), hoplite: STYLE([1, 2], ["circle", "display"], 1.0, 1.2, 30), snake: STYLE([0, 1], ["display"], 0.35, 1.6, 22), // the bull paws and snorts; the viper coils, then strikes fast
+  bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), talos: STYLE([0, 1], ["display"], 0.9, 1.3, 34), cerberus: STYLE([0, 1], ["display", "dart"], 0.55, 1.5, 44), kampe: STYLE([0, 1], ["display"], 0.7, 1.4, 50), ketos: STYLE([0, 1], ["display", "circle"], 0.6, 1.5, 48), porphyrion: STYLE([1, 2], ["display", "circle"], 0.85, 1.35, 40), python: STYLE([1, 2], ["display", "circle"], 0.7, 1.5, 50), hoplite: STYLE([1, 2], ["circle", "display"], 1.0, 1.2, 30), snake: STYLE([0, 1], ["display"], 0.35, 1.6, 22), // the bull paws and snorts; the viper coils, then strikes fast
   crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
   strix: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44), stymphalian: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44),
   cyclops: STYLE([1, 1], ["display"], 0.85, 1.35, 56), // raises the club high, and brings it down: slow to come, easy to see
