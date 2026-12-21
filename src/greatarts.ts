@@ -57,7 +57,7 @@ ARTS.invisibility = {
 };
 
 ARTS.shapeshift = {
-  id: "shapeshift", name: "Shapeshifting Dance", patron: "Dionysus", teacher: "satyrs", teachAt: 3, where: "wild", instant: true, kinds: ["transformation", "beasts"],
+  id: "shapeshift", name: "Shapeshifting Dance", patron: "Dionysus", teacher: "satyrs", teachAt: 5, where: "wild", instant: true, kinds: ["transformation", "beasts"],
   requirement: "Out in the wild, dancing yourself into an ecstatic trance, wearing a beast's skin. Dionysus becomes bull, lion and leopard, and changes others.",
   cost: { Pathos: 8, Hubris: 4 },
   checks: [
@@ -84,7 +84,7 @@ ARTS.shapeshift = {
 };
 
 ARTS.prophecy = {
-  id: "prophecy", name: "Prophetic Verses", patron: "Apollo", teacher: "chiron", teachAt: 7, where: "outdoors", instant: true, kinds: ["divination", "communication"],
+  id: "prophecy", name: "Prophetic Verses", patron: "Apollo", teacher: "chiron", teachAt: 9, where: "outdoors", instant: true, kinds: ["divination", "communication"],
   requirement: "With a lyre, chewing laurel, the verses coming as they come. Apollo speaks through those who make themselves an instrument.",
   cost: { Pathos: 6 },
   checks: [
@@ -113,7 +113,7 @@ ARTS.prophecy = {
 };
 
 ARTS.beastspeech = {
-  id: "beastspeech", name: "Beast Speech", patron: "Artemis", teacher: "chiron", teachAt: 5, where: "beast", instant: true, kinds: ["beasts", "communication"],
+  id: "beastspeech", name: "Beast Speech", patron: "Artemis", teacher: "chiron", teachAt: 7, where: "beast", instant: true, kinds: ["beasts", "communication"],
   requirement: "Close to a creature that isn't frightened of you or coming at you, with patience: a request, never a command.",
   cost: { Pathos: 2 },
   checks: [

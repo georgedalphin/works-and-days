@@ -14,7 +14,7 @@ const GRAIN = ["Millet", "Oats", "Barley", "Wheat"];
 const WILD_PLANTS = ["Thistle", "Thyme", "Wormwood", "Hellebore", "Asphodel", "Fennel", "Saltbush", "Squill", "PineBoughs"];
 
 ARTS.hearth = {
-  id: "hearth", name: "Hearth Blessing", patron: "Demeter", teacher: "eudora", teachAt: 6, where: "hearth", kinds: ["protection", "blessing"],
+  id: "hearth", name: "Hearth Blessing", patron: "Demeter", teacher: "eudora", teachAt: 8, where: "hearth", kinds: ["protection", "blessing"],
   requirement: "At your own household hearth, kept tended. Hestia's grace makes a home a sanctuary.",
   cost: { Pathos: 1 },
   checks: [
@@ -41,7 +41,7 @@ ARTS.hearth = {
 };
 
 ARTS.crop = {
-  id: "crop", name: "Crop Blessing", patron: "Demeter", teacher: "theron", teachAt: 5, where: "field", kinds: ["growth", "earth"],
+  id: "crop", name: "Crop Blessing", patron: "Demeter", teacher: "theron", teachAt: 7, where: "field", kinds: ["growth", "earth"],
   requirement: "In your own fields, on the homestead, with planting under your care.",
   cost: {},
   checks: [
@@ -122,7 +122,7 @@ ARTS.dawn = {
 };
 
 ARTS.panic = {
-  id: "panic", name: "Wild Panic", patron: "Hermes", teacher: "satyrs", teachAt: 2, where: "wild", instant: true, kinds: ["power", "beasts"],
+  id: "panic", name: "Wild Panic", patron: "Hermes", teacher: "satyrs", teachAt: 4, where: "wild", instant: true, kinds: ["power", "beasts"],
   requirement: "In the wild, when something threatens. Pan's terror is not a precise weapon.",
   cost: { Hubris: 1 },
   checks: [
@@ -148,7 +148,7 @@ ARTS.panic = {
 };
 
 ARTS.solar = {
-  id: "solar", name: "Solar Witness", patron: "Apollo", teacher: "myrrhine", teachAt: 8, where: "sky", instant: true, kinds: ["divination", "vision"],
+  id: "solar", name: "Solar Witness", patron: "Apollo", teacher: "myrrhine", teachAt: 10, where: "sky", instant: true, kinds: ["divination", "vision"],
   requirement: "Outdoors by day under an open sky, the sun in sight. Helios sees everything under the sun.",
   cost: { Kleos: 1 },
   checks: [

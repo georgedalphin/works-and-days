@@ -100,7 +100,7 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   /** Regrowth: the screen's first count of plants, the day growth was last reckoned, the part-plant carried over, and felled trees grown back as saplings (day). */
   plants0?: number; grewDay?: number; growAcc?: number; young?: Record<string, number>; /** the day you last rested at, or looked into, this screen's place (places.ts) */ lmRest?: number; lmScry?: number; picked?: Record<string, number>; barrow?: [number, number]; laid?: boolean; glint?: number;
   /** A lonely hut on this screen: who lives there, and what you have done there today. */
-  hut?: { tx: number; ty: number; kind: string; seed: number; god: string; hosted?: number; special?: number; sensed?: boolean; met?: boolean; night?: number; nightNo?: number } | null;
+  hut?: { tx: number; ty: number; kind: string; seed: number; god: string; hosted?: number; /** days you have sat at their fire (Dec 21: hut teaching needs a few) */ fires?: number; special?: number; sensed?: boolean; met?: boolean; night?: number; nightNo?: number } | null;
   /** A farmstead on this screen (farmsteads.ts), rolled on the first visit; null if none. */
   farm?: FarmRec | null;
   /** A lair of the wild folk (wildfolk.ts), rolled once. */

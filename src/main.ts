@@ -951,7 +951,10 @@ function chatWarmth(base: number): { gain: number; note: string } {
   return { gain: base + (c.warm ? 1 : 0), note: c.warm ? ` (Phoenix d12 ${c.roll}: a warm talk, +1.)` : "" };
 }
 /** The secret crafts are asked about only by those who are nearly close enough to be taught: within two of the friendship needed. */
-const teachNear = (rel: number, need: number) => rel >= need - 2 || th("scholar");
+/** Evenings at a hut's fire before its people teach you their art (Dec 21). */
+const HUT_TRUST = 3;
+/** (Dec 21, George) An option to be taught shows only when they'd teach you now: no asking just to be turned away. */
+const teachNear = (rel: number, need: number) => rel >= need;
 /** A gift lands better with charm: a liked thing is taken as a loved one; a disliked one, you smooth over. */
 function giftCharm(d: number): { d: number; note: string } {
   const out = giftCharm0(d);
@@ -6813,7 +6816,7 @@ abstract class PlayScene extends Phaser.Scene {
         opts.push({ label: "Listen to them sing", fn: () => { lair.gift = today; G.addFatigue(-30); this.visitLair("They sing of storms and calms and the halls of their father. You lose the afternoon, and don't miss it. (+30 Energy)"); } });
       }
     }
-    if (rung >= 3 && lair.id === "den" && G.data.arts.includes("panic") && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask them to teach you the god's dance", fn: () => {
+    if (rung >= 4 && lair.id === "den" && G.data.arts.includes("panic") && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask them to teach you the god's dance", fn: () => {
       G.data.arts.push("shapeshift"); G.practice("ritual", 10, true);
       this.visitLair("They look at each other, and then they show you: the drum, the wine, a beast's skin over your shoulders, and the dance that goes on until you are not sure which of you is dancing. \"Under the full moon,\" one says. \"In the deep woods. Dionysus takes what he likes.\" (You learn the Shapeshifting Dance, a great art. Press R for the Arts. It costs Pathos and Hubris.)");
     } });
@@ -13462,16 +13465,16 @@ class WildScene extends PlayScene {
         G.pharm.taught = true; G.practice("herbalism", 15, true); const v = G.addFavor("Hecate", 1, 6);
         again(`"Every root on this island answers to me. Here: this cools, that kindles; this one sends sleep and that one sends visions; this one kills. The moon matters, and the hour, and whether your hands are clean." (Hecate ${v >= 0 ? "+" : ""}${v})${TEACH}`);
       } });
-      if (c.rel >= 1 && !c.dead) opts.push({ label: "Ask how a living man may speak with the dead", fn: () => {
+      if (c.rel >= 3 && !c.dead) opts.push({ label: "Ask how a living man may speak with the dead", fn: () => {
         c.dead = true; const v = G.addFavor("Hades", 1, 6), knew = G.data.arts.includes("speak");
         if (!knew) { G.data.arts.push("speak"); G.practice("ritual", 10, true); }
         again(`She is quiet a while. "Dig a pit a cubit each way, at the edge of things, where the dead come near. Pour for all the dead: honey and milk, then sweet wine, then water, and sprinkle white barley over it. Promise them a barren heifer when you're home, and the best of your goods on the fire. Then the blood of a black ram into the pit, and they'll come up out of the dark, crowding, to drink it. Hold them off with your bronze until the one you want has drunk. Most of them are only shadows, flitting and gibbering: they know nothing. But the seers keep their wits among the dead, some of them, by Persephone's gift. Ask one of those." (Hades ${v >= 0 ? "+" : ""}${v})${knew ? "" : "\n\n(You learn Speak with the Dead. Press R for the Arts.)"}`);
       } });
-      if (c.rel >= 2 && !G.data.arts.includes("beastspeech")) opts.push({ label: "Ask how she speaks with her beasts", fn: () => {
+      if (c.rel >= 5 && !G.data.arts.includes("beastspeech")) opts.push({ label: "Ask how she speaks with her beasts", fn: () => {
         G.data.arts.push("beastspeech"); G.practice("ritual", 10, true);
         again(`She whistles, and a wolf comes and lays its head on her knee. "They aren't so different from men: they want food, and safety, and someone to tell them they're good. Listen under the noise they make." She teaches you. (You learn Beast Speech, a great Art. Press R for the Arts.)`);
       } });
-      if (c.rel >= 4 && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask her to teach you the changing of shapes", fn: () => {
+      if (c.rel >= 7 && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask her to teach you the changing of shapes", fn: () => {
         G.data.arts.push("shapeshift"); G.practice("ritual", 10, true); const v = G.addFavor("Hecate", 1, 8);
         again(`"What I do to others, you'd do to yourself? Bolder than your friends were." She teaches you the change, and the harder thing, the way back. "Don't stay too long in a beast's skin. Some of my swine forgot they'd ever been men." (You learn Shapeshifting, a great Art. Press R for the Arts. Hecate ${v >= 0 ? "+" : ""}${v})`);
       } });
@@ -14775,12 +14778,12 @@ class WildScene extends PlayScene {
       this.melinoeTalk(`"For my mother's mother, then," she says, and the ghosts sigh. (Hecate ${v >= 0 ? "+" : ""}${v})`);
     } });
     const knows = (id: string) => G.data.arts.includes(id);
-    if (!knows("binding")) opts.push({ label: "Ask her how the dead are bound", fn: () => {
+    if (!knows("binding") && (G.favor("Hecate") >= 3 || (knows("speak") && G.favor("Hecate") >= 1))) opts.push({ label: "Ask her how the dead are bound", fn: () => {
       if (G.favor("Hecate") < 1 && !knows("speak")) { this.melinoeTalk(`"You know nothing of them yet, not even how to speak to them. Learn that first, from the keepers of graves. Or come to me with Hecate's favor."`); return; }
       G.data.arts.push("binding"); G.practice("ritual", 10, true); this.melinoeTalk(`"A willing shade is bound with honor; an unwilling one with iron and blood, and the gods below will not thank you for it." She shows you how. (You learn Soul Binding. Press R for the Arts.)`);
     } });
-    else if (!knows("raise")) opts.push({ label: "Ask her about the forbidden art", fn: () => {
-      if (G.favor("Hecate") < 3) { this.melinoeTalk(`"That? No. Not until the goddess of the crossroads knows you better." (Hecate favor 3 needed)`); return; }
+    else if (!knows("raise") && G.favor("Hecate") >= ARTS.raise.teachAt) opts.push({ label: "Ask her about the forbidden art", fn: () => {
+      if (G.favor("Hecate") < ARTS.raise.teachAt) { this.melinoeTalk(`"That? No. Not until the goddess of the crossroads knows you better." (Hecate favor 3 needed)`); return; }
       G.data.arts.push("raise"); G.practice("ritual", 10, true); this.melinoeTalk(`She is quiet a long time. "A fresh death, your own blood, and the dark of night. It serves you a day, and then it is dust, and Hades remembers. Every time, he remembers." (You learn Raise Corpse. Press R for the Arts.)`);
     } });
     u.showTalk("Melinoe", "daughter of Persephone, mistress of the wandering dead", said ?? `"Well?" says Melinoe. The dead go round.`, opts);
@@ -15215,12 +15218,12 @@ class WildScene extends PlayScene {
       again(`${pick(def.help)} At the end of it they press ${money(pay)} on you, and ${got}. (Energy −20; friendship with the household ${f.rel})`);
     } });
     // The song they sing over a failing field (music.ts), for a friend who farms.
-    if (f.kind !== "flock" && f.kind !== "bees" && !G.data.songs.includes("linos")) opts.push({ label: "Ask if they have a song for a failing field", fn: () => {
+    if (f.kind !== "flock" && f.kind !== "bees" && !G.data.songs.includes("linos") && f.rel >= 3) opts.push({ label: "Ask if they have a song for a failing field", fn: () => {
       if (f.rel < 3) { again(`"For the fields? There is one. But it isn't sung for strangers." (Friendship 3 needed; you have ${f.rel})`); return; }
       again(`The eldest stands at the edge of the furrows and sings, low and slow: the lament for Linos, the shepherd boy the dogs tore, whom the fields still mourn. "Sing it over a field that's sickening, and it remembers to live," they say. "Sing it truly and it'll call back what died in the night." They have you sing it back until you have it.\n\n${u.learnSong(melody("linos"))}`);
     } });
     // What they know, told to a friend.
-    if (f.rel >= 5 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; G.practice(f.kind === "flock" ? "husbandry" : f.kind === "herbs" ? "herbalism" : "farming", 20, true); again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
+    if (f.rel >= 7 && !f.taught) opts.push({ label: "Ask them about their work", fn: () => { f.taught = true; G.practice(f.kind === "flock" ? "husbandry" : f.kind === "herbs" ? "herbalism" : "farming", 20, true); again(this.farmTeach(f.kind, this.farmFolk[0]?.folk.female ?? true)); } });
     const head = this.farmFolk[0]?.folk;
     this.stayOptions(f, opts, again, (f.hosted === today ? 1 : 0) + Math.min(2, Math.floor(Math.max(0, f.rel) / 3)), "home", head?.name ?? "The farmer", head?.female ?? false);
     if (head) u.errandOptions({ type: "farm", id: `farm${f.seed}`, name: head.name, female: head.female, farmKey: this.key }, opts, (t) => again(t), 30, f.kind === "flock", this.key);
@@ -15280,6 +15283,7 @@ class WildScene extends PlayScene {
     const opts: { label: string; fn: () => void }[] = [];
     const again = () => this.visitHut(kind, names);
     if (hut.hosted !== today || th("kinship")) opts.push({ label: "Accept their hospitality", fn: () => {
+      if (hut.hosted !== today) hut.fires = (hut.fires ?? 0) + 1; // (another evening at their fire: hut teaching needs HUT_TRUST)
       hut.hosted = today;
       G.data.fatigue = Math.max(0, G.data.fatigue - 30); G.essence = { ...G.essenceMax };
       u.showTalk(kind.title, names, `They sit you by the fire and put bread, olives and something warm in front of you. You eat, and rest a while, and listen to them talk. (Energy +30, Essence full.)${talkLearn({ who: "the eldest of them", cook: "The one who cooked", topics: kind.id, god: kind.patron, terrain: this.rec.terrain, mod: 0, pron: "they" })}`, [{ label: "Back", fn: again }]);
@@ -15314,11 +15318,11 @@ class WildScene extends PlayScene {
   }
 
   hutSpecial(kind: typeof HUT_KINDS[number], names: string, back: () => void) {
-    const u = ui(this);
+    const u = ui(this), trusted = ((this as unknown as WildScene).rec?.hut?.fires ?? 0) >= HUT_TRUST; // (Dec 21) the secrets, only to a familiar face
     let text = "";
     switch (kind.id) {
       case "shepherd": case "goatherd":
-        if (!G.data.arts.includes("flock")) { G.data.arts.push("flock"); G.practice("ritual", 10, true); text = `"Your goats? Then you'll want Pan on your side. Out here, in the wild, where he can hear: play him the pipes, as well as you can, pour him wine, share a meal with him, and bring him flowers off the hill. Spring at noon is best. He'll keep the wolves off and the milk coming."\n\n(You learn Flock Thriving. Press R for the Arts.) They press a skin of milk on you too: ${give("Milk", 2)}.`; break; }
+        if (!G.data.arts.includes("flock") && trusted) { G.data.arts.push("flock"); G.practice("ritual", 10, true); text = `"Your goats? Then you'll want Pan on your side. Out here, in the wild, where he can hear: play him the pipes, as well as you can, pour him wine, share a meal with him, and bring him flowers off the hill. Spring at noon is best. He'll keep the wolves off and the milk coming."\n\n(You learn Flock Thriving. Press R for the Arts.) They press a skin of milk on you too: ${give("Milk", 2)}.`; break; }
         text = `They press a skin of milk on you for the road: ${give("Milk", 2)}.`; break;
       case "charcoal": text = `"Take these. Caves are dark." ${give("Torch", 2)}.`; break;
       case "horsebreeder": {
@@ -15336,7 +15340,7 @@ class WildScene extends PlayScene {
       case "fisher": text = `They share the day's catch, and a bundle of sea fennel: ${give("Meat", 1)}, ${give("SeaFennel", 2)}.`; break;
       case "hunter": G.practice("archery", 20, true); text = "He takes your bow, laughs at your grip, and fixes it. You shoot at a knot in a tree until your fingers sting. (Archery practice +20)"; break;
       case "rootcutter": {
-        if (!G.pharm.taught) {
+        if (!G.pharm.taught && trusted) {
           G.pharm.taught = true; G.practice("herbalism", 15, true); G.addFavor("Hecate", 1, 4);
           text = `She looks you over, and decides. "Sit. Every root and leaf has its powers: some heal, some purify, some bring sleep, or sight, or love. Some kill. A thing's opposite spoils it: never mix sleep with courage, or healing with poison. The moon and the hour matter. Poisons and curses at the dark of the moon, at a crossroads; sight at the full; healing as it waxes. Pull the mandrake by night, or it screams. Now go."${TEACH}`;
           break;
@@ -15347,7 +15351,7 @@ class WildScene extends PlayScene {
         break;
       }
       case "hermit": {
-        if (!G.data.arts.includes("dawn")) { G.data.arts.push("dawn"); G.practice("ritual", 10, true); text = `"Every morning for forty years I have watched him come up. Go outside before he does, face east, sip clean water and share a crust with him. Say what you like. Do it every day, and see."\n\n(You learn Dawn Renewal. Press R for the Arts.)`; break; }
+        if (!G.data.arts.includes("dawn") && trusted) { G.data.arts.push("dawn"); G.practice("ritual", 10, true); text = `"Every morning for forty years I have watched him come up. Go outside before he does, face east, sip clean water and share a crust with him. Say what you like. Do it every day, and see."\n\n(You learn Dawn Renewal. Press R for the Arts.)`; break; }
         const b = G.data.birth;
         text = b ? `He looks at you a long time. "I see this: ${(MOROS_DREAMS[b.moros[0]] ?? "a road").replace(/^You dream of /, "").replace(/\.$/, "")}. And this: ${b.hamartia[1].charAt(0).toLowerCase() + b.hamartia[1].slice(1)}" He will say no more.` : "He looks at you a long time and says nothing at all.";
         break;
@@ -16612,7 +16616,7 @@ class WildScene extends PlayScene {
         say(`${CHIRON_LESSON[id] ?? "He teaches you through the long afternoon, patiently, as he taught the heroes."}\n\n(${EX[id].name}: a lesson from Chiron. You are now at ${G.ex(id)}.)`);
       } })), { label: "Never mind", fn: back }]);
     } });
-    for (const [id, at, line] of [["beastspeech", 5, `"Every creature speaks, if you will listen as you would to a friend. Come close, quietly, bring it something sweet, and ask: never command." He shows you how, with a hare that comes out of the grass to sit by his hoof.`], ["prophecy", 7, `"Apollo taught me this, and I have taught it to few. Take up the lyre, chew the laurel, and let the god use you as you use the strings. Noon is his hour; Delphi his place."`]] as [string, number, string][])
+    for (const [id, at, line] of [["beastspeech", ARTS.beastspeech.teachAt, `"Every creature speaks, if you will listen as you would to a friend. Come close, quietly, bring it something sweet, and ask: never command." He shows you how, with a hare that comes out of the grass to sit by his hoof.`], ["prophecy", ARTS.prophecy.teachAt, `"Apollo taught me this, and I have taught it to few. Take up the lyre, chew the laurel, and let the god use you as you use the strings. Noon is his hour; Delphi his place."`]] as [string, number, string][])
       if (rel >= at && !G.data.arts.includes(id)) opts.push({ label: `Ask him to teach you ${ARTS[id].name}`, fn: () => { G.data.arts.push(id); G.practice("ritual", 10, true); say(`${line}\n\n(You learn ${ARTS[id].name}, a great art. Press R for the Arts.)`); } });
     if (rel >= 6) opts.push({ label: "Ask him about the monsters of the far lands", fn: () => {
       if (c.tellDay > today - 7) { say(`"I've told you what I know for now. Go and see it, then come back and tell me."`); return; }
@@ -21073,8 +21077,8 @@ class VillageScene extends PlayScene {
     const shop = f.age === "child" ? undefined : HOUSE_WARES[h.trade.id];
     if (shop) opts.push({ label: h.trade.id === "weaver" ? "Buy clothes" : h.trade.id === "potter" ? "Buy a jar or a pot" : "Ask about the old gear on the wall", fn: () => this.houseShop(f.name, h, shop) });
     if (f.age !== "child" && BUYERS[`house:${h.trade.id}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`house:${h.trade.id}`, f.name, h.trade.name, `"What have you got? We'll pay for what the work needs."`, f.id) });
-    if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught && teachNear(G.rel(f.id), 5)) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
-      if (G.rel(f.id) < 5) { again(`"Maybe, when I know you better." (Friendship +5 needed)`); return; }
+    if ((h.trade.id === "weaver" || h.trade.id === "basketmaker") && f.age !== "child" && !G.data.weaveTaught && teachNear(G.rel(f.id), 7)) opts.push({ label: "Ask them to show you how crowns are woven", fn: () => {
+      if (G.rel(f.id) < 7) { again(`"Maybe, when I know you better." (Friendship +7 needed)`); return; }
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
@@ -22489,7 +22493,7 @@ class UIScene extends Phaser.Scene {
       this.talkTo(v, `"Tiresias? The Tiresias, the seer of Thebes? Under your olive tree?" She laughs, delighted. "He should be dead six times over. Tell him the priestess of the village greets him, and that the gods must be very fond of your farm."\n\n(+1 with ${v.name}. Go back and tell Tiresias.)`);
     } });
     const vs = VILLAGE_SONGS[v.id];
-    if (vs && !G.data.songs.includes(vs.song)) opts.push({ label: "Ask if they know any songs", fn: () => {
+    if (vs && !G.data.songs.includes(vs.song) && rec.rel >= vs.rel) opts.push({ label: "Ask if they know any songs", fn: () => {
       if (rec.rel < vs.rel) { this.talkTo(v, `"Songs? Maybe, once I know you better." (Friendship +${vs.rel} needed)`); return; }
       this.talkTo(v, `${vs.line}\n\n${this.learnSong(melody(vs.song))}`);
     } });
@@ -22534,13 +22538,13 @@ class UIScene extends Phaser.Scene {
       G.data.arts.push("ancestors"); G.practice("ritual", 10, true);
       this.talkTo(v, `"Your own dead are glad to be asked. At your household altar, at dusk or dawn: wine poured, sweet herbs on the coals, a meal set out for them as if they'd come to dinner. Call them by name, the ones you know, and listen. They'll watch over the house a while after." (You learn Ancestral Communion. Press R for the Arts.)`);
     } });
-    if (v.id === "myrrhine" && !G.data.weaveTaught && teachNear(rec.rel, 6)) opts.push({ label: "Ask her how the crowns are woven", fn: () => {
-      if (rec.rel < 6) { this.talkTo(v, `"The god's crowns are not toys. Come to know me better." (Friendship +6 needed)`); return; }
+    if (v.id === "myrrhine" && !G.data.weaveTaught && teachNear(rec.rel, 8)) opts.push({ label: "Ask her how the crowns are woven", fn: () => {
+      if (rec.rel < 8) { this.talkTo(v, `"The god's crowns are not toys. Come to know me better." (Friendship +8 needed)`); return; }
       G.data.weaveTaught = true;
       this.talkTo(v, `"Fresh, always fresh: a plant cut yesterday has lost its god. Laurel for Apollo, olive for Athena, myrtle for Aphrodite. Speak to the plant, thank it, weave tight but don't crush it, and say aloud what it is for when you close the ring."\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (v.id === "myrrhine" && !G.pharm.taught && teachNear(rec.rel, 5)) opts.push({ label: "Ask her about healing herbs", fn: () => {
-      if (rec.rel < 5) { this.talkTo(v, `"Apollo's healing is not for idle curiosity. Come to know me better." (Friendship +5 needed)`); return; }
+    if (v.id === "myrrhine" && !G.pharm.taught && teachNear(rec.rel, 7)) opts.push({ label: "Ask her about healing herbs", fn: () => {
+      if (rec.rel < 7) { this.talkTo(v, `"Apollo's healing is not for idle curiosity. Come to know me better." (Friendship +7 needed)`); return; }
       G.pharm.taught = true; G.practice("herbalism", 15, true);
       this.talkTo(v, `"Every herb has its powers, and its hour. Yarrow and sage for wounds, at dawn or dusk, best of all in the sun; laurel for the god's sight at the full moon. The waxing moon heals; the dark of the moon is for other work, which I do not do. Gather them fresh, steep them slowly, and mean it."\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier now, and you know what the plants you know do. Make a mortar and pestle (C: 2 stone, 1 wood), hold it and press Space to brew.)`);
     } });
@@ -23199,7 +23203,7 @@ class UIScene extends Phaser.Scene {
         this.priestTalk2(god, who, `"Bring ${qty} ${ITEMS[item].name.toLowerCase()} for ${god}, to this shrine or any of the god's. It would be well received."\n\n(Your journal, J, keeps it. Reward: favor +2, up to +10, and Kleos.)`);
       } });
     }
-    if (name && role === "Hecate's wise woman" && (!G.data.arts.includes("invisibility") || !G.data.arts.includes("flight"))) opts.push({ label: "Ask her about the arts of the crossroads", fn: () => {
+    if (name && role === "Hecate's wise woman" && G.favor("Hecate") >= (G.data.arts.includes("invisibility") ? 8 : 6) && (!G.data.arts.includes("invisibility") || !G.data.arts.includes("flight"))) opts.push({ label: "Ask her about the arts of the crossroads", fn: () => {
       const id = !G.data.arts.includes("invisibility") ? "invisibility" : "flight";
       if (G.data.wiseDay === G.dayNumber) { this.priestTalk2(god, who, `"One thing a night. Come back when the moon has moved."`); return; }
       const gift = ["Honey", "Lead", "Obsidian", "Wine"].find((g) => G.count(g) > 0);
@@ -23207,12 +23211,12 @@ class UIScene extends Phaser.Scene {
       G.removeItem(gift, 1); G.data.wiseDay = G.dayNumber; G.data.arts.push(id); G.practice("ritual", 10, true);
       this.priestTalk2(god, who, id === "invisibility" ? `She takes your ${ITEMS[gift].name.toLowerCase()} and sets it at the meeting of the roads. "To go unseen: a fox's fur, a little oil, and the dark. Midnight, the dead of the moon, deep shadow. Stand still in your mind, and the light goes round you." (You learn Invisibility, a great art. Press R.)` : `She takes your ${ITEMS[gift].name.toLowerCase()}. "To ride the air: feathers, the more godly the better, oil on your feet, and a high place on a windy morning. Hermes does it; so may you, for a little while." (You learn Flight, a great art. Press R.)`);
     } });
-    if (name && role === "keeper of the graves" && (!G.data.arts.includes("speak") || !G.data.arts.includes("guide"))) opts.push({ label: "Ask about the arts of the dead", fn: () => {
+    if (name && role === "keeper of the graves" && (!G.data.arts.includes("speak") || (!G.data.arts.includes("guide") && G.favor("Hades") >= ARTS.guide.teachAt))) opts.push({ label: "Ask about the arts of the dead", fn: () => {
       if (!G.data.arts.includes("speak")) {
         G.data.arts.push("speak"); G.practice("ritual", 10, true);
         this.priestTalk2(god, who, `"The dead want to be asked, not ordered. By night, with one of them before you: asphodel, honey and milk poured, a coin for its trouble. Speak its name if you know it. Listen more than you talk." (You learn Speak with the Dead. Press R for the Arts.)`); return;
       }
-      if (G.favor("Hades") < 2) { this.priestTalk2(god, who, `"Guiding them down is harder, and Hades must know you first. Pour for him here, by night." (Hades favor 2 needed)`); return; }
+      if (G.favor("Hades") < ARTS.guide.teachAt) { this.priestTalk2(god, who, `"Guiding them down is harder, and Hades must know you first. Pour for him here, by night." (Hades favor 2 needed)`); return; }
       G.data.arts.push("guide"); G.practice("ritual", 10, true);
       this.priestTalk2(god, who, `"Some of them are lost: no one buried them, or they died too far from home. You can walk them down. A torch for the dark, an obol for the ferryman, asphodel strewn, and a burial offering. Go gently: they are afraid." (You learn Spirit Guidance. Press R for the Arts.)`);
     } });
@@ -23449,9 +23453,9 @@ class UIScene extends Phaser.Scene {
     const rel = G.rel(v.id), kn = G.data.wonders.known;
     const basic: WonderId[] = ["keen", "returning", "warding", "masterwork"], deep: WonderId[] = ["bane", "ghost", "divine"];
     const toLearn = (rel >= 10 ? [...basic, ...deep] : basic).filter((id) => !kn.includes(id));
-    if ((toLearn.length || !kn.length) && teachNear(rel, kn.length ? 10 : 7)) opts.push({ label: kn.length ? "Ask Lykos what more he knows of wonders" : "Ask Lykos about the wonder-craft", fn: () => {
-      if (rel < 7) { this.talkTo(v, `"Wonder-making? Thaumatapoiia?" He snorts. "That's not taught to every farmer who comes by for a nail. Come to know me first." (Friendship +7 needed)`); return; }
-      if (!toLearn.length) { this.talkTo(v, `"I've told you all I'll tell you, for now. The rest is between you and the Lame God." (Friendship +10 for more)`); return; }
+    if ((toLearn.length || !kn.length) && teachNear(rel, kn.length ? 11 : 9)) opts.push({ label: kn.length ? "Ask Lykos what more he knows of wonders" : "Ask Lykos about the wonder-craft", fn: () => {
+      if (rel < 9) { this.talkTo(v, `"Wonder-making? Thaumatapoiia?" He snorts. "That's not taught to every farmer who comes by for a nail. Come to know me first." (Friendship +9 needed)`); return; }
+      if (!toLearn.length) { this.talkTo(v, `"I've told you all I'll tell you, for now. The rest is between you and the Lame God." (Friendship +11 for more)`); return; }
       kn.push(...toLearn);
       const first = toLearn.includes("keen");
       this.talkTo(v, first
@@ -24030,7 +24034,7 @@ class UIScene extends Phaser.Scene {
         else { G.addFatigue(8); m.last = today; this.talkToMyth(id, `You trip over a hoof and land in the grass. The satyrs howl with laughter and won't stop. (−8 Energy) ${odds}`); }
       } });
     }
-    if (id === "satyrs" && rung >= 2 && !G.data.arts.includes("panic")) opts.push({ label: "Ask them about Pan's terror", fn: () => {
+    if (id === "satyrs" && rung >= 3 && !G.data.arts.includes("panic")) opts.push({ label: "Ask them about Pan's terror", fn: () => {
       G.data.arts.push("panic"); G.practice("ritual", 10, true);
       this.talkToMyth(id, `They go quiet, which is frightening in itself. Then ${m.name} grins. "The goat-foot's own trick! When something hunts you in the wild, be the thing that hunts. Pipes at your belt, a fistful of wild herbs, and all your fear thrown outward at once. Best at noon, far from any house. But Pan's terror goes where it likes." They all shudder happily.\n\n(You learn Wild Panic. Press R for the Arts. It costs Hubris.)`);
     } });

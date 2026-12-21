@@ -90,7 +90,7 @@ export interface Art {
 
 export const ARTS: Record<string, Art> = {
   hospitality: {
-    id: "hospitality", name: "Hospitality Blessing", patron: "Zeus", teacher: "myrrhine", teachAt: 6, kinds: ["blessing", "protection", "communication"],
+    id: "hospitality", name: "Hospitality Blessing", patron: "Zeus", teacher: "myrrhine", teachAt: 8, kinds: ["blessing", "protection", "communication"],
     requirement: "Performed at your own household hearth.",
     cost: { Kleos: 1 },
     checks: [
