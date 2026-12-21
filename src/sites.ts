@@ -276,9 +276,12 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
   const edgeD = (x: number, y: number) => { let d = 1e9; for (let i = 0, j = V.length - 1; i < V.length; j = i++) { const [ax, ay] = V[j], [bx, by] = V[i], vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy))); d = Math.min(d, Math.hypot(x - ax - vx * t, y - ay - vy * t)); } return d; };
   const SUM: [number, number] = [62, 37]; // the summit
   const lvl = (x: number, y: number) => { const d = Math.hypot((x - SUM[0]) / 1.5, y - SUM[1]); return d < 11 ? 2 : d < 21 ? 1 : 0; };
+  // (Dec 21 fix: the terraces are drawn in the same stone as the circuit (TERRACE is WALL in the game), so the roads must
+  // know the circuit by where it is, not by its tile; else the ramp stopped at the first terrace and the palace was shut.)
+  const circuit = new Set<number>();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const inn = insidePoly(x + 0.5, y + 0.5), d = edgeD(x + 0.5, y + 0.5);
-    if (inn && d < 3) set(x, y, { o: r() < ruined ? T.STONE : T.WALL, g: T.DIRT }); // the Cyclopean circuit, three blocks thick
+    if (inn && d < 3) { set(x, y, { o: r() < ruined ? T.STONE : T.WALL, g: T.DIRT }); circuit.add(y * W + x); } // the Cyclopean circuit, three blocks thick
     else if (inn) { const k = r(), L = lvl(x, y); set(x, y, { o: kept ? (k < 0.006 ? T.OLIVE : -1) : !haunted ? (k < 0.012 ? T.BRUSH : k < 0.018 ? T.OLIVE : -1) : k < 0.025 ? T.STONE : k < 0.05 ? T.BRUSH : k < 0.058 ? T.OLIVE : -1, g: L === 2 ? (r() < 0.9 ? T.LIMESTONE : T.FLAGS) : L === 1 ? (r() < 0.9 ? T.LIMESTONE : T.DIRT) : (r() < 0.1 ? T.LIMESTONE : T.DIRT) }); } // each terrace its own even ground
     else if (d < 9) { const k = r(); set(x, y, { o: d < 1.5 ? -1 : k < 0.035 ? T.STONE : k < 0.06 ? T.BOULDER : k < 0.1 ? T.BRUSH : -1, g: d < 4 ? T.DIRT : undefined }); } // the rocky fall of the hill below the walls
   }
@@ -294,7 +297,7 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
     for (let k = 1; k < pts.length; k++) {
       let [x, y] = pts[k - 1]; const [ex, ey] = pts[k], horiz = y === ey;
       for (let i = 0; i < 300; i++) {
-        for (let d = -wide; d <= wide; d++) { const [ax, ay] = horiz ? [x, y + d] : [x + d, y]; if (get(ax, ay)?.o !== T.WALL || (ay >= 70 && ay <= 76 && ax >= 27 && ax <= 31)) set(ax, ay, { o: -1, g: T.PATH }); }
+        for (let d = -wide; d <= wide; d++) { const [ax, ay] = horiz ? [x, y + d] : [x + d, y]; if (!circuit.has(ay * W + ax) || (ay >= 70 && ay <= 76 && ax >= 27 && ax <= 31)) set(ax, ay, { o: -1, g: T.PATH }); }
         if (x === ex && y === ey) break;
         if (x !== ex) x += Math.sign(ex - x); else y += Math.sign(ey - y);
       }
