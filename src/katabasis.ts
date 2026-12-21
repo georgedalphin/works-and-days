@@ -42,6 +42,8 @@ export interface KataRec {
   /** The figures' small doings: Sisyphus' stone held, a Danaid's jar mended, Tantalus' fruit picked. */
   did?: string[];
   dug?: boolean;
+  /** Where you are below (underrealm.ts): the screen, its land and name; the screens you have seen; where a shade or Hecate told you he keeps. */
+  ux?: number; uy?: number; ut?: string; uname?: string; seen?: string[]; toldAt?: string;
   /** Which cave you came down by (its key in G.data.caves). */
   cave?: string;
   /** Spoke with him (the long talk), and what he asked. */
@@ -87,7 +89,7 @@ export function makeSeek(seed: number, young: boolean, names: string[]): KataSee
 
 export interface ShadeDef { i: number; name: string; female: boolean; build: number; gait: number; bearing: number; zone: number; him?: boolean; seed: number }
 /** The crowd in the meadows: many, and too many of them like him. */
-export const CROWD = 56;
+export const CROWD = 130;
 export function crowd(seek: KataSeek, names: { men: string[]; women: string[] }): ShadeDef[] {
   const r = R(seek.seed ^ 0x5ade5), out: ShadeDef[] = [];
   for (let i = 0; i < CROWD; i++) {

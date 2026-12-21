@@ -865,7 +865,7 @@ export class GameState {
     if (this.data.scene === "Village") return `${HOME_VILLAGE}, the village · a stadion from home`;
     if (this.data.scene === "Gym") return "The gymnasion · east of the village";
     if (this.data.scene === "Cyclops") return "The Cyclops' cave";
-    if (this.data.scene === "Underworld") { const x = this.data.px / 16, y = this.data.py / 16; return `The house of Hades · ${y < 8 ? "the near shore of the Styx" : x < 16 ? "Tartarus" : x > 48 ? "Elysium" : y > 35 ? "Dis" : "the Asphodel meadows"}`; }
+    if (this.data.scene === "Underworld") { const n = this.data.kata?.uname ?? "the realm below"; return `Below · ${n[0].toUpperCase()}${n.slice(1)}`; }
     if (this.data.scene === "Labyrinth") return `The Labyrinth beneath Knossos${this.data.torchLit ? " · torchlit" : " · in darkness"}`;
     if (this.data.scene === "Cave") { const c = this.data.caves[this.data.cave.key]; if (c?.small) return `${c.small.name}${this.data.torchLit ? " · torchlit" : ""}`; if (c?.deep) return `The cave of the dead · level ${this.data.cave.level} of 3${this.data.torchLit ? " · torchlit" : " · in darkness"}`; return `A ${c?.type ?? ""} cave · level ${this.data.cave.level}${this.data.torchLit ? " · torchlit" : " · in darkness"}`; }
     const rec = this.data.screens[`${this.data.wx},${this.data.wy}`];
