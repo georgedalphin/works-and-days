@@ -46,6 +46,7 @@ async def main():
             await pg.evaluate(f"{U}.openQuests(); 0"); print("quests:", (await pg.evaluate(f"{U}.talkLast?.text||''"))[:400].replace("\n", " / ")); await pg.evaluate(f"{U}.closeTalk()")
         else:
             await pg.evaluate("G.data.kata={stage:3, seek:{name:'Dios',rel:'father',build:1,gait:0,bearing:0,zone:1,seed:12345}}; G.addItem('SopCake',3); 0")
+        print("PATHOS so far:", await pg.evaluate("G.data.currencies.Pathos + (G.data.pathosPart||0)"))
         if "cave" in which:
             await pg.evaluate("G.data.anchors.cave = G.data.anchors.cave ?? '2,0'; 0")
             # the cleft: a far rough screen (Mineral Hills, 7 out)
@@ -81,6 +82,7 @@ async def main():
             await pg.evaluate(f"{C}.throughGate()")
             await pg.wait_for_function("game.scene.isActive('Underworld') && game.scene.getScene('Underworld').player?.active", timeout=90000); await pg.wait_for_timeout(1500)
             print("in the underworld; stage", await pg.evaluate("G.data.kata.stage"))
+        print("PATHOS so far:", await pg.evaluate("G.data.currencies.Pathos + (G.data.pathosPart||0)"))
         if "cerb2" in which:
             # the other three ways past him: wrestling (one roll), a song, and his death
             C = "game.scene.getScene('Cave')"
@@ -101,6 +103,7 @@ async def main():
                 await pg.evaluate(f"(()=>{{ const c={C}; if (!c.cerb) return; c.player.setPosition(c.cerb.sprite.x, c.cerb.sprite.y+22); c.swingReady=0; c.tryStrike('sword'); }})()"); await pg.wait_for_timeout(400)
             await pg.wait_for_timeout(1500)
             print(" slain:", await pg.evaluate("G.data.kata.cerberus"), "| Hades", await pg.evaluate("G.favor('Hades')"), "|", [l for l in await pg.evaluate("window._log.slice(-8)") if "Cerberus" in l][:1])
+        print("PATHOS so far:", await pg.evaluate("G.data.currencies.Pathos + (G.data.pathosPart||0)"))
         if "under" in which:
             UW = "game.scene.getScene('Underworld')"
             if not await pg.evaluate("game.scene.isActive('Underworld')"):
@@ -159,6 +162,7 @@ async def main():
             await pg.evaluate("game.scene.getScene('Cave').climb(-1)")
             await pg.wait_for_function("game.scene.isActive('Wild') && game.scene.getScene('Wild').player?.active", timeout=90000); await pg.wait_for_timeout(1500)
             print("out: stage", await pg.evaluate("G.data.kata.stage"), "|", [l for l in await pg.evaluate("window._log.slice(-6)") if "came back" in l][:1])
+        print("PATHOS so far:", await pg.evaluate("G.data.currencies.Pathos + (G.data.pathosPart||0)"))
         if "home" in which:
             await pg.evaluate("G.data.kata.stage=Math.max(8,G.data.kata.stage); 0")
             await go(pg, "Farm", "G.data.entry=''; G.data.px=40*16+8; G.data.py=7.4*16")
@@ -167,6 +171,7 @@ async def main():
             print("dig:", (await act(pg, "Farm", "boundary stone"))[:220], "| stage", await pg.evaluate("G.data.kata.stage"), "| sickle", await pg.evaluate("G.count('FatherSickle')"), "farming", await pg.evaluate("G.ex('farming')"))
             await pg.evaluate(f"{U}.closeTalk()")
             await shot(pg, "Farm", 40 * 16 + 8, 6 * 16, "kata_horos.png", 3)
+        print("PATHOS at the end:", await pg.evaluate("G.data.currencies.Pathos + (G.data.pathosPart||0)"))
         print("ERRORS:", errs)
         await b.close()
 asyncio.run(main())

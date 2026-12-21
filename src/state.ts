@@ -1025,6 +1025,11 @@ export class GameState {
    * `great` moments of a life count whole at once; `daily` keys count once a day. Tuned so a player who seeks Pathos
    * finds one to three a week: sights at dawn and dusk, the dead fed and laid to rest, songs, talk gone very well or badly.
    */
+  /** (Dec 21, George: the road down should be heavy with Pathos) Its moments count as they are, not a tenth: halves gather into wholes. */
+  deeply(n: number, why: string) {
+    const t = (this.data.pathosPart ?? 0) + n, whole = Math.floor(t + 1e-9); this.data.pathosPart = t - whole;
+    if (whole) this.earn("Pathos", whole, why); else this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
+  }
   moved(n: number, why: string, great = false, daily?: string) {
     if (great) { this.earn("Pathos", n, why); return; }
     if (daily) { const d = (this.data.pathosDays ??= {}); if (d[daily] === this.dayNumber) return; d[daily] = this.dayNumber; }
@@ -1438,6 +1443,7 @@ export class GameState {
       const young = !!this.data.family?.parents.some((p) => !p.female);
       const k: KataRec = this.data.kata = { stage: 1, seek: makeSeek(this.data.seed ^ 0x6a7a, young, FATHER_NAMES), dreamDay: this.dayNumber };
       notes.push(dreamText(k.seek!)); this.data.lastDream = notes[notes.length - 1]; this.data.dreamDay = this.dayNumber;
+      this.data.currencies.Pathos += 1; notes.push(`+1 Pathos: ${young ? "your grandfather" : "your father"}, who could not speak.`);
     } else
     // Dreams, about one night in five. Some circle your hidden doom; a god who knows you well may stand by your bed.
     if (!collapsed && Math.random() < 0.4) {

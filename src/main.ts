@@ -1399,7 +1399,7 @@ function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
   s.qty--; if (s.qty <= 0) G.data.slots[i] = null; G.data.ateAt = G.absHour;
-  if (DEAD_FOOD.has(id)) { const k = (G.data.kata ??= { stage: 4 }); k.bound = id; G.note("deadfood"); G.addFatigue(-100); G.say("Sweeter than anything you have ever eaten. And as you swallow you feel the ground of this place take hold of your feet, the way a field holds a stone. You have eaten the food of the dead: Charon will not carry you back. (Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.)"); return; }
+  if (DEAD_FOOD.has(id)) { const k = (G.data.kata ??= { stage: 4 }); k.bound = id; G.note("deadfood"); G.deeply(1, "the food of the dead"); G.addFatigue(-100); G.say("Sweeter than anything you have ever eaten. And as you swallow you feel the ground of this place take hold of your feet, the way a field holds a stone. You have eaten the food of the dead: Charon will not carry you back. (Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.)"); return; }
   /* Food is for strength (two good meals see you through a day's work); a few dishes also mend, a little (MEND_DISH). */
   const plain = ["Bread", "Cheese", "Maza", "meal_plain", "dish_rations", "dish_roadbread"].includes(id), energy = plain ? 15 + 5 * q : 22 + 8 * q;
   const v0 = G.data.vitality; if (MEND_DISH[id]) G.heal(MEND_DISH[id] + (q - 1));
@@ -10709,7 +10709,7 @@ class FarmScene extends PlayScene {
       ui(this).showTalk("The boundary stone", `what ${rel} kept back`, `An arm's length down, on your side, the blade strikes a pot. You dig round it with your hands: a jar sealed with pitch, and in it silver, a hundred and sixty drachmas in a leather bag, and, wrapped in oiled wool, the old bronze sickle you remember in his hand.
 
 Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("FatherSickle", 1)}; Perses' half kept for him)${b}\n\nYou pour a little wine on the stone before you go in.`, [{ label: "Go on", fn: () => ui(this).closeTalk() }]);
-      G.moved(1, `what ${rel} left you`, true);
+      G.deeply(2, `what ${rel} left you`);
       return;
     }
     if (G.count("Wine") && (G.data.divine.day as Record<string, number>).horos !== G.dayNumber) { (G.data.divine.day as Record<string, number>).horos = G.dayNumber; G.removeItem("Wine", 1); const v = G.addFavor("Hades", 1, 4); G.say(`You pour a little wine on the boundary stone, for ${rel}, as he asked. (${favorNow("Hades", v)})`); return; }
@@ -14555,6 +14555,7 @@ class WildScene extends PlayScene {
   enterDeep() {
     if (this.leaving) return;
     const key = `${this.key}:deep`;
+    if (!G.data.caves[key]) G.deeply(1, "the first step down into the dark");
     G.data.caves[key] ??= { type: "chthonic", boss: "slain", hoard: true, mined: {}, deep: { out: [DEEP_AT.x * TILE + 8, DEEP_AT.y * TILE + 30] } };
     G.data.torchLit = lightBurning();
     if (!heldLight() && !flameCarried()) G.say("No daylight reaches far down there. You'll want a torch (T lights one you hold).");
@@ -14574,7 +14575,7 @@ class WildScene extends PlayScene {
       if (tried) { G.say("It will not come tonight. Another night."); return; }
       (G.data.divine.day as Record<string, number>).bough = G.dayNumber;
       const roll = d12(), need = (G.data.aretai.Kardia ?? 3) + 2 + (G.favor("Hecate") >= 3 ? 2 : 0) + (G.favor("Hades") >= 3 ? 1 : 0);
-      if (roll <= need) { k.bough = true; img.setTint(0x9aa088).setFrame(0); G.say(`Among the dark leaves one branch is gold, leaf and twig, and it chimes when the wind moves it. You put your hand to it, and it comes away as if it wanted to: it is meant for you. (${give("GoldenBough", 1)}; Kardia d12 ${roll}, needed 1–${need})`); G.moved(0.5, "the golden bough"); }
+      if (roll <= need) { k.bough = true; img.setTint(0x9aa088).setFrame(0); G.say(`Among the dark leaves one branch is gold, leaf and twig, and it chimes when the wind moves it. You put your hand to it, and it comes away as if it wanted to: it is meant for you. (${give("GoldenBough", 1)}; Kardia d12 ${roll}, needed 1–${need})`); G.deeply(1, "the golden bough, given to you"); }
       else G.say(`You take hold of the golden branch and pull, and it will not come, and no blade would cut it: it comes only to those the Fates allow, and only when they allow. Another night. (Kardia d12 ${roll}, needed 1–${need})`);
     } });
     if (night && !k.bough) G.say("Somewhere among the trees something glints, gold, in the dark.");
@@ -20350,7 +20351,7 @@ class CaveScene extends PlayScene {
       const e = errandOn();
       if (e && e.kind === "rescue" && e.state === "found") { e.state = "rescued"; G.note("rescue"); this.time.delayedCall(900, () => G.say(`${e.person!.name} comes up into the daylight behind you, blinking and laughing. "Air! Sky! I'll go straight home, ${e.from.name} will be out of ${e.from.female ? "her" : "his"} mind. Come and see us." (Tell ${e.from.type === "road" ? "the traveler at the inn" : e.from.name}.)`)); }
       if (this.rec.small) { G.data.entry = ""; [G.data.px, G.data.py] = this.rec.small.out; }
-      else if (this.rec.deep) { G.data.entry = ""; [G.data.px, G.data.py] = this.rec.deep.out; const k = G.data.kata; if (k && k.stage === 7) { k.stage = 8; G.earn("Kleos", 4, "you went down to the dead and came back"); G.moved(1, "the road back from the dead", true); G.say(`Daylight, or starlight: air that moves. You came back. Not many do. ${k.spoke ? `Now home, to the boundary stone, as ${k.seek?.rel === "grandfather" ? "your grandfather" : "your father"} told you.` : ""}`); } }
+      else if (this.rec.deep) { G.data.entry = ""; [G.data.px, G.data.py] = this.rec.deep.out; const k = G.data.kata; if (k && k.stage === 7) { k.stage = 8; G.earn("Kleos", 4, "you went down to the dead and came back"); G.deeply(2, "the road back from the dead"); G.say(`Daylight, or starlight: air that moves. You came back. Not many do. ${k.spoke ? `Now home, to the boundary stone, as ${k.seek?.rel === "grandfather" ? "your grandfather" : "your father"} told you.` : ""}`); } }
       else G.data.entry = "C";
       G.data.scene = "Wild"; G.data.torchLit = false; this.goTo("Wild"); return;
     }
@@ -20574,7 +20575,7 @@ class CaveScene extends PlayScene {
     }
     const opts: { label: string; fn: () => void }[] = [];
     const lunge = () => { u.closeTalk(); if (this.cerb && this.cerb.state !== "dead") this.struck(this.cerb); };
-    const sleepOne = (how: "sopped" | "sung") => { k.heads = (k.heads ?? 0) + 1; if (k.heads >= 3) { k.cerberus = how; this.cerbLook(); G.note("cerberus"); G.earn("Kleos", 1, "you put Cerberus to sleep"); } };
+    const sleepOne = (how: "sopped" | "sung") => { k.heads = (k.heads ?? 0) + 1; if (k.heads >= 3) { k.cerberus = how; this.cerbLook(); G.note("cerberus"); if (!k.did?.includes("pastCerb")) { (k.did ??= []).push("pastCerb"); G.deeply(1, "the hound of Hades, asleep"); } G.earn("Kleos", 1, "you put Cerberus to sleep"); } };
     const left = () => (k.heads ?? 0) >= 3 ? "\n\nThe last head sinks. All three are asleep." : ` ${3 - (k.heads ?? 0)} still awake.`;
     if (G.count("SopCake")) opts.push({ label: `Throw a poppy honey-cake to a waking head (Metis; you have ${G.count("SopCake")})`, fn: () => {
       G.removeItem("SopCake", 1);
@@ -20600,7 +20601,7 @@ class CaveScene extends PlayScene {
       const pelt = Object.values(G.data.worn ?? {}).includes("NemeanPelt");
       u.contest({ kind: "wrestle", title: "Cerberus", sub: "at the gate of the dead", foes: [{ name: "Cerberus", lv: pelt ? 9 : 11 }], crowd: 0, stakes: `Three heads, and the weight of a bull. Throw him and he is yours to pass, now and after.${pelt ? " The lion's pelt on your back: his teeth will not go through it." : ""}` }, (r) => {
         if (!r) { this.cerbTalk("You think better of it."); return; }
-        if (r.win) { k.cerberus = "wrestled"; this.cerbLook(); G.note("cerberus"); G.earn("Kleos", 3, "you wrestled Cerberus"); G.addFavor("Hades", 1); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nYou have him down, your arms round all three necks, and you hold him till the snakes of his mane go slack and he whines. When you let him up he lies down by the gate and watches you, and does not stop you. He'll know you, after this.`, [{ label: "Go on", fn: () => u.closeTalk() }]); }
+        if (r.win) { k.cerberus = "wrestled"; this.cerbLook(); G.note("cerberus"); G.deeply(1, "Cerberus, beaten, whining under your arms"); G.earn("Kleos", 3, "you wrestled Cerberus"); G.addFavor("Hades", 1); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nYou have him down, your arms round all three necks, and you hold him till the snakes of his mane go slack and he whines. When you let him up he lies down by the gate and watches you, and does not stop you. He'll know you, after this.`, [{ label: "Go on", fn: () => u.closeTalk() }]); }
         else { G.data.vitality = Math.max(1, G.data.vitality - (pelt ? 3 : 6)); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nHe throws you off like a dog shakes off water, and a head gets its teeth in you before you roll clear. (−${pelt ? 3 : 6} Vitality)`, [{ label: "Back away", fn: () => u.closeTalk() }]); }
       });
     } });
@@ -20901,7 +20902,7 @@ class UnderworldScene extends PlayScene {
     this.setupShore(); this.setupMeadows(); this.setupTartarus(); this.setupElysium(); this.setupDis();
     for (const g of this.solids) this.physics.add.collider(this.player, g);
     this.cameras.main.fadeIn(500);
-    if (!(k.met ?? []).includes("arrived")) { (k.met ??= []).push("arrived"); G.note("katabasis"); this.time.delayedCall(600, () => G.say("Down the last steps, and out onto grey sand, under no sky at all. A wide black river slides by without a sound. On this shore the dead sit waiting, and out on the water a boat is coming, poled by a hooded old man. No sun here: no hour passes while you are below.")); }
+    if (!(k.met ?? []).includes("arrived")) { (k.met ??= []).push("arrived"); G.note("katabasis"); G.deeply(1, "the shore of the dead"); this.time.delayedCall(600, () => G.say("Down the last steps, and out onto grey sand, under no sky at all. A wide black river slides by without a sound. On this shore the dead sit waiting, and out on the water a boat is coming, poled by a hooded old man. No sun here: no hour passes while you are below.")); }
   }
   solids: Phaser.Physics.Arcade.StaticGroup[] = [];
   put(key: string, tx: number, ty: number, solid?: [number, number], frames = 1, ms = 400, seq?: number[]) {
@@ -20935,7 +20936,7 @@ class UnderworldScene extends PlayScene {
   }
   charon(said?: string) {
     const k = this.k, opts: { label: string; fn: () => void }[] = [];
-    const go = (how: string) => { k.across = true; k.stage = Math.max(k.stage, 5); this.cross(true, how); };
+    const go = (how: string) => { if (!k.did?.includes("styx")) { (k.did ??= []).push("styx"); G.deeply(1, "the black water of the Styx"); } k.across = true; k.stage = Math.max(k.stage, 5); this.cross(true, how); };
     if (G.count("GoldenBough")) opts.push({ label: "Show him the golden bough", fn: () => go("He looks a long time at the gold branch in your hand, and says nothing, and holds the boat steady for you. It is a long time since he saw one. The boat sinks low under you: it was made for the weightless.") });
     if (G.favor("Hades") >= 8) opts.push({ label: "Speak the name of the lord of the dead, as one he knows", fn: () => go("\"So he knows you, does he.\" He spits in the river. \"Get in.\"") });
     const inst = G.selectedItem && INSTRUMENTS[G.selectedItem.id] ? INSTRUMENTS[G.selectedItem.id] : undefined, song = ["lament", "lullaby", "nightingale"].find((id) => G.data.songs.includes(id));
@@ -20980,7 +20981,7 @@ class UnderworldScene extends PlayScene {
     const k = this.k, id = `obol${i}`, words = ["\"No one buried me. I fell in the mountains, and the snow came.\"", "\"My sons were going to bury me. Something must have happened to them.\"", "\"A hundred years on this sand, he says. Has it been a hundred years?\"", "\"I had a coin for him. They took it off me when I drowned. The fish, I suppose.\""][i % 4];
     const opts: { label: string; fn: () => void }[] = [];
     if (!(k.did ?? []).includes(id) && G.data.silver >= 1) opts.push({ label: "Give the shade an obol for the ferryman (1 silver)", fn: () => {
-      this.mark(id); G.data.silver -= 1; const v = G.addFavor("Hades", 1, 6); G.moved(0.4, "an obol for one of the unburied");
+      this.mark(id); G.data.silver -= 1; const v = G.addFavor("Hades", 1, 6); G.deeply(0.5, "an obol for one of the unburied");
       this.talk("A waiting shade", "one of the unburied", `It takes the coin in its mouth, as the dead carry it, and goes down to the water, and Charon, grumbling, takes it on board. (${favorNow("Hades", v)})`);
     } });
     opts.push({ label: "Go on", fn: () => ui(this).closeTalk() });
@@ -21042,7 +21043,7 @@ class UnderworldScene extends PlayScene {
     const k = this.k, seek = k.seek!, d = sh.d; sh.drank = true;
     const drank = `It stoops to the ${what} on the ground and drinks, and color comes into it, a little, and a face.`;
     if (d.him) { this.father(true, drank); return; }
-    k.wrong = (k.wrong ?? 0) + 1;
+    k.wrong = (k.wrong ?? 0) + 1; G.deeply(0.5, `a stranger's shade, ${d.name}`);
     const r = Math.random(), opts: { label: string; fn: () => void }[] = [];
     let line: string;
     const ms = (k.messages ??= []), to = Object.keys(MESSAGE_FROM).find((v) => !ms.some((m) => m.to === v));
@@ -21056,12 +21057,12 @@ class UnderworldScene extends PlayScene {
   father(first: boolean, drank = "") {
     const k = this.k, seek = k.seek!, rel = seek.rel, u = ui(this), back = () => this.father(false);
     const opts: { label: string; fn: () => void }[] = [];
-    if (!k.did?.includes("f_ask")) opts.push({ label: "Ask what he was trying to tell you", fn: () => { this.mark("f_ask"); u.showTalk(seek.name, `your ${rel}`, `"The boundary stone. When I divided the land between you and your brother, I knew Perses: I knew what he'd do with his half. So I kept a jar back from him, and from you, because you'd have given him half the day he asked. Under the boundary stone, an arm's length down, on your side. Half of it is his. When he comes home, and he will, if anyone goes and gets him: give him his half."`, [{ label: "Go on", fn: back }]); } });
-    if (!k.did?.includes("f_farm")) opts.push({ label: "Tell him about the farm", fn: () => { this.mark("f_farm"); G.moved(0.5, `telling your ${rel} about the farm`); u.showTalk(seek.name, `your ${rel}`, `You tell him about the land: what you sowed, what came up, the goats, the well. He listens with his whole face, and asks after the old olive by the gate as if it were a person.\n\n"Good," he says. "Good. You do it better than I did. Don't tell your mother I said so."`, [{ label: "Go on", fn: back }]); } });
-    if (!k.did?.includes("f_come")) opts.push({ label: "Ask him to come back up with you", fn: () => { this.mark("f_come"); u.showTalk(seek.name, `your ${rel}`, `He shakes his head. "And be what, up there? A smell of earth in the house? Orpheus tried it, and look. No. My bones are in the ground where they ought to be. Pour for me at the boundary stone sometimes. That's all the dead want: to be remembered at the right time, and then left alone."`, [{ label: "Go on", fn: back }]); } });
-    if (G.data.perses && !k.did?.includes("f_perses")) opts.push({ label: "Tell him about Perses", fn: () => { this.mark("f_perses"); u.showTalk(seek.name, `your ${rel}`, `${(G.data.perses?.step ?? 0) >= 3 ? `"Home? You brought him home?" Something like color comes into his face. "Then I can stop worrying. Even down here, I worried."` : `"In trouble. Of course in trouble." He closes his eyes. "Go and get him. Not for his sake. For yours: you'd never forgive yourself."`}`, [{ label: "Go on", fn: back }]); } });
+    if (!k.did?.includes("f_ask")) opts.push({ label: "Ask what he was trying to tell you", fn: () => { this.mark("f_ask"); G.deeply(1, `what your ${rel} kept back, and why`); u.showTalk(seek.name, `your ${rel}`, `"The boundary stone. When I divided the land between you and your brother, I knew Perses: I knew what he'd do with his half. So I kept a jar back from him, and from you, because you'd have given him half the day he asked. Under the boundary stone, an arm's length down, on your side. Half of it is his. When he comes home, and he will, if anyone goes and gets him: give him his half."`, [{ label: "Go on", fn: back }]); } });
+    if (!k.did?.includes("f_farm")) opts.push({ label: "Tell him about the farm", fn: () => { this.mark("f_farm"); G.deeply(1, `telling your ${rel} about the farm`); u.showTalk(seek.name, `your ${rel}`, `You tell him about the land: what you sowed, what came up, the goats, the well. He listens with his whole face, and asks after the old olive by the gate as if it were a person.\n\n"Good," he says. "Good. You do it better than I did. Don't tell your mother I said so."`, [{ label: "Go on", fn: back }]); } });
+    if (!k.did?.includes("f_come")) opts.push({ label: "Ask him to come back up with you", fn: () => { this.mark("f_come"); G.deeply(1, `your ${rel}, who will not come home`); u.showTalk(seek.name, `your ${rel}`, `He shakes his head. "And be what, up there? A smell of earth in the house? Orpheus tried it, and look. No. My bones are in the ground where they ought to be. Pour for me at the boundary stone sometimes. That's all the dead want: to be remembered at the right time, and then left alone."`, [{ label: "Go on", fn: back }]); } });
+    if (G.data.perses && !k.did?.includes("f_perses")) opts.push({ label: "Tell him about Perses", fn: () => { this.mark("f_perses"); G.deeply(1, `your ${rel}, asking after Perses`); u.showTalk(seek.name, `your ${rel}`, `${(G.data.perses?.step ?? 0) >= 3 ? `"Home? You brought him home?" Something like color comes into his face. "Then I can stop worrying. Even down here, I worried."` : `"In trouble. Of course in trouble." He closes his eyes. "Go and get him. Not for his sake. For yours: you'd never forgive yourself."`}`, [{ label: "Go on", fn: back }]); } });
     opts.push({ label: k.spoke ? "Go" : "Say goodbye", fn: () => {
-      if (!k.spoke) { k.spoke = true; k.stage = Math.max(k.stage, 6); G.moved(1, `you found your ${rel} among the dead`, true); const v = G.addFavor("Hades", 1, 8); G.note("katabasis"); G.say(`He goes back into the asphodel, and you lose him among the others before you have finished looking. (${favorNow("Hades", v)}) Now: to Dis, and Hades' leave to go home.`); }
+      if (!k.spoke) { k.spoke = true; k.stage = Math.max(k.stage, 6); G.deeply(3, `you found your ${rel} among the dead, and said goodbye`); const v = G.addFavor("Hades", 1, 8); G.note("katabasis"); G.say(`He goes back into the asphodel, and you lose him among the others before you have finished looking. (${favorNow("Hades", v)}) Now: to Dis, and Hades' leave to go home.`); }
       const sh = this.shades.find((s) => s.d.him); sh?.s.setTexture("fathershade").setAlpha(0.85);
       u.closeTalk();
     } });
@@ -21070,7 +21071,7 @@ class UnderworldScene extends PlayScene {
   lethe() {
     this.talk("The pool of Lethe", "the water of forgetting", "Still grey water, under the white cypress. The shades come and drink here, and forget the sun. Your mouth is dry as dust; you have been walking a long time.", [
       { label: "Drink (it would ease your weariness)", fn: () => {
-        G.data.fatigue = 0; const known = Object.keys(G.data.lore.facts).filter((id) => G.knownFacts(id).length > 1); let n = 0;
+        G.deeply(1, "the water of forgetting"); G.data.fatigue = 0; const known = Object.keys(G.data.lore.facts).filter((id) => G.knownFacts(id).length > 1); let n = 0;
         for (let i = 0; i < 3 && known.length; i++) { const id = known.splice(Math.floor(Math.random() * known.length), 1)[0]; G.forgetFact(id); n++; }
         this.talk("The pool of Lethe", "the water of forgetting", `Cold and sweet. The weariness goes out of you, and something else goes with it, you're not sure what. (Energy full; ${n} things you knew are gone)`);
       } },
@@ -21114,7 +21115,7 @@ class UnderworldScene extends PlayScene {
     const S = SINNERS[id], k = this.k, opts: { label: string; fn: () => void }[] = [], back = (t: string) => this.talk(S.name, S.sub, t);
     if (!(k.met ??= []).includes(id)) k.met.push(id);
     if (id === "sisyphus" && !(k.did ?? []).includes("sisyphus")) opts.push({ label: "Hold the stone for him (Kratos)", fn: () => {
-      this.mark("sisyphus"); const roll = d12(), need = (G.data.aretai.Kratos ?? 3) - 1;
+      this.mark("sisyphus"); G.deeply(1, "the weight of Sisyphus' stone"); const roll = d12(), need = (G.data.aretai.Kratos ?? 3) - 1;
       if (roll <= need) { G.practice("heavy", 6); back(`You set your shoulder to it beside his, and the weight of it is not a stone's weight: it is the weight of a sentence. You hold it. He sits on the slope, breathing. Then he stands, and takes it back, and grins. "You see? A trick or two still. Even here." Then it turns under both your hands and goes down. (Kratos d12 ${roll}, needed 1–${need})`); }
       else { G.data.vitality = Math.max(1, G.data.vitality - 4); back(`You get your shoulder under it, and it rolls over you like a cart, and on down the hill. He is already walking down after it, laughing. (Kratos d12 ${roll}, needed 1–${need}; −4 Vitality)`); }
     } });
@@ -21122,13 +21123,13 @@ class UnderworldScene extends PlayScene {
       if (!(k.did ?? []).includes("tantalus")) opts.push({ label: "Reach up and pick him a pear", fn: () => {
         this.mark("tantalus"); back(`The branch doesn't lift away from you: you're not him. The pear comes off in your hand, heavy and gold and smelling of every summer you remember. (${give("TantalusPear", 1)})\n\n"Give it to me. Give it here."`);
       } });
-      if (G.count("TantalusPear")) opts.push({ label: "Put the pear to his lips", fn: () => { G.removeItem("TantalusPear", 1); G.moved(0.3, "pity for Tantalus"); back("You hold it to his mouth. It goes to dust against his teeth, and the dust blows away. He doesn't even weep. He's used to it."); } });
+      if (G.count("TantalusPear")) opts.push({ label: "Put the pear to his lips", fn: () => { G.removeItem("TantalusPear", 1); G.deeply(1, "the pear turning to dust at Tantalus' lips"); back("You hold it to his mouth. It goes to dust against his teeth, and the dust blows away. He doesn't even weep. He's used to it."); } });
     }
     if (id === "danaids" && G.count("Clay") && !(k.did ?? []).includes("danaids")) opts.push({ label: "Stop the crack in the jar with clay", fn: () => {
-      this.mark("danaids"); G.removeItem("Clay", 1); G.moved(0.5, "mending the Danaids' jar");
+      this.mark("danaids"); G.removeItem("Clay", 1); G.deeply(1, "the Danaids' jar, full for a moment");
       back("You work the clay into the crack and smooth it, and for a moment the water stands in the jar, and all fifty of them stop and look at it. Then it seeps through the clay and runs out again. One of them touches your hand as she goes back to the spring. \"Thank you. It was nice, to see it full.\"");
     } });
-    if (id === "ixion" && !(k.did ?? []).includes("ixion")) opts.push({ label: "Look at the ground, as he tells you", fn: () => { this.mark("ixion"); const v = G.addFavor("Hera", 1, 6); back(`You look at the ground, and keep looking, until the screaming is behind you. (${favorNow("Hera", v)})`); } });
+    if (id === "ixion" && !(k.did ?? []).includes("ixion")) opts.push({ label: "Look at the ground, as he tells you", fn: () => { this.mark("ixion"); G.deeply(0.5, "Ixion on his wheel"); const v = G.addFavor("Hera", 1, 6); back(`You look at the ground, and keep looking, until the screaming is behind you. (${favorNow("Hera", v)})`); } });
     opts.push({ label: "Go on", fn: () => ui(this).closeTalk() });
     this.talk(S.name, S.sub, S.text, opts);
   }
@@ -21145,7 +21146,7 @@ class UnderworldScene extends PlayScene {
     this.target(58, 26, "Kadmos and Harmonia", () => {
       const first = this.mark("kadmos");
       this.talk("Kadmos and Harmonia", "the founder of Thebes, and Ares' daughter", "They sit together under an apple tree, holding hands, very old and very happy. \"I sowed a dragon's teeth once,\" Kadmos says, \"and armed men came up out of the furrows, and killed each other, all but five. Those five built Thebes with me. The gods give you strange seed. Sow it anyway.\" Harmonia laughs at him. \"He tells everyone that.\"");
-      if (first) G.moved(0.3, "the old lovers in Elysium");
+      if (first) G.deeply(1, "the old lovers in Elysium");
     });
     for (const [x, y] of [[52, 34], [56, 33], [60, 35], [54, 17]]) { this.put("elytree", x, y, [6, 4]); this.target(x, y + 1, "Pick an apple of Elysium", () => this.talk("An apple tree of Elysium", "the fruit of the blessed dead", "Golden apples, and the smell of them goes right through you. You're so hungry. You've been walking for what feels like days.", [
       { label: "Pick one", fn: () => { G.say(`It comes off in your hand. (${give("ElysianApple", 1)}) Eat it, and you stay.`); ui(this).closeTalk(); } },
@@ -21153,7 +21154,7 @@ class UnderworldScene extends PlayScene {
     this.target(UWR.mnemosyne.x, UWR.mnemosyne.y + 2, "The spring of Mnemosyne", () => this.talk("The spring of Mnemosyne", "the water of memory", "Cold clear water coming up out of white stone. The initiates are taught to say, when they come here: \"I am a child of Earth and starry Heaven; give me to drink of the water of Memory.\"", [
       { label: "Say it, and drink", fn: () => {
         if (!this.mark("mnemosyne")) { this.talk("The spring of Mnemosyne", "the water of memory", "You drink again. It is only water now: memory comes once."); return; }
-        const ids = Object.keys(LORE).filter((id) => G.lore(id) >= 1 && G.lore(id) < 3); let n = 0;
+        G.deeply(1, "the water of memory"); const ids = Object.keys(LORE).filter((id) => G.lore(id) >= 1 && G.lore(id) < 3); let n = 0;
         for (let i = 0; i < 4 && ids.length; i++) { const id = ids.splice(Math.floor(Math.random() * ids.length), 1)[0]; if (G.learnFact(id, 3)) n++; }
         this.talk("The spring of Mnemosyne", "the water of memory", `It is so cold it hurts your teeth, and then everything you ever half knew comes clear, like a field when the mist burns off. (${n} things you knew a little, you know better now)`);
       } }, { label: "Leave it", fn: () => ui(this).closeTalk() }]));
@@ -21184,7 +21185,7 @@ class UnderworldScene extends PlayScene {
   }
   /** Eating the food of the dead: you belong to them now. */
   bind(id: string, words: string) {
-    const k = this.k; k.bound = id; G.note("deadfood");
+    const k = this.k; k.bound = id; G.note("deadfood"); G.deeply(1, "the food of the dead");
     this.talk("Bound", "the food of the dead", `${words}\n\nYou have eaten the food of the dead. Charon will not carry you back. Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.`);
   }
   aiakos() {
@@ -21209,7 +21210,7 @@ class UnderworldScene extends PlayScene {
       if (k.cerberus === "slain" && !k.did?.includes("hadesNo")) opts.push({ label: "Ask Hades for leave to go back to the living", fn: () => { this.mark("hadesNo"); back("Hades looks at you, and the hall gets colder. \"You killed my hound. He was old when Zeus was young. You will stay, and keep the gate yourself, until I find another.\"\n\nPersephone puts her hand on his arm. She says nothing, yet."); } });
       else if (k.cerberus !== "slain") opts.push({ label: "Ask Hades for leave to go back to the living", fn: () => {
         if (!k.spoke) { back(`"You came for someone." His voice is low as a landslide far off. "Find ${seek?.rel === "grandfather" ? "your grandfather" : "your father"} first. Then ask me."`); return; }
-        k.leave = true; k.stage = Math.max(k.stage, 7); const v = G.addFavor("Hades", 1, 10);
+        k.leave = true; k.stage = Math.max(k.stage, 7); G.deeply(1, "Hades' leave to go home"); const v = G.addFavor("Hades", 1, 10);
         back(`He looks at you for a long time. "You found him. And you did not try to steal him back, like the singer did. Good." He lifts two fingers. "Go. Charon will carry you; my hound will let you by. And do not come back until you come to stay." (${favorNow("Hades", v)})`);
       } });
       if (k.cerberus === "slain" && k.did?.includes("hadesNo")) opts.push({ label: "Kneel to Persephone, and ask her to speak for you (Logos)", fn: () => {
@@ -21220,7 +21221,7 @@ class UnderworldScene extends PlayScene {
       } });
     }
     if (k.bound && G.count("Narcissus")) opts.push({ label: "Give Persephone a narcissus from the upper air, and ask her to undo the binding", fn: () => {
-      G.removeItem("Narcissus", 1); k.bound = ""; const v = G.addFavor("Demeter", 1, 8);
+      G.removeItem("Narcissus", 1); k.bound = ""; G.deeply(1, "the narcissus in Persephone's hands"); const v = G.addFavor("Demeter", 1, 8);
       back(`She takes the narcissus and holds it to her face a long time, and she is a girl in a meadow in Sicily again, reaching for a flower, before the ground opened. "This was the flower," she says. "You knew that." She touches your mouth. "There. Go home." (You are free of the food of the dead; ${favorNow("Demeter", v)})`);
     } });
     if (!k.did?.includes("seeds")) opts.push({ label: "Persephone holds out a split pomegranate", fn: () => {
@@ -21229,7 +21230,7 @@ class UnderworldScene extends PlayScene {
         { label: "Eat from her hand", fn: () => this.bind("DeadSeeds", "The seeds burst sweet and sour on your tongue. She watches you, and doesn't smile. \"Now you know,\" she says, \"what it was like.\"") },
         { label: "Thank her, and refuse (Logos)", fn: () => { const roll = d12(), need = (G.data.aretai.Logos ?? 3) + 2 - wk(); if (roll <= need) back(`"You're kind. But I want to see my fields again." She lowers the fruit. "Clever. They warned you." She almost smiles. (Logos d12 ${roll}, needed 1–${need})`); else { const v = G.addFavor("Demeter", -1); back(`You refuse too quickly, and she hears the fear in it, and her face shuts like a door. (Logos d12 ${roll}, needed 1–${need}; ${favorNow("Demeter", v)})`); } } }]);
     } });
-    if (!k.did?.includes("mother")) opts.push({ label: "Ask Persephone about her mother", fn: () => { this.mark("mother"); const v = G.addFavor("Demeter", 1, 8); back(`"She makes the world grieve, every winter, for me. Every spring she makes it glad." Persephone looks at her hands. "Tell her, if you see her at the harvest: I'm well. I'm a queen. I'd still rather be in the barley." (${favorNow("Demeter", v)})`); } });
+    if (!k.did?.includes("mother")) opts.push({ label: "Ask Persephone about her mother", fn: () => { this.mark("mother"); G.deeply(1, "Persephone, who would rather be in the barley"); const v = G.addFavor("Demeter", 1, 8); back(`"She makes the world grieve, every winter, for me. Every spring she makes it glad." Persephone looks at her hands. "Tell her, if you see her at the harvest: I'm well. I'm a queen. I'd still rather be in the barley." (${favorNow("Demeter", v)})`); } });
     opts.push({ label: "Withdraw", fn: () => u.closeTalk() });
     this.talk("Hades and Persephone", "in the house of Dis", said ?? `Two thrones in a hall without windows. On one, Hades, dark-bearded, with a staff of two prongs; on the other, Persephone, pale, a crown of leaves on her hair, a pomegranate in her lap. The dead stand along the walls like pillars.\n\n"A living one," Hades says. "In my house. It has been a long time."${k.bound ? "\n\nPersephone's eyes go to your mouth. She knows you ate." : ""}`, opts);
   }
@@ -21242,6 +21243,20 @@ class UnderworldScene extends PlayScene {
     this.player.setPosition(32 * TILE + 8, (k.across ? 15.6 : 4) * TILE); this.cameras.main.flash(400, 20, 0, 0);
     for (const a of this.animals) if (a.state === "charge" || a.state === "recoil") a.settle?.();
     G.say("Everything goes dark, and then grey. You come to on the bank of the Styx, among the dead, who watch you without curiosity. (Vitality half)");
+  }
+  sightT = 1;
+  /** The first sight of each country of the dead stays with you. */
+  firstSight() {
+    const k = this.k, x = this.player.x / TILE, y = this.player.y / TILE, met = (k.met ??= []);
+    const where = y < 14 ? "" : x < 14 ? "tartarus" : x > 48 ? "elysium" : y > 36 ? "dis" : "asphodel";
+    if (!where || met.includes(where)) return; met.push(where);
+    const W: Record<string, [string, string]> = {
+      asphodel: ["the Asphodel meadows, and all the dead", "The meadows go on and on, grey-green and white with asphodel, and everywhere the shades, thousands of them, drifting, with nothing to do and nowhere to be. Somewhere among them is the one you came for."],
+      tartarus: ["Tartarus", "Across the river of fire the ground is cracked and red, and the air is full of the sound of work that never ends: a stone grinding up a slope, water running out of a jar, a wheel turning, and screaming."],
+      elysium: ["Elysium", "Through the gap in the hedge: grass, and sun from nowhere, and flowers, and people sitting under trees talking quietly, as if they had all the time there is. They have."],
+      dis: ["the house of Hades", "Black walls, higher than any citadel's, and a gate of black stone. Inside it the lord of the dead and his queen sit and wait for everyone, sooner or later."],
+    };
+    G.say(W[where][1]); G.deeply(1, W[where][0]);
   }
   mapKey() { return "underworld"; }
   openGround(x: number, y: number) { return !uwSolid(Math.floor(x / TILE), Math.floor(y / TILE), this.disOpen); }
@@ -21260,6 +21275,7 @@ class UnderworldScene extends PlayScene {
     for (const A of this.anim) { A.t += dms; if (A.t >= A.ms) { A.t = 0; if (A.seq) { const i = ((A as { i?: number }).i = (((A as { i?: number }).i ?? 0) + 1) % A.seq.length); A.s.setFrame(A.seq[i]); } else A.s.setFrame((Number(A.s.frame.name) + 1) % A.n); } }
     // Kampe keeps to her doors: she goes back to them when you go away.
     const kp = this.kampe; if (kp && kp.state !== "dead") { kp.hp = Math.max(kp.hp, 9000); }
+    if ((this.sightT -= dt) <= 0) { this.sightT = 1; this.firstSight(); }
     this.common(dt);
     G.data.clock = clock; // no hour passes below
   }
@@ -23837,12 +23853,12 @@ class UIScene extends Phaser.Scene {
     const k = G.data.kata; if (!k?.seek) return;
     const who = k.seek.rel === "grandfather" ? "your grandfather" : "your father";
     if (v.id === "myrrhine" && k.stage === 1) opts.push({ label: `Tell her about the dream of ${who}`, fn: () => {
-      k.stage = 2; G.note("katabasis");
+      k.stage = 2; G.note("katabasis"); G.deeply(0.5, "speaking of the dead man aloud");
       this.talkTo(v, `She listens without moving, and then she pours a little wine on the floor of the shrine, for him.\n\n"The dead who come and can't speak have something they must say. It sits on them like a stone. There's one way to hear it: you go down to where they are, and give them to drink, and they speak.\n\n"The way down is Hecate's to show. Her wise women keep homes at crossroads far out: go to one by night. Pour to the goddess first, at a crossroads, until she knows you; she won't open the road to a stranger."`);
     } });
     if (v.id === "myrrhine" && k.stage >= 2 && k.stage < 4) opts.push({ label: "Ask her about the road down again", fn: () => this.talkTo(v, k.stage === 2 ? `"Hecate's wise women, at crossroads far out, by night. Honor the goddess first.${G.favor("Hecate") < 2 ? " She doesn't know you yet." : " She knows you now: go."}"` : `"You know the way now. Remember what she told you: give them to drink before you ask them anything, and eat nothing down there. Nothing. Not one seed."`) });
     for (const m of k.messages ?? []) if (m.to === v.id && !m.given) opts.push({ label: `Give ${v.name} the message from ${m.from}`, fn: () => {
-      m.given = true; G.addRel(v.id, 2); G.moved(0.5, "a message carried up from the dead");
+      m.given = true; G.addRel(v.id, 2); G.deeply(1, "a message carried up from the dead");
       this.talkTo(v, `You tell ${v.name} what ${m.from} said, the words as you heard them: "${m.words}"\n\n${v.name} says nothing for a long while. Then: "${{ eudora: "Quick. Good. I always hoped it was quick.", theron: "Ha! He would. He would say that. Even dead, he'd say that.", lykos: "...The quenching first. Yes. That's him.", myrrhine: "Thank you. I didn't know I'd been waiting to hear that." }[v.id] ?? "Thank you."}" (Friendship +2)`);
     } });
   }
