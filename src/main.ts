@@ -1559,6 +1559,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   makePlayer(x: number, y: number) {
+    this.watch = null; // (scenes are reused: no crowd carried over from the last screen)
     this.brokenTicks.clear(); // (a new screen: everything gets a fresh chance)
     if (G.data.hermArrive) this.time.delayedCall(0, () => this.arriveAtHerm()); // (once the scene has laid out its herm)
     this.player = this.physics.add.sprite(x, y, "player", 0);
@@ -1829,6 +1830,105 @@ abstract class PlayScene extends Phaser.Scene {
    * A weapon in your hand near someone peaceful who doesn't know you well: they stop, edge back from you, and ask you
    * to put it away (once in a while each). Lower it (select something else) and they go back to what they were doing.
    */
+  // ---------------------------------------------------------------- onlookers at a fight (Dec 21)
+  /** Who stops to watch a fight: by default everyone who'd back away from a drawn weapon. */
+  spectators(): { key: string; w: Walker; name: string; child?: boolean; soldier?: boolean; hunter?: boolean }[] { return this.wary(); }
+  /** Where fighting is going on now: you and whatever is at you, and (in the wild) beasts at each other. */
+  brawls(): Animal[] {
+    const p = this.player;
+    return this.animals.filter((a) => (a.state === "charge" || a.state === "recoil") && !TAME.has(a.kind) && !a.appeased && !a.bound && a.sprite.active && a.sprite.visible
+      && Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y) < 300);
+  }
+  /** The fight as onlookers see it: begun, watched, over (and then the gawking). Reset per screen in makePlayer. */
+  watch: { on: boolean; quiet: number; seen: Set<Animal>; you: boolean; cx: number; cy: number; gawk: number; downed: { x: number; y: number; kind: string; a?: Animal }[]; said: number; spot: Map<Walker, number> } | null = null;
+  /**
+   * Fights draw a crowd (George, Dec 21): onlookers back off to a safe distance and stand watching, those farther off run
+   * up to that distance to see; when it's over they come in close round whatever is lying there, murmur to each other a
+   * while, and go back about their business.
+   */
+  spectate(dt: number) {
+    if (this.paused) return;
+    const fighters = this.brawls(), youHurt = this.time.now - this.hurtAt < 2500;
+    let w = this.watch;
+    // The fallen are noted as they fall (a body may be cleared away before the crowd is done watching).
+    if (w) for (const a of w.seen) if (a.state === "dead" && !w.downed.some((d) => d.a === a)) w.downed.push({ x: a.sprite.x, y: a.sprite.y, kind: a.kind, a });
+    if (fighters.length || youHurt) {
+      if (!w || !w.on) { w = this.watch = { on: true, quiet: 0, seen: new Set(), you: false, cx: this.player.x, cy: this.player.y, gawk: 0, downed: [], said: 0, spot: new Map() }; }
+      w.quiet = 0;
+      for (const a of fighters) w.seen.add(a);
+      const pts = [...fighters.map((a) => [a.sprite.x, a.sprite.y]), ...(fighters.some((a) => Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 200) || youHurt ? [[this.player.x, this.player.y]] : [])];
+      const mx = pts.reduce((m, q) => m + q[0], 0) / pts.length, my = pts.reduce((m, q) => m + q[1], 0) / pts.length;
+      w.cx += (mx - w.cx) * Math.min(1, dt * 3); w.cy += (my - w.cy) * Math.min(1, dt * 3);
+    } else if (w?.on) {
+      w.quiet += dt;
+      if (w.quiet > 1.5) { // it's over: who's lying there?
+        w.on = false;
+        w.downed = w.downed.filter((d) => Math.hypot(d.x - w!.cx, d.y - w!.cy) < 260).slice(-3);
+        w.gawk = w.downed.length ? 11 + Math.random() * 6 : 0; w.spot.clear();
+        if (!w.downed.length) { this.releaseWatchers(); this.watch = null; return; }
+      }
+    }
+    if (!w) return;
+    const folk = this.spectators().filter((p) => p.w.sprite.visible && p.w.sprite.active);
+    const step = (s: Phaser.Physics.Arcade.Sprite, tx: number, ty: number, speed: number) => {
+      const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy); if (d < 2) return false;
+      const k = Math.min(d, speed * dt), nx = s.x + dx / d * k, ny = s.y + dy / d * k;
+      if (!this.blockedAt(nx, ny + 4)) s.setPosition(nx, ny);
+      else if (!this.blockedAt(nx, s.y + 4)) s.setPosition(nx, s.y);
+      else if (!this.blockedAt(s.x, ny + 4)) s.setPosition(s.x, ny);
+      return true;
+    };
+    const hold = (p: { w: Walker }, fx: number, fy: number, moving: boolean) => {
+      const wk = p.w, s = wk.sprite; s.setVelocity(0, 0); wk.doing = "idle"; wk.wait = Math.max(wk.wait, 1.2); wk.talkWith = undefined;
+      (wk as unknown as { hold?: number }).hold = Math.max((wk as unknown as { hold?: number }).hold ?? 0, 1.2);
+      const dx = fx - s.x, dy = fy - s.y; wk.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+      wk.shuffle = moving ? 0.15 : 0; if (moving) wk.walkT += dt;
+      s.setFrame(wk.facing * POSES + (moving ? [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(wk.walkT / 0.12) % 4] : POSE.stand)).setDepth(s.y);
+    };
+    if (w.on) {
+      // The fight: keep a safe ring round it, facing it; the near back off quickly, the farther come running to see.
+      w.said -= dt;
+      for (const p of folk) {
+        const s = p.w.sprite, dx = s.x - w.cx, dy = s.y - w.cy, d = Math.hypot(dx, dy) || 1;
+        if (d > 340) continue;
+        const ring = p.child ? 64 : p.soldier || p.hunter ? 52 : 82, far = ring + 50;
+        let moving = false;
+        if (d < ring - 8) moving = step(s, w.cx + dx / d * ring, w.cy + dy / d * ring, p.child ? 46 : 40); // back off, fast
+        else if (d > far) moving = step(s, w.cx + dx / d * far, w.cy + dy / d * far, p.child ? 40 : 32); // run up to watch
+        hold(p, w.cx, w.cy, moving);
+        if (w.said <= 0 && d < far + 20 && Math.random() < 0.02) {
+          w.said = 2.5 + Math.random() * 3;
+          p.w.say(pick(p.child ? ["Get it!", "Whoa!", "Did you see that?", "Again! Again!", "I'm telling Mama!"] : p.soldier ? ["Keep your guard up!", "Step in, step in!", "Watch his left."] : ["Look out!", "Gods!", "Oh!", "Get back!", "Someone do something!", "Hit it!", "Ai!", "Zeus save us."]));
+        }
+      }
+      return;
+    }
+    // After: in close round the fallen, murmuring, then back to their business.
+    w.gawk -= dt; w.said -= dt;
+    if (w.gawk <= 0) { this.releaseWatchers(); this.watch = null; return; }
+    let i = 0;
+    for (const p of folk) {
+      const s = p.w.sprite;
+      if (!w.spot.has(p.w)) { if (Math.hypot(s.x - w.cx, s.y - w.cy) > 340) continue; w.spot.set(p.w, i); }
+      const k = w.spot.get(p.w)!; i++;
+      const body = w.downed[k % w.downed.length], ang = (k * 2.399) % (Math.PI * 2), r = 20 + (k % 3) * 7;
+      const moving = step(s, body.x + Math.cos(ang) * r, body.y + Math.sin(ang) * r * 0.8, p.child ? 44 : 34);
+      hold(p, body.x, body.y, moving);
+    }
+    if (w.said <= 0 && w.spot.size) {
+      w.said = 1.6 + Math.random() * 1.8;
+      const near = [...w.spot.keys()].filter((wk) => w!.downed.some((b) => Math.hypot(wk.sprite.x - b.x, wk.sprite.y - b.y) < 46));
+      const who = near[Math.floor(Math.random() * near.length)];
+      if (who) {
+        const kind = w.downed[(w.spot.get(who) ?? 0) % w.downed.length].kind, nm = beast(kind);
+        who.say(pick(Math.random() < 0.55 ? ["Mm.", "Hm.", "...", "Mm-hm.", "Tsk.", "Well.", "Hmm..."] : kind === "brigand" ? ["A robber. Good riddance.", "Is he dead?", "I knew his face...", "Don't touch him.", "Somebody fetch the elders."] : [`Big ${nm}.`, `Is it dead?`, "Look at the teeth on it.", "I saw the whole thing.", "Poke it.", "Don't poke it!", "Gods, the smell.", "Never seen one so close."]));
+      }
+    }
+  }
+  /** The show is over: everyone back to what they were doing. */
+  releaseWatchers() {
+    for (const p of this.spectators()) { const wk = p.w as Walker & { hold?: number }; wk.hold = 0; wk.wait = Math.random() * 1.5; wk.doing = "idle"; }
+  }
   armedTick(dt: number) {
     const id = G.selectedItem?.id;
     if (!id || !WEAPONS.includes(id) || this.paused) return;
@@ -3699,6 +3799,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.combatTick(dt);
     this.nymphTick(dt);
     this.armedTick(dt);
+    this.safeTick("spectate", () => this.spectate(dt));
     this.updateFocus(); this.updateGhost();
     if (this.ambience) { this.maybeSign(dt); this.maybeOmen(dt); }
     if (this.spearBy === "key" && Phaser.Input.Keyboard.JustUp(this.keys.SPACE)) this.releaseSpear();
@@ -18219,6 +18320,13 @@ class WildScene extends PlayScene {
     home("city", this.cityFolk.map((x) => x.w), "rich"); home("hamlet", this.hamletFolk.map((x) => x.w), "common");
     return out;
   }
+  /** In the wild, beasts at each other draw a crowd too: a hunt run down or a mauling, rams clashing. */
+  brawls(): Animal[] {
+    const out = super.brawls();
+    for (const [a, h] of this.hunts) if ((h.phase === "run" || h.phase === "maul") && a.sprite.active) { out.push(a); if (h.prey?.sprite.active) out.push(h.prey); }
+    for (const r of this.ruts) if (r.phase === "clash" || r.phase === "face") out.push(r.a, r.b);
+    return out;
+  }
   wary() {
     const out: { key: string; w: Walker; name: string; child?: boolean; soldier?: boolean; hunter?: boolean }[] = [];
     for (const g of this.ways) if (!g.def.hostile && !g.gone && !g.afraid) g.people.forEach((w, i) => { if (!w.lying) out.push({ key: `way:${g.seed}:${i}`, w, name: w.folk.name, child: w.folk.age === "child", soldier: g.def.id === "soldiers", hunter: g.def.id === "hunter" }); });
@@ -18757,7 +18865,10 @@ class WildScene extends PlayScene {
       if (!a.sprite.active || a.appeased || a.state === "dead" || a.state === "gone" || a.kind === "brigand") continue;
       const m = a === this.monster || isMonster(a.kind);
       const dead = isDead(a.kind);
-      const r = m ? 120 : dead ? 100 : a.state === "charge" || a.state === "recoil" ? ANGRY_FEAR : (this.hunts.get(a)?.phase === "run" || this.hunts.get(a)?.phase === "maul") ? 110 : 0;
+      // A beast that's at you, or hunting something else, they stand off and watch (spectate): they run only if it turns
+      // their way, comes right at them, or is after one of them.
+      const h = this.hunts.get(a), mine = h?.g === g || a.angry > 0 || h?.angry;
+      const r = m ? 120 : dead ? 100 : a.state === "charge" || a.state === "recoil" ? (mine ? ANGRY_FEAR : 40) : (h?.phase === "run" || h?.phase === "maul") ? (mine ? 110 : 40) : 0;
       if (r && close(a.sprite, r)) { this.wayFear(g, a.sprite, dead ? "dead" : "beast", beast(a.kind)); return; }
     }
   }
@@ -21857,6 +21968,8 @@ class VillageScene extends PlayScene {
     return out;
   }
 
+  /** Everyone out in the village watches a fight, friends too. */
+  spectators() { return this.walkers.map(({ w }) => ({ key: `v:${w.folk.id}`, w, name: w.folk.name, child: w.folk.age === "child" })); }
   wary() {
     return this.walkers.filter(({ w }) => G.rel(w.folk.id) < 4).map(({ w }) => ({ key: `v:${w.folk.id}`, w, name: w.folk.name, child: w.folk.age === "child" }));
   }

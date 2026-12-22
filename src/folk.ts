@@ -139,6 +139,7 @@ export class Walker {
       const o = this.talkWith.sprite, dx = o.x - s.x, dy = o.y - s.y;
       this.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
     }
+    if (this.shuffle > 0) { this.shuffle -= dt; moving = true; }
     if (moving) this.walkT += dt; else this.walkT = 0;
     const pose = moving ? [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(this.walkT / 0.14) % 4] : POSE.stand;
     s.setFrame(this.facing * POSES + pose);
@@ -148,6 +149,8 @@ export class Walker {
     if (w !== this.wet) { this.wet = w; if (w) s.setCrop(0, 0, 16, w === 2 ? 9 : 13); else s.setCrop(); }
   }
   wet = 0;
+  /** Moved by someone else this moment (a crowd at a fight shuffling about): drawn walking though not walking itself. */
+  shuffle = 0;
   /** A little speech bubble over the head. */
   say(text: string) {
     const t = this.scene.add.text(this.sprite.x, this.sprite.y - 12, text, { fontFamily: FONT, fontSize: "6px", color: "#2a1d14", backgroundColor: "#f2e6c9", padding: { x: 2, y: 1 }, wordWrap: { width: 90 } })
