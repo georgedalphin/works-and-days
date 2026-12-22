@@ -10772,6 +10772,31 @@ const PEN = { x0: 14, y0: 15, x1: 20, y1: 20, gateY: 17 }; // fence on the borde
 const HIVE = { tx: 36, ty: 10 };
 /** A lamb or kid not yet grown. */
 const young = (g: Goat) => g.born !== undefined && G.dayNumber - g.born < GROW_DAYS;
+/**
+ * A trodden track along a straight line (same row or column), worn the way feet wear it: it wanders a tile or two either
+ * side, always joined, now and then a tile wider, pinned straight at both ends (gates, doors, the square). Cells that
+ * fail ok() are never trodden (the track keeps to its line there). Returns every cell made path. (Dec 22, George: the
+ * farm and village paths should look like the rough-trod paths of the wild.)
+ */
+function roughTrail(ground: number[][], ax: number, ay: number, bx: number, by: number, seed: number, ok: (x: number, y: number) => boolean, wander = 1, pin = 3): [number, number][] {
+  const out: [number, number][] = [], r = rng(seed >>> 0 || 1);
+  const vert = ax === bx, L = Math.abs(vert ? by - ay : bx - ax), dir = Math.sign(vert ? by - ay : bx - ax) || 1;
+  const cell = (i: number, o: number): [number, number] => vert ? [ax + o, ay + i * dir] : [ax + i * dir, ay + o];
+  const lay = (c: [number, number]) => { const [x, y] = c; if (ground[y]?.[x] === undefined) return; ground[y][x] = T.PATH; out.push(c); };
+  let o = 0;
+  for (let i = 0; i <= L; i++) {
+    const room = Math.min(i, L - i);
+    let n = o;
+    if (room < pin) n = o - Math.sign(o); // straighten toward the ends
+    else if (r() < 0.2) n = Math.max(-wander, Math.min(wander, o + (r() < 0.5 ? -1 : 1)));
+    if (n !== o && !ok(...cell(i, n))) n = o;
+    if (!ok(...cell(i, n))) n = 0;
+    if (n !== o) lay(cell(i, o)); // keep it joined across the step (no corner-only touch)
+    o = n; lay(cell(i, o));
+    if (room >= 2 && r() < 0.16) { const s = r() < 0.5 ? -1 : 1, w = cell(i, o + s); if (ok(...w)) lay(w); } // a wider spot
+  }
+  return out;
+}
 const inPen = (x: number, y: number) => x >= PEN.x0 && x <= PEN.x1 && y >= PEN.y0 && y <= PEN.y1;
 /** Where Tiresias likes to sit (tiles): the olive's shade, the doorstep (at night and in the rain), the well, the hive, the pen fence, beside the vat. */
 const TIR_SPOTS: [number, number, string][] = [[17, 10, "under the olive tree"], [22, 11, "on the doorstep"], [31, 11, "by the well"], [37, 12, "by the beehive"], [21, 19, "against the goat pen"], [22, 13, "beside the treading vat"], [18, 12, "at the foot of the other olive"]];
@@ -11001,6 +11026,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
   youngVines = new Map<string, Phaser.GameObjects.Image>();
 
   soft: Phaser.Tilemaps.TilemapLayer | null = null;
+  softRoad: Phaser.Tilemaps.TilemapLayer | null = null;
   constructor() { super("Farm"); }
   /** Tiles under the homestead's fixed structures, where nothing can be set down. */
   reserved = new Set<string>();
@@ -11045,14 +11071,20 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     // Openings: the road to the village (south) and the way into the wild (east).
     for (let y = MH - 2; y < MH; y++) for (let x = 23; x <= 25; x++) objs[y][x] = -1;
     for (let x = MW - 2; x < MW; x++) for (let y = 15; y <= 17; y++) objs[y][x] = -1;
-    for (let y = DOOR.ty + 1; y < MH; y++) { ground[y][24] = T.PATH; objs[y][24] = -1; }
-    for (let x = 25; x < MW; x++) { ground[16][x] = T.PATH; objs[16][x] = -1; }
+    // The tracks, trodden rough (roughTrail), kept off the hut, well, pen, plot, vat, hive and boundary stone.
+    const near = (x: number, y: number, cx: number, cy: number, rx: number, ry = rx) => Math.abs(x - cx) <= rx && Math.abs(y - cy) <= ry;
+    const trodOk = (x: number, y: number) => x >= 0 && y >= 0 && x < MW && y < MH && !(x >= HUT.tx - 1 && x <= HUT.tx + HUT.w && y >= HUT.ty && y <= DOOR.ty)
+      && !near(x, y, WELL.tx, WELL.ty, 1) && !(x >= PEN.x0 - 1 && x <= PEN.x1 + 1 && y >= PEN.y0 - 1 && y <= PEN.y1 + 1) && !(x >= 27 && x <= 32 && y >= 12 && y <= 15)
+      && !(x >= 20 && x <= 21 && y >= 12 && y <= 13) && !near(x, y, HIVE.tx, HIVE.ty, 1) && !near(x, y, HOROS.tx, HOROS.ty, 1) && !TIR_SPOTS.some(([tx, ty]) => tx === x && ty === y);
+    const trod = (ax: number, ay: number, bx: number, by: number, k: number) => { for (const [x, y] of roughTrail(ground, ax, ay, bx, by, G.data.seed ^ k, trodOk)) objs[y][x] = -1; };
+    trod(24, DOOR.ty + 1, 24, MH - 1, 0x51a1);
+    trod(25, 16, MW - 1, 16, 0x51a2);
     // And west and north, into the country on those sides: a track to the west gate, and one past the well to the north.
     for (let x = 0; x < 2; x++) for (let y = FARM_WEST_Y - 1; y <= FARM_WEST_Y + 1; y++) objs[y][x] = -1;
-    for (let x = 0; x < 24; x++) { ground[FARM_WEST_Y][x] = T.PATH; objs[FARM_WEST_Y][x] = -1; }
+    trod(23, FARM_WEST_Y, 0, FARM_WEST_Y, 0x51a3); ground[FARM_WEST_Y][24] = T.PATH; objs[FARM_WEST_Y][24] = -1;
     for (let y = 0; y < 2; y++) for (let x = FARM_NORTH_X - 1; x <= FARM_NORTH_X + 1; x++) objs[y][x] = -1;
-    for (let y = 0; y <= DOOR.ty + 1; y++) { ground[y][FARM_NORTH_X] = T.PATH; objs[y][FARM_NORTH_X] = -1; }
-    for (let x = 24; x <= FARM_NORTH_X; x++) { ground[DOOR.ty + 1][x] = T.PATH; objs[DOOR.ty + 1][x] = -1; }
+    trod(FARM_NORTH_X, DOOR.ty + 1, FARM_NORTH_X, 0, 0x51a4);
+    trod(24, DOOR.ty + 1, FARM_NORTH_X, DOOR.ty + 1, 0x51a5);
     // The starting plot beside the hut, and a pair of old olive trees.
     for (let y = 12; y <= 15; y++) for (let x = 27; x <= 32; x++) { ground[y][x] = T.DIRT; objs[y][x] = -1; }
     objs[9][18] = T.OLIVE; objs[12][19] = T.OLIVE;
@@ -11079,6 +11111,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.groundLayer = this.map.createBlankLayer("ground", ts)!;
     this.groundLayer.putTilesAt(ground, 0, 0);
     this.soft = softenPatches(this.map, this.groundLayer, ground, T.GRASS2, T.GRASS, seasonGroundTint(G));
+    this.softRoad = softenPatches(this.map, this.groundLayer, ground, T.PATH, T.GRASS, seasonGroundTint(G), "softRoad"); // the track's ragged edges
     this.details = this.map.createBlankLayer("details", ts)!;
     this.objects = this.map.createBlankLayer("objects", ts)!;
     this.details.putTilesAt(scatterDetails(3, 0xfa53, objs, (x, y) => ground[y][x] !== this.baseGround[y][x] || ground[y][x] === T.PATH || inPen(x, y), 0.06), 0, 0);
@@ -11840,7 +11873,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if (state) G.data.ground[k] = state; else delete G.data.ground[k];
     if (state) G.note(state === "wet" ? "water" : "till");
     this.groundLayer.putTileAt(state === "wet" ? T.WET : state === "tilled" ? T.TILLED : this.baseGround[y][x], x, y).tint = seasonGroundTint(G);
-    this.soft?.removeTileAt(x, y); // worked soil shows through any soft grass edge
+    this.soft?.removeTileAt(x, y); this.softRoad?.removeTileAt(x, y); // worked soil shows through any soft grass edge
   }
 
   /** Your nymph wife's place on the farm, and her. */
@@ -21676,12 +21709,20 @@ class VillageScene extends PlayScene {
       }
     }
     // The road through, and the square where it widens.
-    for (let y = 0; y < VH; y++) ground[y][20] = T.PATH;
+    // (Trodden rough, Dec 22: roughTrail wanders them a tile either side, kept off the houses and buildings.)
+    const homes = villageHouseholds(G.data.seed);
+    const vOk = (x: number, y: number) => x >= 0 && y >= 0 && x < VW && y < VH
+      && !BUILDINGS.some((b) => x >= b.tx && x < b.tx + Math.ceil(b.w / 16) && y >= b.ty && y < b.ty + 3)
+      && !homes.some((h) => x >= h.house.tx && x <= h.house.tx + 2 && y >= h.house.ty && y <= h.house.ty + 2);
+    let vk = 0x7a10;
+    const vTrail = (ax: number, ay: number, bx: number, by: number) => { if (ax !== bx || ay !== by) roughTrail(ground, ax, ay, bx, by, G.data.seed ^ vk++, vOk); else ground[ay][ax] = T.PATH; };
+    vTrail(20, 0, 20, 12); vTrail(20, 18, 20, VH - 1);
     for (let y = 12; y <= 18; y++) for (let x = 13; x <= 27; x++) ground[y][x] = T.PATH;
-    for (let x = 27; x < VW; x++) { ground[15][x] = T.PATH; } // the track east to the gymnasion
-    for (let x = 0; x < 13; x++) { ground[15][x] = T.PATH; } // and the track west, out into the country
-    for (const b of BUILDINGS) for (let y = b.ty + 3; y <= 12; y++) ground[y][b.tx + Math.floor(b.w / 32)] = T.PATH;
-    for (const b of BUILDINGS) for (let y = 18; y <= b.ty + 3; y++) ground[y][b.tx + Math.floor(b.w / 32)] = T.PATH;
+    for (const [x, y] of [[13, 12], [27, 12], [13, 18], [27, 18], [12, 14], [28, 16], [16, 11], [24, 19]]) ground[y][x] = T.PATH; // the square's edge, worn uneven
+    for (const [x, y] of [[13, 12], [27, 18]]) ground[y][x] = T.GRASS;
+    vTrail(27, 15, VW - 1, 15); // the track east to the gymnasion
+    vTrail(13, 15, 0, 15); // and the track west, out into the country
+    for (const b of BUILDINGS) { const dx = b.tx + Math.floor(b.w / 32); if (b.ty + 3 <= 12) vTrail(dx, b.ty + 3, dx, 12); else vTrail(dx, 18, dx, b.ty + 3); }
     // A few olives, flowers and stones about the place.
     for (const [x, y, t] of [[4, 19, T.OLIVE], [37, 19, T.OLIVE], [3, 17, T.FLOWERS], [36, 18, T.FLOWERS], [17, 2, T.FLOWERS], [27, 2, T.STONE], [17, 27, T.FLOWERS], [21, 27, T.OLIVE], [29, 15, T.FLOWERS],
       [2, 26, T.OLIVE], [3, 28, T.OLIVE], [35, 26, T.OLIVE], [38, 6, T.OLIVE], [2, 4, T.OLIVE], [37, 23, T.FLOWERS], [26, 25, T.FLOWERS], [9, 26, T.FLOWERS], [33, 3, T.FLOWERS], [18, 8, T.FLOWERS]] as [number, number, number][]) objs[y][x] = t;
@@ -21690,11 +21731,11 @@ class VillageScene extends PlayScene {
     for (const h of this.households) {
       const { tx, ty } = h.house, dx = tx + 1, dy = ty + 3;
       for (let y = ty; y <= ty + 3; y++) for (let x = tx; x <= tx + 2; x++) if (objs[y]?.[x] !== undefined && objs[y][x] !== T.EDGE) objs[y][x] = -1;
-      if (ty < 12) for (let y = dy; y <= 12; y++) { ground[y][dx] = T.PATH; if (dx < 13 || dx > 27) break; }
-      if (ty > 18) for (let y = 18; y < ty; y++) ground[y][dx] = T.PATH;
-      if (tx < 13) for (let x = dx; x <= 13; x++) ground[dy][x] = T.PATH;
-      if (tx > 27) for (let x = 27; x <= dx; x++) ground[dy][x] = T.PATH;
-      if (dy >= 12 && dy <= 18) for (let x = Math.min(dx, 13); x <= Math.max(dx, 27) && (x <= 13 || x >= 27 || x === dx); x++) ground[dy][x] = T.PATH;
+      if (ty < 12) { if (dx < 13 || dx > 27) ground[dy][dx] = T.PATH; else vTrail(dx, dy, dx, 12); }
+      if (ty > 18) vTrail(dx, 18, dx, ty - 1);
+      if (tx < 13) vTrail(dx, dy, 13, dy);
+      if (tx > 27) vTrail(27, dy, dx, dy);
+      if (dy >= 12 && dy <= 18) { if (dx < 13) vTrail(dx, dy, 13, dy); else if (dx > 27) vTrail(27, dy, dx, dy); else ground[dy][dx] = T.PATH; }
     }
 
     // The agora: flagstones laid in the middle of the square, worn earth round the edge.
@@ -21703,6 +21744,7 @@ class VillageScene extends PlayScene {
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
     const vGround = map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
     softenPatches(map, vGround, ground, T.GRASS2, T.GRASS, seasonGroundTint(G));
+    softenPatches(map, vGround, ground, T.PATH, T.GRASS, seasonGroundTint(G), "softRoad"); // the paths' ragged edges
     jitterLayer(map.createBlankLayer("details", ts)!.putTilesAt(scatterDetails(3, 0x7111, objs, (x, y) => ground[y][x] === T.PATH || ground[y][x] === T.FLAGS, 0.05), 0, 0), true);
     this.objects = map.createBlankLayer("objects", ts)!;
     this.objects.putTilesAt(objs, 0, 0);
