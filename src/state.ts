@@ -120,6 +120,8 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
 
 const SAVE_KEY = "worksanddays.save.v1";
 /** Three lives can be kept at once; the last one played is remembered. */
+/** Things other modules reckon at dawn (the village's festivals, kept or missed): each returns notes for the morning. */
+export const dawnHooks: (() => string[])[] = [];
 export const SLOTS = 3;
 const LAST_KEY = "worksanddays.lastSlot";
 const slotKey = (i: number) => i === 0 ? SAVE_KEY : `${SAVE_KEY}.${i + 1}`;
@@ -212,6 +214,8 @@ export interface SaveData {
   screens: Record<string, ScreenRec>;
   px: number; py: number;
   tendedHearthDay: string;
+  /** The last day the hearth was seen tended at dawn (and the tending it was), for Hera's cold-hearth reckoning. */
+  hearthLast?: number; hearthKey?: string;
   goats: Goat[];
   manger: number; // fodder in the goats' manger
   /** Working animals: hound, ox, donkey, horse (herd.ts). */
@@ -445,6 +449,8 @@ export interface SaveData {
   songs: string[]; songUsed: Record<string, number>; songBuff: Record<string, number>;
   /** Festivals you have joined, by "year:id": the rite walked, the feast given to, the agon entered. */
   fest: Record<string, { rite?: number; feast?: number; agon?: number; place?: number }>;
+  /** Festivals already reckoned at dawn as kept or missed (key: day of the festival and its id). */
+  festJudged?: Record<string, number>;
   /** The dishes you have cooked, so you know them when you see them in the pot. */
   dishes: string[];
   /** Recipes you've heard part of: recipe key → which of its needs you were told. */
@@ -466,6 +472,8 @@ export interface SaveData {
     wrathDay: Record<string, number>;
     day: Record<string, number>; // calm, fury, hecateLight, wellDry, goatSick...
     quests: Record<string, { item: string; qty: number; posted: number } | undefined>;
+    /** The small wrongs the gods have marked lately, newest first (slight()). */
+    slights?: { god: string; why: string; day: number }[];
   };
   /** Today's weather, rolled at dawn, and tomorrow's (which a chance word may tell you). */
   weather: Weather;
@@ -918,6 +926,21 @@ export class GameState {
    * (+1 one, +2 two more, +3 three more...; disfavor the same way down). Reaching +4 ("known by name") the first
    * time gives Ambrosia.
    */
+  /**
+   * A small wrong that a god notices: one moment of favor lost (n), at most once a day for each kind of wrong (key), so
+   * a habit wears favor down slowly rather than all at once. Returns the line (said unless quiet), or "" if already counted.
+   */
+  slight(god: string, key: string, why: string, n = 1, quiet = false): string {
+    const dv = this.data.divine, k = `sl:${key}`;
+    if (dv.day[k] === this.dayNumber) return "";
+    dv.day[k] = this.dayNumber;
+    const log = (dv.slights ??= []); log.unshift({ god, why, day: this.dayNumber }); if (log.length > 24) log.length = 24;
+    const first = !dv.day[`sl1:${god}`]; dv.day[`sl1:${god}`] = this.dayNumber;
+    const line = `${why[0].toUpperCase()}${why.slice(1)}. ${god} marks it, and thinks a little less of you.${first ? ` (Small wrongs cost a god's favor a little at a time; the gods panel, F, says what angers each.)` : ""}`;
+    if (!quiet) this.say(line);
+    this.addFavor(god, -n);
+    return line;
+  }
   addFavor(god: string, d: number, cap = 12): number {
     if (d > 0 && th("resonance")) d *= 2; // Divine Resonance
     if (d < 0 && this.data.birth?.astheneia[0] === "Priest") d *= 2; // Priest: the gods hold their own to a harder law
@@ -968,6 +991,21 @@ export class GameState {
         if (f < 0 && !dv.troubles.includes(god)) dv.troubles.push(god);
       }
     }
+    // Small wrongs of neglect, noticed in the night (slight()). A child's parents keep the house.
+    const note = (l: string) => { if (l) notes.push(l); };
+    const keeper = !(this.data.lifeStage <= 2 && !!this.data.family?.parents?.length);
+    if (this.data.tendedHearthDay !== this.data.hearthKey) { this.data.hearthKey = this.data.tendedHearthDay; if (this.data.tendedHearthDay) this.data.hearthLast = today - 1; }
+    this.data.hearthLast ??= today;
+    const cold = today - this.data.hearthLast;
+    if (keeper && cold > 3) note(this.slight("Hera", "hearth", `your hearth has stood cold ${cold} days: a house without a fire is no house`, 1, true));
+    if (Object.values(this.data.crops).some((c) => c.withered && c.diedDay !== undefined && today - 1 - c.diedDay >= 3)) note(this.slight("Demeter", "deadfield", "dead plantings left standing in your field", 1, true));
+    for (const h of dawnHooks) for (const l of h()) note(l);
+    // -8 and worse: a god's anger does not stay in their own lands. Now and then it finds you at home in the night.
+    for (const god of ALL_GODS) {
+      const f = this.favor(god);
+      if (f > -8 || Math.random() >= (f <= -10 ? 0.3 : 0.15)) continue;
+      note(this.angerAtHome(god));
+    }
     if (this.doomed("Demeter")) {
       const live = Object.entries(this.data.crops).filter(([, c]) => !c.withered);
       if (live.length) { live[Math.floor(Math.random() * live.length)][1].withered = true; notes.push("Famine: Demeter takes another of your crops in the night."); }
@@ -984,6 +1022,27 @@ export class GameState {
     return notes;
   }
 
+  /** -8 and worse: the god's anger reaching you at home, in the night (one of these now and then, at dawn). */
+  angerAtHome(god: string): string {
+    const d = this.data, dv = d.divine, today = this.dayNumber, at = `${god} is angry with you.`;
+    switch (god) {
+      case "Aphrodite": { const ids = Object.keys(VILLAGERS), id = ids[Math.floor(Math.random() * ids.length)]; this.addRel(id, -2); return `${VILLAGERS[id].name} has heard something about you in the night, and believes it (-2). ${at}`; }
+      case "Artemis": { const g = d.goats.filter((x) => x.born === undefined || today - x.born > 3); if (g.length && !this.blessed("flock")) { const v = g[Math.floor(Math.random() * g.length)]; v.affection = Math.max(0, v.affection - 3); dv.day[`sick_${v.name}`] = today + 2; return `Wolves came to the fold in the night. ${v.name} is torn and trembling, and gives no milk for two days. ${at}`; } this.addFatigue(10); return `Wolves howled around the house all night, and you slept badly (+10 fatigue). ${at}`; }
+      case "Demeter": { const live = Object.values(d.crops).filter((c) => !c.withered); if (live.length) { const c = live[Math.floor(Math.random() * live.length)]; c.withered = true; c.diedDay = today - 1; return `A planting of yours has rotted where it stood in the night. ${at}`; } d.manger = Math.max(0, d.manger - 3); return `Mice have been at the fodder in the manger. ${at}`; }
+      case "Hephaestus": { const t = Object.entries(d.tools).filter(([, l]) => l >= 2); if (t.length && Math.random() < 0.5) { const [id] = t[Math.floor(Math.random() * t.length)]; d.tools[id]--; return `The edge of your ${(ITEMS[id]?.name ?? id).toLowerCase()} is found cracked this morning: a lesser tool now. ${at}`; } dv.charges.botch = 1; return `Your hands are stiff and clumsy this morning: the next thing you make will be poor. ${at}`; }
+      case "Poseidon": dv.day.wellDry = today + 2; d.jarWater = 0; return `The earth shook in the night. Your well is dry for two days, and the jar spilled. ${at}`;
+      case "Hera": d.manger = 0; d.trough = 0; return `The manger and the trough were overturned in the night, every scrap of fodder fouled. ${at}`;
+      case "Athena": { const k = Object.entries(d.lore.tier).filter(([, t]) => t > 0); if (k.length) { const [id] = k[Math.floor(Math.random() * k.length)]; this.forgetFact(id); return `You wake with something you knew gone out of your head. ${at}`; } dv.charges.dull = 1; return `Your thoughts are slow and muddled this morning. ${at}`; }
+      case "Apollo": this.addFatigue(20); return `A fever came on you in the night; it breaks at dawn, and leaves you weak (+20 fatigue). ${at}`;
+      case "Dionysus": if (d.vat.must > 0) { d.vat.q = Math.max(1, d.vat.q - 1); return `The must in your vat smells wrong this morning: the wine will be poorer. ${at}`; } this.addFatigue(15); return `You dreamed of a feast that would not end, and wake as if after one (+15 fatigue). ${at}`;
+      case "Hermes": { const n = Math.max(3, Math.round(d.silver * 0.12)); d.silver = Math.max(0, d.silver - n); return `Someone was in the house in the night: your purse is lighter (-${n} silver). ${at}`; }
+      case "Ares": d.currencies.Kleos = Math.max(0, d.currencies.Kleos - 1); this.addFatigue(10); return `Men in the village were laughing at your name last night, and someone cut your door-post with a blade (-1 Kleos). ${at}`;
+      case "Zeus": { d.weather = "rain"; const live = Object.values(d.crops).filter((c) => !c.withered && c.growth > 0); for (const c of live.slice(0, 2)) c.growth = Math.max(0, c.growth - 2); return `Hail in the night: ${live.length ? "your crops are beaten down" : "the yard is strewn with broken branches"}, and the rain has not stopped. ${at}`; }
+      case "Hades": d.vitality = Math.max(1, d.vitality - 2); return `You dreamed you were laid out on a bier, and wake cold to the bone (-2 Vitality). ${at}`;
+      case "Hecate": this.addFatigue(15); return `Dogs howled at your door all night where no dogs were, and something scratched at the threshold (+15 fatigue). ${at}`;
+    }
+    return "";
+  }
   /** +12: thorough protection in the god's domain. */
   warded(god: string) { return this.favor(god) >= 12; }
   /** -12: genuine danger there. */
@@ -1387,7 +1446,7 @@ export class GameState {
     const moist = (this.data.moist ??= {});
     for (const [k, v] of Object.entries(this.data.ground)) if (v === "wet") moist[k] = MOIST_NIGHTS;
     for (const k of Object.keys(moist)) if (!(k in this.data.ground)) delete moist[k]; // (no longer worked soil)
-    let withered = 0, blighted = 0;
+    let withered = 0, blighted = 0, dried = 0;
     const tday = this.dayNumber - 1 /* (the day just ended) */, landSkill = LAND_SKILL + this.boon("Demeter"), dgrace = this.grace("Demeter"), dward = this.warded("Demeter");
     for (const [k, c] of Object.entries(this.data.crops)) {
       if (c.withered) continue;
@@ -1398,9 +1457,10 @@ export class GameState {
       if (this.data.ground[k] === "wet") tend(c, landSkill, tday); // rain, a friend, a song: the land's own tending (if your hand didn't today)
       if (Math.random() < witherChance(c, dgrace, dward || !!this.data.champ?.Demeter?.home)) { /* (Demeter's golden ear on your altar: no crop of yours sickens) */ c.withered = true; c.diedDay = tday; blighted++; continue; } // a sickly crop may die on any night
       if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += (this.grace("Demeter") >= 7 && Math.random() < 0.5) || (this.count("EleusisEar") && Math.random() < 0.15) ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
-      else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; c.diedDay = tday; withered++; } }
+      else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; c.diedDay = tday; withered++; dried++; } }
     }
     if (withered) notes.push(`${withered} planting${withered > 1 ? "s" : ""} withered.`);
+    if (dried) notes.push(this.slight("Demeter", "dried", "crops left to wither for want of water", 1, true)); // (out of season is no one's fault)
     if (blighted) notes.push(`${blighted === 1 ? "A planting" : `${blighted} plantings`} sickened and died in the night.`);
     for (const k of Object.keys(moist)) if (--moist[k] <= 0) delete moist[k]; // a night's drying
     notes.push(...rustleDawn(this)); // owners following a stolen flock's trail
@@ -1483,12 +1543,13 @@ export class GameState {
         else if (hungry === 60) notes.push(`The fire in your ${nm} burns low. It wants blood.`);
       }
     }
+    let hungryN = 0;
     // The working animals at home eat from the manger too (those out with you graze where you sleep).
     for (const b of this.data.beasts) {
       if (!BEASTS[b.kind].grazes || (b.follow && rough)) continue;
       if (this.data.manger >= 1) this.data.manger--;
       else if (this.warded("Hera")) { /* Hera keeps the household fed */ }
-      else { b.hungry = this.dayNumber; notes.push(`${b.name} the ${BEASTS[b.kind].name} went hungry in the night: the manger was empty.`); }
+      else { b.hungry = this.dayNumber; hungryN++; notes.push(`${b.name} the ${BEASTS[b.kind].name} went hungry in the night: the manger was empty.`); }
     }
     // The goats eat and drink in the night; a goat that goes without gives no milk. One that grazed her fill
     // out on the farm today needs only water.
@@ -1498,8 +1559,10 @@ export class GameState {
       if (grazed && this.data.trough >= 1) { this.data.trough--; g.fed = true; }
       else if (this.data.manger >= 1 && this.data.trough >= 1) { this.data.manger--; this.data.trough--; g.fed = true; }
       else if (this.warded("Hera")) { g.fed = true; } // Hera keeps the household fed
-      else { g.fed = false; g.affection = Math.max(0, g.affection - 1); notes.push(`${g.name} went hungry or thirsty in the night.`); }
+      else { g.fed = false; g.affection = Math.max(0, g.affection - 1); hungryN++; notes.push(`${g.name} went hungry or thirsty in the night.`); }
     }
+    // Hera keeps the household: beasts left hungry are a household neglected (a child's parents feed them).
+    if (hungryN && !(this.data.lifeStage <= 2 && !!this.data.family?.parents?.length)) notes.push(this.slight("Hera", "unfed", `your animals left hungry in the night`, 1, true));
     // The horse barn: fiber left out last evening, and a horse left out in the world comes home in the night.
     if (this.data.barnCall !== undefined && this.data.barnCall < today && this.data.placed.some((p) => p.id === "HorseBarn")) {
       this.data.barnCall = undefined;

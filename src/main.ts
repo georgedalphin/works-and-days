@@ -16,7 +16,7 @@ import { makeUnderTextures, screenGrid, paintScreen } from "./underart";
 import { realm, edgeOpen, hisCell, crowdCell, asphodels, dirWord, TERRAIN_NAME, UW_W, UW_H, type UCell, type UTerrain } from "./underrealm";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
-import { GameState, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
+import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
@@ -1368,6 +1368,23 @@ function villageFests(): FestivalDef[] {
 const festToday = () => villageFests().find((f) => f.month === G.data.month && f.day === G.data.day) ?? null;
 const festKey = (f: FestivalDef) => `${G.data.year}:${f.id}`;
 const festRec = (f: FestivalDef) => (G.data.fest[festKey(f)] ??= {});
+/** A god's festival passed by with no part of it kept (no rite, no share of the feast, no place in the games): the god marks it. */
+dawnHooks.push(() => {
+  const out: string[] = [], judged = (G.data.festJudged ??= {}), today = G.dayNumber;
+  for (const [k, d] of Object.entries(judged)) if (today - d > 40) delete judged[k];
+  for (const f of villageFests()) {
+    if (!f.god) continue;
+    const ago = daysUntil(f.month, f.day, G.data.month, G.data.day), on = today - ago;
+    if (ago < 1 || ago > 3 || on < 2) continue; // (only one just past, and not one from before you came)
+    const jk = `${on}:${f.id}`; if (judged[jk] !== undefined) continue; judged[jk] = today;
+    const yr = f.month > G.data.month || (f.month === G.data.month && f.day > G.data.day) ? G.data.year - 1 : G.data.year;
+    const r = G.data.fest[`${yr}:${f.id}`];
+    if (r && (r.rite || r.feast || r.agon !== undefined || r.place)) continue;
+    const l = G.slight(f.god, `fest:${f.id}`, `the ${f.name} came and went, and you kept no part of it: no rite, no share of the feast, no place in the games`, 2, true);
+    if (l) out.push(l);
+  }
+  return out;
+});
 /** The next festivals, soonest first, with the days until each. */
 const festUpcoming = (n: number) => villageFests().map((f) => ({ f, d: daysUntil(G.data.month, G.data.day, f.month, f.day) })).sort((a, b) => a.d - b.d).slice(0, n);
 
@@ -1570,12 +1587,19 @@ abstract class PlayScene extends Phaser.Scene {
   goTo(key: string) {
     if (this.leaving) return;
     this.leaving = true;
+    if (G.data.vitality > 0) this.departing();
     if (G.data.vitality > 0) G.save(); // every change of place is saved: where you're going, and the day so far
     this.player.setVelocity(0, 0);
     this.cameras.main.fadeOut(180);
     this.time.delayedCall(200, () => this.scene.start(key));
   }
 
+  /** Leaving this ground: what the gods make of how you leave it (slight()). Ares: turning your back on a fight you started. */
+  departing() {
+    const fled = this.animals.some((a) => a.hp >= 0 && (a.state === "charge" || a.state === "recoil") && a.sprite.active && !TAME.has(a.kind) && !a.bound
+      && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 260);
+    if (fled) G.slight("Ares", "fled", "turning tail on a fight you were in");
+  }
   knock = 0; // seconds of being thrown back by a blow
   hurtAt = -1e9;
   invuln = 0; // seconds before another blow can land
@@ -2633,7 +2657,7 @@ abstract class PlayScene extends Phaser.Scene {
     const ch = G.data.divine.charges, day = G.data.divine.day, today = G.dayNumber;
     const at = `${god} is displeased with you.`;
     switch (god) {
-      case "Aphrodite": { const v = this.someone(); ui(this).changeRel(v.id, -1); G.say(`${v.name} greets you coolly today. ${at} (-1)`); break; }
+      case "Aphrodite": { const v = this.someone(); ui(this).changeRel(v.id, -1, true); G.say(`${v.name} greets you coolly today. ${at} (-1)`); break; }
       case "Artemis": case "Ares": { const b = this.nearestBeast(); if (b) { b.charge(6); this.alarm(b); G.say(`The ${beast(b.kind)} turns on you without warning. ${at}`); } else G.say(`The birds fall silent. Something here wishes you gone. ${at}`); break; }
       case "Demeter": { const cs = this.growingCrops(); if (cs.length) { const [, c] = cs[Math.floor(Math.random() * cs.length)]; c.growth = Math.max(0, c.growth - 2); c.dryStreak++; this.redrawFarm(); G.say(`One of your crops has withered back overnight. ${at}`); } break; }
       case "Hephaestus": ch.botch = 1; G.say(`Your hands feel clumsy today. ${at}`); break;
@@ -2654,7 +2678,7 @@ abstract class PlayScene extends Phaser.Scene {
     const day = G.data.divine.day, today = G.dayNumber;
     const at = `${god} is angry with you.`;
     switch (god) {
-      case "Aphrodite": { const v = this.someone(); ui(this).changeRel(v.id, -2); G.say(`Word reaches you that ${v.name} has turned against you. ${at} (-2)`); break; }
+      case "Aphrodite": { const v = this.someone(); ui(this).changeRel(v.id, -2, true); G.say(`Word reaches you that ${v.name} has turned against you. ${at} (-2)`); break; }
       case "Artemis": G.say(`A wolf's howl, close. ${at}`); this.summon("wolf"); break;
       case "Demeter": { const cs = this.growingCrops(); const n = Math.ceil(cs.length / 3); for (let i = 0; i < n; i++) cs[Math.floor(Math.random() * cs.length)][1].withered = true; this.redrawFarm(); if (n) G.say(`Blight: ${n} of your crops have blackened on the stalk. ${at}`); break; }
       case "Hephaestus": { const t = Object.entries(G.data.tools).filter(([, l]) => l >= 2); if (t.length) { const [id] = t[Math.floor(Math.random() * t.length)]; G.data.tools[id]--; G.say(`The edge of your ${ITEMS[id].name.toLowerCase()} chips and dulls: it is a lesser tool now. ${at}`); } else { const n = Math.floor(G.count("Arrow") / 2); G.removeItem("Arrow", n); G.say(`Your arrows warp and split${n ? ` (-${n})` : ""}. ${at}`); } break; }
@@ -3527,7 +3551,7 @@ abstract class PlayScene extends Phaser.Scene {
         u.showTalk(name, "an admirer", `${name} tells you everything they've heard about you, most of it wrong, and all of it wonderful.${gift ? ` They press something on you as they go: ${gift[1] > 1 ? `${gift[1]} ` : "a "}${ITEMS[gift[0]].name.toLowerCase()}.` : ""}`, [{ label: "Goodbye", fn: () => u.closeTalk() }]);
         fan.t = Math.min(fan.t, 6);
       } },
-      { label: "Send them away", fn: () => { u.closeTalk(); fan.leaving = true; fan.w.say("Oh. Of course. Sorry."); } },
+      { label: "Send them away", fn: () => { u.closeTalk(); fan.leaving = true; fan.w.say("Oh. Of course. Sorry."); G.slight("Aphrodite", "fan", "spurning someone who came to you with nothing but goodwill"); } },
     ]);
   }
   /** Make a figure you pass someone to talk to (passerbyTalk): whenever they're out and about, or always, for a sentry. */
@@ -3607,7 +3631,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (roll <= need) { if (rel) G.addRel(rel, 1); u.showTalk(name, "a challenge", `${c.win} (${c.arete} d12 ${roll}, needed 1–${need}${rel ? "; +1" : ""})`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); }
         else { G.data.currencies.Kleos = Math.max(0, G.data.currencies.Kleos - 1); if (rel) G.addRel(rel, -1); u.showTalk(name, "a challenge", `${c.lose} (${c.arete} d12 ${roll}, needed 1–${need}; −1 Kleos${rel ? ", and they think less of you" : ""})`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); }
       } },
-      { label: "Refuse", fn: () => { if (rel) G.addRel(rel, -1); u.showTalk(name, "a challenge", `"Thought so." ${name} spits, and turns away, and people laugh. You let it go.`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); G.humble("You swallow the insult"); } },
+      { label: "Refuse", fn: () => { if (rel) G.addRel(rel, -1); G.slight("Ares", "refuse", "backing down from a challenge before the whole village"); u.showTalk(name, "a challenge", `"Thought so." ${name} spits, and turns away, and people laugh. You let it go.`, [{ label: "Goodbye", fn: () => u.closeTalk() }]); G.humble("You swallow the insult"); } },
     ]);
     return true;
   }
@@ -6166,6 +6190,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (e && (e.state === "out" || (e.kind === "escort" && e.state === "leading") || (e.kind === "message" && e.state === "found")) && G.dayNumber > e.due) {
       e.state = "failed";
       const n = e.from.name;
+      G.slight(e.kind === "message" ? "Hermes" : "Zeus", "promise", e.kind === "message" ? `a message promised and never carried, to ${n}'s cost` : `a promise to ${n} made and broken: Zeus Horkios hears every word given`);
       if (e.kind === "escort") G.say(`${n} gives up on you: "I'll find my own way." And goes. (The errand is over.)`);
       else if (e.kind === "message" || e.kind === "fetch") { if (G.count(MESSAGE_ITEM) > 0 && e.kind === "message") G.removeItem(MESSAGE_ITEM, 1); G.say(`Too late: ${n} has ${e.kind === "message" ? "sent word another way" : "found what they needed elsewhere"}. (The errand is over.)`); }
       else if (e.kind === "lost") G.say(`You never found ${poss(n)} ${errandWhat(e)}. ${e.from.female ? "She's" : "He's"} given up hope of it. (The errand is over.)`);
@@ -7649,6 +7674,7 @@ abstract class PlayScene extends Phaser.Scene {
     a.state = "dead"; a.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.hpShown.delete(a);
     for (let i = 0; i < 3; i++) { const p = this.add.image(a.sprite.x + (i - 1) * 4, a.sprite.y + 2, "puff").setDepth(a.sprite.y + 2).setAlpha(0.6).setScale(0.5); this.tweens.add({ targets: p, y: p.y - 6, alpha: 0, scale: 1, duration: 420 + i * 60, onComplete: () => p.destroy() }); }
     const name = beast(a.kind);
+    if (a.kind === "wolf") G.slight("Apollo", "wolf", "killing a wolf: wolves are Apollo Lykeios' own");
     G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: offer her a share (antler or meat) at an altar before you sleep." : ""}`);
     if (a.kind === "deer") G.data.deerDebt++;
     const holy = HOLY_BEASTS[a.kind];
@@ -12292,6 +12318,14 @@ function revelFigure(fig: number, t: number, i: number, n: number): { x: number;
 }
 
 class WildScene extends PlayScene {
+  /** Leaving a crossroads: Hermes' herm passed by day without a stone, or Hecate's by night without a word. */
+  departing() {
+    super.departing();
+    if (!this.rec?.crossroads || this.boat) return;
+    const o = G.data.offered, today = G.dayNumber;
+    if (G.isDay) { if (o.herm !== today) G.slight("Hermes", "herm", "passing his herm at the crossroads without a stone for the heap"); }
+    else if (o.hecateSupper !== today && o.hecateWord !== today) G.slight("Hecate", "crossnight", "passing a crossroads by night without a word for Hecate");
+  }
   key = "";
   hasSpring = false;
   hasRevel = false;
@@ -15026,7 +15060,10 @@ class WildScene extends PlayScene {
       return;
     }
     const food = ["Honey", "Mushrooms", "Mint", "Meat", "Milk", "Wine", "Plum", "Millet", ...Object.keys(ITEMS).filter((k) => ITEMS[k].kind === "meal")];
-    if (!held || !food.includes(held)) { G.say("At night the crossroads is Hecate's. Suppers are left for her here: hold some food (honey, meat, milk, mint, mushrooms) and offer it."); return; }
+    if (!held || !food.includes(held)) {
+      if (G.data.offered.hecateWord !== today && G.data.offered.hecateSupper !== today) { G.data.offered.hecateWord = today; G.say("You touch the herm and murmur her name, Hecate of the three ways, as the passing do. It is little, but it is not nothing."); }
+      G.say("At night the crossroads is Hecate's. Suppers are left for her here: hold some food (honey, meat, milk, mint, mushrooms) and offer it."); return;
+    }
     if (G.data.offered.hecateSupper === today) { G.say("Your supper for Hecate is already left here tonight."); return; }
     G.data.offered.hecateSupper = today; G.note("hecate");
     const ring = this.animals.filter((a) => a.orbit && a.state !== "dead" && a.state !== "gone");
@@ -23187,7 +23224,11 @@ class UIScene extends Phaser.Scene {
   closeTalk() { if (!this.talkPanel) return; this.talkTab = ""; this.talkPanel.destroy(); this.talkPanel = undefined; this.talkOpts = []; this.modal = this.help.visible || !!this.inv || !!this.market || !!this.loreBook || !!this.craft; }
 
   /** A relationship moves by d moments; each level takes as many moments as its number (steps.ts). */
-  changeRel(id: string, d: number) { const r = G.npcRec(id); if (d < 0 && G.warded("Aphrodite")) return r.rel; return G.addRel(id, d); }
+  changeRel(id: string, d: number, fromGod = false) {
+    const r = G.npcRec(id); if (d < 0 && G.warded("Aphrodite")) return r.rel;
+    if (d < 0 && !fromGod) G.slight("Aphrodite", "sour", `letting things sour with ${VILLAGERS[id]?.name ?? "a friend"}`); // (her own anger doesn't count twice)
+    return G.addRel(id, d);
+  }
 
   talkTo(v: Villager, said?: string) {
     TALKING.name = v.name; TALKING.rel = v.id;
@@ -23423,7 +23464,7 @@ class UIScene extends Phaser.Scene {
     } });
     opts.push({ label: `Make an offering at the altar (counts double for ${f.god} today)`, fn: () => this.openAltar("shrine") });
     if (rec.place === 1 && !(rec as { boast?: number }).boast) opts.push({ label: "Boast of your victory before them all", fn: () => {
-      (rec as { boast?: number }).boast = 1; G.earn("Kleos", 1, "your boast"); G.earn("Hubris", 1, "your boast before the god", f.god);
+      (rec as { boast?: number }).boast = 1; G.earn("Kleos", 1, "your boast"); G.slight("Athena", "boast", "boasting: the grey-eyed one has no love for a loud mouth"); G.earn("Hubris", 1, "your boast before the god", f.god);
       this.festivalMenu(f, `You climb on the altar step and tell them how it was done, and how no one here could have done it, and how the god must have been watching only you. They cheer; some of them. The old women look at the sky.`);
     } });
     const done = [rec.rite && "walked in the rite", rec.feast && "given to the feast", rec.agon && (rec.place ? `placed ${["", "first", "second", "third", "last"][rec.place]} in the contest` : "entered the contest")].filter(Boolean).join(", ");
@@ -23930,10 +23971,13 @@ class UIScene extends Phaser.Scene {
     if (t >= 12) lines.push(`Protection: ${d.ward}`);
     if (t <= -1) lines.push(`Displeased: ${passiveNow(god, f)}`);
     if (t <= -4) lines.push(`Disapproval: troubles wait for you in ${d.domain}: ${d.trouble.toLowerCase()}`);
-    if (t <= -8) lines.push(`Anger: ${d.wrath}`);
+    if (t <= -8) lines.push(`Anger: ${d.wrath} And now and then it finds you at home in the night.`);
     if (t <= -10) lines.push(`Accursed: your ${d.aretai} is one lower until you make amends.`);
     if (t <= -12) lines.push(`Doom: ${d.danger}`);
     if (f !== 0) lines.push(`Left alone, it will drift back toward nothing.`);
+    lines.push(`Angered by: ${d.angers}`);
+    const sl = [...new Set((G.data.divine.slights ?? []).filter((x) => x.god === god && G.dayNumber - x.day <= 14).map((x) => x.why.split(":")[0].replace(/ \d+ days?/, "")))].slice(0, 3);
+    if (sl.length) lines.push(`Lately marked against you: ${sl.join("; ")}.`);
     return lines.join("\n");
   }
   /** Speak with a priest, priestess or keeper of a god (or stand at the god's altar). */
@@ -25133,7 +25177,7 @@ class UIScene extends Phaser.Scene {
     const { root, font, x0, y0, h } = this.sheetFrame("The gods", `Favor runs from -12 to +12, each level taking as many moments of favor as its number; what it brings steps up at 1, 4, 8, 10 and 12, and it drifts back toward nothing. Point at a god for more.${omenLine}`, 600);
     const g = this.add.graphics(); root.add(g);
     const ps = this.playScene();
-    const detail = this.add.text(x0 + 20, y0 + h - 118, "", { ...font, fontSize: "12px", color: "#e8e2d0", wordWrap: { width: 790 }, lineSpacing: 1 });
+    const detail = this.add.text(x0 + 20, y0 + h - 152, "", { ...font, fontSize: "11px", color: "#e8e2d0", wordWrap: { width: 790 }, lineSpacing: 0 });
     ALL_GODS.forEach((god, i) => {
       const y = y0 + 58 + i * 26, f = G.favor(god), w = WHEEL.find((x) => x.god === god), d = DIVINE[god];
       const color = w ? Phaser.Display.Color.HexStringToColor(w.color).color : 0x6a6080;
@@ -25163,12 +25207,12 @@ class UIScene extends Phaser.Scene {
         if (f !== 0) root.add(this.add.text(px, y + 1, passiveNow(god, f), { ...font, fontSize: "11px", color: f < 0 ? "#e0b0a0" : "#c9c0a8", wordWrap: { width: 300 } }).setMaxLines(1));
         if (line2) root.add(this.add.text(px, y + 14, line2, { ...font, fontSize: "9px", color: f < 0 ? "#e09080" : "#c9b48f" }));
       }
-      const gr = GRACES[god], graceLine = gr ? `\nGraces: at +4, ${gr.at4.name}${f >= 4 ? " (yours)" : ""}: ${gr.at4.desc}  At +7, ${gr.at7.name}${f >= 7 ? " (yours)" : ""}: ${gr.at7.desc}` : "";
+      const gr = GRACES[god], graceLine = gr && f >= 0 ? `\nGraces: at +4, ${gr.at4.name}${f >= 4 ? " (yours)" : ""}: ${gr.at4.desc}  At +7, ${gr.at7.name}${f >= 7 ? " (yours)" : ""}: ${gr.at7.desc}` : "";
       const rv = rivalsOf(god), rivalLine = rv.length ? `\nRivals: ${rv.join(", ")}. While you stand at +${RIVAL_AT} or more with a rival, ${poss(god)} favor falls ${RIVAL_MULT === 2 ? "twice" : `${RIVAL_MULT} times`} as fast.${jealous.length ? ` (It does now: ${jealous.join(" and ")}.)` : ""}` : "";
-      nm.setInteractive({ useHandCursor: true }).on("pointerover", () => detail.setText(`${UIScene.standing(god)}\nDomain: ${d.domain}.${graceLine}${rivalLine}`));
+      nm.setInteractive({ useHandCursor: true }).on("pointerover", () => detail.setText(`${UIScene.standing(god).replace(/\nLeft alone, it will drift back toward nothing\./, "")}\nDomain: ${d.domain}.${graceLine}${rivalLine}`));
     });
     root.add(detail);
-    root.add(this.add.text(x0 + 20, y0 + h - 140, currencyLine("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
+    root.add(this.add.text(x0 + 20, y0 + h - 172, currencyLine("   ·   "), { ...font, fontSize: "13px", color: "#fbe39a" }));
     root.add(this.add.text(x0 + 820 / 2, y0 + h - 22, "F or Esc to close   ·   Tab or ← → for the other screens", { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
 
@@ -25683,6 +25727,10 @@ class UIScene extends Phaser.Scene {
     let q: number | undefined, note = "", grand = "";
     if (r.quality) {
       const c = UIScene.craftQuality(); q = c.q;
+      if (c.q === 1 && c.roll >= Math.min(12, c.skill + 7)) { // a bad slip, not just plain work: shoddy, and the crafts' god sees it
+        const loom = r.at === "loom" || r.at === "press" || r.at === "dyevat";
+        G.slight(loom ? "Athena" : "Hephaestus", loom ? "shoddyA" : "shoddyH", `shoddy work ${!r.at || r.at === "hand" ? "by hand" : `at the ${STATION_NAME[r.at].replace(/^The /, "").toLowerCase()}`}, sent out into the world anyway`);
+      }
       note = ` (Techne d12 ${c.roll} against ${c.skill}: ${q === 3 ? "excellent work" : q === 2 ? "fine work" : "ordinary work"})`;
     } else if (EXCELLENT_DOES(r.out) && th("legacy")) {
       thUse("legacy"); q = 3; grand = ` Excellent work! Your mark is on it: anyone would know whose hands made this. ${EXCELLENT_DOES(r.out)} (Master's Legacy)`;
