@@ -192,10 +192,26 @@ export function rollWayfarers(r: () => number, o: { terrain: number; road: boole
 }
 
 /** The people of one group, made from its roles. */
-export function makeParty(def: WayDef, seed: number): Folk[] {
+/**
+ * How well a band is fitted out for the purse it smells on you (Dec 21, George: the more you carry, the harder
+ * the brigands): 0 under 50 silver, 1 from 50, 2 from 150, 3 from 400.
+ */
+export function purseTier(silver: number): number { return silver >= 400 ? 3 : silver >= 150 ? 2 : silver >= 50 ? 1 : 0; }
+/** A brigand's armor from what he wears: each point takes half a blow off yours (never below half a blow). */
+export function foeArmor(gear?: Partial<Record<string, string | null>>): number {
+  if (!gear) return 0;
+  const body: Record<string, number> = { LeatherShirt: 1, Linothorax: 2, Cuirass: 3 };
+  return Math.min(3, (body[gear.armor ?? ""] ?? 0) + (gear.head === "Corinthian" ? 1 : 0) + (gear.shield ? 1 : 0)); // (never past 3: a hard blow still tells)
+}
+export function makeParty(def: WayDef, seed: number, rich = 0): Folk[] {
   let r = seed >>> 0;
   const rand = () => { r = (r + 0x6d2b79f5) >>> 0; let t = r; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const roles = [...def.roles]; if (def.extra && rand() < def.extra[0]) roles.push(def.extra[1]);
+  const roles = [...def.roles]; if (def.extra && rand() < def.extra[0] + (def.id === "brigands" ? rich * 0.15 : 0)) roles.push(def.extra[1]);
+  const brig = def.id === "brigands";
+  if (brig) { // more of them for a fatter purse: another blade at 2, two at 3 (one of them maybe a slinger)
+    for (let k = 0; k < (rich >= 2 ? 1 : 0); k++) roles.push({ ...def.roles[k % def.roles.length] });
+    if (rich >= 1 && rand() < 0.3 * rich) roles.push({ ...def.roles[0], pole: "sling" });
+  }
   const used = new Set<string>();
   return roles.map((ro, i) => {
     const f = makeFolk(rand, `way${seed}_${i}`, ro.age ?? (rand() < 0.15 ? "elder" : "adult"), ro.female ?? rand() < 0.4, used);
@@ -203,6 +219,19 @@ export function makeParty(def: WayDef, seed: number): Folk[] {
     if (ro.hat) f.extras.hat = HAT[Math.floor(rand() * HAT.length)];
     if (ro.pack) f.extras.pack = PACK[Math.floor(rand() * PACK.length)];
     if (ro.pole) f.extras.pole = ro.pole;
+    if (brig) {
+      if (f.extras.pole === "bow" && rand() < 0.4) f.extras.pole = "sling"; // a shepherd's sling: shorter, quicker, cheaper
+      if (f.extras.pole === "club" && rich >= 2 && rand() < (rich >= 3 ? 0.8 : 0.45)) f.extras.pole = "sword";
+      if (f.extras.pole === "club" && rich >= 1 && rand() < 0.35) f.extras.pole = "spear";
+      const ranged = f.extras.pole === "bow" || f.extras.pole === "sling", gear: Record<string, string> = {};
+      const pickA = (t: [string, number][]) => { let n = rand() * t.reduce((m, [, w]) => m + w, 0); for (const [id, w] of t) if ((n -= w) <= 0) return id; return ""; };
+      if (rich >= 1 && rand() < 0.35 + 0.2 * rich) gear.head = pickA(rich >= 3 ? [["Kynee", 1], ["Corinthian", 2]] : [["Kynee", 3], ["Corinthian", rich - 1]]);
+      if (rich >= 1 && rand() < 0.25 + 0.22 * rich) gear.armor = pickA(rich >= 3 ? [["LeatherShirt", 2], ["Linothorax", 3], ["Cuirass", 1]] : rich >= 2 ? [["LeatherShirt", 2], ["Linothorax", 1]] : [["LeatherShirt", 1]]);
+      if (rich >= 2 && !ranged && rand() < 0.3 * (rich - 1)) gear.shield = "Pelte";
+      if (rich >= 3 && rand() < 0.4) gear.legs = "Greaves";
+      for (const k of Object.keys(gear)) if (!gear[k]) delete gear[k];
+      if (Object.keys(gear).length) f.extras.gear = gear as Folk["extras"]["gear"];
+    }
     if (f.extras.hat || ro.pole === "spear") f.extras.veil = undefined; // no veil under a hat or a helmet's road
     return f;
   });
@@ -302,6 +331,8 @@ export const NEAR_WORDS = ["Chaire!", "Hail, stranger.", "Good day.", "Gods keep
 export class FigureFoe extends Animal {
   facing = 0; walkT = 0;
   routed = false;
+  /** Armor worn (foeArmor): half a blow off each of yours per point. */
+  armor = 0;
   folk!: Folk;
   animate(dt: number) {
     const s = this.sprite;

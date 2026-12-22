@@ -25,7 +25,7 @@ import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverer
 import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
 import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
-import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
+import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, purseTier, foeArmor, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
 import { SOUND } from "./audio";
 import { MEN as FOLK_MEN, WOMEN as FOLK_WOMEN, villageHouseholds, HOUSE_SPOTS, Walker, pickGossip, HUT_KINDS, makeFolk, folkTexKey, TRADES, type Household, type Folk } from "./folk";
@@ -157,7 +157,7 @@ const ROCK_TILES = new Set<number>([T.STONE, T.BOULDER, T.CLIFF, T.CAVEWALL, T.C
 const BLOODLESS = new Set<string>(["python", "talos", "skeleton", "eidolon", "lampad", "erinys", "skiophos", "melankyos", "mormolyke", "empousa", "stymphalian", "myrmex", "scorpion", "gscorpion", "crab", "gcrab"]);
 const bleeds = (k: string) => !BLOODLESS.has(k);
 /** What a brigand fights with, as an item (rout, brigandLoot). */
-const BRIGAND_WEAPON: Record<string, string> = { club: "Club", spear: "spear", bow: "bow", sword: "sword" };
+const BRIGAND_WEAPON: Record<string, string> = { club: "Club", spear: "spear", bow: "bow", sword: "sword", sling: "Sling" };
 /** Cheap armour and clothes a brigand might have on (brigandLoot), with their weights. */
 const BRIGAND_WEAR: [string, number][] = [["Kynee", 3], ["Sandals", 3], ["Exomis", 2], ["Pelte", 2], ["Petasos", 1], ["LeatherShirt", 1]];
 /** The oddments of the road a brigand might carry (brigandLoot), with their weights. */
@@ -3798,7 +3798,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.data.vitality <= 0) this.struckDown(a);
       return;
     }
-    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
+    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (a.kind === "brigand" && (a as FigureFoe).folk?.extras?.pole === "sword" ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
     let dmg = armorWard(harmOf(a.kind), hit.dmg); // warding, divine protection
     if (dmg > 0) { const pole = a.kind === "brigand" ? (a as FigureFoe).folk?.extras?.pole : undefined; dmg += astheneiaExtra(pole === "spear" ? "spear" : a.kind === "brigand" || a.kind === "skeleton" ? "blade" : a.kind === "centaur" ? "spear" : "sky"); }
     if (!a.appeased && !TAME.has(a.kind)) flawHurtBy(a.kind);
@@ -4525,6 +4525,7 @@ abstract class PlayScene extends Phaser.Scene {
     dmg *= pw?.mult ?? 1;
     if (G.songOn("aresHelm")) dmg *= 1.5; // Ares' helmet on your head today
     if (strong && !pw) dmg *= 2; else if (glance) dmg *= 0.5;
+    dmg = this.foeSoak(a, dmg);
     a.hp -= Math.max(0.5, Math.round(dmg * UNIT * 2) / 2);
     SOUND.sfx("hit"); this.showHp(a);
     if (a.kind === "empousa" && a.state !== "charge" && a.state !== "recoil") { a.charge(6); a.sprite.setTexture("empousaTrue", 0); }
@@ -5153,7 +5154,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (G.count("Lead") > 0) { G.removeItem("Lead", 1); dmg = 999; G.say(`Your ${what} goes deep into the Chimaera's burning jaws, and the lead you carry, bound to its head, melts in its own fire and runs down its throat. It chokes, and thrashes, and is still. So Bellerophon killed it.`); }
         else { dmg *= 3; G.say(`Your ${what} flies straight into the Chimaera's glowing jaws!`); }
       }
-      hit.hp -= dmg * UNIT; this.poisonHit(hit); this.showHp(hit); this.hitFx(hit, true);
+      dmg = this.foeSoak(hit, dmg); hit.hp -= dmg * UNIT; this.poisonHit(hit); this.showHp(hit); this.hitFx(hit, true);
       if (hit.hp <= 0) { G.say(`Your ${what} takes the ${beast(hit.kind)} cleanly.`); this.slay(hit); }
       else {
         hit.sprite.setTint(0xff8080); this.time.delayedCall(250, () => hit.sprite.clearTint());
@@ -5265,7 +5266,7 @@ abstract class PlayScene extends Phaser.Scene {
       const z = 4 * a.h * u * (1 - u), dz = (4 * a.h * (1 - 2 * u)) / a.T;
       a.img.setPosition(gx, gy - z).setRotation(Math.atan2((a.ly - a.sy) / a.T - dz, (a.lx - a.sx) / a.T));
       a.shadow.setPosition(gx, gy);
-      if (u >= 1) { this.arrows.splice(this.arrows.indexOf(a), 1); a.img.destroy(); a.shadow.destroy(); if (a.from) this.arrowAtYou(a.lx, a.ly, a.from); else if (a.spear) this.landSpear(a.lx, a.ly, a.ammo); else this.land(a.lx, a.ly, a.ammo); }
+      if (u >= 1) { this.arrows.splice(this.arrows.indexOf(a), 1); a.img.destroy(); a.shadow.destroy(); if (a.from) this.arrowAtYou(a.lx, a.ly, a.from, a.ammo); else if (a.spear) this.landSpear(a.lx, a.ly, a.ammo); else this.land(a.lx, a.ly, a.ammo); }
     }
   }
 
@@ -7349,7 +7350,16 @@ abstract class PlayScene extends Phaser.Scene {
   overcome(_a: Animal) { return false; }
 
   /** A creature's arrow falls: only where it lands, as with yours. Keep moving. */
-  arrowAtYou(x: number, y: number, from: Animal) {
+  /** A brigand's armor takes half a blow off yours for each point (never below half a blow). */
+  foeSoak(a: Animal, dmg: number): number {
+    const ar = a.kind === "brigand" ? (a as FigureFoe).armor ?? 0 : 0;
+    if (!ar || dmg <= 0.5) return dmg;
+    const left = Math.max(0.5, dmg - ar * 0.5);
+    if (left < dmg && G.data.divine.day.armorSaid !== G.dayNumber) { G.data.divine.day.armorSaid = G.dayNumber; G.say(`${(a as FigureFoe).folk?.name ?? "He"} is armored: your blow turns on ${(a as FigureFoe).folk?.extras?.gear?.armor ? "his corselet" : "his helmet and shield"}, and bites less deep. Hit harder, or where it can't turn it.`); }
+    return left;
+  }
+  arrowAtYou(x: number, y: number, from: Animal, ammo?: string) {
+    if (ammo === "Stone") { this.stoneAtYou(x, y, from); return; }
     if (Math.hypot(this.player.x - x, this.player.y + 4 - y) <= 9 && this.invuln <= 0 && thUse("reflex")) { G.say("You snatch the arrow out of the air. (Instantaneous Reflex)"); return; }
     if (Math.hypot(this.player.x - x, this.player.y + 4 - y) > 9 || this.invuln > 0 || this.leaving || G.warded("Apollo")) {
       if (from.kind === "centaur" && this.openGround(x, y) && Math.random() < 0.5) this.dropItem("Arrow", 1, x, y, "arrowStuck");
@@ -7370,17 +7380,29 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.data.vitality <= 0) this.struckDown(from);
   }
 
-  /** A creature looses an arrow at where you will be, leading you a little. */
-  shootAt(a: Animal, tint?: number) {
+  /** A sling stone: smaller harm than an arrow, but it stuns (Energy), and they come quicker. */
+  stoneAtYou(x: number, y: number, from: Animal) {
+    if (Math.hypot(this.player.x - x, this.player.y + 4 - y) > 9 || this.invuln > 0 || this.leaving || G.warded("Apollo")) return;
+    if (this.dodgeT > 0) { this.dodgeT = 0; this.afterimage(); G.say("You duck, and the stone whirs past your ear."); return; }
+    if (this.shieldBlock(from.sprite.x, from.sprite.y)) { SOUND.sfx("chop"); G.say("A sling stone cracks against your shield."); return; }
+    const hit = landBlow(blowOf(4));
+    let dmg = armorWard("weapon", hit.dmg); if (dmg > 0 && livingTurns()) dmg = 0;
+    G.heal(-dmg); G.addFatigue(4); this.invuln = 0.6; this.cameras.main.shake(90, 0.004);
+    this.player.setTint(0xff7070); this.time.delayedCall(180, () => this.player.clearTint());
+    G.say(`A sling stone from ${(from as FigureFoe).folk?.name ?? "the slinger"} hits you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality, Energy −4)` : "(Energy −4)"}`);
+    if (G.data.vitality <= 0) this.struckDown(from);
+  }
+  /** A creature looses an arrow at where you will be, leading you a little (or a sling stone). */
+  shootAt(a: Animal, tint?: number, ammo?: string) {
     const sx = a.sprite.x, sy = a.sprite.y - 4;
     const v = this.player.body!.velocity, d = Math.hypot(this.player.x - sx, this.player.y - sy);
     const T = 0.12 + d / ARROW_SPEED, lead = 0.7;
     const ang = Math.random() * Math.PI * 2, rr = 14 * Math.sqrt(Math.random()) / this.heightAim(sx, sy + 8); // shooting up at you is harder, down easier
     const lx = this.player.x + v.x * T * lead + Math.cos(ang) * rr, ly = this.player.y + 4 + v.y * T * lead + Math.sin(ang) * rr;
-    const img = this.add.image(sx, sy, "arrow").setDepth(100001);
+    const img = this.add.image(sx, sy, ammo === "Stone" ? "slingStone" : "arrow").setDepth(100001);
     if (tint !== undefined) img.setTint(tint);
     const shadow = this.add.rectangle(sx, sy + 4, 4, 2, 0x000000, 0.25).setDepth(1);
-    this.arrows.push({ img, shadow, sx, sy, lx, ly, t: 0, T, h: d * 0.22 + 6, from: a });
+    this.arrows.push({ img, shadow, sx, sy, lx, ly, t: 0, T, h: d * (ammo === "Stone" ? 0.12 : 0.22) + 6, from: a, ammo });
   }
 
   /** Telling your untold deeds to people gathered to listen (the inn has its own): the more who hear, the farther it goes. */
@@ -7448,7 +7470,7 @@ abstract class PlayScene extends Phaser.Scene {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
       const throat = hit.kind === "chimaera" && (hit as Breather).breathing; if (throat) G.say(`Your ${what} flies into the Chimaera's glowing jaws!`);
-      hit.hp -= (fire || lead ? 2.5 : 1.5) * UNIT * (throat ? 2 : 1); broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
+      hit.hp -= this.foeSoak(hit, (fire || lead ? 2.5 : 1.5) * (throat ? 2 : 1)) * UNIT; broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
       if (!stone) this.poisonHit(hit);
       if (fire) { const f = this.add.image(x, y - 4, "focusGlow").setTint(0xff8030).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setDepth(y + 20); this.tweens.add({ targets: f, alpha: 0, scale: 1.2, duration: 500, onComplete: () => f.destroy() }); }
       if (!stone) G.practice("archery", 3);
@@ -12245,6 +12267,8 @@ interface WayGroup {
    * leave no one to tell of it: they chase far, take everything, and may come on even after you've paid.
    */
   cutthroat?: boolean; quarter?: boolean; routTried?: Set<Animal>;
+  /** How well fitted out a band of brigands is for the purse you carried when they came (purseTier, 0–3). */
+  rich?: number;
   /** Running from danger (brigands, a beast, a monster), to the far way out. */
   afraid?: boolean; fearT?: number; sheepFlock?: boolean;
   /** One of them dragged down by a beast and left lying hurt. */
@@ -17812,10 +17836,10 @@ class WildScene extends PlayScene {
   roomAt(x: number, y: number, r = 1) { for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) if (!this.dryAt(xx, yy)) return false; return true; }
 
   spawnWay(def: WayDef, arriving: boolean, seed0?: number): WayGroup | null {
-    const seed = seed0 ?? Math.floor(Math.random() * 1e9), folk = makeParty(def, seed), sc = this;
+    const seed = seed0 ?? Math.floor(Math.random() * 1e9), rich = def.id === "brigands" ? purseTier(G.data.silver) : 0, folk = makeParty(def, seed, rich), sc = this;
     const g: WayGroup = { def, people: [], foes: [], goats: [], raiders: [], phase: "", t: 0, t2: 0, life: 120 + Math.random() * 120, met: false, talking: false, done: {}, trail: [], trailT: 0, chatT: 2 + Math.random() * 4, chatI: 0,
       nearSaid: false, gone: false, kills: 0, god: def.god || TWELVE[Math.floor(Math.random() * TWELVE.length)], anchor: [0, 0], restT: 0, truth: Math.random() < 0.5 ? 0 : 1, shootT: 1.5, seed };
-    if (def.id === "brigands") g.cutthroat = Math.random() < this.cutthroatChance;
+    if (def.id === "brigands") { g.cutthroat = Math.random() < this.cutthroatChance; g.rich = rich; }
     // Where they stand, and where they are going.
     let spots: [number, number][] = [];
     const ring = (cx: number, cy: number, r: number) => folk.map((_, i) => [cx + Math.cos((i / folk.length) * Math.PI * 2 + 0.6) * r, cy + Math.sin((i / folk.length) * Math.PI * 2 + 0.6) * r * 0.8] as [number, number]);
@@ -17871,7 +17895,7 @@ class WildScene extends PlayScene {
         if (!this.textures.exists("brigand")) makeFigureTexture(this, "brigand", f.look, f.extras);
         const [x, y] = spots[i];
         const a = new FigureFoe(this, "brigand", x, y, new Phaser.Geom.Rectangle(x - 12, y - 10, 24, 20), (px, py) => this.free(px, py));
-        a.sprite.setTexture(key, 0).setFlipX(false); a.folk = f; a.decide = () => {};
+        a.sprite.setTexture(key, 0).setFlipX(false); a.folk = f; a.decide = () => {}; a.armor = foeArmor(f.extras.gear);
         this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
         this.animals.push(a); g.foes.push(a);
       });
@@ -19171,9 +19195,10 @@ class WildScene extends PlayScene {
         }
       } else if (nearest > 420) { g.phase = "gaveup"; G.say("You've lost them, for now. They'll be watching the road."); for (const a of live) { a.state = "idle"; a.timer = 99; a.sprite.setVelocity(0, 0); } return; }
       // Only two press you at once; the rest circle at a few paces, waiting for an opening (and a bowman stands off to shoot).
-      const pressing = live.filter((a) => (a as FigureFoe).folk.extras.pole !== "bow").sort((p, q) => dist(p) - dist(q)).slice(0, 2);
+      const ranged = (a: Animal) => { const pl = (a as FigureFoe).folk.extras.pole; return pl === "bow" || pl === "sling"; };
+      const pressing = live.filter((a) => !ranged(a)).sort((p, q) => dist(p) - dist(q)).slice(0, 2 + ((g.rich ?? 0) >= 3 ? 1 : 0)); // a well-found band presses harder
       for (const a of live) {
-        if (!pressing.includes(a) && (a as FigureFoe).folk.extras.pole !== "bow" && a.state === "charge" && dist(a) < 60) {
+        if (!pressing.includes(a) && !ranged(a) && a.state === "charge" && dist(a) < 60) {
           const ang = Math.atan2(a.sprite.y - py, a.sprite.x - px) + 0.7;
           a.state = "recoil"; a.timer = 0.5; a.sprite.setVelocity(Math.cos(ang) * 35, Math.sin(ang) * 35);
         }
@@ -19182,9 +19207,14 @@ class WildScene extends PlayScene {
         if (a.hp > 0 && a.hp <= QUARRY.brigand.hp * 0.25 && !g.routTried.has(a)) { g.routTried.add(a); if (!g.cutthroat || Math.random() < 0.4) { this.rout(g, a); continue; } }
         if (a.state === "idle" || a.state === "walk") a.charge(30);
         if (g.cutthroat && a.state === "charge") a.chaseT = 30; // they don't tire of it
-        if ((a as FigureFoe).folk.extras.pole === "bow" && a.state === "charge" && dist(a) > 70 && dist(a) < 230 && (g.shootT -= dt) <= 0) {
-          g.shootT = 3.2 + Math.random(); a.state = "recoil"; a.timer = 0.6; a.sprite.setVelocity(0, 0);
-          this.time.delayedCall(250, () => { if (a.sprite.active && a.state !== "dead") this.shootAt(a); });
+        const pl = (a as FigureFoe).folk.extras.pole, sling = pl === "sling";
+        if (ranged(a) && a.state === "charge" && dist(a) > (sling ? 55 : 70) && dist(a) < (sling ? 180 : 230)) {
+          const k = a as FigureFoe & { shootT?: number }; k.shootT = (k.shootT ?? 1 + Math.random()) - dt;
+          if (k.shootT <= 0) {
+            k.shootT = sling ? 2.2 + Math.random() * 0.8 : 3.2 + Math.random(); a.state = "recoil"; a.timer = sling ? 0.45 : 0.6; a.sprite.setVelocity(0, 0);
+            if (sling) SOUND.sfx("loose");
+            this.time.delayedCall(sling ? 320 : 250, () => { if (a.sprite.active && a.state !== "dead") this.shootAt(a, undefined, sling ? "Stone" : undefined); });
+          }
         }
       }
     }
@@ -19195,15 +19225,23 @@ class WildScene extends PlayScene {
     const u = ui(this), live = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed), n = live.length;
     if (G.data.lifeStage === 0) { this.brigandsLeave(g, pick([`They look at you, and at each other. "It's a child." "Go home to your mother, little one." They melt back into the brush: no one lays a hand on a child under Aphrodite's eye.`, `"Leave it," the leader says. "I'll not have the gods on me for a child." They let you by.`])); return; }
     g.phase = "parley";
-    const toll = g.cutthroat ? G.data.silver : Math.min(G.data.silver, 6 + 4 * n + this.depth * 2);
+    const toll = G.data.silver; // (Dec 21, George: they want all of it)
     const go = (msg: string) => { u.closeTalk(); this.brigandsLeave(g, msg); };
     const fight = (msg: string) => { u.closeTalk(); this.brigandsAttack(g, msg); };
     const opts: { label: string; fn: () => void }[] = [];
     if (G.grace("Hermes") >= 7) opts.push({ label: "Walk on (Hermes keeps his own)", fn: () => go("You walk on as if they weren't there. The one with the club opens his mouth, and shuts it again, and they stand aside: something about you says Hermes, patron of thieves, would not like it. (Swift One)") });
-    if (G.data.silver > 0) opts.push({ label: g.cutthroat ? `Hand over all you have (${toll} silver)` : `Hand over ${toll} silver`, fn: () => {
+    if (G.data.silver > 0) opts.push({ label: `Hand over your purse (all ${toll} silver)`, fn: () => {
       G.data.silver -= toll; G.note("dishonor");
       if (g.cutthroat && Math.random() < 0.3) fight(`They take it, and look at each other, and one of them laughs. "Dead men don't talk to soldiers." (−${toll} silver)`);
       else go(`They weigh the coins in their hands, grin, and melt back into the brush. (−${toll} silver)`);
+    } });
+    if (G.data.silver >= 4 && !g.done.hid) opts.push({ label: "Hand it over, with some hidden on you (Metis)", fn: () => {
+      g.done.hid = 1; G.note("dishonor");
+      const h = this.hideCoins(g), all = G.data.silver;
+      if (h.kept) { G.data.silver = h.kept; go(`You turn your purse out into their hands with a great show of misery, while the coins you slipped into your belt and sandal stay put. They count it and go. (Metis d12 ${h.roll}, needed 1–${h.need}: −${all - h.kept} silver, ${h.kept} kept back)`); return; }
+      G.data.silver = 0;
+      if (g.cutthroat && Math.random() < 0.5) { fight(`They find the coins in your belt. "Holding out on us?" (Metis d12 ${h.roll}, needed 1–${h.need}: −${all} silver)`); return; }
+      G.heal(-1); go(`They search you, and find the coins in your belt too, and cuff you hard for it. (Metis d12 ${h.roll}, needed 1–${h.need}: −${all} silver, −1 Vitality)`);
     } });
     else opts.push({ label: "Turn out your empty purse", fn: () => { const r = d12(); if (r <= 6) go("They stare at your empty purse, and laugh, and one of them claps you on the back. \"Poorer than us! Go on, then.\""); else fight("\"Nothing? Then we'll take it out of your hide.\""); } });
     // Robbers (not cutthroats) may be charmed into taking less: a Phoenix check, once a band.
@@ -19228,7 +19266,10 @@ class WildScene extends PlayScene {
     opts.push({ label: "Fight them", fn: () => fight("You won't pay. So be it.") });
     const names = live.map((a) => (a as FigureFoe).folk.name).join(" and ");
     const greet = said ?? (g.cutthroat ? pick(CUTTHROAT_GREET) + "\n\nThere is old blood on the club, and none of them looks away." : pick(g.def.greet));
-    u.showTalk(n > 1 ? "Brigands" : "A brigand", `${names} · ${g.cutthroat ? "cutthroats of the lonely roads" : "men of the lonely roads"}`, `${greet}${live.some((a) => (a as FigureFoe).folk.extras.pole === "bow") ? "\n\nOne of them has an arrow on the string." : ""}`, opts);
+    const poles = live.map((a) => (a as FigureFoe).folk.extras.pole), armored = live.filter((a) => (a as FigureFoe).armor > 0).length;
+    const kit = [poles.includes("bow") ? "One of them has an arrow on the string." : "", poles.includes("sling") ? "One of them is fitting a stone to his sling." : "",
+      (g.rich ?? 0) >= 1 && !said ? `${(g.rich ?? 0) >= 3 ? "Word of a fat purse has gone ahead of you, and they came ready for it" : "They look like they heard you carry silver"}: ${[poles.includes("sword") ? "bronze swords" : "", armored ? `${armored > 1 ? `${armored} of them` : "one"} in ${(g.rich ?? 0) >= 3 ? "bronze and linen armor" : "leather and helmets"}` : ""].filter(Boolean).join(", ") || "more of them than usual"}.` : ""].filter(Boolean).join(" ");
+    u.showTalk(n > 1 ? "Brigands" : "A brigand", `${names} · ${g.cutthroat ? "cutthroats of the lonely roads" : "men of the lonely roads"}`, `${greet}${kit ? `\n\n${kit}` : ""}`, opts);
   }
   brigandsAttack(g: WayGroup, msg: string) {
     g.phase = "fight";
@@ -19257,6 +19298,8 @@ class WildScene extends PlayScene {
     const x = a.sprite.x + 4, y = a.sprite.y + 8, pole = a.routed ? undefined : a.folk?.extras?.pole, r = Math.random();
     const weapon = pole === "bow" ? (Math.random() < 0.35 ? "bow" : "Arrow") : BRIGAND_WEAPON[pole ?? ""];
     const pickW = (t: [string, number][]) => { let n = Math.random() * t.reduce((m, [, w]) => m + w, 0); for (const [id, w] of t) if ((n -= w) <= 0) return id; return t[0][0]; };
+    const worn = Object.values(a.folk?.extras?.gear ?? {}).filter((v): v is string => !!v);
+    if (worn.length && Math.random() < 0.45) { this.dropItem(worn[Math.floor(Math.random() * worn.length)], 1, x, y); return; } // what an armored man wore
     if (weapon && r < 0.35) { this.dropItem(weapon, weapon === "Arrow" ? 3 + Math.floor(Math.random() * 4) : 1, x, y); return; }
     if (r < 0.6) { this.dropCoins(2 + Math.floor(Math.random() * 9), x, y); return; }
     const id = r < 0.75 ? pickW(BRIGAND_WEAR) : pickW(BRIGAND_ODDS);
@@ -19282,20 +19325,38 @@ class WildScene extends PlayScene {
   yieldPurse(g: WayGroup) {
     G.note("dishonor");
     if (G.data.silver <= 0) { G.say("You've nothing to throw them. They keep coming."); return; }
-    const n = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed).length, toll = Math.min(G.data.silver, 10 + 5 * n + this.depth * 2);
+    // All of it; in the heat of it you may palm a little first (Metis, harder than at leisure).
+    const h = !g.done.hid && G.data.silver >= 4 ? this.hideCoins(g, -2) : null; if (h) g.done.hid = 1;
+    const toll = G.data.silver - (h?.kept ?? 0), kept = h?.kept ? ` You palmed ${h.kept} first (Metis d12 ${h.roll}, needed 1–${h.need}).` : "";
     G.data.silver -= toll;
-    if (g.cutthroat && Math.random() < 0.4) { G.say(`You throw your purse down in the road. One snatches it up; the others come on anyway. They want no one telling tales. (−${toll} silver)`); return; }
+    if (g.cutthroat && Math.random() < 0.4) { G.say(`You throw your purse down in the road. One snatches it up; the others come on anyway. They want no one telling tales. (−${toll} silver)${kept}`); return; }
     for (const a of g.foes) if (a.state === "charge" || a.state === "recoil") { a.state = "idle"; a.sprite.setVelocity(0, 0); }
-    this.brigandsLeave(g, `You throw your purse down in the road. They snatch it up and are gone. (−${toll} silver)`);
+    this.brigandsLeave(g, `You throw your purse down in the road. They snatch it up and are gone. (−${toll} silver)${kept}`);
+  }
+  /**
+   * Hiding coins from brigands: Metis (with Sleight of Hand and Hermes), harder against cutthroats, many eyes and a
+   * well-found band. On a success you keep back a quarter, more the better you rolled (up to three fifths).
+   */
+  hideCoins(g: WayGroup, mod = 0): { kept: number; roll: number; need: number } {
+    const n = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed).length;
+    const need = Math.max(1, (G.data.aretai.Metis ?? 3) + G.ex("sleight") + G.boon("Hermes") - wk() + mod - (g.cutthroat ? 2 : 0) - (n > 2 ? 1 : 0) - ((g.rich ?? 0) >= 2 ? 1 : 0));
+    const roll = d12(); G.practice("sleight", 2);
+    const kept = roll <= need ? Math.floor(G.data.silver * Math.min(0.6, 0.25 + 0.05 * (need - roll))) : 0;
+    return { kept, roll, need };
   }
   /** Robbers, when you're hurt: lower your weapon and pay, and you live. */
   offerQuarter(g: WayGroup) {
     const u = ui(this), live = g.foes.filter((a) => a.sprite.active && a.state !== "dead" && !a.routed), n = live.length;
     g.quarter = true; g.phase = "quarter";
     for (const a of live) { a.state = "idle"; a.timer = 99; a.sprite.setVelocity(0, 0); (a as FigureFoe).faceTo(this.player.x, this.player.y); }
-    const toll = Math.min(G.data.silver, 10 + 5 * n + this.depth * 2), best = this.bestThing();
+    const toll = G.data.silver, best = this.bestThing();
     const opts: { label: string; fn: () => void }[] = [];
-    if (toll > 0) opts.push({ label: `Throw them your purse (${toll} silver)`, fn: () => { u.closeTalk(); G.data.silver -= toll; this.brigandsLeave(g, `You throw your purse down. They snatch it up and back away into the brush. (−${toll} silver)`); } });
+    if (toll > 0) opts.push({ label: `Throw them your purse (all ${toll} silver)`, fn: () => { u.closeTalk(); G.data.silver -= toll; this.brigandsLeave(g, `You throw your purse down. They snatch it up and back away into the brush. (−${toll} silver)`); } });
+    if (toll >= 4 && !g.done.hid) opts.push({ label: "Throw it down, keeping some hidden (Metis)", fn: () => {
+      u.closeTalk(); g.done.hid = 1; const h = this.hideCoins(g, -1), all = G.data.silver;
+      if (h.kept) { G.data.silver = h.kept; this.brigandsLeave(g, `You throw down the purse, lighter by what you tucked into your loincloth as you fell. They don't search you. (Metis d12 ${h.roll}, needed 1–${h.need}: −${all - h.kept} silver, ${h.kept} kept back)`); }
+      else { G.data.silver = 0; this.brigandsLeave(g, `They pat you down before they go, and find the rest. (Metis d12 ${h.roll}, needed 1–${h.need}: −${all} silver)`); }
+    } });
     else if (best) opts.push({ label: `Let them take your ${ITEMS[best.id].name.toLowerCase()}`, fn: () => { u.closeTalk(); G.removeItem(best.id, best.qty); this.brigandsLeave(g, `They go through your pack, and take the ${ITEMS[best.id].name.toLowerCase()}${best.qty > 1 ? ` (${best.qty})` : ""}. "Pleasure doing business."`); } });
     else opts.push({ label: "Show them you've nothing", fn: () => { u.closeTalk(); this.brigandsLeave(g, "They turn out your pack, find nothing worth the carrying, and spit, and go."); } });
     opts.push({ label: "Fight on", fn: () => { u.closeTalk(); this.brigandsAttack(g, "You raise your weapon again."); } });
@@ -19366,7 +19427,11 @@ class WildScene extends PlayScene {
       // Robbers: once you're down, they take what they came for and go. (With the purse empty, the best thing in your pack.)
       const g = this.ways.find((x) => x.foes.includes(a as FigureFoe));
       if (!G.warded("Hades") && !G.data.divine.charges.Hades) {
-        if (G.data.silver > 0) { const lost = Math.ceil(G.data.silver / 2); G.data.silver -= lost; G.say(`While you lie senseless, they go through your things: −${lost} silver.`); }
+        if (G.data.silver > 0) {
+          // All of it, unless a few coins are sewn where a hurried search won't look (Metis, at a disadvantage: you're out cold).
+          const h = g && G.data.silver >= 4 ? this.hideCoins(g, -3) : null, lost = G.data.silver - (h?.kept ?? 0); G.data.silver -= lost;
+          G.say(`While you lie senseless, they go through your things: −${lost} silver.${h?.kept ? ` They miss the ${h.kept} you keep sewn in your hem.` : ""}`);
+        }
         else { const best = this.bestThing(); if (best) { G.removeItem(best.id, best.qty); G.say(`Your purse is empty, so they take your ${ITEMS[best.id].name.toLowerCase()} instead.`); } else G.say("They go through your things, find nothing worth taking, and leave you lying in the road."); }
       }
       if (g) { g.phase = "paid"; for (const b of g.foes) if (b.sprite.active && b.state !== "dead") { b.appeased = true; this.runOff(b, 40); } }

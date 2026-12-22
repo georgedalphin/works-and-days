@@ -2967,7 +2967,7 @@ export function greyHair(hex: string) { const c = Phaser.Display.Color.HexString
 export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
   /** The body's build (Dec 17): "a" (broad shoulders, a knee-length chiton, short hair) or "b" (narrower shoulders, the garment to the ankle, long hair). */ build?: "a" | "b";
   /** A traveler's broad-brimmed hat (petasos), in this color. */ hat?: string;
-  /** Something carried upright: a walking staff, a spear, a club, or a bow. */ pole?: "staff" | "spear" | "club" | "bow";
+  /** Something carried upright: a walking staff, a spear, a club, a bow, a sling (its cord hanging from the hand) or a sword. */ pole?: "staff" | "spear" | "club" | "bow" | "sling" | "sword";
   /** A bundle on the back, in this color. */ pack?: string;
   /** What they wear (gear.ts): drawn over the figure. */ gear?: Worn;
   /** A crown of leaves (Wreaths and Crowns): its colors, leaf first, then any flowers. */ crown?: string[];
@@ -3118,6 +3118,8 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
       if (ex.pole && (pose <= 2 || pose >= 5)) {
         const wood = "#8a6a42", bronze = "#c8c0a8", bx = side ? 10 : f === 3 ? 4 : 12;
         if (ex.pole === "bow") { const bw = "#7a4a22"; if (f === 3) { p(7, 4, 1, 1, bw); p(8, 5, 1, 1, bw); p(9, 6, 1, 1, bw); p(10, 7, 1, 1, bw); } else { p(bx, 4, 1, 1, bw); p(bx + 1, 5, 1, 5, bw); p(bx, 10, 1, 1, bw); p(bx, 5, 1, 5, "#d8d0b8"); } }
+        else if (ex.pole === "sling") { p(bx, 8, 1, 4, "#c8b088"); p(bx - 1, 12, 2, 1, "#8a6a42"); p(bx, 13, 1, 1, "#9a9080"); }
+        else if (ex.pole === "sword") { p(bx, 4, 1, 6, bronze); p(bx, 3, 1, 1, "#e8e0c8"); p(bx - 1, 10, 3, 1, "#6a4a2a"); p(bx, 11, 1, 1, "#6a4a2a"); }
         else {
           p(bx, ex.pole === "spear" ? 1 : 3, 1, ex.pole === "spear" ? 13 : 11, wood);
           if (ex.pole === "spear") p(bx, 0, 1, 2, bronze);

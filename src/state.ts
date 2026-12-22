@@ -818,6 +818,7 @@ export class GameState {
   broke(id: string, worn = false) {
     if (this.count(id) <= 0 && this.data.tools[id]) delete this.data.tools[id];
     const n = ITEMS[id]?.name.toLowerCase() ?? id, remake = RECIPES_MADE.has(id) ? " It can be made anew." : "";
+    this.slight("Hephaestus", "broke", `letting your ${n} wear clean through, unmended, until it broke`); // (worn things are mended at the forge, bench or loom)
     this.say(worn ? (id === "Sandals" || id === "Boots" ? `Your ${n} wear through and fall apart.${remake}` : `Your ${n} gives way at last, and falls apart.${remake}`)
       : ["bow", "Sling", "rod", "Crook", "Club"].includes(id) ? `Your ${n} snaps. It's done for.${remake}` : `Your ${n} breaks: the blade comes off the haft, and it's done for.${remake}`);
   }
