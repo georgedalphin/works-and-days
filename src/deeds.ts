@@ -61,12 +61,19 @@ const kleos = (G: GameState, n: number, why: string) => { const w = G.witnessed;
 const items = (G: GameState, list: [string, number][]) => list.map(([id, n]) => { G.addOrDrop(id, n); return `${n} ${(ITEMS[id]?.name ?? id).toLowerCase()}`; }).join(", ");
 
 /** The citadel nearest home that you haven't found yet (or the nearest at all): its middle screen. */
-export function nearestCitadel(G: GameState): string | undefined {
+/** What has become of a citadel: as found (its record keeps the named citadels' fates), else as the world rolled it. */
+export function citadelFate(G: GameState, si: { x0: number; y0: number; fate?: string }): string | undefined {
+  const rec = Object.values(G.data.sites).find((s) => s.kind === "fortress" && s.x0 === si.x0 && s.y0 === si.y0) as { fate?: string } | undefined;
+  return rec?.fate ?? si.fate;
+}
+/** The nearest citadel (unfound first); held = only one held by brigands, a beast or the dead (one that can be cleared). */
+export function nearestCitadel(G: GameState, held = false): string | undefined {
   const found = new Set(Object.values(G.data.sites).filter((s) => s.kind === "fortress").map((s) => `${s.x0},${s.y0}`));
   let best: [number, string] | null = null, any: [number, string] | null = null;
   for (let r = 3; r <= 30 && !best; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
     if (Math.max(Math.abs(x), Math.abs(y)) !== r) continue;
     const si = fortressAt(G.data.seed, x, y); if (!si) continue;
+    if (held && citadelFate(G, si) === "thriving") continue;
     const mid = `${si.x0 + 1},${si.y0 + 1}`, d = Math.hypot(si.x0 + 1, si.y0 + 1);
     if (!any || d < any[0]) any = [d, mid];
     if (!found.has(`${si.x0},${si.y0}`) && (!best || d < best[0])) best = [d, mid];
@@ -116,7 +123,7 @@ export const DEEDS: Deed[] = [
     tier: 2, from: "lykos", stage: 2, title: "A king's bronze",
     ask: `"Those old citadels: the kings who built them were buried with their bronze. Whatever holds the place now (thieves, a beast, the dead) will have to be dealt with first. Bring the treasury out and I'll pay you for the story, never mind the metal."`,
     how: "Rid a citadel of what holds it (drive out the brigands, kill the beast, or pour for the restless dead at the hearth), then search its treasury.",
-    place: (G) => { const s = Object.values(G.data.sites).find((s) => s.kind === "fortress" && !s.treasury); return s ? `${s.x0 + 1},${s.y0 + 1}` : nearestCitadel(G); },
+    place: (G) => { const s = Object.values(G.data.sites).find((s) => s.kind === "fortress" && !s.treasury && (s as { fate?: string }).fate !== "thriving"); return s ? `${s.x0 + 1},${s.y0 + 1}` : nearestCitadel(G, true); }, // (never a living city: there's nothing to clear there)
     check: ({ sites }) => { const t = sites.some((s) => s.kind === "fortress" && s.treasury), c = sites.some((s) => s.kind === "fortress" && s.cleared); return [t, t ? "a citadel's treasury taken" : c ? "a citadel cleared; its treasury still to search" : "no citadel cleared yet"]; },
     thanks: `He turns your story over like a blade, looking for the flaw, and finds none. "You did it properly. Few do." He takes down a bundle wrapped in oiled cloth.`,
     reward: (G) => [silver(G, 45), kleos(G, 1, "you took a king's treasury"), favor(G, "Hephaestus", 1), items(G, [["Javelin", 3]])].join(", "),
@@ -207,7 +214,8 @@ export function deedCtx(G: GameState): DeedCtx {
 
 /** Where the deed sends you, in words. */
 export function deedWhere(G: GameState, deed: Deed): string {
-  const k = G.data.deeds?.where ?? deed.place?.(G);
+  // (A place told before Dec 25 may be a living city for Lykos' deed: the live place wins when they differ.)
+  const k = (deed.from === "lykos" && deed.title === "A king's bronze" ? deed.place?.(G) : undefined) ?? G.data.deeds?.where ?? deed.place?.(G);
   if (k) { const [x, y] = k.split(",").map(Number); return directions(x, y); }
   return deed.rumor ?? "somewhere far off";
 }

@@ -20,7 +20,7 @@ import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, ST
 import { setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
-import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, type Friend, type Chore } from "./friends";
+import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, TRADE_WORK, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
 import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
 import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
@@ -146,11 +146,37 @@ const CLIFF_AIM_DOWN = 0.88, CLIFF_AIM_UP = 1.12;
 /** What strikes from far enough, or high enough, to reach over rock and down a drop (struck). */
 const LONG_REACH = new Set<string>(["hydrahead", "cyclops", "ladon", "drakon"]);
 /** A compass word for a step across the map (x east, y south). */
+/**
+ * Where a place lies, exactly (Dec 25: "3 stadia north" for a place 3 north and 1 east sent a playtester the wrong way):
+ * dist is the stadia along the longer way, dir the heading with the shorter way added: "north and 1 east", or a true
+ * diagonal "north-east". Reads as "{dist} stadia {dir}".
+ */
+function placeDir(x: number, y: number): { dir: string; dist: number } {
+  const ax = Math.abs(x), ay = Math.abs(y), dist = Math.max(ax, ay);
+  const ns = y < 0 ? "north" : "south", ew = x > 0 ? "east" : "west";
+  if (!ax && !ay) return { dir: "here", dist: 0 };
+  if (ax === ay) return { dir: `${ns}-${ew}`, dist };
+  const [main, minor, mw] = ay > ax ? [ns, ax, ew] : [ew, ay, ns];
+  return { dir: minor ? `${main} and ${minor} ${mw}` : main, dist };
+}
 function compassWord(dx: number, dy: number): string {
   const ns = dy < 0 ? "north" : dy > 0 ? "south" : "", ew = dx > 0 ? "east" : dx < 0 ? "west" : "";
   if (ns && ew && Math.abs(dx) > 2 * Math.abs(dy)) return ew; if (ns && ew && Math.abs(dy) > 2 * Math.abs(dx)) return ns;
   return ns && ew ? `${ns}-${ew}` : ns || ew || "here";
 }
+/** What you could set before a guest from your pack: dishes you cooked first, then plain fare (GUEST_FOOD). */
+function guestFare(): string[] {
+  const have = [...new Set(G.data.slots.filter((s): s is NonNullable<typeof s> => !!s && s.qty > 0).map((s) => s.id))];
+  return [...have.filter((id) => ITEMS[id]?.kind === "meal"), ...have.filter((id) => GUEST_FOOD.includes(id) || ["Bread", "Cheese", "Maza", "Figs", "Dates", "Pomegranate"].includes(id))];
+}
+/** A spouse or housemate with a village trade works it in the village by day, till the eighth hour (commuteTick, VillageScene.workers). */
+const WORK_END = 8;
+const commutes = (f: Friend) => f.from === "village" && (f.role === "spouse" || f.role === "home") && !f.nymph && !f.wildkin && !!TRADE_WORK[f.trade];
+const atWork = (f: Friend) => commutes(f) && G.isDay && G.data.clock >= 0.6 && G.data.clock < WORK_END && !festToday();
+const TRADE_PLACE: Record<string, string> = { potter: "the potter's wheel", weaver: "the loom at the old house", goatherd: "the goats", carpenter: "the carpenter's bench", beekeeper: "the hives",
+  basketmaker: "the basket-making", oldsoldier: "the young men's spear drill", midwife: "the women who need her", baker: "the ovens", charcoal: "the charcoal pits" };
+/** Things long enough to shove a chest along with (shovePlaced). */
+const LONG_TOOLS = new Set(["hoe", "axe", "mattock", "sword", "spear", "Kopis", "Labrys", "Club", "Javelin", "Crook"]);
 /** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
 const ROCK_TILES = new Set<number>([T.STONE, T.BOULDER, T.CLIFF, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.CYCLO, T.COLUMN, T.WALL, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2]);
 /** What has no blood to spill: the dead, spirits, bronze, and things with shells (bloodSplash, bloodPool). */
@@ -998,6 +1024,47 @@ const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(pric
  * about something in the world (hearsay) or, now and then, a recipe. Returns text to append, or "".
  */
 function talkLearn(o: { who: string; topics?: string; god?: string; terrain?: number; mod: number; friend?: boolean; pron?: string; cook?: string; noFood?: boolean }): string {
+  const hint = talkHint(o.who), got = talkLearn0(o);
+  return got + hint;
+}
+/**
+ * Now and then a word of advice in passing (Dec 25, George): courting, quests, the country beyond, farming, beasts,
+ * the gods. At most one a day, chosen from what fits your life now, and not the same one twice running.
+ */
+function talkHint(who: string): string {
+  if (G.data.hintDay === G.dayNumber || Math.random() > 0.16) return "";
+  const married = !!G.spouse || !!G.data.nymphWife, grown = G.data.lifeStage >= 3, friends = (G.data.friends ?? []).length;
+  const dead = Object.values(G.data.crops).some((c) => c.withered && c.diedDay !== undefined && G.dayNumber - c.diedDay < 6);
+  const far = Math.max(0, ...Object.keys(G.data.screens).map((k) => { const [x, y] = k.split(",").map(Number); return Math.max(Math.abs(x), Math.abs(y)); }));
+  const pool: [string, string][] = [
+    ...(grown && !married ? [
+      ["court1", `"Courting's simple, if slow: be a friend first. Talk with them every day, bring them what they like, and help them with what weighs on them. When they'd follow you anywhere, ask them to come and live with you; and when they love you, bring a garland and ask."`],
+      ["court2", `"My cousin married the boy from the next farm. A year of figs it took, and helping his father with the threshing, before he'd so much as look at her. Then a garland of wildflowers, and that was that."`],
+      ["court3", `"If you've an eye on someone, find out what they like. Everyone has a thing they can't say no to."`],
+      ...(friends ? [["court4", `"That one who lives up at your place: they look at you like the sun's come up. A garland, and ask. What are you waiting for?"`] as [string, string]] : []),
+    ] as [string, string][] : []),
+    ["quest1", `"Folk around here look troubled sometimes. Ask them what's wrong: half the village owes somebody a favor, and they remember who helps."`],
+    ["quest2", `"Theron, Lykos, Myrrhine, Eudora: every one of them has some great thing that wants doing, if you're the sort to do it. Ask them."`],
+    ["quest3", `"The gods ask things of people too, if they think well enough of them. Keep their favor and see."`],
+    ...(far < 4 ? [["explore1", `"You've not been far, have you? There's old walls out there a few stadia off, built by giants, and caves, and worse. Climb a hill and look out: you'll see where the land goes."`] as [string, string]] : []),
+    ["explore2", `"At every crossroads there's a herm. Hermes' roads run between them, for anyone he favors."`],
+    ["explore3", `"Out past the farms the country changes every stadion or two: marsh, mountain, forest. Each grows its own plants, and keeps its own beasts."`],
+    ...(dead ? [["farm1", `"Your field looked thirsty, passing by. In the dry months a bed dries out in three nights: water it every day or two."`] as [string, string]] : []),
+    ["farm2", `"Every crop has its season: barley and wheat in the cool, melons in the heat. Plant out of season and it'll just sit there and die."`],
+    ["farm3", `"Fence in a good square of ground, put a feed trough and a water trough inside, and it'll hold animals: a head for every six squares."`],
+    ["farm4", `"A good farmer knows the Crop Blessing. Ask about it: someone in the village knows it."`],
+    ["gods1", `"Every god has a thing they love to see on the altar. Listen to the priestess and the old folk and you'll learn which."`],
+    ["gods2", `"Keep the festivals. The gods notice who comes, and who doesn't."`],
+    ["beasts1", `"Study a beast long enough and you'll know its ways: when it'll charge, what it'll eat from your hand."`],
+  ];
+  const said = (G.data.hintsSaid ??= []), fresh = pool.filter(([k]) => !said.includes(k)), pickFrom = fresh.length ? fresh : pool;
+  const [k, line] = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+  said.push(k); if (said.length > Math.max(4, pool.length - 2)) said.shift();
+  G.data.hintDay = G.dayNumber;
+  const w = /^[A-Z]/.test(who) || /^the /.test(who) ? who : `the ${who}`;
+  return `\n\nBefore you go, ${w} adds: ${line}`;
+}
+function talkLearn0(o: { who: string; topics?: string; god?: string; terrain?: number; mod: number; friend?: boolean; pron?: string; cook?: string; noFood?: boolean }): string {
   const sure = thUse("question") || th("rhetoric"), need = sure ? 12 : Math.max(1, (G.data.aretai.Logos ?? 3) + G.ex("research") + o.mod - wk()), roll = 1 + Math.floor(Math.random() * 12);
   G.practice("research", 1);
   if (roll > need) return "";
@@ -1216,7 +1283,7 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
 
 // ------------------------------------------------------------------ music
 /** Singing: whether V is held, the harmonia, the notes just sung, and a song heard in the world waiting to be sung back. */
-const SING = { on: false, mode: 0, buf: [] as { n: number; t: number; mode: number }[], pending: null as null | { id: string; until: number }, hintAt: -1e9, lit: {} as Record<number, number>, heard: {} as Record<string, number> };
+const SING = { on: false, mode: 0, wheel: 0, wheelAt: 0, turnAt: 0, buf: [] as { n: number; t: number; mode: number }[], pending: null as null | { id: string; until: number }, hintAt: -1e9, lit: {} as Record<number, number>, heard: {} as Record<string, number> };
 /** What you are making music with: the instrument in your hand, or your voice. */
 /** A melody's name in a sentence: "the Paean", "the nightingale's song", "Tiresias' bird-call". */
 const songName = (m: { name: string }) => m.name.startsWith("The ") ? `the ${m.name.slice(4)}` : m.name.startsWith("Tiresias") ? m.name : `the ${m.name}`;
@@ -1643,8 +1710,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (!this.paused && !this.hold) {
       if (k.A.isDown || c.left.isDown || heldDir("left")) vx -= 1;
       if (k.D.isDown || c.right.isDown || heldDir("right")) vx += 1;
-      if (k.W.isDown || c.up.isDown || heldDir("up")) vy -= 1;
-      if (k.S.isDown || c.down.isDown || heldDir("down")) vy += 1;
+      if (k.W.isDown || (c.up.isDown || HELD.has("ArrowUp")) && !SING.on || HELD.has("KeyW")) vy -= 1; // (↑ ↓ turn the harmonia while you sing)
+      if (k.S.isDown || (c.down.isDown || HELD.has("ArrowDown")) && !SING.on || HELD.has("KeyS")) vy += 1;
     }
     if ((vx || vy) && G.maddened && !this.boat) { // Madness: your steps wander from where you meant them to go
       this.madT += dt; const a = madWobble(madX(G)) * (0.6 * Math.sin(this.madT * 1.9) + 0.4 * Math.sin(this.madT * 5.3 + 1));
@@ -2560,6 +2627,22 @@ abstract class PlayScene extends Phaser.Scene {
     ui(this).choose(`${fresh ? "The snare is set. Give it a night." : "The noose hangs empty. Perhaps tonight."}\n\nTake up the snare?`, () => this.pickUp(o));
   }
   /** Lift a placed thing back into your pack. */
+  /** Shove a placed thing one square (dx, dy), whatever it holds; refused if the square beyond is taken or not ground for it. */
+  shovePlaced(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }, dx: number, dy: number) {
+    const p = o.p, name = ITEMS[p.id].name.toLowerCase();
+    if (!dx && !dy) return;
+    if (dx && dy) dy = 0; // (straight along, never cornerwise)
+    this.placedObjs = this.placedObjs.filter((x) => x !== o); // (out of its own way while we look)
+    const why = this.placeProblem(p.id, p.x + dx, p.y + dy);
+    if (why) { this.placedObjs.push(o); SOUND.sfx("chop"); G.say(`You shove at the ${name}, but it won't go that way: ${why.toLowerCase().replace(/\.$/, "")}.`); return; }
+    if (this.seat?.o === o) this.standUp();
+    o.img?.destroy(); o.body?.destroy(); (o as { glow?: Phaser.GameObjects.Image }).glow?.destroy();
+    if (o.t) this.targets = this.targets.filter((t) => t !== o.t);
+    p.x += dx; p.y += dy;
+    this.spawnPlaced(p); SOUND.sfx("chop"); G.addFatigue(1);
+    this.time.delayedCall(0, () => this.placedChanged(p.id, [p.x, p.y]));
+    G.say(`You shove the ${name} along a square${p.store?.some((s) => s) ? ", everything in it rattling" : ""}.`);
+  }
   pickUp(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
     const p = o.p;
     if (p.store?.some((s) => s)) { G.say(`Empty the ${p.id === "Shelves" ? "shelves" : "chest"} before you move ${p.id === "Shelves" ? "them" : "it"}.`); return; }
@@ -2883,6 +2966,12 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.selectedItem && ITEMS[G.selectedItem.id]?.kind === "meal") { eatHeld(); return; }
     if (G.selectedItem?.id === "rod") { this.fishNow(); return; }
     if (G.selectedItem && INSTRUMENTS[G.selectedItem.id]) { G.say(`To play ${INSTRUMENTS[G.selectedItem.id].name}, hold V and press 1–8. The mouse wheel changes harmonia.`); return; }
+    // A chest or shelves, struck with something long (hoe, axe, mattock, sword, spear...), is shoved a square along,
+    // goods and all (Dec 25, a playtester: moving one meant emptying it). An empty one still comes up with an axe or mattock.
+    if (G.selectedItem && LONG_TOOLS.has(G.selectedItem.id)) {
+      const [tx, ty] = this.facingTile(), o = this.placedAt(tx, ty), [px, py] = this.playerTile();
+      if (o && STORAGE.has(o.p.id) && !(o.p.store?.every((s) => !s) && (G.selectedItem.id === "axe" || G.selectedItem.id === "mattock"))) { this.shovePlaced(o, Math.sign(tx - px), Math.sign(ty - py)); return; }
+    }
     if (G.selectedItem?.id === "axe" || G.selectedItem?.id === "mattock") {
       const [tx, ty] = this.facingTile(), o = this.placedAt(tx, ty);
       if (o) { SOUND.sfx("chop"); this.pickUp(o); return; }
@@ -3489,7 +3578,7 @@ abstract class PlayScene extends Phaser.Scene {
    */
   catchSwarm(where: string): boolean {
     if (G.month.season !== "Spring") { G.say("Swarms come only in spring."); return false; }
-    if (!G.count("Basket")) { G.say(`The bees hang ${where}, humming. You'd need a basket to take them in.`); return false; }
+    if (!G.count("SwarmBasket") && !G.count("Basket")) { G.say(`The bees hang ${where}, humming. You'd need a swarm basket to take them in (six fiber and a lump of clay, made by hand: C).`); return false; }
     if (G.count("BeeSwarm")) { G.say("You've a swarm in your basket already: hive it first."); return false; }
     if (labor(EFFORT.hand, 6, "Kardia") === null) return false;
     const smoke = heldLight() === "Torch", c = kardiaCheck(-2 + G.ex("husbandry") + (smoke ? 3 : 0) + (G.patron?.aretai === "Oikos" ? 2 : 0));
@@ -6866,7 +6955,8 @@ abstract class PlayScene extends Phaser.Scene {
     }
   }
   // ---------------------------------------------------------------- friends who join you (friends.ts)
-  mates: { f: Friend; s: Phaser.GameObjects.Sprite; animT: number; biteT: number; facing: number; mode: "follow" | "wander"; tx: number; ty: number; wait: number; target?: Animal; t: Target; said: boolean }[] = [];
+  mates: { f: Friend; s: Phaser.GameObjects.Sprite; animT: number; biteT: number; facing: number; mode: "follow" | "wander"; tx: number; ty: number; wait: number; target?: Animal; t: Target; said: boolean; off?: boolean }[] = [];
+  commuteT = 0;
   matesDone = false;
   /** How much a friendly chat warms someone: Aphrodite's favor, her hour and her grace. */
   warmth() { const aph = G.boon("Aphrodite"); return Math.max(1, 1 + (aph >= 2 ? 1 : 0) + (G.patron?.aretai === "Phoenix" ? 1 : 0) + (G.grace("Aphrodite") >= 4 ? 1 : 0) + (G.songOn("charm") ? 1 : 0) + (G.songOn("charm2") ? 1 : 0) + (G.crownHas("myrtle") ? 1 : 0) + (G.crownHas("rose") ? 1 : 0)); }
@@ -7138,8 +7228,9 @@ abstract class PlayScene extends Phaser.Scene {
     for (const f of G.data.friends ?? []) {
       if (f.nymph) continue; // a nymph wife keeps to her own place on the farm
       if (f.wildkin) { if (key === "Farm") this.kinAtHome(f); continue; } // a satyr or centaur spouse: about the farm by day
-      if (key === "House" && f.role === "spouse") this.addMate(f, "wander", Math.floor(homeNow().W / 2) * TILE + 8, (homeNow().H - 4) * TILE);
+      if (key === "House" && f.role === "spouse" && !atWork(f)) this.addMate(f, "wander", Math.floor(homeNow().W / 2) * TILE + 8, (homeNow().H - 4) * TILE);
       else if (out && f.role === "follow" && f.with) { if (!this.boat && !this.underfoot()) this.addMate(f, "follow", this.player.x + (k % 2 ? 16 : -16), this.player.y + 10 + 6 * k); k++; }
+      else if (key === "Farm" && atWork(f)) continue; // (in the village at their trade till the eighth hour)
       else if (key === "Farm" && G.isDay && f.role !== "follow" || key === "Farm" && G.isDay && f.role === "follow" && !f.with) this.addMate(f, "wander", DOOR_X + (Math.random() - 0.5) * 120, (DOOR.ty + 3) * TILE + Math.random() * 60);
     }
   }
@@ -7152,8 +7243,25 @@ abstract class PlayScene extends Phaser.Scene {
     this.targets.push(t);
     this.mates.push({ f, s, animT: 0, biteT: 0, facing: 0, mode, tx: x, ty: y, wait: 1 + Math.random() * 3, t, said: false });
   }
+  /**
+   * Spouses and housemates with a village trade go to work in the village by day (Dec 25, George): off down the road in
+   * the morning, back up it about the eighth hour, then about the farm till dark.
+   */
+  commuteTick(dt: number) {
+    if (this.scene.key !== "Farm" || (this.commuteT -= dt) > 0) return;
+    this.commuteT = 1;
+    const gate: [number, number] = [24 * TILE + 8, (MH - 1) * TILE];
+    for (const f of G.data.friends ?? []) {
+      if (!commutes(f)) continue;
+      const m = this.mates.find((q) => q.f === f);
+      if (atWork(f) && m && !m.off) { m.off = true; m.tx = gate[0]; m.ty = gate[1]; m.wait = 99; if (Math.hypot(m.s.x - this.player.x, m.s.y - this.player.y) < 200) G.say(`${f.name} sets off down the road to the village, to ${TRADE_PLACE[f.trade] ?? "work"}.`); }
+      if (!atWork(f) && !m && G.isDay && G.data.clock >= WORK_END) { this.addMate(f, "wander", gate[0], gate[1] - 4); const n = this.mates[this.mates.length - 1]; n.tx = DOOR_X + (Math.random() - 0.5) * 80; n.ty = (DOOR.ty + 3) * TILE; n.wait = 6; if (Math.hypot(gate[0] - this.player.x, gate[1] - this.player.y) < 260) G.say(`${f.name} comes up the road from the village, done for the day.`); }
+    }
+    for (const m of this.mates.filter((q) => q.off && Math.hypot(q.s.x - q.tx, q.s.y - q.ty) < 6)) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); this.mates = this.mates.filter((q) => q !== m); }
+  }
   mateTick(dt: number) {
     if (!this.matesDone && this.player) { if (G.data.friends?.length) this.spawnMates(); else this.matesDone = true; }
+    this.commuteTick(dt);
     if (this.paused || !this.mates.length) return;
     let k = 0;
     for (const m of this.mates) {
@@ -7179,8 +7287,8 @@ abstract class PlayScene extends Phaser.Scene {
         k++;
       } else {
         m.wait -= dt;
-        const d = Math.hypot(m.tx - s.x, m.ty - s.y);
-        if (d > 3) { vx = (m.tx - s.x) / d * 20; vy = (m.ty - s.y) / d * 20; }
+        const d = Math.hypot(m.tx - s.x, m.ty - s.y), pace = m.off || d > 120 ? 42 : 20; // (walking the road: a brisker step)
+        if (d > 3) { vx = (m.tx - s.x) / d * pace; vy = (m.ty - s.y) / d * pace; }
         else if (m.wait <= 0) {
           m.wait = 3 + Math.random() * 6;
           if (this.scene.key === "House") { const HL = homeNow(); m.tx = (2.5 + Math.random() * (HL.W - 6)) * TILE; m.ty = (5.5 + Math.random() * (HL.H - 7.5)) * TILE; }
@@ -7785,6 +7893,29 @@ abstract class PlayScene extends Phaser.Scene {
       if (Math.hypot(this.player.x - a.sprite.x, this.player.y - a.sprite.y) < 320) G.say("The bones clatter together and stand up again.");
     }
   }
+  /**
+   * The hunter's portion (Dec 25): over a fresh deer, a target to burn Artemis' share there and then (antler or meat,
+   * from the pack or the kill's own drops once picked up), as hunters did; it pays the day's debt like the altar does.
+   */
+  portionAt(x: number, y: number) {
+    const t: Target = { x, y: y - 2, get label() { return G.data.deerDebt > 0 && (G.count("Antler") || G.count("Meat")) ? "Give Artemis her share, here over the kill" : ""; },
+      act: () => {
+        const id = G.count("Antler") ? "Antler" : G.count("Meat") ? "Meat" : ""; if (!id || G.data.deerDebt <= 0) return;
+        G.removeItem(id, 1); G.data.deerDebt--; G.note("offer");
+        for (let i = 0; i < 4; i++) { const p = this.add.image(x + (Math.random() - 0.5) * 8, y, "puff").setDepth(y + 3).setAlpha(0.5).setScale(0.4).setTint(0x9a9088); this.tweens.add({ targets: p, y: y - 22 - i * 4, alpha: 0, scale: 0.8, duration: 1400 + i * 200, onComplete: () => p.destroy() }); }
+        G.say(`You cut the share for Artemis${id === "Meat" ? ", the best of the meat," : ", the antler,"} and burn it there on a heap of brush, as hunters do, and say her name. The smoke goes straight up. Her share is given.`);
+        if (Math.random() < 0.25) G.addFavor("Artemis", 1, 4);
+        this.targets = this.targets.filter((q) => q !== t);
+      } };
+    this.targets.push(t);
+  }
+  /** What the restless dead carried down with them: a coin for the ferryman, scraps of their grave-clothes, now and then something precious. */
+  graveGoods(x: number, y: number) {
+    if (Math.random() < 0.5) this.dropItem("OldCoin", 1 + (Math.random() < 0.3 ? 1 : 0), x, y);
+    if (Math.random() < 0.3) this.dropItem("Cloth", 1, x + 6, y);
+    if (Math.random() < 0.25) this.dropItem("Arrowhead", 1, x - 6, y);
+    if (Math.random() < 0.08) this.dropItem(Math.random() < 0.5 ? "Amber" : "GoldDust", 1, x, y + 6);
+  }
   kill(a: Animal) {
     if (a.kind === "skeleton" && !a.bound && !this.finishing.has(a)) { this.collapse(a); return; } // (it'll get up again)
     if (a.kind === "erinys") { this.furiesWithdraw(a); return; } // (they can't die: driven off, for a night)
@@ -7798,8 +7929,9 @@ abstract class PlayScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) { const p = this.add.image(a.sprite.x + (i - 1) * 4, a.sprite.y + 2, "puff").setDepth(a.sprite.y + 2).setAlpha(0.6).setScale(0.5); this.tweens.add({ targets: p, y: p.y - 6, alpha: 0, scale: 1, duration: 420 + i * 60, onComplete: () => p.destroy() }); }
     const name = beast(a.kind);
     if (a.kind === "wolf") G.slight("Apollo", "wolf", "killing a wolf: wolves are Apollo Lykeios' own");
-    G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: offer her a share (antler or meat) at an altar before you sleep." : ""}`);
-    if (a.kind === "deer") G.data.deerDebt++;
+    G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: give her a share (antler or meat), here over the kill or at an altar, before you sleep." : ""}`);
+    if (a.kind === "deer") { G.data.deerDebt++; this.portionAt(a.sprite.x, a.sprite.y); }
+    if (a.kind === "skeleton") this.graveGoods(a.sprite.x, a.sprite.y);
     const holy = HOLY_BEASTS[a.kind];
     if (holy) { for (const [god, n] of holy.gods) G.addFavor(god, n); if (holy.hubris) G.earn("Hubris", holy.hubris, holy.why, holy.gods[0][0]); this.time.delayedCall(700, () => G.say(holy.said)); }
     if (a.kind === "pegasus") {
@@ -7965,7 +8097,16 @@ abstract class PlayScene extends Phaser.Scene {
     const subj = this.subjectAt();
     const sky = this.skySubject && this.time.now < this.skySubject.until ? this.skySubject.id : null;
     const ny = this.nymphSeenNear();
-    const id = a ? a.kind : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
+    let id = a ? a.kind : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
+    // A carcass can be studied too (Dec 25, a playtester): teeth, hooves, what it ate. Less to learn from the dead than the living.
+    if (!id || !LORE[id] || (!a && !ny && !spot && /^t\d+$/.test(id))) {
+      const [lx, ly] = this.cursorMode && this.cursorInReach() ? this.cursorWorld() : [fx * TILE + 8, fy * TILE + 8];
+      const body = this.animals.find((b) => b.state === "dead" && b.sprite.active && LORE[b.kind] && (Math.hypot(b.sprite.x - lx, b.sprite.y - ly) < 22 || Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) < 26));
+      if (body) {
+        if (Math.random() < 0.4) { G.say(`You turn the dead ${beast(body.kind)} over and look it over, but it tells you nothing new just now. (The living teach more.)`); return; }
+        G.say(`You crouch by the dead ${beast(body.kind)}: the teeth, the feet, the belly, what it last ate.`); id = body.kind;
+      }
+    }
     if (!id || !LORE[id]) { G.say("There's nothing here to investigate."); return; }
     if (study(id)) { ui(this).openLore(id); this.refreshForage(); this.noteGrowing(); }
   }
@@ -8349,10 +8490,15 @@ abstract class PlayScene extends Phaser.Scene {
   // ---------------------------------------------------------------- the month's threads, Pyanepsion to Skirophorion (Dec 15)
   /** Somewhere a few stadia out (never on the farm or the village), and how to say where it lies. */
   threadFar(min: number, max: number) {
-    const ang = Math.random() * Math.PI * 2, d = min + Math.floor(Math.random() * (max - min + 1));
-    let x = Math.round(Math.cos(ang) * d), y = Math.round(Math.sin(ang) * d);
-    while (Math.max(Math.abs(x), Math.abs(y)) < Math.max(2, min)) { x += Math.sign(x || 1); y += Math.sign(y || -1); }
-    return { hx: x, hy: y, dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) };
+    let x = 0, y = 0;
+    for (let tries = 0; tries < 40; tries++) { // on dry land: someone waiting out on the open sea is never met (Dec 25)
+      const ang = Math.random() * Math.PI * 2, d = min + Math.floor(Math.random() * (max - min + 1));
+      x = Math.round(Math.cos(ang) * d); y = Math.round(Math.sin(ang) * d);
+      while (Math.max(Math.abs(x), Math.abs(y)) < Math.max(2, min)) { x += Math.sign(x || 1); y += Math.sign(y || -1); }
+      const seen = G.data.screens[`${x},${y}`];
+      if (seen ? seen.terrain !== 6 && !seen.shore?.N?.includes("sea-all") : !G.data.seed || seaField(G.seaPlan, x, y) < -0.3) break;
+    }
+    return { hx: x, hy: y, ...placeDir(x, y) };
   }
   // ---------------------------------------------------------------- the gods' champions (champions.ts)
   /** A god's open champion step, its household, lover and names drawn the first time. */
@@ -8437,7 +8583,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (st.far) Object.assign(V, this.threadFar(st.far[0], st.far[1]));
     if (st.city) this.usurperPlan(r as unknown as ThreadRec);
     { const next = trial.steps[r.stage + 1], dk = G.data.anchors.delphi; // Delphi: how to find it; the road outside it
-      if (dk && (st.toDelphi || next?.at === "delphi")) { const [x, y] = dk.split(",").map(Number); Object.assign(V, { dir: compassWord(x, y), dist: Math.max(Math.abs(x), Math.abs(y)) }); }
+      if (dk && (st.toDelphi || next?.at === "delphi")) { const [x, y] = dk.split(",").map(Number); Object.assign(V, placeDir(x, y)); }
       if (next?.gather) { // the lost dead: two on the field, the rest strayed into the lands round it (never the sea)
         const fx = Number(V.hx), fy = Number(V.hy);
         const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].sort(() => Math.random() - 0.5).filter(([dx, dy]) => G.data.screens[`${fx + dx},${fy + dy}`]?.terrain !== 6 && (fx + dx || fy + dy)).slice(0, next.gather - 2);
@@ -8447,12 +8593,12 @@ abstract class PlayScene extends Phaser.Scene {
       if (st.nearCity && V.cx !== undefined) { // the plain outside the city, on your home side
         const x0 = Number(V.cx), y0 = Number(V.cy), wide = Math.abs(x0) >= Math.abs(y0);
         const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2); // (a citadel is two screens by two: step off it toward home)
-        Object.assign(V, { hx, hy, dir: compassWord(hx, hy), dist: Math.max(Math.abs(hx), Math.abs(hy)) });
+        Object.assign(V, { hx, hy, ...placeDir(hx, hy) });
       }
       if (dk && next?.nearDelphi) {
         const [x0, y0] = dk.split(",").map(Number), wide = Math.abs(x0) >= Math.abs(y0);
         const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2);
-        Object.assign(V, { hx, hy, dir: compassWord(hx, hy), dist: Math.max(Math.abs(hx), Math.abs(hy)) });
+        Object.assign(V, { hx, hy, ...placeDir(hx, hy) });
       } }
     if (trial.steps[r.stage + 1]?.at === "coast" && st.at !== "coast") { delete V.cx; delete V.cy; } // (a shore chosen afresh)
     r.stage++; r.gate = G.dayNumber + (st.wait ?? 0);
@@ -8649,7 +8795,7 @@ abstract class PlayScene extends Phaser.Scene {
         sc.champFollow();
         if (c.size < n) { G.say(`You call to it, softly, by no name, and it turns, and comes to you, and falls in behind you. (The lost dead called: ${c.size} of ${n}.)`); return; }
         const sx = fx === 0 ? 1 : Math.sign(fx), sy = fy === 0 ? 1 : Math.sign(fy), gx = fx + 2 * sx, gy = fy + 2 * sy; // the gate: two stadia on, away from home
-        Object.assign(V, { hx: gx, hy: gy, dir: compassWord(gx, gy), dist: Math.max(Math.abs(gx), Math.abs(gy)) });
+        Object.assign(V, { hx: gx, hy: gy, ...placeDir(gx, gy) });
         TALKING.name = god; sc.champAdvance(god, (t) => u.showTalk(T.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }]));
       } });
     }
@@ -8895,7 +9041,7 @@ abstract class PlayScene extends Phaser.Scene {
     const old = G.data.sites[c.id]?.king ?? CITADELS.find((k) => k.name === city)?.king ?? KING_NAMES[(c.x * 7 + c.y) & 7 % KING_NAMES.length];
     const usurper = pick(["Lykaon", "Thyestes", "Amphion", "Polymestor", "Kreontiades", "Agelaos", "Eurymachos", "Antinoos"].filter((n) => n !== old));
     const heir = pick(["Orestes", "Telemachos", "Alkmaion", "Diomedes", "Philoktetes", "Neoptolemos", "Pyrrhos", "Echemmon"].filter((n) => n !== old));
-    Object.assign(r.vars, { cityId: c.id, city, old, usurper, heir, cx: c.x, cy: c.y, dir: compassWord(c.x, c.y), dist: Math.max(Math.abs(c.x), Math.abs(c.y)), sup: 0, asked: "" });
+    Object.assign(r.vars, { cityId: c.id, city, old, usurper, heir, cx: c.x, cy: c.y, ...placeDir(c.x, c.y), sup: 0, asked: "" });
     return true;
   }
   /** The threads from Pyanepsion on, in a talk with a villager or a household (see threadTalk). True if it handled the thread. */
@@ -9839,7 +9985,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -11416,7 +11562,10 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if (!at || !["Fence", "Gate", "FeedTrough", "WaterTrough"].includes(id)) return;
     // Beside an enclosure that doesn't count yet: say why.
     const near = this.enclosures.find((e) => !e.ok && e.tiles.some(([x, y]) => Math.abs(x - at[0]) <= 1 && Math.abs(y - at[1]) <= 1));
-    if (near) G.say(`That space won't hold animals yet: ${near.why}.`);
+    if (near) { G.say(`That space won't hold animals yet: ${near.why}.`); return; }
+    // A trough added to a working enclosure: say what it does, and what it doesn't (Dec 25, a playtester expected more room).
+    const inside = this.enclosures.find((e) => e.ok && e.tiles.some(([x, y]) => Math.abs(x - at[0]) <= 1 && Math.abs(y - at[1]) <= 1));
+    if (inside && (id === "FeedTrough" || id === "WaterTrough")) G.say(`${id === "FeedTrough" ? `Another feed trough: your animals' fodder now holds ${G.mangerMax}.` : `Another water trough: their water now holds ${G.troughMax}.`} More troughs mean more feed and water, not more room: an enclosure holds one head for every six open squares (this one, ${inside.room}). For more animals, fence in more ground. Room for ${G.flockMax} in all.`);
   }
   // ---- the flock out of the pen, and the young at their mothers' heels
   penHome!: Phaser.Geom.Rectangle;
@@ -13201,6 +13350,7 @@ class WildScene extends PlayScene {
         }
         const k = key === "liongate" && s.name !== "Mycenae" ? "citadelgate" : key; // the lions are Mycenae's alone
         prop(k, [px2, py2], solid, k === "liongate" || k === "citadelgate" ? 8 : 6);
+        if (k === "tower" && s.fate !== "thriving") { const [tx2, ty2] = at([px2, py2]); this.targets.push({ x: tx2, y: ty2 + 8, label: `Go into the bastion tower of ${s.name}`, act: () => sc.enterTower(`F:${s.x0},${s.y0}:bastion`, "bastion tower", tx2, ty2 + 20, s.fate === "haunted") }); }
       }
       if (s.fate === "thriving") { this.setupCity(s, L, ox, oy, here, at, prop); return; }
       if (here(L.hearth)) {
@@ -14205,7 +14355,11 @@ class WildScene extends PlayScene {
     if (d.action === "scry") this.targets.push({ x: ax, y: ay - 2, get label() { return rec.lmScry === G.dayNumber ? "" : `Look into the ${lm.name.toLowerCase()}`; }, act: () => sc.lmScry() });
     for (const [key, dx, dy] of d.props) {
       const x = (lm.x + dx) * TILE + 8, y = (lm.y + dy) * TILE + 18;
-      if (key === "hole") this.targets.push({ x, y, label: "Look down the shaft", act: () => G.say("The shaft drops away into darkness further than a stone's fall. Not a way down you can take.") });
+      if (key === "tower") { const ti = d.props.filter((q) => q[0] === "tower").indexOf(d.props.find((q) => q[0] === key && q[1] === dx && q[2] === dy)!);
+        this.targets.push({ x, y: y + 4, label: `Go into the ${/tower|watch|lighthouse|station/i.test(lm.name) ? lm.name.toLowerCase() : "ruined tower"}`, act: () => sc.enterTower(`${this.key}:${lm.name}:${ti}`, lm.name, x, y + 14, /tyrant|haunt|grave|tomb|acropolis/i.test(lm.name)) }); }
+      if (key === "hole") this.targets.push({ x, y, get label() { return G.count("Rope") ? "Tie off your rope and climb down the shaft" : "Look down the shaft"; },
+        act: () => { if (!G.count("Rope")) { G.say("The shaft drops away into darkness further than a stone's fall. You'd need a rope to get down it (four fiber, twisted by hand: C)."); return; }
+          G.say("You tie your rope off round a timber of the old windlass and let yourself down hand over hand into the cold. (The rope stays tied: you climb back the same way.)"); G.addFatigue(4); sc.enterHollow("mine", lm.name, x, y + 8); } });
       if (key === "cavemouth" || key === "den") {
         const kind: HollowRec["kind"] = key === "den" ? "den" : /mine|working|vault/i.test(lm.name) ? "mine" : "hollow";
         this.targets.push({ x, y, label: kind === "den" ? "Crawl into the den" : `Go into the ${kind === "mine" ? "workings" : "opening"}`, act: () => sc.enterHollow(kind, lm.name, x, y + 8) });
@@ -14459,7 +14613,7 @@ class WildScene extends PlayScene {
     const wx = G.data.wx, wy = G.data.wy, home = Math.max(Math.abs(wx), Math.abs(wy)), V = r.vars, sc = this;
     const spot = (inset = 3): [number, number] | null => { for (let i = 0; i < 160; i++) { const x = (inset + Math.random() * (WW - 2 * inset)) * TILE, y = (inset + Math.random() * (WH - 2 * inset)) * TILE; if (this.free(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 110) return [x, y]; } return null; };
     if (r.id === "poseidon_wreck" && (r.stage === 1 || r.stage === 2)) {
-      if (V.wx === undefined) { if (r.stage !== 1 || !this.seaCoast || this.site || home < 3) return; Object.assign(V, { wx, wy, where: `${home} stadia ${compassWord(wx, wy)} of home` }); }
+      if (V.wx === undefined) { if (r.stage !== 1 || !this.seaCoast || this.site || home < 3) return; Object.assign(V, { wx, wy, where: `${placeDir(wx, wy).dist} stadia ${placeDir(wx, wy).dir} of home` }); }
       if (Number(V.wx) !== wx || Number(V.wy) !== wy) return;
       let at: [number, number] | null = null; // (dry ground at the water's edge)
       for (let i = 0; i < 400 && !at; i++) { const x = (3 + Math.random() * (WW - 6)) * TILE, y = (3 + Math.random() * (WH - 6)) * TILE; if (this.free(x, y) && this.depthAt(x, y) === 0 && [[24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => this.depthAt(x + dx, y + dy) > 0)) at = [x, y]; }
@@ -14830,6 +14984,14 @@ class WildScene extends PlayScene {
     G.data.caves[key].small!.out = [outX, outY]; G.data.caves[key].small!.lair = this.key;
     G.note("cave"); G.data.cave = { key, level: 1 }; G.data.entry = "N"; G.data.scene = "Cave";
     this.goTo("Cave");
+  }
+  /** Into a ruined tower: two to four floors, the same every visit (TowerScene). */
+  enterTower(key: string, name: string, outX: number, outY: number, haunted: boolean) {
+    if (this.leaving) return;
+    const floors = 2 + (hashStr(key) % 3);
+    G.data.tower = { key, level: 1, floors, haunted, out: [outX, outY], name: /tower|watch|lighthouse|station/i.test(name) ? name : "ruined tower" };
+    G.data.entry = ""; G.data.px = -1; G.data.scene = "Tower";
+    this.goTo("Tower");
   }
   enterHollow(kind: HollowRec["kind"], name: string, outX: number, outY: number) {
     if (this.leaving) return;
@@ -15493,7 +15655,7 @@ class WildScene extends PlayScene {
       const price = charmBuy(30);
       opts.push({ label: `Ask to buy a swarm for your own hive (${price} silver)`, fn: () => {
         if (G.data.silver < price) { again(`"Thirty silver, and a basket to carry it." You haven't the silver.`); return; }
-        if (!G.count("Basket")) { again(`"Gladly. But in what? Bring a basket, a good tight one with a lid."`); return; }
+        if (!G.count("SwarmBasket") && !G.count("Basket")) { again(`"Gladly. But in what? Bring a swarm basket, a good tight one with a lid. Straw coils and a daub of clay: you can twist one yourself."`); return; }
         if (G.count("BeeSwarm")) { again(`"You've one already, by the sound of your basket."`); return; }
         G.data.silver -= price; G.data.swarmBought = `${G.data.year}`; G.addOrDrop("BeeSwarm", 1); G.practice("husbandry", 8, true);
         again(`The beekeeper takes your basket and goes out among the skeps with a smoking pot. When the basket comes back it hums. "A young queen, and a good temper. Hive her before dark: on a stone, out of the wind, near flowers." (−${price} silver)`);
@@ -20905,6 +21067,200 @@ class CaveScene extends PlayScene {
 }
 
 // ------------------------------------------------------------------ the Cyclops' cave (cyclops.ts)
+// ---------------------------------------------------------------- ruined towers (Dec 25, George)
+/** A ruined tower's floors: a ring of old wall, rubble, stairs winding up round the inside. TW × TH tiles. */
+const TWR_W = 22, TWR_H = 18, TCX = 11, TCY = 9, TRX = 8.6, TRY = 6.6;
+/**
+ * Inside a ruined tower: a cave turned upside down (George, Dec 25). Floors one above another up to an open top; stairs
+ * round the wall, the way out at the bottom. On each floor urns to search, the restless dead now and then (more in a
+ * haunted place, and by night), and traps: loose stones that fall, rotten boards that drop you a floor, pits of stakes.
+ * A sharp eye (Ourania) spots a trap before you're on it; spotted, you can step round. At the top, the tower's last
+ * keeper's box, and the view.
+ */
+class TowerScene extends PlayScene {
+  objects!: Phaser.Tilemaps.TilemapLayer;
+  level = 1;
+  traps: { x: number; y: number; kind: "stone" | "floor" | "pit"; id: string; decal?: Phaser.GameObjects.Image; rolled?: boolean }[] = [];
+  trapT = 0;
+  shadeRect?: Phaser.GameObjects.Rectangle;
+  constructor() { super("Tower"); }
+  get rec() { const t = G.data.tower!; return ((G.data.towers ??= {})[t.key] ??= { looted: [], sprung: [], seen: [] }); }
+  mapKey() { return `tower:${G.data.tower?.key}:${this.level}`; }
+  /** Where the stairs up and down stand on floor n: round the wall, a quarter turn further each floor. */
+  static stairAt(seed: number, n: number): [number, number] {
+    const a = ((seed % 628) / 100) + n * 1.9, x = Math.round(TCX + Math.cos(a) * (TRX - 1.6)), y = Math.round(TCY + Math.sin(a) * (TRY - 1.6));
+    return [x, y];
+  }
+  create() {
+    this.leaving = false; this.traps = [];
+    if (!G.data.tower) { G.data.scene = "Wild"; G.data.entry = ""; this.scene.start("Wild"); return; } // (a save from inside a tower that lost its record)
+    const t = G.data.tower!, level = (this.level = t.level), top = level === t.floors, seed = hashStr(t.key) >>> 0;
+    const gen = rng((seed ^ (0x70e3 + level * 7919)) >>> 0);
+    const inside = (x: number, y: number) => Math.hypot((x - TCX) / TRX, (y - TCY) / TRY) <= 1;
+    const ring = (x: number, y: number) => !inside(x, y) && Math.hypot((x - TCX) / (TRX + 1.3), (y - TCY) / (TRY + 1.3)) <= 1;
+    const up: [number, number] | null = top ? null : TowerScene.stairAt(seed, level), down: [number, number] = level === 1 ? [TCX, Math.round(TCY + TRY)] : TowerScene.stairAt(seed, level - 1);
+    const keep = (x: number, y: number) => [up, down].some((s) => s && Math.abs(s[0] - x) <= 1 && Math.abs(s[1] - y) <= 1) || Math.hypot(x - TCX, y - TCY) < 1.5;
+    const ground: number[][] = [], objs: number[][] = [];
+    for (let y = 0; y < TWR_H; y++) { ground.push([]); objs.push([]); for (let x = 0; x < TWR_W; x++) {
+      ground[y].push(inside(x, y) ? (top && gen() < 0.25 ? T.GRASS : gen() < 0.12 ? T.DIRT : T.FLAGS) : -1);
+      objs[y].push(ring(x, y) ? T.CYCLO : inside(x, y) && !keep(x, y) && gen() < (top ? 0.05 : 0.06) ? (gen() < 0.7 ? T.STONE : T.BOULDER) : -1);
+    } }
+    if (level === 1) { const [dx, dy] = down; for (let x = dx - 1; x <= dx + 1; x++) for (let y = dy; y <= dy + 2; y++) if (objs[y]?.[x] !== undefined) objs[y][x] = -1; objs[dy + 1][dx - 1] = T.CYCLO; objs[dy + 1][dx + 1] = T.CYCLO; }
+    const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: TWR_W, height: TWR_H });
+    const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
+    map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
+    this.objects = map.createBlankLayer("objects", ts)!; this.objects.putTilesAt(objs, 0, 0); this.objects.setCollision(SOLID).setDepth(1);
+    this.cameras.main.setBackgroundColor(top ? "#9cb8c8" : "#0e0c0a");
+    this.physics.world.setBounds(0, 0, TWR_W * TILE, TWR_H * TILE); this.cameras.main.setBounds(0, 0, TWR_W * TILE, TWR_H * TILE);
+    this.setupInput(); inDark = false; this.targets = []; this.animals = [];
+    const sc = this, R = this.rec;
+    // The ways: the door out (or the stair down), the stair up.
+    if (level === 1) {
+      this.add.image(down[0] * TILE + 8, (down[1] + 1) * TILE + 6, "tdoor").setOrigin(0.5, 1).setDepth(1.2);
+      this.targets.push({ x: down[0] * TILE + 8, y: (down[1] + 1) * TILE, label: "Go out of the tower", act: () => sc.leaveTower() });
+    } else {
+      this.add.image(down[0] * TILE + 8, down[1] * TILE + 8, "tstairdown").setDepth(1.1);
+      this.targets.push({ x: down[0] * TILE + 8, y: down[1] * TILE + 6, label: "Go down the stair", act: () => sc.floor(-1) });
+    }
+    if (up) {
+      this.add.image(up[0] * TILE + 8, up[1] * TILE + 14, "tstairup").setOrigin(0.5, 1).setDepth(footDepth(up[1] * TILE + 14));
+      this.targets.push({ x: up[0] * TILE + 8, y: up[1] * TILE + 8, label: level + 1 === t.floors ? "Climb to the top of the tower" : "Climb the stair", act: () => sc.floor(1) });
+    }
+    // Open floor for things.
+    const spots: [number, number][] = [];
+    for (let y = 1; y < TWR_H - 1; y++) for (let x = 1; x < TWR_W - 1; x++) if (inside(x, y) && objs[y][x] === -1 && !keep(x, y) && Math.hypot((x - TCX) / TRX, (y - TCY) / TRY) < 0.92) spots.push([x, y]);
+    const take = () => spots.splice(Math.floor(gen() * spots.length), 1)[0];
+    // Urns, and at the top the last keeper's box.
+    const nUrns = 1 + Math.floor(gen() * 2) + (top ? 1 : 0);
+    for (let i = 0; i < nUrns; i++) { const s = take(); if (s) this.urn(s[0], s[1], `${level}:u${i}`); }
+    if (top) { const s = take(); if (s) this.keeperBox(s[0], s[1]); }
+    // Traps: none on the top (it's open to the sky), a pit only on the ground floor, a rotten floor only above it.
+    const nTraps = top ? 0 : 1 + Math.floor(gen() * (t.haunted ? 3 : 2));
+    for (let i = 0; i < nTraps; i++) {
+      const s = take(); if (!s) break;
+      const kind: "stone" | "floor" | "pit" = level === 1 ? (gen() < 0.5 ? "pit" : "stone") : gen() < 0.5 ? "floor" : "stone", id = `${level}:t${i}`;
+      if (R.sprung.includes(id)) { this.add.image(s[0] * TILE + 8, s[1] * TILE + 8, kind === "stone" ? "tfallen" : "tpit").setDepth(1.05); if (kind !== "stone") this.objects.putTileAt(T.STONE, s[0], s[1]).setCollision(true); continue; }
+      const tr = { x: s[0], y: s[1], kind, id } as TowerScene["traps"][number];
+      if (R.seen.includes(id)) this.markTrap(tr);
+      this.traps.push(tr);
+    }
+    // The dead who keep the place: now and then, more often haunted, more often by night and higher up.
+    const roll = hashStr(`${t.key}:${level}:${G.dayNumber}`) % 100, chance = (t.haunted ? 55 : 25) + level * 8 + (G.isDay ? 0 : 20);
+    if (roll < chance && !(level === 1 && roll % 3 === 0)) {
+      const n = 1 + (roll % 2) + (t.haunted && level > 1 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const s = take(); if (!s) break;
+        const kind: Species = !G.isDay && roll % 4 === 0 ? "eidolon" : "skeleton";
+        const a = new Animal(this, kind, s[0] * TILE + 8, s[1] * TILE + 8, new Phaser.Geom.Rectangle((TCX - TRX + 1) * TILE, (TCY - TRY + 1) * TILE, (TRX * 2 - 2) * TILE, (TRY * 2 - 2) * TILE));
+        this.physics.add.collider(a.sprite, this.objects); if (kind === "eidolon") a.sprite.setAlpha(0.85);
+        this.animals.push(a);
+      }
+    }
+    // You: at the door, or at the stair you came by.
+    const at = G.data.entry === "U" ? down : G.data.entry === "D" && up ? up : level === 1 ? [down[0], down[1] - 1] : down;
+    let sx = at[0] * TILE + 8, sy = at[1] * TILE + 8 + (G.data.entry === "D" ? 18 : G.data.entry === "U" ? 14 : 0);
+    if (G.data.entry === "F" && G.data.px > 0) { sx = G.data.px; sy = G.data.py; } // (dropped through a rotten floor)
+    if (!this.openGround(sx, sy)) { sx = TCX * TILE + 8; sy = TCY * TILE + 8; }
+    G.data.entry = ""; G.data.scene = "Tower";
+    this.makePlayer(sx, sy); this.player.setCollideWorldBounds(true);
+    this.physics.add.collider(this.player, this.objects); this.buildTrunks();
+    // The light: dim below, the more so by night; the top is open to the sky.
+    this.shadeRect = this.add.rectangle(-W, -H, W * 3, H * 3, 0x0a0806, top ? 0 : G.isDay ? 0.32 : 0.6).setOrigin(0, 0).setScrollFactor(0).setDepth(99980);
+    this.cameras.main.fadeIn(300);
+    if (top) { G.say(`The top of the ${t.name.toLowerCase()}, open to the sky: wind, and the whole country spread out round you.`); if (!R.top) { R.top = true; G.moved(0.3, "the view from the old tower", false, "towerTop"); G.note("landmark"); } }
+    else if (level === 1) G.say(`Inside the ${t.name.toLowerCase()}: cold stone, rubble, the smell of old smoke. A stair winds up round the wall. Mind where you step.`);
+    else G.say(`Floor ${level} of ${t.floors}. The boards and flags are none too sound up here.`);
+  }
+  /** An urn left standing: searched once, for good. */
+  urn(x: number, y: number, id: string) {
+    const R = this.rec, done = R.looted.includes(id);
+    const img = this.add.image(x * TILE + 8, y * TILE + 14, done ? "turnbroken" : "turn").setOrigin(0.5, 1).setDepth(footDepth(y * TILE + 14));
+    const t: Target = { x: x * TILE + 8, y: y * TILE + 8, get label() { return R.looted.includes(id) ? "" : "Search the old urn"; }, act: () => {
+      if (R.looted.includes(id)) return;
+      R.looted.push(id); img.setTexture("turnbroken"); SOUND.sfx("chop");
+      const r = Math.random(), lv = this.level;
+      const got = r < 0.12 ? "" : r < 0.55 ? give("OldCoin", 1 + (Math.random() < 0.3 + lv * 0.1 ? 1 : 0)) : r < 0.72 ? give(Math.random() < 0.5 ? "Arrowhead" : "Arrow", Math.random() < 0.5 ? 2 : 3) : r < 0.86 ? give("Amber", 1) : r < 0.94 ? give("Fibula", 1) : give("GoldDust", 1);
+      G.say(got ? `You tip the urn and break it open on the flags: ${got}.` : "Only dust in it, and a dead mouse.");
+    } };
+    this.targets.push(t);
+  }
+  /** At the top: the box the tower's last keeper left behind. */
+  keeperBox(x: number, y: number) {
+    const R = this.rec, id = "top:box", t0 = G.data.tower!;
+    const img = this.add.image(x * TILE + 8, y * TILE + 14, R.looted.includes(id) ? "tchestopen" : "tchest").setOrigin(0.5, 1).setDepth(footDepth(y * TILE + 14));
+    this.targets.push({ x: x * TILE + 8, y: y * TILE + 8, get label() { return R.looted.includes(id) ? "" : "Open the old keeper's box"; }, act: () => {
+      if (R.looted.includes(id)) return;
+      if (this.animals.some((a) => isDead(a.kind) && a.state !== "dead" && a.sprite.active && Math.hypot(a.sprite.x - img.x, a.sprite.y - img.y) < 90)) { G.say("The dead keep it still. Deal with them first."); return; }
+      R.looted.push(id); img.setTexture("tchestopen"); SOUND.sfx("find");
+      const silver = 10 + Math.floor(Math.random() * (t0.haunted ? 30 : 20)); G.data.silver += silver;
+      const prize = pick(["sword", "spear", "Kopis", "Kynee", "LeatherShirt", "Aspis", "Fibula", "GoldDust"]);
+      const q = Math.random() < 0.35 ? 3 : 2;
+      G.say(`The lid comes up on a dry hinge. Whoever kept watch here left in a hurry: +${silver} silver, ${give(prize, prize === "GoldDust" ? 2 : 1, ["GoldDust", "Fibula"].includes(prize) ? undefined : q)}.`);
+      G.earn("Kleos", 1, "you climbed the old tower and took what its keeper left");
+    } });
+  }
+  /** A spotted trap: a crack in the flags you can see, and step round. */
+  markTrap(tr: TowerScene["traps"][number]) {
+    if (tr.decal) return;
+    tr.decal = this.add.image(tr.x * TILE + 8, tr.y * TILE + 8, "tcrack").setDepth(1.05).setAlpha(0.9);
+  }
+  floor(dir: number) {
+    if (this.leaving) return;
+    const t = G.data.tower!; t.level += dir; G.data.entry = dir > 0 ? "U" : "D"; G.data.px = -1;
+    this.goTo("Tower");
+  }
+  leaveTower() {
+    if (this.leaving) return;
+    const t = G.data.tower!; G.data.entry = ""; [G.data.px, G.data.py] = t.out; G.data.scene = "Wild";
+    this.goTo("Wild");
+  }
+  /** Traps: spotted from a little way off with a sharp eye, sprung by stepping on one unspotted. */
+  trapTick(dt: number) {
+    if ((this.trapT -= dt) > 0 || this.leaving || this.paused) return;
+    this.trapT = 0.15;
+    const [px, py] = this.playerTile(), R = this.rec;
+    for (const tr of this.traps) {
+      if (R.sprung.includes(tr.id)) continue;
+      const d = Math.hypot(tr.x - px, tr.y - py);
+      if (!tr.decal && !tr.rolled && d <= 2.5) {
+        tr.rolled = true;
+        const need = Math.max(1, (G.data.aretai.Ourania ?? 3) - 1 + (SNEAK.on ? 2 : 0) - wk()), roll = d12();
+        if (roll <= need) { this.markTrap(tr); R.seen.push(tr.id); G.say(`${tr.kind === "pit" ? "The flags just ahead ring hollow" : tr.kind === "floor" ? "The boards just ahead are black with rot" : "A stone overhead hangs loose in its course"}: you see it in time. Step round it. (Ourania d12 ${roll}, needed 1–${need})`); }
+      }
+      if (px === tr.x && py === tr.y && !tr.decal) this.spring(tr);
+    }
+  }
+  spring(tr: TowerScene["traps"][number]) {
+    const R = this.rec; R.sprung.push(tr.id);
+    const x = tr.x * TILE + 8, y = tr.y * TILE + 8;
+    this.cameras.main.shake(160, 0.006); SOUND.sfx("chop");
+    if (tr.kind === "stone") {
+      this.add.image(x, y, "tfallen").setDepth(1.05);
+      G.say("A block of the old wall comes loose above you and falls!");
+      this.harm(3, "a falling stone", "trap", true);
+    } else if (tr.kind === "pit") {
+      this.add.image(x, y, "tpit").setDepth(1.05); this.objects.putTileAt(T.STONE, tr.x, tr.y).setCollision(true);
+      G.say("The flags tip under your foot, and you're down among sharpened stakes before you can shout.");
+      this.harm(3, "a pit of stakes", "trap", true); G.addFatigue(8);
+      this.player.setPosition(x, y + 14);
+    } else {
+      G.say("The rotten boards give way under you, and you drop through to the floor below in a shower of splinters.");
+      this.harm(2, "a fall through a rotten floor", "trap", true);
+      if (G.data.vitality > 0) { const t = G.data.tower!; t.level -= 1; G.data.entry = "F"; G.data.px = x; G.data.py = y; this.goTo("Tower"); }
+    }
+  }
+  useItem() {
+    const tool = G.selectedItem && ITEMS[G.selectedItem.id].kind === "tool" ? G.selectedItem.id : null;
+    if (this.tryStrike(tool)) return;
+    G.say("Old stone, fitted without mortar, and cold to the touch.");
+  }
+  update(_t: number, dms: number) {
+    const dt = dms / 1000;
+    this.updateAnimals(dt);
+    this.trapTick(dt);
+    if (!this.common(dt)) return;
+  }
+}
 const YW = 30, YH = 22, YMOUTH = { x: 15, y: 19 };
 class CyclopsScene extends PlayScene {
   objects!: Phaser.Tilemaps.TilemapLayer;
@@ -21845,7 +22201,7 @@ class VillageScene extends PlayScene {
     flock.forEach((a) => (a.flock = flock));
     this.animals = flock;
     // The households come out by day.
-    this.walkers = [];
+    this.walkers = []; this.workers = [];
     for (const h of this.households) {
       const door: [number, number] = [h.house.tx * TILE + 24, h.house.ty * TILE + 50];
       h.members.forEach((f, i) => {
@@ -21858,6 +22214,17 @@ class VillageScene extends PlayScene {
         this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; },
           get label() { return w.sprite.visible ? (f.age === "child" ? `Say hello to ${f.name}` : `Talk to ${f.name}`) : ""; }, act: () => sc.talkToFolk(w, h) });
       });
+    }
+    for (const fr of G.data.friends ?? []) { // one of yours, at work here today
+      if (!commutes(fr)) continue;
+      const h = this.households.find((hh) => hh.members.some((m) => m.id === fr.id)), mem = h?.members.find((m) => m.id === fr.id); if (!h || !mem) continue;
+      const door: [number, number] = [h.house.tx * TILE + 24, h.house.ty * TILE + 50];
+      const w = new Walker(this, mem, door[0], door[1] + 6, door); w.sprite.setVisible(false);
+      this.physics.add.collider(w.sprite, this.objects); this.physics.add.collider(w.sprite, solids);
+      if (atWork(fr) && G.data.clock > 1) w.sprite.setVisible(true); // (already at it when you come)
+      this.workers.push({ w, f: fr, door });
+      const sc = this, role = fr.role === "spouse" ? (fr.female ? "your wife" : "your husband") : "lives with you";
+      this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, get label() { return w.sprite.visible ? `${fr.name} (${role}), at ${TRADE_PLACE[fr.trade] ?? "work"}` : ""; }, act: () => sc.talkToFriend(fr) });
     }
     this.cameras.main.fadeIn(250);
     G.say(G.isDay ? `${HOME_VILLAGE}, your village. Smoke from the smithy, the creak of the mill.` : `${HOME_VILLAGE} sleeps. A dog barks somewhere.`);
@@ -22002,6 +22369,23 @@ class VillageScene extends PlayScene {
 
   households: Household[] = [];
   walkers: { w: Walker; h: Household }[] = [];
+  /** Your spouse or housemates at their trade in the village by day (commutes): up the road in the morning, home at the eighth hour. */
+  workers: { w: Walker; f: Friend; door: [number, number]; going?: boolean }[] = [];
+  workersTick(dt: number) {
+    const road: [number, number] = [20 * TILE + 8, (VH - 1) * TILE];
+    for (const k of this.workers) {
+      const { w, f, door } = k, s = w.sprite;
+      w.update(dt, this.paused); if (this.paused) continue;
+      if (atWork(f)) {
+        k.going = false;
+        if (!s.visible) { s.setVisible(true).setPosition(road[0], road[1]); w.goTo(door[0], door[1] + 6); }
+        else if (w.doing === "idle" && w.wait <= 0) { w.goTo(door[0] + (Math.random() - 0.5) * 70, door[1] + 6 + Math.random() * 40); w.wait = 4 + Math.random() * 6; }
+      } else if (s.visible) {
+        if (!k.going) { k.going = true; w.goTo(road[0], road[1]); w.wait = 99; }
+        if (Math.hypot(s.x - road[0], s.y - road[1]) < 10) s.setVisible(false);
+      }
+    }
+  }
   /** Who might see you creeping in the village: everyone out of doors by day. */
   onlookers() {
     const out: { x: number; y: number; f?: number; react: () => void }[] = [];
@@ -22186,6 +22570,7 @@ class VillageScene extends PlayScene {
     const dt = dms / 1000;
     for (const p of this.people) p.img.setVisible(G.isDay);
     this.directFolk(dt);
+    this.workersTick(dt);
     this.threadWell();
     this.threadVillage();
     this.tickVillage(dt);
@@ -22648,6 +23033,7 @@ class UIScene extends Phaser.Scene {
       if (e.key === "v" || e.key === "V") { if (!e.repeat && !this.modal) this.singStart(); return; }
       if (SING.on && e.key >= "1" && e.key <= "8") { if (!e.repeat) { this.singNote(Number(e.key)); if (e.key === "8") this.playScene()?.whistle(); } return; }
       if (SING.on && (e.key === "9" || e.key === "0")) return;
+      if (SING.on && (e.key === "ArrowUp" || e.key === "ArrowDown")) { this.turnHarmonia(e.key === "ArrowDown" ? 1 : -1); return; }
       if (this.scroller && this.modal && ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) {
         (this.scrollUnder() ?? this.scroller).scroll(({ ArrowDown: 40, ArrowUp: -40, PageDown: 300, PageUp: -300, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key]); return;
       }
@@ -22683,7 +23069,11 @@ class UIScene extends Phaser.Scene {
       // The list under the pointer, or else the last one made.
       const under = this.scrollUnder(p);
       if ((under || this.scroller) && this.modal) { (under ?? this.scroller)!.scroll(dy * 0.5); return; }
-      if (SING.on) { SING.mode = (SING.mode + (dy > 0 ? 1 : HARMONIAI.length - 1)) % HARMONIAI.length; SING.buf = []; return; }
+      if (SING.on) { // a touchpad sends a stream of small steps: turn only once a notch's worth has built up, and not too fast (Dec 25)
+        SING.wheel = (Date.now() - SING.wheelAt > 600 ? 0 : SING.wheel) + dy; SING.wheelAt = Date.now();
+        if (Math.abs(SING.wheel) >= 90 && Date.now() - SING.turnAt > 220) { this.turnHarmonia(SING.wheel > 0 ? 1 : -1); SING.wheel = 0; SING.turnAt = Date.now(); }
+        return;
+      }
       if (this.modal) return;
       G.data.selected = (G.data.selected + (dy > 0 ? 1 : 9)) % 10;
     });
@@ -22714,11 +23104,12 @@ class UIScene extends Phaser.Scene {
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Nymphs: far out, a dryad may live in a great oak, a naiad at a spring, a Nereid in the shallows, an oread on a crag. Each loves certain gifts (she'll let slip what, as she warms to you), likes some, and can't bear one; one gift a day. Pleased (heart 3), she shares something each day and her nearness refills your Essence; at heart 10, with her god's favor at 8, offer a garland and she may marry you, and her place comes home with her. O lists the nymphs you know.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
+      "Courting: become friends first (chat every day, bring gifts they like: they'll tell you what those are, help with their troubles). A village friend has one great thing they need doing; do it and they are your sworn friend, and may come to live with you. Living with you, keep talking and giving: when their friendship reaches the top (12), and you are no longer a child, bring a garland (wildflowers on a cord, made by hand) and ask them to marry you. A spouse with a trade works it in the village by day and comes home at the eighth hour. Nymphs are courted at their own homes with the gifts their kind loves (and their god's favor); satyrs and centaurs, at theirs.",
       "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Expertises (G): particular skills under each Arete, 43 of them, from Hunting and Farming to Archery, Herbalism, Music and Spear Combat. Each point adds 1 to every check it fits, and counts a little on the smooth scales (a bow's spread, a price, a stroke of breath). They grow as you do the work, a little each day at most, so a level takes about a month of steady practice; teachers give more; Ambrosia buys a level (twice the new level). An Expertise can never reach its Arete.",
       "Thaumatai (Z): the gifts of a heroic soul, more than skill, not quite magic, four under each Arete (Irresistible Smile, Mighty Leap, Battlefield Genius, Voice of Thunder...). You begin with one from your two best Aretai. Call on it when it matters: each call costs 1 Hubris, and it rests until two dawns or dusks have passed. Some are a single feat, some hold for hours, some wait for their moment. Another gift costs 12 Ambrosia, at most one for each Element.",
       "Your flaws: your Hamartia weakens you when its trouble comes (a day without love, a fight lost, a place left unexplored, too long at home...): −1 to every check and slower Essence until its need is met or, for most, the next dawn. The HUD says so, and P says what mends it. Your Astheneia, if it is one of the body's, makes some blows cost 1 more Vitality (arrows in the rain, blades with coin at your belt...).",
-      "Bees: make a beehive at the workbench (fiber, clay, wax, wood) and set it on your land; it stands empty until you hive a swarm in it. Swarms come only in spring: at a bee tree in the wild, when your own bees swarm (a cluster by the hive, for one day), or bought from a beekeeper's farm. You need a basket to carry one; a lit torch's smoke calms them; hive it the same day. First comb ten days after.",
+      "Bees: make a beehive at the workbench (fiber, clay, wax, wood) and set it on your land; it stands empty until you hive a swarm in it. Swarms come only in spring: at a bee tree in the wild, when your own bees swarm (a cluster by the hive, for one day), or bought from a beekeeper's farm. You need a swarm basket to carry one (six fiber and a lump of clay, by hand); a lit torch's smoke calms them; hive it the same day. First comb ten days after.",
       "Bow: hold Space to aim, click where the arrow lands. Lead moving quarry. The sling (stones), fire arrows (with a bow in your pack), the spear and javelins aim the same way: hold Space, click to throw. A click without aiming (or a quick tap of Space) thrusts the spear.",
       "Angry beasts charge: run, fight, or calm them (E), food in hand. Blows take Vitality (the red bar: 6 per point of Health). At 0 you fall, and your Life Thread frays. A night's sleep closes only a little of it (1): remedies, the healer's kit and dishes that mend (broths, herbs, honey and milk) heal the rest. Food is mostly for Energy: two good meals see you through a day's work.",
       "Tools, weapons, armor and footwear wear with use: you see it only as they grow rough, then nearly worn out, and then they break. Mend them at the forge, the workbench or the loom (some of what they were made from, and a good Techne roll).",
@@ -22813,7 +23204,7 @@ class UIScene extends Phaser.Scene {
       ["Hold the attack, let go", "A weapon's power move (more Fire)"],
       ["B, right button in a fight", "Raise your shield; just as a blow comes, parry"],
       ["Shift in a fight", "Your burst may be a dodge (Aiolos)"],
-      ["Hold V", "Sing: 1–8 the notes, the wheel the harmonia"],
+      ["Hold V", "Sing: 1–8 the notes, the wheel or ↑ ↓ the harmonia"],
       ["V, then 8", "Whistle: your animals come to you"],
       ["", ""],
       ["", "FISHING (hold a rod)"],
@@ -23633,6 +24024,7 @@ class UIScene extends Phaser.Scene {
       if (G.addItem("Ard", 1)) { this.livestock(v, "\"Your pack's full.\""); return; }
       G.data.silver -= p; this.livestock(v, `"Ash for the beam, oak for the stilt, and a good bronze share. Yoke him, walk where you want your field, and let him do the work." (You have an ard. −${money(p)})`);
     } });
+    if (G.data.goats.length >= G.flockMax) opts.push({ label: `Buy a ewe (your flock is full: ${G.data.goats.length} of ${G.flockMax})`, fn: () => this.livestock(v, `"Where would you put her? You've ${G.data.goats.length} head and room for ${G.flockMax}." (Room comes from fenced ground: an enclosure with a feed and a water trough holds one head for every six open squares inside it. More troughs hold more feed, but not more animals.)`) });
     if (G.data.goats.length < G.flockMax) opts.push({ label: `Buy a ewe for your flock (${money(EWE_PRICE)})`, fn: () => {
       if (G.data.silver < EWE_PRICE) { this.livestock(v, `"${money(EWE_PRICE)} a ewe. Come back when you have it."`); return; }
       G.data.silver -= EWE_PRICE; SOUND.sfx("pickup");
@@ -23781,9 +24173,10 @@ class UIScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- music
-  singPanel?: Phaser.GameObjects.Container; singGfx?: Phaser.GameObjects.Graphics; singText?: Phaser.GameObjects.Text; singCols?: Phaser.GameObjects.Text[]; singPend?: Phaser.GameObjects.Text; singKey = "";
+  singPanel?: Phaser.GameObjects.Container; singGfx?: Phaser.GameObjects.Graphics; singText?: Phaser.GameObjects.Text; singCols?: Phaser.GameObjects.Text[]; singPend?: Phaser.GameObjects.Text; singDesc?: Phaser.GameObjects.Text; singDescBg?: Phaser.GameObjects.Rectangle; singKey = "";
   /** The scene you are playing in, for a song's effects. */
   play() { return this.scene.manager.getScenes(true).find((sc) => sc instanceof PlayScene) as PlayScene | undefined; }
+  turnHarmonia(d: number) { SING.mode = (SING.mode + (d > 0 ? 1 : HARMONIAI.length - 1)) % HARMONIAI.length; SING.buf = []; }
   singStart() { if (SING.on) return; SING.on = true; SING.buf = []; SOUND.duck(true); }
   singStop() { if (!SING.on) return; SING.on = false; SOUND.duck(false); }
   singNote(n: number) {
@@ -23845,7 +24238,10 @@ class UIScene extends Phaser.Scene {
       this.singCols = [0, 1].map((c) => this.add.text(x0 + 14 + c * 336, y0 + 82, "", { ...font, fontSize: "11.5px", lineSpacing: 3, wordWrap: { width: 328 } }));
       this.singPend = this.add.text(x0 + 360, y0 + 36, "", { ...font, fontSize: "12px", color: "#fbe39a", wordWrap: { width: w - 374 } });
       const nums = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => this.add.text(x0 + 14 + (n - 1) * 40 + 15, y0 + 46, String(n), { ...font, fontSize: "14px" }).setOrigin(0.5));
-      this.singPanel = this.add.container(0, 0, [bg, this.singGfx, this.singText, ...this.singCols, this.singPend, ...nums]).setDepth(24);
+      // What the melodies of this harmonia do (Dec 25, a playtester asked): a strip above the panel, turning with the wheel.
+      this.singDescBg = this.add.rectangle(x0, y0 - 4, w, 10, 0x1f1712, 0.96).setOrigin(0, 1).setStrokeStyle(1, 0x8a6a4a);
+      this.singDesc = this.add.text(x0 + 14, y0 - 10, "", { ...font, fontSize: "11.5px", color: "#e8dcc0", lineSpacing: 2, wordWrap: { width: w - 28 } }).setOrigin(0, 1);
+      this.singPanel = this.add.container(0, 0, [bg, this.singGfx, this.singText, ...this.singCols, this.singPend, ...nums, this.singDescBg, this.singDesc]).setDepth(24);
     }
     this.singPanel.setVisible(true);
     const g = this.singGfx!; g.clear();
@@ -23861,11 +24257,14 @@ class UIScene extends Phaser.Scene {
     const key = `${SING.mode}|${inst.id}|${mine.length}|${p ? p.id + Math.ceil((p.until - now) / 5000) : ""}|${G.dayNumber}`;
     if (key === this.singKey) return;
     this.singKey = key;
-    const head = `♪ ${inst.id === "voice" ? "Humming" : `Playing ${inst.name}`} in the ${hm.name} harmonia (${hm.ethos}). Wheel: change harmonia.`;
+    const head = `♪ ${inst.id === "voice" ? "Humming" : `Playing ${inst.name}`} in the ${hm.name} harmonia (${hm.ethos}). Wheel or ↑ ↓: change harmonia.`;
     const songLine = (m: Melody) => `${m.mode === SING.mode ? "▸ " : "    "}${m.name} · ${HARMONIAI[m.mode].name} ${m.notes.join("-")}${G.data.songUsed[m.id] === G.dayNumber ? " · spent today" : ` · d12 ≤ ${UIScene.songSkill(m, inst)}`}`;
     this.singText!.setText(head);
     this.singPend!.setText(p ? `Sing it back before it fades (${Math.ceil((p.until - now) / 1000)}s):\n${melody(p.id).name}, ${HARMONIAI[melody(p.id).mode].name} ${melody(p.id).notes.join("-")}` : "▸ marks melodies in this harmonia.\nd12 ≤ n: your chance to work its magic.");
     const lines = mine.length ? mine.map(songLine) : ["You know no melodies yet. People teach them;", "nymphs and birds sing them, if you listen."];
+    const here = mine.filter((m) => m.mode === SING.mode);
+    this.singDesc!.setText(here.length ? here.map((m) => `${m.name}: ${m.desc}`).join("\n") : mine.length ? `None of your melodies is in the ${hm.name} harmonia: turn the wheel (or ↑ ↓) to find them.` : "");
+    this.singDescBg!.setVisible(!!this.singDesc!.text).setSize(680, this.singDesc!.height + 12); this.singDescBg!.setDisplaySize(680, this.singDesc!.height + 12);
     const half = Math.ceil(lines.length / 2);
     this.singCols![0].setText(lines.slice(0, Math.max(half, mine.length ? 6 : 2)).join("\n"));
     this.singCols![1].setText(lines.slice(Math.max(half, mine.length ? 6 : 2)).join("\n"));
@@ -24642,10 +25041,15 @@ class UIScene extends Phaser.Scene {
       } });
       if (G.data.silver >= 60 && !G.count("Lyre")) opts.push({ label: "Buy the singer's spare lyre (3 gold)", fn: () => { G.data.silver -= 60; give("Lyre", 1); this.talkToStranger(`"Treat her kindly. She's older than you are." (A lyre: hold it, then hold V to play.)`); } });
     }
-    const held = G.selectedItem;
     if (!st.hosted) {
-      if (held && GUEST_FOOD.includes(held.id)) opts.push({ label: `Welcome them, and offer your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => this.hostStranger(held.id) });
-      else opts.push({ label: "Offer hospitality", fn: () => this.talkToStranger(`The stranger smiles. "You're kind. Have you anything to eat? The road is long." (Hold some food in your hand: milk, honey, meat, fruit or grain.)`) });
+      // Hospitality from what you carry (Dec 25, a playtester): a meal you cooked first, then what you have of plain food.
+      const fare = guestFare();
+      if (fare.length) opts.push({ label: "Offer hospitality", fn: () => {
+        const o2 = fare.slice(0, 7).map((id) => ({ label: `Set before them ${ITEMS[id].kind === "meal" ? "a dish of " : "some "}${ITEMS[id].name.toLowerCase()}${ITEMS[id].kind === "meal" ? " (cooked)" : ""}`, fn: () => this.hostStranger(id) }));
+        o2.push({ label: "Not now", fn: () => this.talkToStranger() });
+        this.showTalk("A stranger", "what you have to offer", `"Sit," you say, and the stranger sits. What will you set before them?`, o2, kind.look);
+      } });
+      else opts.push({ label: "Offer hospitality", fn: () => this.talkToStranger(`The stranger smiles. "You're kind. Have you anything to eat? The road is long." (Bring something to eat: a dish you've cooked, bread, cheese, milk, honey, meat, fruit or grain.)`) });
     }
     this.showTalk("A stranger", kind.desc[0].toUpperCase() + kind.desc.slice(1), said ?? (st.hosted ? `"Thank you again for your kindness."` : greet[kind.look]), opts, kind.look);
   }
@@ -24653,7 +25057,9 @@ class UIScene extends Phaser.Scene {
   hostStranger(food: string) {
     const st = G.data.stranger!; st.hosted = true; G.note("host");
     G.removeItem(food, 1); G.data.hostedDay = G.dayNumber;
-    const twice = G.blessed("hospitality") ? 2 : 1;
+    const cooked = ITEMS[food]?.kind === "meal"; // a meal from your own fire honors a guest more than raw fare
+    const twice = (G.blessed("hospitality") ? 2 : 1) + (cooked && !st.god ? 1 : 0);
+    if (cooked) G.moved(0.3, "a guest fed from your own fire", false, "hostMeal");
     const favor = (god: string, d: number) => { G.addFavor(god, d * twice); };
     if (!st.god) {
       favor("Zeus", 1);
@@ -25236,12 +25642,13 @@ class UIScene extends Phaser.Scene {
       this.openAltar(where, `In the dark you crush the ${name} and let it fall. The earth drinks it. Something below has noticed you. (A hidden favor stirs: ${god} +1.)`);
       return;
     }
-    if (G.data.offered[god] === today) { this.openAltar(where, `${god} has already received your offering today. Come again tomorrow.`); return; }
-    if (god === "Artemis" && G.data.deerDebt > 0) {
-      G.removeItem(item, 1); G.data.deerDebt--; G.data.offered[god] = today;
-      this.openAltar(where, `You set aside the ${name} for Artemis, mistress of beasts. Her share is given; she is satisfied.`);
+    // Artemis' share of a kill is owed, not a gift: it's given whatever else she has had today (Dec 25, a playtester).
+    if (god === "Artemis" && G.data.deerDebt > 0 && (item === "Antler" || item === "Meat")) {
+      G.removeItem(item, 1); G.data.deerDebt--;
+      this.openAltar(where, `You set aside the ${name} for Artemis, mistress of beasts. Her share is given; she is satisfied.${G.data.deerDebt ? ` (${G.data.deerDebt} more owed today.)` : ""}`);
       return;
     }
+    if (G.data.offered[god] === today) { this.openAltar(where, `${god} has already received your offering today. Come again tomorrow.`); return; }
     if (G.favor(god) >= (where === "shrine" && festToday()?.god === god ? 10 : cap)) {
       this.openAltar(where, where === "home" ? `${god} already knows your household. To be known by name, bring your offerings to the village altar.` : `${god} knows you well. Greater favor comes from deeds, festivals and the gods' own tests.`);
       return;
@@ -26042,6 +26449,16 @@ class UIScene extends Phaser.Scene {
     const btn = this.add.text(x0 + 20, pty + 54, "▶ Cook it", { ...font, fontSize: "17px", color: ok ? "#f2c14e" : "#8d877b" });
     root.add(btn);
     if (ok) btn.setInteractive({ useHandCursor: true }).on("pointerover", () => btn.setColor("#ffffff")).on("pointerout", () => btn.setColor("#f2c14e")).on("pointerdown", () => this.cook());
+    // Several at once (Dec 25, a playtester): the pot keeps its recipe after cooking, and these cook it again and again.
+    if (ok) {
+      const can = this.potBatches(), btns: [number, string][] = [];
+      if (can >= 2) btns.push([Math.min(5, can), `×${Math.min(5, can)}`]);
+      if (can > 5) btns.push([can, `×${can} (all)`]);
+      btns.forEach(([n, lab], i) => {
+        const b2 = this.add.text(x0 + 130 + i * 60, pty + 58, lab, { ...font, fontSize: "14px", color: "#f2c14e" });
+        root.add(b2); b2.setInteractive({ useHandCursor: true }).on("pointerover", () => b2.setColor("#ffffff")).on("pointerout", () => b2.setColor("#f2c14e")).on("pointerdown", () => this.cook(n));
+      });
+    }
     // The recipe book: what you know (click to fill the pot from your pack), then what you've heard of.
     const by = y0 + bookY - 26;
     const knownR = COOK_RECIPES.filter((r) => knowsRecipe(r)), heardR = COOK_RECIPES.filter((r) => !knowsRecipe(r) && heardOf(r));
@@ -26077,12 +26494,28 @@ class UIScene extends Phaser.Scene {
     const more = sc.done();
     root.add(this.add.text(W / 2, y0 + h - 22, `E or Esc to close${more ? "   ·   wheel or arrow keys to scroll the recipes" : ""}`, { ...font, fontSize: "12px", color: "#c9b48f" }).setOrigin(0.5, 0));
   }
-  cook() {
+  /** How many times over the pot's mixture could be cooked from what's in your pack and the chests nearby. */
+  potBatches(): number {
+    const need: Record<string, number> = {}; for (const id of this.pot) need[id] = (need[id] ?? 0) + 1;
+    return Math.min(99, ...Object.entries(need).map(([id, n]) => Math.floor(this.countNear(id) / n)));
+  }
+  /** Cook the pot's mixture, times over: stops when the ingredients or your strength give out. The pot keeps the recipe while there's enough for another. */
+  cook(times = 1) {
+    const keep = [...this.pot]; let done = 0;
+    for (let i = 0; i < times && this.pot.length; i++) {
+      const ok = this.cookOnce(i > 0 && times > 1);
+      if (!ok) break; done++; this.pot = [...keep];
+      if (this.potBatches() < 1 || G.exhausted) break;
+    }
+    if (times > 1 && done > 1) G.say(`You cook it ${done} times over.`);
+    this.pot = this.potBatches() >= 1 ? keep : []; this.buildCook();
+  }
+  cookOnce(quiet = false): boolean {
     const pot = [...this.pot];
-    if (pot.some((id) => this.countNear(id) < pot.filter((x) => x === id).length)) { this.pot = []; this.buildCook(); return; }
+    if (pot.some((id) => this.countNear(id) < pot.filter((x) => x === id).length)) return false;
     const r = cookResult(pot), rec = r.recipe;
-    if (rec?.hearth && this.cookAt !== "hearth") return;
-    const b = labor(EFFORT.hand, 1, "Oikos"); if (b === null) return;
+    if (rec?.hearth && this.cookAt !== "hearth") return false;
+    const b = labor(EFFORT.hand, 1, "Oikos"); if (b === null) return false;
     // Fine ingredients make a finer dish: if every one can come from your better stock, use it.
     const fine = pot.every((id) => this.countNear(id, 2) >= pot.filter((x) => x === id).length);
     let poor = false; // a poor ingredient (tending.ts) only when there's no better: and the dish is the plainer for it
@@ -26097,9 +26530,10 @@ class UIScene extends Phaser.Scene {
     const got = give(r.id, th("nourish") ? 2 : 1, tier);
     const how = [fine && "fine ingredients", poor && "poor ingredients", well && `well cooked (Oikos d12 ${roll})`, blest && "a blessed hearth"].filter(Boolean).join(", ");
     if (first) G.say(rec!.god ? `A dish of the gods! ${rec!.name}: ${rec!.desc}` : `A new dish! ${rec!.name}: ${rec!.desc} (It's in your recipes now.)`);
+    if (quiet && !first) return true;
     if (!rec) G.say(`It makes nothing in particular: ${got}. Eaten, it fills you, and that's all.${b}`);
     else G.say(`You cook: ${got}${how ? ` (${how})` : ""}. Eaten: ${effectText(mealEffect(r.id, tier))}.${b}`);
-    this.pot = []; this.buildCook();
+    return true;
   }
 
   // ---------------------------------------------------------------- the Arts (R): rites, and weaving
@@ -27862,7 +28296,7 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
   pixelArt: true,
   physics: { default: "arcade", arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, UnderworldScene, UIScene, SettingsScene],
+  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, TowerScene, UnderworldScene, UIScene, SettingsScene],
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;

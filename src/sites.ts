@@ -311,6 +311,7 @@ export function fortressLayoutMycenae(si: SiteInfo, T: Tiles): FortLayout {
   // The bastion: a tower of wall thrust out on the gate's right, so the way in runs between it and the wall.
   for (let y = 76; y <= 83; y++) for (let x = GX + 3; x <= GX + 6; x++) set(x, y, { o: T.WALL, g: T.DIRT });
   props.push(["liongate", ...P(GX, 76), false]);
+  props.push(["tower", ...P(GX + 4, 83), true]); // the bastion's tower, its door at the foot (enterable, TowerScene)
   // Grave Circle A, just inside on the right: a double ring of upright slabs, stelae within.
   const GC: [number, number] = [GX + 11, 65];
   for (let y = GC[1] - 6; y <= GC[1] + 6; y++) for (let x = GC[0] - 6; x <= GC[0] + 6; x++) {

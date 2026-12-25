@@ -191,7 +191,7 @@ export interface SaveData {
   /** Each month's thread, and how it went: done, left unfinished, or let pass (for the year's reckoning). */
   threadLog?: ThreadLog[];
   treeHits: Record<string, number>;
-  scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops" | "Underworld";
+  scene: "Farm" | "House" | "Wild" | "Village" | "Cave" | "Gym" | "Labyrinth" | "Cyclops" | "Underworld" | "Tower";
   /** A festival footrace waiting to be run at the gymnasion (the festival's id). */
   raceFor?: string;
   /** Contests (contests.ts): the day you last prayed before each kind; and the people you have beaten, or lost to. */
@@ -208,7 +208,7 @@ export interface SaveData {
   wx: number; wy: number; // the wilderness screen, in screens from home (0,0)
   /** Where along the side you walk in (tile x for N/S, tile y for E/W), so you arrive at the gap you left by. */
   entryAt?: number | null;
-  entry: "" | "N" | "S" | "E" | "W" | "C" | "U" | "D" | "Y" | "G"; // G: back up through the gate of the dead (katabasis)
+  entry: "" | "N" | "S" | "E" | "W" | "C" | "U" | "D" | "Y" | "G" | "F"; // G: back up through the gate of the dead (katabasis); F: fallen through a tower floor
    // Y: out of (or into) the Cyclops' cave // D: down into the Labyrinth // C: out of a cave mouth; U: up from a deeper cave level // the side of the next map the player walks in from
   lastTerrain: number; // terrain of the screen the player just left
   screens: Record<string, ScreenRec>;
@@ -216,6 +216,8 @@ export interface SaveData {
   tendedHearthDay: string;
   /** The last day the hearth was seen tended at dawn (and the tending it was), for Hera's cold-hearth reckoning. */
   hearthLast?: number; hearthKey?: string;
+  /** Advice in passing (talkHint): the last day one was given, and which were said lately. */
+  hintDay?: number; hintsSaid?: string[];
   goats: Goat[];
   manger: number; // fodder in the goats' manger
   /** Working animals: hound, ox, donkey, horse (herd.ts). */
@@ -415,6 +417,9 @@ export interface SaveData {
   anchors: { delphi?: string; knossos?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec; deep?: { out: [number, number] } }>;
   cave: { key: string; level: number }; // where you are underground
+  /** Where you are inside a ruined tower (TowerScene), and what has been done in each tower: urns searched, traps sprung or spotted. */
+  tower?: { key: string; level: number; floors: number; haunted: boolean; out: [number, number]; name: string };
+  towers?: Record<string, { looted: string[]; sprung: string[]; seen: string[]; top?: boolean }>;
   torchLit: boolean; // some light is burning (your torch or lamp, a fire-bound weapon, Hecate's torch): set each frame
   /** Your torch or lamp: lit or not; seconds left on the torch you're burning, and oil in the lamp. */
   light: { on: boolean; torch: number; oil: number; which?: "Torch" | "Lamp" };
@@ -666,6 +671,14 @@ export class GameState {
   }
 
   static migrate(d: SaveData & { inventory?: Record<string, number> }): SaveData {
+    // Dec 25: quest places told as "3 stadia north" when they lay 3 north and 1 east: tell them exactly.
+    for (const r of [...Object.values(d.champ ?? {}), d.godThread].filter(Boolean) as { vars?: Record<string, string | number> }[]) {
+      const V = r.vars; if (!V || V.hx === undefined || V.dir === undefined || V.chases !== undefined) continue; // (the hind's dir is from where she last ran)
+      const x = Number(V.hx), y = Number(V.hy), ax = Math.abs(x), ay = Math.abs(y), ns = y < 0 ? "north" : "south", ew = x > 0 ? "east" : "west";
+      if (!ax && !ay) continue;
+      V.dist = Math.max(ax, ay);
+      V.dir = ax === ay ? `${ns}-${ew}` : ay > ax ? (ax ? `${ns} and ${ax} ${ew}` : ns) : (ay ? `${ew} and ${ay} ${ns}` : ew);
+    }
     if (!d.slots) {
       d.slots = GameState.startingSlots();
       const old = d.inventory ?? {};
