@@ -175,6 +175,39 @@ const commutes = (f: Friend) => f.from === "village" && (f.role === "spouse" || 
 const atWork = (f: Friend) => commutes(f) && G.isDay && G.data.clock >= 0.6 && G.data.clock < WORK_END && !festToday();
 const TRADE_PLACE: Record<string, string> = { potter: "the potter's wheel", weaver: "the loom at the old house", goatherd: "the goats", carpenter: "the carpenter's bench", beekeeper: "the hives",
   basketmaker: "the basket-making", oldsoldier: "the young men's spear drill", midwife: "the women who need her", baker: "the ovens", charcoal: "the charcoal pits" };
+/**
+ * What's left to search in a ruin (Dec 25, George): a jar still whole, a jar long since smashed (less likely to hold
+ * anything), and heaps of rubbish (least likely of all, but when there is something, it's anything: something odd or
+ * rare). The kind for a spot comes from a hash, so it's the same every visit.
+ */
+type RuinCache = "jar" | "shards" | "heap";
+const CACHE_LOOK: Record<RuinCache, { label: string; tex: string; done: string }> = {
+  jar: { label: "Search the old jar", tex: "turn", done: "turnbroken" },
+  shards: { label: "Sift through the broken jar", tex: "tshards", done: "tshards" },
+  heap: { label: "Rummage in the heap of rubbish", tex: "theap", done: "theap" },
+};
+function cacheKind(h: number): RuinCache { const r = (h >>> 0) % 100; return r < 45 ? "jar" : r < 75 ? "shards" : "heap"; }
+/** Search one: what you find (already given, as give()'s text), or "" for nothing. rich: 0 plain, up to 2 for a deep or high place. */
+function searchCache(kind: RuinCache, rich = 0): string {
+  const r = Math.random();
+  if (kind === "jar") {
+    if (r < 0.22 - rich * 0.04) return "";
+    const k = Math.random();
+    return k < 0.22 ? give(pick(["Millet", "Wine", "OliveOil"]), 1 + (Math.random() < 0.4 ? 1 : 0)) : k < 0.55 ? give("OldCoin", 1 + (Math.random() < 0.3 + rich * 0.1 ? 1 : 0)) : k < 0.68 ? give(Math.random() < 0.5 ? "Arrowhead" : "Arrow", 2 + (Math.random() < 0.5 ? 1 : 0))
+      : k < 0.8 ? give("Figurine", 1) : k < 0.9 ? give("Fibula", 1) : k < 0.96 ? give("Amber", 1) : give("GoldDust", 1);
+  }
+  if (kind === "shards") {
+    if (r < 0.6 - rich * 0.05) return "";
+    const k = Math.random();
+    return k < 0.45 ? give("OldCoin", 1) : k < 0.65 ? give("Arrowhead", 1) : k < 0.8 ? give("Clay", 2) : k < 0.92 ? give("Fibula", 1) : give("Amber", 1);
+  }
+  if (r < 0.78 - rich * 0.05) return "";
+  // A heap: anything at all, weighted toward the strange.
+  const odd: [string, number, number?][] = [["Thunderstone", 1], ["GoldDust", 2], ["Electrum", 1], ["NativeSilver", 1], ["Crystal", 1], ["Coral", 1], ["Lodestone", 1], ["CurseTablet", 1], ["ShadeRing", 1],
+    ["BlackMirror", 1], ["Mirror", 1], ["Lamp", 1], ["Obsidian", 2], ["Knife", 1, 2], ["Kopis", 1, 1], ["Kynee", 1, 1], ["Figurine", 1], ["OldCoin", 4]];
+  const [id, n, q] = pick(odd.filter(([i]) => ITEMS[i]));
+  return give(id, n, q);
+}
 /** Things long enough to shove a chest along with (shovePlaced). */
 const LONG_TOOLS = new Set(["hoe", "axe", "mattock", "sword", "spear", "Kopis", "Labrys", "Club", "Javelin", "Crook"]);
 /** Solid rock and walls: no blow passes through them (PlayScene.blowBlock). */
@@ -9985,7 +10018,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -13364,9 +13397,9 @@ class WildScene extends PlayScene {
       }
       L.pithoi.forEach((p) => {
         if (!here(p)) return;
-        const key = `${p[0]},${p[1]}`, img = prop("pithos", p);
+        const key = `${p[0]},${p[1]}`, kind = cacheKind(hashStr(`${s.x0},${s.y0}:${key}`)), img = prop(kind === "jar" ? "pithos" : kind === "shards" ? "tshards" : "theap", p, kind === "jar");
         if (s.looted!.includes(key)) img.setTint(0x9a9080);
-        this.targets.push({ x: at(p)[0], y: at(p)[1] + 6, get label() { return s.looted!.includes(key) ? "" : "Search the storage jar"; }, act: () => sc.searchJar(key, img) });
+        this.targets.push({ x: at(p)[0], y: at(p)[1] + 6, get label() { return s.looted!.includes(key) ? "" : kind === "jar" ? "Search the storage jar" : CACHE_LOOK[kind].label; }, act: () => sc.searchJar(key, img, kind) });
       });
       if (here(L.treasury)) {
         const hoard = s.treasury ? null : prop("hoard", L.treasury, false, 8);
@@ -13702,12 +13735,12 @@ class WildScene extends PlayScene {
   }
 
   // ---- searches and the like
-  searchJar(key: string, img: Phaser.GameObjects.Image) {
+  searchJar(key: string, img: Phaser.GameObjects.Image, kind: RuinCache = "jar") {
     const s = this.site!; if (s.looted!.includes(key)) return;
     s.looted!.push(key); this.gesture("act"); img.setTint(0x9a9080);
-    const k = Math.random();
-    const got = k < 0.3 ? null : k < 0.5 ? give("Millet", 2) : k < 0.62 ? give("Wine", 1) : k < 0.72 ? give("OldCoin", 1) : k < 0.82 ? give("Figurine", 1) : k < 0.9 ? give("Fibula", 1) : give("Arrowhead", 2);
-    G.say(got ? `You tip the great jar and reach down into it. ${got}.` : pick(["Only dust and a dead mouse.", "Empty, but for the smell of old oil.", "Cracked, and long since emptied."]));
+    const got = searchCache(kind, this.depth >= 10 ? 1 : 0);
+    G.say(got ? (kind === "jar" ? `You tip the great jar and reach down into it. ${got}.` : kind === "shards" ? `Among the sherds of what was once a great jar: ${got}.` : `You kick through the heap of rubbish, and something turns up: ${got}!`)
+      : pick(kind === "jar" ? ["Only dust and a dead mouse.", "Empty, but for the smell of old oil.", "Cracked, and long since emptied."] : kind === "shards" ? ["Whatever it held went long ago.", "Sherds, and nothing among them."] : ["Rubble, rags and old bones. Nothing.", "Nothing but broken stuff and nests."]));
   }
   searchTreasury(hoard: Phaser.GameObjects.Image | null) {
     const s = this.site!; if (s.treasury) return;
@@ -21131,8 +21164,8 @@ class TowerScene extends PlayScene {
     for (let y = 1; y < TWR_H - 1; y++) for (let x = 1; x < TWR_W - 1; x++) if (inside(x, y) && objs[y][x] === -1 && !keep(x, y) && Math.hypot((x - TCX) / TRX, (y - TCY) / TRY) < 0.92) spots.push([x, y]);
     const take = () => spots.splice(Math.floor(gen() * spots.length), 1)[0];
     // Urns, and at the top the last keeper's box.
-    const nUrns = 1 + Math.floor(gen() * 2) + (top ? 1 : 0);
-    for (let i = 0; i < nUrns; i++) { const s = take(); if (s) this.urn(s[0], s[1], `${level}:u${i}`); }
+    const nUrns = 2 + Math.floor(gen() * 2) + (top ? 1 : 0);
+    for (let i = 0; i < nUrns; i++) { const s = take(); if (s) this.urn(s[0], s[1], `${level}:u${i}`, cacheKind(hashStr(`${t.key}:${level}:${i}`))); }
     if (top) { const s = take(); if (s) this.keeperBox(s[0], s[1]); }
     // Traps: none on the top (it's open to the sky), a pit only on the ground floor, a rotten floor only above it.
     const nTraps = top ? 0 : 1 + Math.floor(gen() * (t.haunted ? 3 : 2));
@@ -21171,16 +21204,17 @@ class TowerScene extends PlayScene {
     else if (level === 1) G.say(`Inside the ${t.name.toLowerCase()}: cold stone, rubble, the smell of old smoke. A stair winds up round the wall. Mind where you step.`);
     else G.say(`Floor ${level} of ${t.floors}. The boards and flags are none too sound up here.`);
   }
-  /** An urn left standing: searched once, for good. */
-  urn(x: number, y: number, id: string) {
-    const R = this.rec, done = R.looted.includes(id);
-    const img = this.add.image(x * TILE + 8, y * TILE + 14, done ? "turnbroken" : "turn").setOrigin(0.5, 1).setDepth(footDepth(y * TILE + 14));
-    const t: Target = { x: x * TILE + 8, y: y * TILE + 8, get label() { return R.looted.includes(id) ? "" : "Search the old urn"; }, act: () => {
+  /** Something to search, once for good: a jar, a smashed jar, or a heap of rubbish (searchCache). */
+  urn(x: number, y: number, id: string, kind: RuinCache = "jar") {
+    const R = this.rec, look = CACHE_LOOK[kind], done = R.looted.includes(id);
+    const img = this.add.image(x * TILE + 8, y * TILE + 14, done ? look.done : look.tex).setOrigin(0.5, 1).setDepth(footDepth(y * TILE + 14));
+    if (done && kind !== "jar") img.setTint(0x9a9080);
+    const t: Target = { x: x * TILE + 8, y: y * TILE + 8, get label() { return R.looted.includes(id) ? "" : look.label; }, act: () => {
       if (R.looted.includes(id)) return;
-      R.looted.push(id); img.setTexture("turnbroken"); SOUND.sfx("chop");
-      const r = Math.random(), lv = this.level;
-      const got = r < 0.12 ? "" : r < 0.55 ? give("OldCoin", 1 + (Math.random() < 0.3 + lv * 0.1 ? 1 : 0)) : r < 0.72 ? give(Math.random() < 0.5 ? "Arrowhead" : "Arrow", Math.random() < 0.5 ? 2 : 3) : r < 0.86 ? give("Amber", 1) : r < 0.94 ? give("Fibula", 1) : give("GoldDust", 1);
-      G.say(got ? `You tip the urn and break it open on the flags: ${got}.` : "Only dust in it, and a dead mouse.");
+      R.looted.push(id); img.setTexture(look.done); if (kind !== "jar") img.setTint(0x9a9080); SOUND.sfx("chop");
+      const got = searchCache(kind, Math.min(2, this.level - 1));
+      G.say(got ? (kind === "jar" ? `You tip the jar and break it open on the flags: ${got}.` : kind === "shards" ? `Among the sherds: ${got}.` : `You turn the rubbish over with your foot, and something catches the light: ${got}!`)
+        : pick(kind === "jar" ? ["Only dust in it, and a dead mouse.", "Empty, but for the smell of old oil."] : kind === "shards" ? ["Whatever it held is long gone.", "Sherds, and nothing among them."] : ["Rubble, rags, old bones. Nothing.", "Broken stuff and bird droppings, and nothing worth taking."]));
     } };
     this.targets.push(t);
   }
