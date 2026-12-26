@@ -14530,7 +14530,11 @@ class WildScene extends PlayScene {
         this.targets.push({ x, y, label: kind === "den" ? "Crawl into the den" : `Go into the ${kind === "mine" ? "workings" : "opening"}`, act: () => sc.enterHollow(kind, lm.name, x, y + 8) });
       }
     }
-    if (d.action === "offer" && d.god) this.targets.push({ x: ax, y: ay - 2, label: `Make an offering to ${d.god} here`, act: () => ui(sc).priestTalk(d.god!, "", `the ${lm.name.toLowerCase()}`, true, 6) });
+    // (Dec 26, a playtester: a herm by night should take Hecate's supper, as the crossroads herm does.) A herm of Hermes is
+    // his by day; after dark the way-place is Hecate's.
+    const hermHere = d.god === "Hermes" && (d.props as [string, number, number][]).some((p) => p[0] === "herm");
+    if (d.action === "offer" && d.god) this.targets.push({ x: ax, y: ay - 2, get label() { return hermHere && !G.isDay ? "Leave a supper for Hecate" : `Make an offering to ${d.god} here`; },
+      act: () => { if (hermHere && !G.isDay) sc.atHerm(); else ui(sc).priestTalk(d.god!, "", `the ${lm.name.toLowerCase()}`, true, 6); } });
     if (rec.feature === "Burial mound") { rec.barrow ??= [lm.x, lm.y + 2]; this.setupBarrow(); }
   }
 
@@ -22435,8 +22439,8 @@ class VillageScene extends PlayScene {
     }
     prop("herm", 440, 286, 6, 4);
     (G.data.herms ??= {})["0,1"] = { x: 440, y: 290, scene: "Village" };
-    this.targets.push({ x: 440, y: 290, label: "The herm", act: () => { // Hermes' stone in the agora: a stone on its heap by day, once a day (the same day's count as any herm)
-      if (!G.isDay) { G.say("The herm stands in the dark agora, grinning. Hermes is out on the roads at night; come back by day to add your stone."); return; }
+    this.targets.push({ x: 440, y: 290, get label() { return G.isDay ? "The herm" : "Leave a supper for Hecate at the herm"; }, act: () => { // Hermes' stone in the agora: a stone on its heap by day, once a day (the same day's count as any herm)
+      if (!G.isDay) { (WildScene.prototype.atHerm as (this: PlayScene) => void).call(this); return; } // by night the herm is Hecate's, as at the crossroads
       if (G.data.offered.herm === G.dayNumber) { G.say("You've added your stone today. Hermes keeps count."); return; }
       G.data.offered.herm = G.dayNumber; G.note("herm"); G.addFavor("Hermes", 1, 4);
       G.say("You pick a pebble out of the agora's dust and set it on the little heap at the herm's foot, as every traveller does. The stone face grins down at you. (Hermes, up to +4)");
