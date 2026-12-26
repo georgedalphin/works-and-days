@@ -193,6 +193,7 @@ export const ITEMS: Record<string, ItemDef> = {
   Kiln: { id: "Kiln", value: 30, name: "Kiln", greek: "kaminos", kind: "place", desc: "A beehive of clay and stone for firing pots. Place it on your homestead." },
   Loom: { id: "Loom", value: 25, name: "Loom", greek: "histos", kind: "place", desc: "An upright warp-weighted loom, Athena's gift. Place it on your homestead." },
   Chest: { id: "Chest", value: 18, name: "Chest", greek: "kibotos", kind: "place", desc: "A wooden chest with a pegged lid. Place it and keep things in it (20 places)." },
+  Strongbox: { id: "Strongbox", value: 40, name: "Strongbox", greek: "thesauros", kind: "place", desc: "A fine chest of cypress, bound and locked with bronze: for silver. Place it at home and keep your coin in it, where no brigand on the road can take it." },
   Shelves: { id: "Shelves", value: 6, name: "Shelves", greek: "kanones", kind: "place", desc: "Plain wooden shelves for jars and bundles. Place them and keep things on them (12 places)." },
   Fence: { id: "Fence", value: 2, name: "Fence", greek: "phragmos", kind: "place", desc: "A length of wattle fence. Place it to mark a field or pen a goat." },
   Snare: { id: "Snare", value: 3, name: "Snare", greek: "brochos", kind: "place", desc: "A noose of twisted fiber on a bent stick. Set it in the wild or on your land; check it after a night." },
@@ -550,6 +551,7 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "WineAmphora", qty: 1, needs: [["Amphora", 1], ["Wine", 3]], desc: "Seal three measures of wine in an amphora with pitch." },
   // At the workbench.
   { out: "Chest", qty: 1, needs: [["Wood", 10], ["Fiber", 2]], desc: "Somewhere to keep what your pack can't carry (20 places).", at: "workbench" },
+  { out: "Strongbox", qty: 1, needs: [["Wood", 8], ["Copper", 3]], desc: "A fine bronze-bound chest for your silver: what's in it stays home, safe from the road.", at: "workbench" },
   { out: "Shelves", qty: 1, needs: [["Wood", 6]], desc: "Plain shelves: less room than a chest (12 places), but only wood.", at: "workbench" },
   { out: "Fence", qty: 4, needs: [["Wood", 2]], desc: "Wattle fencing, for fields and pens.", at: "workbench" },
   { out: "Boat", qty: 1, needs: [["Wood", 20], ["Fiber", 8], ["Hide", 3], ["Wax", 1]], desc: "Planks, pitch and hide: for the shallows and the deep.", at: "workbench" },

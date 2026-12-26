@@ -205,4 +205,4 @@ async def main():
             if len(n) < 2: bad.append("no year-turn reckoning")
         print("ERRORS:", errs[:5], "| problems:", bad)
         await b.close()
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

@@ -129,7 +129,7 @@ const slotKey = (i: number) => i === 0 ? SAVE_KEY : `${SAVE_KEY}.${i + 1}`;
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
 /** Something you made and set down: a station, a chest, a fence, a snare. */
-export interface Placed { id: string; where: string; x: number; y: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean }
+export interface Placed { id: string; where: string; x: number; y: number; /** a strongbox: the silver kept in it */ silver?: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean }
 export const CHEST_SIZE = 20;
 /** Plain wooden shelves hold less than a chest. */
 export const SHELF_SIZE = 12;

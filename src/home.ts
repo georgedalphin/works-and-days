@@ -114,6 +114,7 @@ export const FURN: Record<string, FurnDef> = {
   Tapestry: { w: 1, h: 2, wall: true, indoor: true },
   Chest: { w: 1, h: 1, indoor: true },
   Shelves: { w: 1, h: 1, indoor: true },
+  Strongbox: { w: 1, h: 1, indoor: true },
   Loom: { w: 1, h: 1, indoor: true },
   Workbench: { w: 1, h: 1, indoor: true },
   HorseBarn: { w: 5, h: 3 }, // (Dec 17: nearly the size of the hovel)
@@ -133,7 +134,7 @@ export function footAnchor(id: string, tx: number, ty: number): [number, number]
 /** What makes a home comfortable: each kind of furnishing counts once. */
 export const COMFORT_KIND: Record<string, string> = {
   Table: "table", Stool: "seat", Chair: "seat", Couch: "couch", Rug: "rug", Pelt: "rug", LampStand: "lamp",
-  Basket: "basket", Vase: "flowers", Tapestry: "hanging", Chest: "chest", Shelves: "chest", Loom: "loom",
+  Basket: "basket", Vase: "flowers", Tapestry: "hanging", Chest: "chest", Shelves: "chest", Strongbox: "chest", Loom: "loom",
 };
 
 type Ctx = CanvasRenderingContext2D;

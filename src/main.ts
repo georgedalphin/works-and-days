@@ -2540,6 +2540,7 @@ abstract class PlayScene extends Phaser.Scene {
     const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", HolyForge: "forge", DyeVat: "dyevat" };
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
+    else if (p.id === "Strongbox") o.t = { ...o.t, get label() { return `Open the strongbox (${money(p.silver ?? 0)})`; }, act: () => ui(sc).strongbox(p) };
     else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : "The chest") };
     else if (p.id === "Gate") { // you pass; the flock doesn't
       if (o.body) { o.body.destroy(); o.body = undefined; }
@@ -2707,6 +2708,7 @@ abstract class PlayScene extends Phaser.Scene {
   pickUp(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
     const p = o.p;
     if (p.store?.some((s) => s)) { G.say(`Empty the ${p.id === "Shelves" ? "shelves" : "chest"} before you move ${p.id === "Shelves" ? "them" : "it"}.`); return; }
+    if ((p.silver ?? 0) > 0) { G.say("Take the silver out of the strongbox before you move it."); return; }
     if (G.addItem(p.id, 1, p.q) > 0) { G.say("Your pack is full."); return; }
     if (p.id === "Fence") { this.objLayer()?.putTileAt(-1, p.x, p.y); this.refreshFences(); }
     if (this.seat?.o === o) this.standUp();
@@ -9334,7 +9336,8 @@ abstract class PlayScene extends Phaser.Scene {
         Object.assign(r.vars, this.threadFar(3, 5)); threadStep(G, 1);
         again(`Lykos is sitting in the doorway of the smithy with a whetstone and a pile of spearheads. "For the young men. There's a band of raiders camped ${V.dist} stadia ${V.dir}, in the rough country: they've had two carts on the road and a shepherd's flock, and they beat a boy half to death for his sandals." He tests an edge on his thumb. "Thargelion, Ares' month: the season for it. Someone should go and break that camp before they come here. I'd go myself, if I were twenty years younger."\n\n(Ares' month: a thread to follow, if you like. Your quests (O) keep track.)`);
       } });
-      if (who === "lykos" && r.stage === 1) opts.push({ label: "About the raiders", fn: () => again(`"${V.dist} stadia ${V.dir}," says Lykos. "Robbers, most of them, not killers. They'll run if you hurt them. Take a spear."`) });
+      if (who === "lykos" && r.stage === 1) opts.push({ label: "About the raiders", fn: () => again(`"${V.dist} stadia ${V.dir}," says Lykos. "Robbers, most of them, not killers. They'll run if you hurt them. Take a spear."${Number(V.struck ?? 0) ? ` He looks you over. "You've been at them already, I hear. Finish it."` : ""}`) });
+      if (who === "lykos" && r.stage === 2) opts.push({ label: "Tell Lykos the raiders are broken", fn: () => again(`Lykos puts down the whetstone. "Dead or running? Good. Both are good." He grips your arm. "Now give the War-God his due, before he comes looking for it himself: a weapon from the fight, to Myrrhine at the shrine. Then the young men can put these spears away."`) });
       const weapons = G.data.slots.filter((q): q is NonNullable<typeof q> => !!q && WEAPONS.includes(q.id)).map((q) => q.id).filter((x, i, a) => a.indexOf(x) === i);
       if (who === "myrrhine" && r.stage === 2) opts.push({ label: weapons.length ? "Dedicate a weapon to Ares" : "About an offering to Ares", fn: () => {
         if (!weapons.length) { again(`"A weapon," Myrrhine says. "From the fight, if you have one; any good blade or spear, if not. We hang it in the shrine for the War-God, so that he stays out there, and not in here."`); return; }
@@ -12820,6 +12823,9 @@ class WildScene extends PlayScene {
   /** Leaving a crossroads: Hermes' herm passed by day without a stone, or Hecate's by night without a word. */
   departing() {
     super.departing();
+    this.raidersBroken();
+    { const T = threadNow(G); if (T?.r.id === "ares_raiders" && T.r.stage === 1 && this.raiderBands.length) T.r.vars.struck = Number(T.r.vars.struck ?? 0) + this.raiderBands.flatMap((b) => b.foes).filter((a) => a.state === "dead" || a.routed).length; }
+    this.raiderBands = [];
     if (!this.rec?.crossroads || this.boat) return;
     const o = G.data.offered, today = G.dayNumber;
     if (G.isDay) { if (o.herm !== today) G.slight("Hermes", "herm", "passing his herm at the crossroads without a stone for the heap"); }
@@ -14837,20 +14843,35 @@ class WildScene extends PlayScene {
   /** Ares' thread: the raiders' camp, and the watch on it till it's broken. */
   raidersCamp(def: WayDef) {
     this.ways = this.ways.filter((g) => !g.def.hostile); // (they're the only band here: two of them, round one fire)
+    const T0 = threadNow(G), struck = Number(T0?.r.vars.struck ?? 0);
     const g = this.spawnWay(def, false); if (!g) return;
-    const g2 = this.spawnWay(def, false), bands = g2 ? [g, g2] : [g];
+    const g2 = struck >= 3 ? null : this.spawnWay(def, false), bands = g2 ? [g, g2] : [g]; // (you've thinned them before: fewer wait for you now)
+    if (struck >= 2) for (const a of g.foes.splice(Math.max(1, g.foes.length - Math.floor(struck / 2)))) { a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); }
     for (const b of bands) { b.cutthroat = false; b.done.raiders = 1; }
     if (g2) for (const [i, a] of g2.foes.entries()) a.sprite.setPosition(g.anchor[0] + Math.cos(i * 2.1 + 1) * 26, g.anchor[1] + Math.sin(i * 2.1 + 1) * 20);
     const [ax, ay] = g.anchor[0] ? g.anchor : [this.player.x, this.player.y];
     this.add.image(ax, ay + 10, "pl_Campfire").setOrigin(0.5, 1).setDepth(footDepth(ay + 10));
     this.time.delayedCall(900, () => G.say("Smoke, and a ring of stones, and men: the raiders' camp."));
-    this.time.addEvent({ delay: 1000, loop: true, callback: () => {
-      const T = threadNow(G); if (!T || T.r.id !== "ares_raiders" || T.r.stage !== 1) return;
-      const foes = bands.flatMap((b) => b.foes);
-      if (foes.length && foes.every((a) => a.state === "dead" || a.routed || !a.sprite.active)) {
-        threadStep(G, 2); G.say("The raiders' camp is broken: dead, or running. Take a weapon home and give it to Ares at the village shrine. (Ares' thread)");
-      }
-    } });
+    this.raiderBands = bands;
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => this.raidersBroken() });
+  }
+  /** The raiders' bands on this screen (Ares' thread), for raidersBroken. */
+  raiderBands: WayGroup[] = [];
+  /**
+   * (Dec 26, a playtester drove them off and Lykos still asked "about the raiders".) The camp is broken when none of
+   * them is still a threat, as long as you fought them (one at least killed or put to flight): the dead, the routed,
+   * the gone off the map, and those who have given up or are walking away all count. Checked every second on the camp's
+   * screen, and once more as you leave it.
+   */
+  raidersBroken() {
+    const T = threadNow(G); if (!T || T.r.id !== "ares_raiders" || T.r.stage !== 1 || !this.raiderBands.length) return;
+    const foes = this.raiderBands.flatMap((b) => b.foes.map((a) => ({ a, b })));
+    const beaten = (a: FigureFoe) => a.state === "dead" || a.state === "gone" || a.routed || !a.sprite.active;
+    const harmless = (a: FigureFoe, b: WayGroup) => beaten(a) || b.gone || b.phase === "gaveup" || b.phase === "paid" || (a.appeased && a.state !== "charge" && a.state !== "recoil");
+    const fought = foes.filter(({ a }) => beaten(a)).length + Number(T.r.vars.struck ?? 0);
+    if (!foes.length || !foes.every(({ a, b }) => harmless(a, b)) || fought < 1) return;
+    this.raiderBands = [];
+    threadStep(G, 2); G.say("The raiders' camp is broken: dead, or running. Take a weapon home and give it to Ares at the village shrine, and tell Lykos. (Ares' thread)");
   }
   /** Poseidon's thread: the man on the shore. Something to eat or drink, and Kardia to bring him round; then wine for the god. */
   castaway(w: Walker) {
@@ -25279,6 +25300,21 @@ class UIScene extends Phaser.Scene {
     } });
   }
 
+  /**
+   * (Dec 26, George: a fine chest to keep your gold in.) The strongbox: silver in and out. What's in it stays home:
+   * brigands on the road, and a hard fall, take only what's in your purse.
+   */
+  strongbox(p: Placed, said?: string) {
+    const inBox = p.silver ?? 0, purse = G.data.silver, opts: { label: string; fn: () => void }[] = [];
+    const put = (n: number) => { n = Math.min(n, G.data.silver); if (n <= 0) return; G.data.silver -= n; p.silver = (p.silver ?? 0) + n; SOUND.sfx("pickup"); this.strongbox(p, `You count ${money(n)} into the strongbox and turn the bronze key.`); };
+    const take = (n: number) => { n = Math.min(n, p.silver ?? 0); if (n <= 0) return; p.silver = (p.silver ?? 0) - n; G.data.silver += n; SOUND.sfx("pickup"); this.strongbox(p, `You take ${money(n)} out and lock it again.`); };
+    for (const n of [20, 100, 400]) if (purse > n) opts.push({ label: `Put in ${money(n)}`, fn: () => put(n) }); // (a gold, five, twenty)
+    if (purse > 0) opts.push({ label: `Put in all you carry (${money(purse)})`, fn: () => put(purse) });
+    for (const n of [20, 100, 400]) if (inBox > n) opts.push({ label: `Take out ${money(n)}`, fn: () => take(n) });
+    if (inBox > 0) opts.push({ label: `Take it all out (${money(inBox)})`, fn: () => take(inBox) });
+    opts.push({ label: "Close it", fn: () => this.closeTalk() });
+    this.showTalk("The strongbox", `in it: ${money(inBox)} · in your purse: ${money(purse)}`, said ?? "Cypress and bronze, and a key you keep on a cord round your neck. What's locked in here stays home: the road can take only what's in your purse.", opts);
+  }
   /** The stranger at the inn. Xenia, the guest-friendship, is sacred to Zeus; and some guests are more than they seem. */
   talkToStranger(said?: string) {
     const st = G.data.stranger; if (!st) return;

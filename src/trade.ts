@@ -56,7 +56,7 @@ export function goodsOf(id: string): Goods {
   if (HERBS[id]) return HERBS[id].toxic ? "poison" : "herb";
   if (d.kind === "meal" || id.startsWith("dish_") || id === "Bread" || id === "Maza") return "food";
   if (d.kind === "remedy") return "remedy";
-  if (d.kind === "wear") return WEAR[id]?.cover?.length ? "armor" : "clothes";
+  if (d.kind === "wear") { const w = WEAR[id]; return w?.cover?.length && !(w.slot === "back" && w.look?.kind === "cloak") ? "armor" : "clothes"; } // (a cloak keeps off weather, not blows: it's clothes)
   if (MELEE[id] || AMMO.has(id)) return "weapon";
   if (d.kind === "tool") return "tool";
   if (d.kind === "place") return "furniture";
@@ -90,7 +90,7 @@ export const BUYERS: Record<string, Buyer> = {
   merchant: { wants: { gem: 1.1, ore: 0.8, dye: 0.8, hide: 0.7, drink: 0.6, cloth: 0.6, weapon: 0.5, armor: 0.5, tool: 0.5, remedy: 0.4, poison: 0.4 }, items: { PurpleCloth: 1.1, SaffronCloth: 1, Saffron: 1, Murex: 1 }, rest: 0.2 },
   // The village households, by trade.
   "house:potter": { wants: { pottery: 0.7, raw: 0.3, dye: 0.3 }, items: { Clay: 0.9, Ochre: 0.8 } },
-  "house:weaver": { wants: { wool: 1, dye: 1, cloth: 0.7, flower: 0.3 }, items: { Fiber: 0.8 } },
+  "house:weaver": { wants: { wool: 1, dye: 1, clothes: 0.85, cloth: 0.7, flower: 0.3 }, items: { Fiber: 0.8 } }, // (Dec 26: they'll take good clothes back, to mend and sell on)
   "house:goatherd": { wants: { grain: 0.7, greens: 0.4 }, items: { Salt: 0.9 } },
   "house:carpenter": { wants: { tool: 0.5, raw: 0.3 }, items: { Wood: 0.9 } },
   "house:beekeeper": { wants: { flower: 0.85, honey: 0.5, cookherb: 0.4 }, items: { Thyme: 0.9 } },
