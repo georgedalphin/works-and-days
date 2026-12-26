@@ -69,7 +69,7 @@ export const DIVINE: Record<string, DivineDef> = {
   },
   Demeter: {
     terrains: [3], places: ["farm"], domain: "fields, farmland and your own homestead", aretai: "Oikos",
-    pleases: "First fruits of every harvest; tending the soil; bread shared with the hungry.", angers: "Letting crops wither, wasting grain, a dirty threshing floor.",
+    pleases: "First fruits of every harvest; tending the soil; bread shared with the hungry.", angers: "Letting crops wither, dead plantings left standing, wasting grain, a dirty threshing floor.",
     passive: "A chance of an extra measure (or one fewer) at harvest.",
     gifts: [["seed_Millet", 6], ["seed_Chickpeas", 4], ["Honey", 2], ["seed_Melon", 2]], treasure: ["seed_Mint", 6],
     trouble: "One of your growing crops withers back.",
@@ -81,7 +81,7 @@ export const DIVINE: Record<string, DivineDef> = {
   },
   Hephaestus: {
     terrains: [4], places: [], domain: "the mineral hills, and every forge and kiln", aretai: "Techne",
-    pleases: "Good work honestly made; offerings of ore, ochre and clay; tending the fire.", angers: "Shoddy work, waste of metal, mocking the lame.",
+    pleases: "Good work honestly made; offerings of ore, ochre and clay; tending the fire.", angers: "Shoddy work, a tool let wear through until it breaks, waste of metal, mocking the lame.",
     passive: "Finer (or poorer) work at every station; extra arrows.",
     gifts: [["Copper", 2], ["Ochre", 2], ["Obsidian", 1], ["Clay", 4]], treasure: ["Copper", 6],
     trouble: "Your next piece of station work is spoiled.",
@@ -117,7 +117,7 @@ export const DIVINE: Record<string, DivineDef> = {
   },
   Athena: {
     terrains: [7], places: ["village"], domain: "the coasts, the town, the olive and the loom", aretai: "Logos",
-    pleases: "Olive oil, woven cloth, cunning used well; learning.", angers: "Boasting, sloppy thinking, misreading her owls.",
+    pleases: "Olive oil, woven cloth, cunning used well; learning.", angers: "Boasting, shoddy weaving, sloppy thinking, misreading her owls.",
     passive: "Her cunning helps (or hinders) you in calming beasts.",
     gifts: [["Olives", 6], ["OliveOil", 1], ["OwlFeather", 1], ["Cloth", 1]], treasure: ["OwlFeather", 3],
     trouble: "Your next study comes to nothing.",
@@ -153,7 +153,7 @@ export const DIVINE: Record<string, DivineDef> = {
   },
   Hermes: {
     terrains: [10], places: ["road", "crossroads", "village"], domain: "roads, crossroads, markets and the open plains", aretai: "Aiolos",
-    pleases: "Stones added to his herms, fair dealing, quick feet, guiding the lost.", angers: "Cheating at the market, ignoring a herm, stealing (badly).",
+    pleases: "Stones added to his herms, fair dealing, quick feet, guiding the lost.", angers: "Cheating at the market, ignoring a herm, a message promised and never carried, stealing (badly).",
     passive: "Running costs less (or more) Air, and goods sell for more (or less).",
     gifts: [["OldCoin", 1], ["Arrow", 6], ["Feather", 3], ["Fibula", 1]], treasure: ["OldCoin", 3],
     trouble: "You lose a few coins on the road.",
@@ -165,7 +165,7 @@ export const DIVINE: Record<string, DivineDef> = {
   },
   Ares: {
     terrains: [11], places: [], domain: "the rugged badlands and every fight", aretai: "Thymos",
-    pleases: "Courage, blood shed in fair fight, tusks and weapons dedicated.", angers: "Cowardice, fleeing a fight you started, scorn of warriors.",
+    pleases: "Courage, blood shed in fair fight, tusks and weapons dedicated.", angers: "Cowardice, fleeing a fight, refusing a challenge, scorn of warriors.",
     passive: "A bonus (or penalty) to land blows, and to throw the spear.",
     gifts: [["Tusk", 1], ["Arrow", 8], ["Thistle", 3], ["Meat", 2]], treasure: ["Tusk", 3],
     trouble: "A beast here turns on you.",
@@ -177,7 +177,7 @@ export const DIVINE: Record<string, DivineDef> = {
   },
   Zeus: {
     terrains: [12], places: ["storm"], domain: "the heights, the open sky in a storm, and every guest", aretai: "Kratos",
-    pleases: "Hospitality, oaths kept, oak honored, meat burned on his altar.", angers: "Turning away guests, broken oaths, hubris.",
+    pleases: "Hospitality, oaths kept, oak honored, meat burned on his altar.", angers: "Turning away guests, broken promises, hubris.",
     passive: "Heavy labor tires you less (or more).",
     gifts: [["Wood", 8], ["Meat", 2], ["Feather", 3], ["Stone", 6]], treasure: ["Thunderstone", 1],
     trouble: "A sudden squall soaks you.",

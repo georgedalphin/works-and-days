@@ -1043,19 +1043,19 @@ export class GameState {
     const d = this.data, dv = d.divine, today = this.dayNumber, at = `${god} is angry with you.`;
     switch (god) {
       case "Aphrodite": { const ids = Object.keys(VILLAGERS), id = ids[Math.floor(Math.random() * ids.length)]; this.addRel(id, -2); return `${VILLAGERS[id].name} has heard something about you in the night, and believes it (-2). ${at}`; }
-      case "Artemis": { const g = d.goats.filter((x) => x.born === undefined || today - x.born > 3); if (g.length && !this.blessed("flock")) { const v = g[Math.floor(Math.random() * g.length)]; v.affection = Math.max(0, v.affection - 3); dv.day[`sick_${v.name}`] = today + 2; return `Wolves came to the fold in the night. ${v.name} is torn and trembling, and gives no milk for two days. ${at}`; } this.addFatigue(10); return `Wolves howled around the house all night, and you slept badly (+10 fatigue). ${at}`; }
+      case "Artemis": { const g = d.goats.filter((x) => x.born === undefined || today - x.born > 3); if (g.length && !this.blessed("flock")) { const v = g[Math.floor(Math.random() * g.length)]; v.affection = Math.max(0, v.affection - 3); dv.day[`sick_${v.name}`] = today + 2; return `Wolves came to the fold in the night. ${v.name} is torn and trembling, and gives no milk for two days. ${at}`; } this.addFatigue(10); return `Wolves howled around the house all night, and you slept badly (−10 Energy). ${at}`; }
       case "Demeter": { const live = Object.values(d.crops).filter((c) => !c.withered); if (live.length) { const c = live[Math.floor(Math.random() * live.length)]; c.withered = true; c.diedDay = today - 1; return `A planting of yours has rotted where it stood in the night. ${at}`; } d.manger = Math.max(0, d.manger - 3); return `Mice have been at the fodder in the manger. ${at}`; }
       case "Hephaestus": { const t = Object.entries(d.tools).filter(([, l]) => l >= 2); if (t.length && Math.random() < 0.5) { const [id] = t[Math.floor(Math.random() * t.length)]; d.tools[id]--; return `The edge of your ${(ITEMS[id]?.name ?? id).toLowerCase()} is found cracked this morning: a lesser tool now. ${at}`; } dv.charges.botch = 1; return `Your hands are stiff and clumsy this morning: the next thing you make will be poor. ${at}`; }
       case "Poseidon": dv.day.wellDry = today + 2; d.jarWater = 0; return `The earth shook in the night. Your well is dry for two days, and the jar spilled. ${at}`;
       case "Hera": d.manger = 0; d.trough = 0; return `The manger and the trough were overturned in the night, every scrap of fodder fouled. ${at}`;
       case "Athena": { const k = Object.entries(d.lore.tier).filter(([, t]) => t > 0); if (k.length) { const [id] = k[Math.floor(Math.random() * k.length)]; this.forgetFact(id); return `You wake with something you knew gone out of your head. ${at}`; } dv.charges.dull = 1; return `Your thoughts are slow and muddled this morning. ${at}`; }
-      case "Apollo": this.addFatigue(20); return `A fever came on you in the night; it breaks at dawn, and leaves you weak (+20 fatigue). ${at}`;
-      case "Dionysus": if (d.vat.must > 0) { d.vat.q = Math.max(1, d.vat.q - 1); return `The must in your vat smells wrong this morning: the wine will be poorer. ${at}`; } this.addFatigue(15); return `You dreamed of a feast that would not end, and wake as if after one (+15 fatigue). ${at}`;
+      case "Apollo": this.addFatigue(20); return `A fever came on you in the night; it breaks at dawn, and leaves you weak (−20 Energy). ${at}`;
+      case "Dionysus": if (d.vat.must > 0) { d.vat.q = Math.max(1, d.vat.q - 1); return `The must in your vat smells wrong this morning: the wine will be poorer. ${at}`; } this.addFatigue(15); return `You dreamed of a feast that would not end, and wake as if after one (−15 Energy). ${at}`;
       case "Hermes": { const n = Math.max(3, Math.round(d.silver * 0.12)); d.silver = Math.max(0, d.silver - n); return `Someone was in the house in the night: your purse is lighter (-${n} silver). ${at}`; }
       case "Ares": d.currencies.Kleos = Math.max(0, d.currencies.Kleos - 1); this.addFatigue(10); return `Men in the village were laughing at your name last night, and someone cut your door-post with a blade (-1 Kleos). ${at}`;
       case "Zeus": { d.weather = "rain"; const live = Object.values(d.crops).filter((c) => !c.withered && c.growth > 0); for (const c of live.slice(0, 2)) c.growth = Math.max(0, c.growth - 2); return `Hail in the night: ${live.length ? "your crops are beaten down" : "the yard is strewn with broken branches"}, and the rain has not stopped. ${at}`; }
       case "Hades": d.vitality = Math.max(1, d.vitality - 2); return `You dreamed you were laid out on a bier, and wake cold to the bone (-2 Vitality). ${at}`;
-      case "Hecate": this.addFatigue(15); return `Dogs howled at your door all night where no dogs were, and something scratched at the threshold (+15 fatigue). ${at}`;
+      case "Hecate": this.addFatigue(15); return `Dogs howled at your door all night where no dogs were, and something scratched at the threshold (−15 Energy). ${at}`;
     }
     return "";
   }
@@ -1418,6 +1418,9 @@ export class GameState {
     if (drugged) { this.data.songBuff.hypnos = -1; this.data.songBuff.hypnos3 = -1; }
     const recovered = hera === 100 || drugged ? this.data.fatigue : Math.min(this.data.fatigue, hoursSlept * SLEEP_RECOVERY_PER_HOUR * credit * hera * (this.signActive("rest") ? 1.25 : 1) * (1 + 0.03 * comfort));
     this.data.fatigue -= recovered;
+    /* Venom still in you runs its course while you sleep: what's left of it bites, but never to the death. */
+    const ven = this.data.envenom; let venNote = "";
+    if (ven?.left) { const hurt = Math.min(ven.left * 3, Math.max(0, this.data.vitality - 1)); this.data.vitality -= hurt; this.data.envenom = undefined; venNote = `The ${ven.name} burned through you in the night${hurt ? ` (−${hurt} Vitality)` : ""}; by morning it has run its course.`; }
     const v0 = this.data.vitality;
     if (this.data.scene === "House" && !collapsed && !rough && this.grace("Hera") >= 7) this.heal(this.vitalityMax); // Hera's own bed
     /* A night's sleep closes your wounds only a little (1 Vitality; twice that in Apollo's light, or in a bed Hera keeps): healing is the work of remedies, the healer's kit, and dishes that mend. */
@@ -1435,7 +1438,7 @@ export class GameState {
       if (this.data.month === 0) this.data.year += 1;
     }
     this.essence = { ...this.essenceMax };
-    const notes: string[] = [];
+    const notes: string[] = []; if (venNote) notes.push(venNote);
     // A year older? Then perhaps a Life Stage older; and at home, the parents' morning.
     const grew = growUp(this); notes.push(...grew); if (grew.length) { this.essenceMax = essencePools(this.data.aretai); this.essence = { ...this.essenceMax }; }
     notes.push(...familyDawn(this, this.data.scene));

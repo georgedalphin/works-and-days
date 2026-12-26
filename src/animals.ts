@@ -28,7 +28,7 @@ interface SpeciesDef {
   frameRate: number;
   aggression: number; // a d12 at or under this when it notices you means it comes at you
   charge: number; // charging speed, px/s
-  damage: number; // Fatigue dealt by a blow
+  damage: number; // Vitality a blow takes (scaled)
   notice?: number; // how far off it notices you (default: its scare distance, at least 40)
   giveUp?: number; // how far you must get before a charge is abandoned (default 230)
   flies?: boolean; // hops in place, flies up and away when scared

@@ -206,7 +206,7 @@ function searchCache(kind: RuinCache, rich = 0): string {
   if (r < 0.62) return "";
   if (r < 0.85) return give(pick(["Fiber", "Fiber", "Stone", "Clay", "Wood", "Arrowhead"]), 1);
   if (r < 0.98 - rich * 0.01) return Math.random() < 0.55 ? "!snake" : "!scorpion";
-  const odd: [string, number, number?][] = [["Thunderstone", 1], ["GoldDust", 2], ["Electrum", 1], ["NativeSilver", 1], ["Crystal", 1], ["Coral", 1], ["Lodestone", 1], ["CurseTablet", 1], ["ShadeRing", 1],
+  const odd: [string, number, number?][] = [["Thunderstone", 1], ["GoldDust", 2], ["Electrum", 1], ["NativeSilver", 1], ["RockCrystal", 1], ["Coral", 1], ["CurseTablet", 1], ["ShadeRing", 1],
     ["BlackMirror", 1], ["Mirror", 1], ["Lamp", 1], ["Obsidian", 2], ["Knife", 1, 2], ["Kopis", 1, 1], ["Kynee", 1, 1], ["Figurine", 1], ["OldCoin", 4]];
   const [id, n, q] = pick(odd.filter(([i]) => ITEMS[i]));
   return give(id, n, q);
@@ -3643,7 +3643,7 @@ abstract class PlayScene extends Phaser.Scene {
    */
   catchSwarm(where: string): boolean {
     if (G.month.season !== "Spring") { G.say("Swarms come only in spring."); return false; }
-    if (!G.count("SwarmBasket") && !G.count("Basket")) { G.say(`The bees hang ${where}, humming. You'd need a swarm basket to take them in (six fiber and a lump of clay, made by hand: C).`); return false; }
+    if (!G.count("SwarmBasket")) { G.say(`The bees hang ${where}, humming. You'd need a swarm basket to take them in (six fiber and a lump of clay, made by hand: C).`); return false; }
     if (G.count("BeeSwarm")) { G.say("You've a swarm in your basket already: hive it first."); return false; }
     if (labor(EFFORT.hand, 6, "Kardia") === null) return false;
     const smoke = heldLight() === "Torch", c = kardiaCheck(-2 + G.ex("husbandry") + (smoke ? 3 : 0) + (G.patron?.aretai === "Oikos" ? 2 : 0));
@@ -7988,6 +7988,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (Math.random() < 0.08) this.dropItem(Math.random() < 0.5 ? "Amber" : "GoldDust", 1, x, y + 6);
   }
   kill(a: Animal) {
+    const wasAfterYou = a.state === "charge" || a.state === "stalk" || a.state === "recoil"; /* (a wolf killed coming for you is no wrong) */
     if (a.kind === "skeleton" && !a.bound && !this.finishing.has(a)) { this.collapse(a); return; } // (it'll get up again)
     if (a.kind === "erinys") { this.furiesWithdraw(a); return; } // (they can't die: driven off, for a night)
     if (this.overcome(a)) return;
@@ -7999,7 +8000,7 @@ abstract class PlayScene extends Phaser.Scene {
     a.state = "dead"; a.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.hpShown.delete(a);
     for (let i = 0; i < 3; i++) { const p = this.add.image(a.sprite.x + (i - 1) * 4, a.sprite.y + 2, "puff").setDepth(a.sprite.y + 2).setAlpha(0.6).setScale(0.5); this.tweens.add({ targets: p, y: p.y - 6, alpha: 0, scale: 1, duration: 420 + i * 60, onComplete: () => p.destroy() }); }
     const name = beast(a.kind);
-    if (a.kind === "wolf") G.slight("Apollo", "wolf", "killing a wolf: wolves are Apollo Lykeios' own");
+    if (a.kind === "wolf" && !wasAfterYou) G.slight("Apollo", "wolf", "killing a wolf that wasn't coming for you: wolves are Apollo Lykeios' own");
     G.say(`You bring down the ${name}.${a.kind === "deer" ? " Artemis' animal: give her a share (antler or meat), here over the kill or at an altar, before you sleep." : ""}`);
     if (a.kind === "deer") { G.data.deerDebt++; this.portionAt(a.sprite.x, a.sprite.y); }
     if (a.kind === "skeleton") this.graveGoods(a.sprite.x, a.sprite.y);
@@ -8168,7 +8169,7 @@ abstract class PlayScene extends Phaser.Scene {
     const subj = this.subjectAt();
     const sky = this.skySubject && this.time.now < this.skySubject.until ? this.skySubject.id : null;
     const ny = this.nymphSeenNear();
-    let id = a ? a.kind : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
+    let id = a ? (a.kind === "hydrahead" ? "hydra" : a.kind) : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
     // A carcass can be studied too (Dec 25, a playtester): teeth, hooves, what it ate. Less to learn from the dead than the living.
     if (!id || !LORE[id] || (!a && !ny && !spot && /^t\d+$/.test(id))) {
       const [lx, ly] = this.cursorMode && this.cursorInReach() ? this.cursorWorld() : [fx * TILE + 8, fy * TILE + 8];
@@ -10056,7 +10057,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { Animal, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -15727,7 +15728,7 @@ class WildScene extends PlayScene {
       const price = charmBuy(30);
       opts.push({ label: `Ask to buy a swarm for your own hive (${price} silver)`, fn: () => {
         if (G.data.silver < price) { again(`"Thirty silver, and a basket to carry it." You haven't the silver.`); return; }
-        if (!G.count("SwarmBasket") && !G.count("Basket")) { again(`"Gladly. But in what? Bring a swarm basket, a good tight one with a lid. Straw coils and a daub of clay: you can twist one yourself."`); return; }
+        if (!G.count("SwarmBasket")) { again(`"Gladly. But in what? Bring a swarm basket, a good tight one with a lid. Straw coils and a daub of clay: you can twist one yourself."`); return; }
         if (G.count("BeeSwarm")) { again(`"You've one already, by the sound of your basket."`); return; }
         G.data.silver -= price; G.data.swarmBought = `${G.data.year}`; G.addOrDrop("BeeSwarm", 1); G.practice("husbandry", 8, true);
         again(`The beekeeper takes your basket and goes out among the skeps with a smoking pot. When the basket comes back it hums. "A young queen, and a good temper. Hive her before dark: on a stone, out of the wind, near flowers." (−${price} silver)`);
@@ -23165,7 +23166,7 @@ class UIScene extends Phaser.Scene {
       "Aim: point the mouse at anything within two paces. Mouse outside the window: you act on what you face.",
       "Left click or Space: work with what you hold. Right click or E: interact (a right click also closes any open window). Q: study. You can squeeze between two trees, slowly.",
       "Items: 1–0 or the mouse wheel. I or Tab: inventory (click two slots to swap; what you wear is below). C: crafting. Clothes and armor: hold one and press Space to put it on.",
-      "J: journal. L: past messages. K: lore book. F: the gods. P: who you are. V (hold): sing. M: mute. N: music. H or /: this help (wheel or ↑ ↓ to scroll it). Esc: pause, save and quit.",
+      "J: journal. O: quests. L: past messages. K: lore book. F: the gods. P: who you are. V (hold): sing. M: map. Shift+M: sound. N: music. H or /: this help (wheel or ↑ ↓ to scroll it). Esc: pause, save and quit.",
       "",
       "PACING",
       "Every action draws Essence from its Aretai's element: fighting and heavy labor burn Fire; field work, making and calming use Earth; study and wit Water; aim, song and running Air. Skill makes each act cheaper, and so does the matching god's hour. An empty bar refills in about 12 seconds (slower when weary).",
@@ -23193,7 +23194,7 @@ class UIScene extends Phaser.Scene {
       "Sow on tilled soil and water daily; crops watered every night or sown in their god's hour grow finer (★). Sell at the pithos.",
       "Working animals (Theron at the mill: hound, donkey, ox and ard; a horse-breeder on the windswept plains: a riding horse). E on one to bring it along or leave it home. The hound finds game, runs down hares, holds deer and boar at bay, guards you and keeps the fox off; the yoked ox ploughs where you walk; the donkey's panniers take what your pack can't; ride the horse. Those kept at home eat from the manger at night.",
       "Goats and ewes: pet and milk them (E), shear ewes with a knife or sickle, keep manger and trough full. The pen holds six: fence in more ground with one way in (a single gap, or a gate) clear on both sides, put a feed trough and a water trough inside, and it holds one more head for every six open squares. A horse barn is home for a horse; leave fiber at it, and a horse left out in the world comes home by morning. With a crook (Theron, or the workbench), E at the pen gate leads the flock out to graze their fill: no fodder that night. Lambs and kids come in spring. Honey every few days. Wine: mend the vat, tread grapes, wait 6 days.",
-      "Crafting: handwork anywhere (C). Build a workbench, hold it and click to set it down, then E at it for chests, fences, a kiln, a loom, a press (oil, must) and a forge (bronze, tool work).",
+      "Crafting: handwork anywhere (C). Build a workbench, hold it and click to set it down, then E at it for chests, fences, a kiln, a loom, a press (oil, must) and a forge (bronze, tool work). A chest or other storage too heavy to lift full can be shoved a square: strike it with a long tool (hoe, axe, mattock, spear or sword).",
       "Tiresias, an old blind seer, sits about the farm. His small requests lead you through the whole world, one a day.",
       "",
       "FLOWERS AND DYES: anemones, hyacinths, narcissus, violets, irises and lilies for gifts and offerings; madder (red), weld (yellow), woad (blue), the saffron crocus, murex shells from the shore (purple) and alum from the hills to fix the color. Build a dye vat (workbench) and dye cloth, or the clothes you wear.",
@@ -23236,8 +23237,9 @@ class UIScene extends Phaser.Scene {
       "Somewhere out there are Delphi, where the Pythia speaks Apollo's oracles to the clean, once a month, and Knossos, Minos' palace, with the Labyrinth beneath it. Take a torch, and Ariadne's thread.",
       "Shallows: wade at half pace. Deep water: swim at a quarter, and every stroke costs Air; when it's gone you drown. Beasts, brigands and folk are slowed and drowned by the same ground and water (birds, shades and sea creatures aside); companions wade with you but wait at the edge of deep water. Creatures swim only a stretch they can cross on one breath, and go around wider water. A boat (workbench) rows in strokes, and along rivers and coasts from map to map. Rivers usually have a ford.",
       "Some creatures only defend themselves (boar, bear, deer, fox): back away and they break off. Hunters (wolves, jackals, lions, and the monsters and the dead) keep after you until you are well away, or across water they can't swim.",
-      "Brigands on the far roads are mostly robbers: hurt you and they offer quarter for your purse, run and they let you go. Some bands are cutthroats, who take everything and chase far. Creatures that wander off the edge of the map are gone; others may wander in.",
-      "Far out, monsters wander rarely. Caves need a torch or lamp (dark: every action -3).",
+      "Brigands on the far roads are mostly robbers: hurt you and they offer quarter for your purse (all your silver, unless a Metis check hides some), run and they let you go. Some bands are cutthroats, who take everything and chase far. The fatter your purse, the harder the band that comes for it: slingers, swordsmen, men in armor. Creatures that wander off the edge of the map are gone; others may wander in.",
+      "Far out, monsters wander rarely. Caves need a torch or lamp (dark: every action -3); a rope lets you down a shaft. Ruined towers, alone or in a fallen citadel's walls, go up instead: stairs, the dead, old traps (Ourania spots them) and loot.",
+      "Ruins hold jars, broken jars and rubbish heaps to search (E): whole jars most often hold something, a heap seldom, and a heap may hold a viper or a scorpion. Their venom works on you round after round and numbs your legs: a healer's kit or a healing salve draws it.",
       "A Naiad's spring and a satyr band are out there: appease them on separate days.",
       "The dead walk at night at crossroads and graveyards; on Noumenia, the night before the new month, they gather.",
       "",
@@ -23247,7 +23249,7 @@ class UIScene extends Phaser.Scene {
     ], [
       "GODS, SIGNS AND PEOPLE",
       "Each of the day's twelve hours belongs to a god of the Cosmic Wheel. Pray and make offerings at altars (E).",
-      "Favor (F) steps up at 1, 4, 8, 10, 12: help, gifts in the god's domain, a power to call on there, their Aretai +1, protection. Disfavor mirrors it, to real danger at -12. It drifts back toward 0. Country shrines, graveyards and crossroads herms have keepers who will tell you what their god wants.",
+      "Favor (F) steps up at 1, 4, 8, 10, 12: help, gifts in the god's domain, a power to call on there, their Aretai +1, protection. Disfavor mirrors it, to real danger at -12. It drifts back toward 0. Country shrines, graveyards and crossroads herms have keepers who will tell you what their god wants. Small wrongs cost favor too: a cold hearth, hungry animals, dead crops left standing, shoddy work, a broken tool, a fled fight, a failed errand (F lists them). A god deep in disfavor makes trouble at home.",
       "Hesiod's signs mark the year: study one as it happens and it helps for 4 days. Birds on your right are fair omens, on your left a warning. Watch for glints: rare finds.",
       "Villagers: talk daily and give gifts (hold the item, E). Theron trades; Lykos upgrades tools and forges swords.",
       "Ask villagers if they need anything, and for rumors of lands they've heard of. J: your journal of festivals, promises and rumors.",
