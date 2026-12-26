@@ -310,6 +310,8 @@ export interface SaveData {
   /** Today's plan of who in the village means to come up to the farm, and when (built the first time you're on the farm each day). */
   /** What the grieving dead asked of you: pour for them, bury their bones, take their ring to the priestess; and whether you did. */
   ghostPleas?: GhostPlea[];
+  /** (Dec 26) Where you were last struck down, newest first, at most three: the ground key, the spot, the day and by what. */
+  falls?: { key: string; x: number; y: number; day: number; by: string }[];
   /** The night (day number) a vengeful shade was last rolled for, so it comes at most once a night. */
   vengeNight?: number;
   /** The nights the Mormolyke and the Furies were last rolled for (once a night each). */

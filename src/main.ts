@@ -1207,6 +1207,8 @@ interface HerdSprite { b: Beast; sprite: Phaser.GameObjects.Sprite; t: Target; a
   fp?: "close" | "feint" | "windup" | "lunge" | "back" | "rest"; ft?: number; feints?: number; wind?: number; lx?: number; ly?: number; side?: number; bit?: boolean; fightOf?: Animal; pantAt?: number }
 /** Whistling: how long your animals come to you, and how long after that they mind you. */
 const CALL_MS = 3000, FOCUS_MS = 4000;
+/** How many game hours before you drop where you stand the time panel starts to throb (UIScene.sleepThrob). */
+const SLEEP_WARN = 1;
 /**
  * (Dec 26, George: the hound shouldn't just run up and cling; he should lunge, feint like the wolves, and have wind for
  * only a few attacks in a row.) Wind: lunges in hand, at most HOUND_WIND; one back every HOUND_BREATH seconds while
@@ -1684,6 +1686,7 @@ abstract class PlayScene extends Phaser.Scene {
   makePlayer(x: number, y: number) {
     this.watch = null; // (scenes are reused: no crowd carried over from the last screen)
     this.pleaWaits.clear(); // (a new screen: the shades waiting here come again)
+    this.fallsShown = false; // (and the skulls where you fell here are laid again)
     this.brokenTicks.clear(); // (a new screen: everything gets a fresh chance)
     if (G.data.hermArrive) this.time.delayedCall(0, () => this.arriveAtHerm()); // (once the scene has laid out its herm)
     this.player = this.physics.add.sprite(x, y, "player", 0);
@@ -3909,6 +3912,7 @@ abstract class PlayScene extends Phaser.Scene {
     try { fn(); } catch (e) { this.brokenTicks.add(name); console.error(`[Works & Days] ${name} failed and is set aside on this screen:`, e); }
   }
   common(dt: number): boolean {
+    this.safeTick("falls", () => this.showFalls()); // (even while a panel pauses the screen)
     this.safeTick("spells", () => this.spellTick(dt)); this.safeTick("admirers", () => this.fanTick(dt)); this.safeTick("birds in flight", () => this.flightTick(dt));
     if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
@@ -4340,6 +4344,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.spareFromBelow()) return;
     if (!thUse("laststand")) { G.note("dishonor"); if (typeof a !== "string" && a.kind === "brigand") G.note("crime"); } else if (true) { G.data.vitality = Math.max(1, Math.round(G.vitalityMax * 0.25)); G.data.divine.day.fury = G.dayNumber; this.invuln = 2; this.cameras.main.flash(250, 200, 40, 20); G.say("You should be down. You are not down. You rise with your blood up, and they see it in your face. (Last Stand: Vitality back to a quarter, battle-fury)"); return; }
     const spilled = this.knockoutLosses();
+    (G.data.falls ??= []).unshift({ key: this.groundKey(), x: Math.round(this.player.x), y: Math.round(this.player.y), day: G.dayNumber, by: typeof a === "string" ? a : `the ${beast(a.kind)}` }); G.data.falls.length = Math.min(3, G.data.falls.length);
     G.data.vitality = 0; // knocked out: the blow beyond your Vitality goes into your Life Thread
     G.data.lifeThread = Math.max(0, G.data.lifeThread - 1);
     for (const b of this.animals) if (b.state === "charge" || b.state === "recoil") { b.state = "idle"; b.sprite.setVelocity(0, 0); }
@@ -5083,6 +5088,29 @@ abstract class PlayScene extends Phaser.Scene {
     }
   }
   ghostRollT = 0;
+  /**
+   * (Dec 26, George: a little skull where you were struck down; the one before fainter, the one before that fainter
+   * still.) Laid once a screen, when the player is there; each has a target that says what felled you there.
+   */
+  fallsShown = false;
+  showFalls() {
+    if (this.fallsShown || !this.player?.active) return; this.fallsShown = true;
+    if (!this.textures.exists("fallskull")) { // a little skull of whole pixels, bone on a dark outline
+      const rows = [".XXXXX.", "XooooXX", "XoXoXoX", "XoXoXoX", "XooXooX", ".XoooX.", ".XoXoX.", "..XXX.."];
+      const c = this.textures.createCanvas("fallskull", 7, 8)!, x = c.getContext();
+      rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === ".") return; x.fillStyle = ch === "X" ? "#2a1e18" : "#e8e0cc"; x.fillRect(i, j, 1, 1); }));
+      // eyes and nose: dark holes in the bone
+      x.fillStyle = "#2a1e18"; x.fillRect(2, 2, 1, 2); x.fillRect(4, 2, 1, 2); x.fillRect(3, 4, 1, 1); c.refresh();
+    }
+    const sc = this;
+    (G.data.falls ?? []).forEach((f, i) => {
+      if (f.key !== this.groundKey()) return;
+      const img = this.add.image(f.x, f.y + 4, "fallskull").setOrigin(0.5, 1).setAlpha([0.95, 0.55, 0.3][i] ?? 0.3).setDepth(footDepth(f.y + 4) - 0.5);
+      const ago = G.dayNumber - f.day, when = ago <= 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`;
+      this.targets.push({ x: f.x, y: f.y, get label() { return img.active ? "Where you fell" : ""; }, act: () => G.say(`Here is where you were struck down, ${when}, by ${f.by}. The grass hasn't forgotten.${i ? ` (${["", "The time before last", "Longer ago still"][i]}.)` : ""}`) });
+      void sc;
+    });
+  }
   /** The waiting shades already called up on this screen (reset with each new screen in makePlayer). */
   pleaWaits = new Set<string>();
   /** The bones lying on this stretch of ground, by shade (laid again on each visit until gathered). */
@@ -23163,7 +23191,7 @@ class UIScene extends Phaser.Scene {
     // Date, hour and patron (the left group), Energy and Essence (the right): each a container, so they can move to the
     // bottom of the screen when you walk up under them.
     this.hudL = this.add.container(0, 0); this.hudR = this.add.container(0, 0); this.hudFlip = false;
-    this.hudL.add(this.add.rectangle(12, 12, 400, 92, 0x1f1712, 0.78).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    this.hudBox = this.add.rectangle(12, 12, 400, 92, 0x1f1712, 0.78).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f); this.hudL.add(this.hudBox);
     this.date = this.add.text(24, 20, "", { ...font, fontSize: "15px" });
     this.badge = this.add.rectangle(24, 46, 12, 12, 0xffffff).setOrigin(0, 0);
     this.timeText = this.add.text(44, 42, "", { ...font, fontSize: "17px", color: "#fbe39a" });
@@ -23598,7 +23626,7 @@ class UIScene extends Phaser.Scene {
     SOUND.update(dt, { scene: G.data.scene, terrain, season: G.month.season, day: G.isDay, dusk: G.data.clock >= G.daylight - 1.2 && G.data.clock < G.daylight + 1, weather: G.data.weather, danger, festival: !!festToday() });
     this.drawRain(dt);
     this.timeText.setText(G.timeLabel());
-    this.drawDial();
+    this.drawDial(); this.sleepThrob();
     const homeWay = G.data.scene === "Wild" && (G.count("Loadstone") > 0 || G.grace("Hermes") >= 4) && (G.data.wx || G.data.wy) ? `  ·  home lies ${directions(-G.data.wx, -G.data.wy).replace(" of your farm", "")}` : "";
     const placeTxt = G.locationLabel() + homeWay;
     if (this.place.text !== placeTxt) this.place.setText(placeTxt);
@@ -23728,6 +23756,23 @@ class UIScene extends Phaser.Scene {
   overPanel?: Phaser.GameObjects.Container; overBottom?: number; // (the open work window, and where it ends: messages go under it)
   vitText?: Phaser.GameObjects.Text;
   hudL!: Phaser.GameObjects.Container;
+  /** The time panel's box: it throbs when the second watch of night is running out (sleepThrob). */
+  hudBox!: Phaser.GameObjects.Rectangle;
+  /**
+   * (Dec 26, George: a soft throbbing in the time panel when the second watch is about to end and you're about to
+   * fall asleep on your feet, so you can get to a fire and sleep.) Over the last SLEEP_WARN hours before collapse the
+   * panel's box pulses a warm ember red, faster and deeper as the moment nears; the hour text with it.
+   */
+  sleepThrob() {
+    const left = G.collapseClock - G.data.clock, on = !G.isDay && left > 0 && left <= SLEEP_WARN;
+    if (!on) { if (this.throbbing) { this.throbbing = false; this.hudBox.setFillStyle(0x1f1712, 0.78).setStrokeStyle(2, 0xc4703f); this.timeText.setColor("#fbe39a"); } return; }
+    if (!this.throbbing) { this.throbbing = true; G.say("Your eyes are closing on their own: the second watch is nearly over. Find somewhere to sleep, a bed, a tent or a fire, or you'll drop where you stand."); }
+    const near = 1 - left / SLEEP_WARN, period = 1400 - 700 * near, s = (Math.sin((this.time.now / period) * Math.PI * 2) + 1) / 2, k = s * (0.35 + 0.65 * near);
+    const mix = (a: number, b: number) => [16, 8, 0].reduce((n, sh) => n | (Math.round(((a >> sh) & 255) + (((b >> sh) & 255) - ((a >> sh) & 255)) * k) << sh), 0);
+    this.hudBox.setFillStyle(mix(0x1f1712, 0x6a2418), 0.78 + 0.14 * k).setStrokeStyle(2, mix(0xc4703f, 0xff9a50));
+    this.timeText.setColor(`#${mix(0xfbe39a, 0xff9a60).toString(16).padStart(6, "0")}`);
+  }
+  throbbing = false;
   hudR!: Phaser.GameObjects.Container;
   hudFlip = false;
   /**
@@ -27573,6 +27618,15 @@ class UIScene extends Phaser.Scene {
         else ig.fillStyle(MAP_PAL[ch] ?? 0xffffff, 1).fillRect(cx + i * ss, cy + j * ss, ss, ss);
       }));
     };
+    // (Dec 26) Where you fell: a little skull in the cell's top-left corner, the older falls fainter.
+    const fellIn = new Set<string>();
+    (G.data.falls ?? []).forEach((f, i) => {
+      const sq = pleaPlace(f.key); if (!sq || fellIn.has(`${sq}`)) return; fellIn.add(`${sq}`); // (only the newest skull in a square)
+      const [px, py] = at(sq[0], sq[1]), ss = Math.max(2, Math.floor(c / 12)), a = [1, 0.6, 0.35][i] ?? 0.35;
+      [".XXX.", "XoXoX", "XXXXX", ".XoX.", ".XXX."].forEach((row, j) => [...row].forEach((ch, k) => { if (ch === ".") return; ig.fillStyle(ch === "X" ? 0xe8e0cc : 0x2a1e18, a).fillRect(px + 2 + k * ss, py + 2 + j * ss, ss, ss); }));
+      ig.lineStyle(1, 0x2a1e18, 0.7 * a).strokeRect(px + 1, py + 1, 5 * ss + 2, 5 * ss + 2);
+      marks.push([px + c / 2, py + c / 2]);
+    });
     for (const [k, r] of Object.entries(G.data.screens)) {
       const lm = r.feature ? LANDMARKS[r.feature] : undefined;
       if (k === an.cave || lm?.props.some((pr) => pr[0] === "cavemouth" || pr[0] === "den")) { const [x, y] = k.split(",").map(Number); small("cave", x, y); }
