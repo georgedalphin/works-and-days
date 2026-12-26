@@ -60,7 +60,7 @@ export const HERBS: Record<string, HerbDef> = {
   Thyme: { aspects: { healing: 1, cleansing: 1, courage: 1 }, lore: "thyme" },
   Mint: { aspects: { healing: 1, cleansing: 1 } },
   MountainTea: { aspects: { healing: 2 }, lore: "mountaintea" },
-  Fennel: { aspects: { healing: 1, courage: 1 }, lore: "fennel" },
+  Fennel: { aspects: { healing: 1, courage: 2 }, lore: "fennel" }, // (Prometheus carried fire in a fennel stalk; the courage herb)
   SeaFennel: { aspects: { healing: 1 }, lore: "seafennel" },
   Saltbush: { aspects: { cleansing: 1 }, lore: "saltbush" },
   Mushrooms: { aspects: { sight: 2, venom: 1 }, lore: "mushrooms", toxic: true },
@@ -68,7 +68,7 @@ export const HERBS: Record<string, HerbDef> = {
   Flowers: { aspects: { love: 1, sleep: 1 }, lore: "wildflowers" },
   Garland: { aspects: { love: 2 } },
   Moly: { aspects: { warding: 4 } },
-  Tusk: { aspects: { warding: 2, courage: 1 } },
+  Tusk: { aspects: { warding: 2, courage: 2 } },
   Antler: { aspects: { courage: 1, warding: 1 } },
   OwlFeather: { aspects: { sight: 2 }, lore: "owlfeather" },
   Feather: { aspects: { sight: 1 } },
@@ -180,27 +180,27 @@ for (const id of ["Poppy", "Garlic"]) {
 export interface RemedyDef { id: string; aspect: Aspect; name: string; greek: string; verb: string; desc: string; tiers: [string, string, string] }
 export const REMEDIES: Record<Aspect, RemedyDef> = {
   healing: { id: "pharm_healing", aspect: "healing", name: "Healing salve", greek: "malagma", verb: "Smear it on your wounds",
-    desc: "A salve of wound-herbs in honey.", tiers: ["Vitality +⅓", "Vitality +⅔", "All Vitality back, and Energy +20"] },
+    desc: "A salve of wound-herbs in honey.", tiers: ["Vitality +½, and it draws venom", "All Vitality back, and it draws venom", "All Vitality back, venom drawn, and Energy +30"] },
   cleansing: { id: "pharm_cleansing", aspect: "cleansing", name: "Purifying draught", greek: "katharmos", verb: "Drink it",
     desc: "Bitter and clean: it washes miasma from body and soul, as is proper before the rites.",
-    tiers: ["Pure for half a day: offerings please the gods 1 more, and Arts' CRs are 2 lower", "Pure for a day", "Pure for two days, and Energy +15"] },
+    tiers: ["Pure for a day: offerings please the gods 1 more, and Arts' CRs are 2 lower", "Pure for two days", "Pure for four days, and Energy +20"] },
   sleep: { id: "pharm_sleep", aspect: "sleep", name: "Sleeping draught", greek: "hypnotikon", verb: "Drink it, or blow it in a creature's face",
     desc: "Poppy-tears and sleep-roots. Drunk before bed, you sleep deep; blown at a beast close by, it lies down and sleeps.",
-    tiers: ["Sleep tonight rests you wholly; a beast near you sleeps", "As before; a larger beast too", "As before; even a monster sleeps, and sleep tonight heals you wholly"] },
+    tiers: ["Sleep tonight rests you wholly; a beast near you sleeps a while", "As before; a larger beast too, and longer", "As before; even a monster sleeps, and sleep tonight heals you wholly"] },
   sight: { id: "pharm_sight", aspect: "sight", name: "Seer's smoke", greek: "thymiama mantikon", verb: "Burn it and breathe the smoke",
     desc: "Laurel and stranger leaves, bound to be burned. In the smoke you see what is hidden.",
-    tiers: ["For 12 hours you see what any plant bears, known or not; the next omen you read aright", "The same for a day", "The same for two days"] },
+    tiers: ["For a day you see what any plant bears, known or not; the next omen you read aright", "The same for two days", "The same for four days"] },
   warding: { id: "pharm_warding", aspect: "warding", name: "Protective amulet", greek: "periapton", verb: "Tie it on",
     desc: "A little bag of protective herbs on a red cord. It turns the evil eye: the next trouble a god sends you, and keeps the restless dead off.",
-    tiers: ["For 3 days, or until it turns one trouble aside", "For 7 days; blows land 1 softer", "For 14 days; blows land 1 softer"] },
+    tiers: ["For 5 days, or until it turns one trouble aside", "For 10 days; blows land 1 softer", "For 20 days; blows land 1 softer"] },
   love: { id: "pharm_love", aspect: "love", name: "Love charm", greek: "philtron", verb: "Wear it as a scent",
     desc: "Rose and sweet roots: not to force anyone's heart, but to open it a little. People warm to you.",
-    tiers: ["For 12 hours: +1 when you chat or give", "For a day: +1, and gifts +1 more", "For two days: +2, and gifts +1 more"] },
+    tiers: ["For a day: +1 when you chat or give", "For two days: +1, and gifts +1 more", "For four days: +2, and gifts +1 more"] },
   courage: { id: "pharm_courage", aspect: "courage", name: "Hero's draught", greek: "pharmakon thymou", verb: "Drink it",
-    desc: "Strong, hot and herbal. Fear goes out of you.", tiers: ["Thymos +1 for 6 hours", "Thymos +2 for 12 hours", "Thymos +2 and Kratos +1 for 12 hours, Energy +15"] },
+    desc: "Strong, hot and herbal. Fear goes out of you.", tiers: ["Thymos +1 for 12 hours", "Thymos +2 and Kratos +1 for 12 hours", "Thymos +2 and Kratos +2 for a day, Energy +20"] },
   venom: { id: "pharm_venom", aspect: "venom", name: "Arrow poison", greek: "toxikon", verb: "Coat your arrows and javelins with it",
     desc: "The word toxic comes from it: the archers' poison. A poisoned beast weakens and falls. (Brewing it is no light thing: +1 Hubris.)",
-    tiers: ["Your next 6 shots are poisoned: a hit costs the beast one more wound, soon after", "The next 10 shots", "The next 16 shots, and each poisoned wound hurts twice"] },
+    tiers: ["Your next 8 shots are poisoned: a hit costs the beast one more wound, soon after", "The next 14 shots", "The next 24 shots, and each poisoned wound hurts twice"] },
 };
 export const REMEDY_IDS = Object.values(REMEDIES).map((r) => r.id);
 /** Everything new that needs an icon. */
@@ -266,7 +266,19 @@ export function conditions(a: Aspect, c: BrewCtx): Cond[] {
 export interface Brew {
   aspect: Aspect | null; total: number; base: number; opposed: number;
   sums: Partial<Record<Aspect, number>>; toxic: boolean;
+  /** Why nothing would come of it, when aspect is null: they cancel out; nothing in it is a true herb for the work; too little virtue. */
+  why?: "cancel" | "carrier" | "weak";
+  /** The aspect the mix leans toward, even when it falls short (for the mortar's words). */
+  lean?: Aspect | null;
 }
+/**
+ * (Dec 26, George: one milk, or one celery, ground into a fine healing salve made no sense.) A remedy needs a true herb
+ * for its work: something bringing at least PRINCIPAL of that aspect (yarrow, sage, honey for healing; milk, celery,
+ * barley are only carriers). And it needs MIN_VIRTUE of the aspect in all, after its opposite: below that the mix is
+ * only a mash. Above it, the herbs promise a weak remedy at 3–4, a good one at 5–6, a strong one at 7 or more.
+ */
+export const PRINCIPAL = 2, MIN_VIRTUE = 3;
+const promise = (total: number) => (total < MIN_VIRTUE ? 0 : total <= 4 ? 1 : total <= 6 ? 2 : 3);
 export function brewOf(ings: { id: string; q?: number }[]): Brew {
   const sums: Partial<Record<Aspect, number>> = {};
   for (const g of ings) {
@@ -278,8 +290,16 @@ export function brewOf(ings: { id: string; q?: number }[]): Brew {
     const opp = ASPECTS[a].opposite, net = (sums[a] ?? 0) - (opp ? sums[opp] ?? 0 : 0);
     if ((sums[a] ?? 0) > 0 && net > total) { best = a; total = net; opposed = opp ? sums[opp] ?? 0 : 0; }
   }
-  const base = total <= 0 ? 0 : total <= 2 ? 1 : total <= 4 ? 2 : 3;
-  return { aspect: best, total, base, opposed, sums, toxic: ings.some((g) => HERBS[g.id]?.toxic) };
+  const toxic = ings.some((g) => HERBS[g.id]?.toxic);
+  if (!best) return { aspect: null, total: 0, base: 0, opposed: 0, sums, toxic, why: "cancel", lean: null };
+  const principal = ings.some((g) => (HERBS[g.id]?.aspects[best!] ?? 0) + ((g.q ?? 1) >= 2 ? 1 : 0) >= PRINCIPAL);
+  if (!principal) {
+    // A true herb was there, but its opposite ate it up (yarrow and hemlock): say so, not that nothing was a herb.
+    const eaten = ASPECT_IDS.some((a) => { const o = ASPECTS[a].opposite; return o && ings.some((g) => (HERBS[g.id]?.aspects[a] ?? 0) >= PRINCIPAL) && (sums[a] ?? 0) - (sums[o] ?? 0) <= 0; });
+    return { aspect: null, total, base: 0, opposed, sums, toxic, why: eaten ? "cancel" : "carrier", lean: best };
+  }
+  if (total < MIN_VIRTUE) return { aspect: null, total, base: 0, opposed, sums, toxic, why: "weak", lean: best };
+  return { aspect: best, total, base: promise(total), opposed, sums, toxic, lean: best };
 }
 /** Successes (0–3) turn the herbs' promise into the remedy's strength, as in Thaumatapoiia. */
-export const brewTier = (base: number, successes: number) => (successes <= 0 ? 0 : Math.max(0, Math.min(3, base + (successes - 2))));
+export const brewTier = (base: number, successes: number) => (successes <= 0 || base <= 0 ? 0 : Math.max(1, Math.min(3, base + (successes - 2))));

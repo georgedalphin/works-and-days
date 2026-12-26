@@ -78,7 +78,7 @@ import { DYES, DYE_IDS, DYEABLE, FLOWER_IDS } from "./dyes";
 import { STONES_OF, KEPT_STONES, WONDER_STONE } from "./stones";
 import { LOST, RESCUE_WHY, RESCUE_REL, STRAY_HOW, GIFTS, LAIR, CAVE_FOES, DUE, MESSAGES, MESSAGE_ITEM, ESCORT_WHY, FETCH_WHY, type Errand, type Giver, type ErrandKind } from "./errands";
 import { makeRelief, layCliffs, cliffDir, heightAt, tileH, computeFaces, STEP, type Relief } from "./relief";
-import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, type Aspect, type BrewCtx } from "./pharmakeia";
+import { ASPECTS, HERBS, REMEDIES, remedyOf, conditions, brewOf, brewTier, PRINCIPAL, MIN_VIRTUE, type Aspect, type BrewCtx } from "./pharmakeia";
 import { TWELVE, CHTHONIC, favorLabel, BOONS, OFFER_PATRON, HOME_CAP, SHRINE_CAP, DEVOTION_STEP, CURRENCIES, CURRENCY_DESC, raiseCost, ARTS, type Art, type Currency } from "./gods";
 import { moonPhase, essencePools, FLEECE_DAYS, EWE_PRICE, FLOCK_MAX, SHEEP_NAMES, GROW_DAYS, GRAZE_SECONDS } from "./data";
 import { MONSTERS, isMonster, monsterFor, wanderTarget, WANDER_MIN_DEPTH, GRAVE_OFFERINGS, RIDDLES, type MonsterKind } from "./monsters";
@@ -3215,13 +3215,13 @@ abstract class PlayScene extends Phaser.Scene {
       case "healing": {
         if (G.data.vitality >= G.vitalityMax && tier < 3 && !G.data.envenom?.left) { G.say("You have no wounds that need it."); return; }
         if (G.data.envenom?.left) { G.data.envenom = undefined; G.say("You work the salve into the bite: the venom's burning dies away."); }
-        use(); const v0 = G.data.vitality; G.heal(tier === 3 ? G.vitalityMax : Math.ceil(G.vitalityMax * tier / 3)); if (tier === 3) G.addFatigue(-20);
-        G.say(`You smear the salve into your wounds. It stings, then soothes. (Vitality +${Math.round(G.data.vitality - v0)}${tier === 3 ? ", Energy +20" : ""})`);
+        use(); const v0 = G.data.vitality; G.heal(tier >= 2 ? G.vitalityMax : Math.ceil(G.vitalityMax / 2)); if (tier === 3) G.addFatigue(-30);
+        G.say(`You smear the salve into your wounds. It stings, then soothes. (Vitality +${Math.round(G.data.vitality - v0)}${tier === 3 ? ", Energy +30" : ""})`);
         return;
       }
       case "cleansing": {
-        use(); const h = [12, 24, 48][tier - 1]; buff.pure = until(h); if (tier === 3) G.addFatigue(-15);
-        G.say(`You drink it down: bitter, cold, clean. You are pure for the rites for ${h} hours: offerings please the gods 1 more, and the Arts come easier (CR −2).${tier === 3 ? " (Energy +15)" : ""}`);
+        use(); const h = [24, 48, 96][tier - 1]; buff.pure = until(h); if (tier === 3) G.addFatigue(-20);
+        G.say(`You drink it down: bitter, cold, clean. You are pure for the rites for ${h / 24} day${h > 24 ? "s" : ""}: offerings please the gods 1 more, and the Arts come easier (CR −2).${tier === 3 ? " (Energy +20)" : ""}`);
         return;
       }
       case "sleep": {
@@ -3234,7 +3234,7 @@ abstract class PlayScene extends Phaser.Scene {
         if (a) {
           if (isMonster(a.kind) && tier < 3) { use(); G.say(`You blow the powder into the ${beast(a.kind)}'s face. It sneezes, and is very angry. A monster wants a stronger draught.`); a.charge(8); return; }
           if (big(a.kind) && tier < 2) { use(); G.say(`The ${beast(a.kind)} shakes its great head and blinks, drowsy, but it is too big for so weak a draught.`); return; }
-          use(); this.quiet(a); this.zzz(a, [4, 7, 12][tier - 1]);
+          use(); this.quiet(a); this.zzz(a, [6, 10, 16][tier - 1]);
           a.sprite.setTint(0x9a9ad0); this.time.delayedCall(600, () => a.sprite.active && a.sprite.clearTint());
           G.say(`You blow the sleeping-dust into the ${beast(a.kind)}'s face. It sways, sinks down, and sleeps.`);
           return;
@@ -3244,28 +3244,28 @@ abstract class PlayScene extends Phaser.Scene {
         return;
       }
       case "sight": {
-        use(); const h = [12, 24, 48][tier - 1]; buff.sight = until(h); buff.augury = until(24); this.refreshForage();
-        G.say(`You light the bundle and breathe the smoke. The world grows sharp and strange: for ${h} hours you see what every plant bears, and the next omen you will read aright.`);
+        use(); const h = [24, 48, 96][tier - 1]; buff.sight = until(h); buff.augury = until(24); this.refreshForage();
+        G.say(`You light the bundle and breathe the smoke. The world grows sharp and strange: for ${h / 24} day${h > 24 ? "s" : ""} you see what every plant bears, and the next omen you will read aright.`);
         return;
       }
       case "warding": {
-        use(); const d = [3, 7, 14][tier - 1]; buff.ward = until(d * 24); if (tier >= 2) buff.ward2 = until(d * 24); else buff.ward2 = -1;
+        use(); const d = [5, 10, 20][tier - 1]; buff.ward = until(d * 24); if (tier >= 2) buff.ward2 = until(d * 24); else buff.ward2 = -1;
         G.say(`You tie the amulet on. For ${d} days the restless dead keep off you, and the next trouble a god sends will be turned aside${tier >= 2 ? "; blows land 1 softer" : ""}.`);
         return;
       }
       case "love": {
-        use(); const h = [12, 24, 48][tier - 1]; buff.charm = until(h); if (tier >= 2) buff.charmGift = until(h); if (tier === 3) buff.charm2 = until(h);
-        G.say(`You dab the scent at your throat and wrists. Roses, and something under the roses. For ${h} hours people warm to you more${tier >= 2 ? ", and gifts please them more" : ""}.`);
+        use(); const h = [24, 48, 96][tier - 1]; buff.charm = until(h); if (tier >= 2) buff.charmGift = until(h); if (tier === 3) buff.charm2 = until(h);
+        G.say(`You dab the scent at your throat and wrists. Roses, and something under the roses. For ${h / 24} day${h > 24 ? "s" : ""} people warm to you more${tier >= 2 ? ", and gifts please them more" : ""}.`);
         return;
       }
       case "courage": {
-        use(); const gains: [string, number][] = tier === 1 ? [["Thymos", 1]] : tier === 2 ? [["Thymos", 2]] : [["Thymos", 2], ["Kratos", 1]];
-        G.drinkDraught(gains, tier === 1 ? 6 : 12); if (tier === 3) G.addFatigue(-15);
-        G.say(`You drink the hero's draught. Fire goes down your throat and into your arms. (${gains.map(([a, n]) => `${a} +${n}`).join(", ")} for ${tier === 1 ? 6 : 12} hours${tier === 3 ? "; Energy +15" : ""})`);
+        use(); const gains: [string, number][] = tier === 1 ? [["Thymos", 1]] : tier === 2 ? [["Thymos", 2], ["Kratos", 1]] : [["Thymos", 2], ["Kratos", 2]];
+        const hrs = tier === 3 ? 24 : 12; G.drinkDraught(gains, hrs); if (tier === 3) G.addFatigue(-20);
+        G.say(`You drink the hero's draught. Fire goes down your throat and into your arms. (${gains.map(([a, n]) => `${a} +${n}`).join(", ")} for ${hrs} hours${tier === 3 ? "; Energy +20" : ""})`);
         return;
       }
       case "venom": {
-        const n = [6, 10, 16][tier - 1];
+        const n = [8, 14, 24][tier - 1];
         if (!G.count("bow") && !G.count("Javelin") && !G.count("spear")) { G.say("You have nothing to poison: no bow, javelins or spear."); return; }
         use(); G.data.venom = { n: (G.data.venom?.n ?? 0) + n, tier: Math.max(tier, G.data.venom?.tier ?? 1) };
         G.say(`You paint the poison on your arrowheads and spear-points, carefully, with a feather. Your next ${G.data.venom.n} shots are poisoned.`);
@@ -10149,7 +10149,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { Animal, directions, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { Animal, directions, brewOf, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -23317,7 +23317,7 @@ class UIScene extends Phaser.Scene {
       "Lykos the smith teaches it once he knows you (4), and more when he knows you well (8); Hephaestus' favor (+4) gives his own: Flame Weapon and Living Armor. At a forge (yours; Lykos' for 5 silver, +1; the god's forge on its island, +5): choose a thing you carry or wear and a working. Components and cosmic costs are spent whether or not it takes; each check passed is a success (0 fails, 1 weak, 2 full, 3 a masterpiece). Long workings take a few days' sessions, and some must settle overnight or a week.",
       "",
       "PHARMAKEIA, THE HERB-ART",
-      "Make a mortar (C), hold it and press Space anywhere. Up to four herbs: each has aspects (healing, sleep, sight, warding...); the strongest, less its opposite, makes the remedy. Gnosis, Techne and one more Aretai are checked; the hour, moon, season, place and fresh herbs all help. A root-cutter, a herb-woman or Myrrhine can teach you.",
+      "Make a mortar (C), hold it and press Space anywhere. Up to four herbs: each has aspects (healing, sleep, sight, warding...); the strongest, less its opposite, makes the remedy. It needs one true herb for the work (2 or more of that aspect; milk, celery and grain only carry) and 3 of the aspect in all: 3–4 weak, 5–6 good, 7+ strong. Gnosis, Techne and one more Aretai are checked; the hour, moon, season, place and fresh herbs all help. A root-cutter, a herb-woman or Myrrhine can teach you.",
       "",
       "MUSIC",
       "Hold V to hum: 1–8 sing the steps of the harmonia, and the mouse wheel changes harmonia. Hold an instrument to play it instead. Some melodies are minor magic: people teach them; nymphs and birds sing them (sing them back to learn).",
@@ -27159,11 +27159,14 @@ class UIScene extends Phaser.Scene {
     // What it will make, and the odds.
     let py = my + 48;
     const lines: string[] = [];
-    if (!this.mortar.length) lines.push("Put something in the mortar. The strongest aspect of the mix decides the remedy; its opposite spoils it.");
+    if (!this.mortar.length) lines.push(`Put something in the mortar. The strongest aspect of the mix decides the remedy; its opposite spoils it. A remedy needs a true herb for its work (${PRINCIPAL} or more of the aspect) and ${MIN_VIRTUE} of the aspect in all: 3–4 promises a weak remedy, 5–6 a good one, 7 or more a strong one.`);
     else {
       const plan = UIScene.brewPlan(this.mortar, ctx, this.brewSlow, this.brewHeart), b = plan.b;
       const unknown = this.mortar.some((m) => !UIScene.herbKnown(m.id));
-      if (!b.aspect) lines.push("These cancel each other out: nothing would come of it.");
+      if (!b.aspect) lines.push(b.why === "cancel" ? "These cancel each other out: nothing would come of it."
+        : unknown ? "You don't know what all of these do. (A remedy needs a true herb for its work, and enough of its virtue.)"
+        : b.why === "carrier" ? `Nothing here is a true herb for ${ASPECTS[b.lean!].name.toLowerCase()}: these only carry another's virtue. Add a herb with ${PRINCIPAL} or more of it (yarrow, sage, honey and the like for healing).`
+        : `${ASPECTS[b.lean!].name} ${b.total}: too little virtue to make a remedy (${MIN_VIRTUE} at least). Add more to the mix.`);
       else if (unknown) lines.push("You don't know what all of these do. Brew it and find out (each herb you try, you'll know).");
       else {
         const r = REMEDIES[b.aspect];
@@ -27179,7 +27182,7 @@ class UIScene extends Phaser.Scene {
     }
     root.add(this.add.text(x0 + 16, py, lines.join("\n"), { ...font, fontSize: "12px", color: "#fbe39a", wordWrap: { width: w - 32 }, lineSpacing: 2 }));
     py = y0 + h - 58;
-    const ok = this.mortar.length > 0 && !!brewOf(this.mortar).aspect;
+    const ok = this.mortar.length > 0 && !!brewOf(this.mortar).aspect; /* (a mash with too little virtue, or no true herb, can't be brewed) */
     const btn = this.add.text(x0 + 16, py, "▶ Grind and brew", { ...font, fontSize: "17px", color: ok ? "#f2c14e" : "#8d877b" });
     root.add(btn);
     if (ok) btn.setInteractive({ useHandCursor: true }).on("pointerover", () => btn.setColor("#ffffff")).on("pointerout", () => btn.setColor("#f2c14e")).on("pointerdown", () => this.brew());
