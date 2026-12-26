@@ -218,6 +218,8 @@ export interface SaveData {
   hearthLast?: number; hearthKey?: string;
   /** Advice in passing (talkHint): the last day one was given, and which were said lately. */
   hintDay?: number; hintsSaid?: string[];
+  /** Venom working on after a bite or sting (ENVENOM): wounds left to come, seconds to the next, how much the legs are slowed. */
+  envenom?: { left: number; t: number; numb: number; name: string; every?: number };
   goats: Goat[];
   manger: number; // fodder in the goats' manger
   /** Working animals: hound, ox, donkey, horse (herd.ts). */

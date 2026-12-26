@@ -201,8 +201,11 @@ function searchCache(kind: RuinCache, rich = 0): string {
     const k = Math.random();
     return k < 0.45 ? give("OldCoin", 1) : k < 0.65 ? give("Arrowhead", 1) : k < 0.8 ? give("Clay", 2) : k < 0.92 ? give("Fibula", 1) : give("Amber", 1);
   }
-  if (r < 0.78 - rich * 0.05) return "";
-  // A heap: anything at all, weighted toward the strange.
+  // A heap (Dec 25, George): usually nothing; sometimes rubbish; sometimes a snake or a scorpion that's made its home in it;
+  // and very rarely something fine.
+  if (r < 0.62) return "";
+  if (r < 0.85) return give(pick(["Fiber", "Fiber", "Stone", "Clay", "Wood", "Arrowhead"]), 1);
+  if (r < 0.98 - rich * 0.01) return Math.random() < 0.55 ? "!snake" : "!scorpion";
   const odd: [string, number, number?][] = [["Thunderstone", 1], ["GoldDust", 2], ["Electrum", 1], ["NativeSilver", 1], ["Crystal", 1], ["Coral", 1], ["Lodestone", 1], ["CurseTablet", 1], ["ShadeRing", 1],
     ["BlackMirror", 1], ["Mirror", 1], ["Lamp", 1], ["Obsidian", 2], ["Knife", 1, 2], ["Kopis", 1, 1], ["Kynee", 1, 1], ["Figurine", 1], ["OldCoin", 4]];
   const [id, n, q] = pick(odd.filter(([i]) => ITEMS[i]));
@@ -1359,7 +1362,16 @@ const GIANT_SIGN: Record<string, string> = {
   gsnake: "A shed skin lies across the way, longer than a man and as wide as your thigh. Something big lives here.",
 };
 /** What a venomous bite or sting takes from your Energy, besides the blow. */
-const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15 };
+const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15, scorpion: 8 };
+/**
+ * Venom that works on after the bite (Dec 25, George: vipers and scorpions should be treacherous): a wound every few
+ * seconds for a while, a dragging numbness in the legs, and the Energy draining. Bites stack. A healer's kit (sucking
+ * and binding the wound), a healing draught, or the Thaumata of iron constitution and diagnosis stop it.
+ */
+const ENVENOM: Record<string, { ticks: number; every: number; numb: number; name: string }> = {
+  snake: { ticks: 4, every: 4, numb: 0.7, name: "viper's venom" }, gsnake: { ticks: 7, every: 3.5, numb: 0.55, name: "great serpent's venom" },
+  scorpion: { ticks: 3, every: 3.5, numb: 0.8, name: "scorpion's sting" }, gscorpion: { ticks: 6, every: 3, numb: 0.6, name: "giant scorpion's sting" },
+};
 const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
@@ -1771,6 +1783,7 @@ abstract class PlayScene extends Phaser.Scene {
     speed *= 1 + aiolosDash() * this.dashLvl;
     if (phantomNow() && moving) { speed *= 1.7; this.dashLvl = 1; } // Phantom Speed
     if (SNEAK.on) { this.dashLvl = 0; speed *= 0.55; if (!this.paused) this.sneakTick(dt, moving); }
+    if (G.data.envenom?.left) { speed *= G.data.envenom.numb; this.dashLvl = Math.min(this.dashLvl, 0.3); } // the venom numbs the legs: no running
     if (this.shieldUp) { speed *= 0.55; this.dashLvl = Math.min(this.dashLvl, 0.2); } // behind the shield you edge, not run
     if (this.chargeAt && performance.now() - this.chargeAt > 150) speed *= 0.7; // gathering yourself for a blow
     if (G.exhausted) speed *= 0.6;
@@ -2840,6 +2853,23 @@ abstract class PlayScene extends Phaser.Scene {
     G.say(`${what} (−${dmg} Energy)`);
     if (G.data.fatigue >= 100) this.struckDown(cause);
   }
+  /** Something living in a heap of rubbish, disturbed: out it comes, and at you. */
+  cacheCritter(kind: Species, x: number, y: number) {
+    const a = new Animal(this, kind, x, y, new Phaser.Geom.Rectangle(x - 60, y - 60, 120, 120));
+    const L = this.objLayer(); if (L) this.physics.add.collider(a.sprite, L);
+    this.animals.push(a); a.decide = (b) => this.aggressionRoll(b); a.strikes = (b) => this.struck(b); a.retreats = (b) => this.brokeOff(b);
+    a.ambush(3);
+    G.say(kind === "snake" ? "Something in the rubbish moves under your hand: a viper, coiled in the warm dark, and it strikes!" : "A scorpion scuttles out of the rubbish, tail high, straight at your hand!");
+  }
+  /** The venom working on (ENVENOM): a wound every few seconds while it lasts. */
+  venomTick(dt: number) {
+    const v = G.data.envenom; if (!v?.left || this.paused || this.leaving) return;
+    if ((v.t -= dt) > 0) return;
+    v.t = v.every ?? 4; v.left--;
+    this.harm(3, v.left ? `The ${v.name} burns through you.` : `The ${v.name} burns through you one last time, and then begins to ebb.`, "venom", true);
+    G.addFatigue(3);
+    if (!v.left) G.data.envenom = undefined;
+  }
   /** Hades holds back the shears: at +12 always, or once after you've called on him. */
   spareFromBelow(): boolean {
     const ch = G.data.divine.charges;
@@ -3055,6 +3085,7 @@ abstract class PlayScene extends Phaser.Scene {
         return true;
       }
       case "HealerKit": {
+        if (G.data.envenom?.left) { G.data.envenom = undefined; this.gesture("act"); SOUND.sfx("pickup"); G.say("You cut across the bite, suck out what venom you can and spit it out, and bind the limb tight above it. The burning eases: the venom will go no further."); return true; }
         if (G.data.kitDay === G.dayNumber) { G.say("You've already dressed your wounds today. Let them be until tomorrow."); return true; }
         if (G.data.vitality >= G.vitalityMax) { G.say("You have no wounds that need binding."); return true; }
         const n = (1 + Math.floor(Math.random() * 6) + Math.floor((G.data.aretai.Gnosis ?? 3) / 2) + G.ex("healing")) * (G.grace("Apollo") >= 7 ? 2 : 1) * (th("diagnosis") ? 2 : 1); G.practice("healing", 3);
@@ -3170,7 +3201,8 @@ abstract class PlayScene extends Phaser.Scene {
     const use = () => { s.qty--; if (s.qty <= 0) G.data.slots[i] = null; SOUND.sfx("pickup"); this.gesture("act"); };
     switch (r.aspect) {
       case "healing": {
-        if (G.data.vitality >= G.vitalityMax && tier < 3) { G.say("You have no wounds that need it."); return; }
+        if (G.data.vitality >= G.vitalityMax && tier < 3 && !G.data.envenom?.left) { G.say("You have no wounds that need it."); return; }
+        if (G.data.envenom?.left) { G.data.envenom = undefined; G.say("You work the salve into the bite: the venom's burning dies away."); }
         use(); const v0 = G.data.vitality; G.heal(tier === 3 ? G.vitalityMax : Math.ceil(G.vitalityMax * tier / 3)); if (tier === 3) G.addFatigue(-20);
         G.say(`You smear the salve into your wounds. It stings, then soothes. (Vitality +${Math.round(G.data.vitality - v0)}${tier === 3 ? ", Energy +20" : ""})`);
         return;
@@ -3922,6 +3954,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.nymphTick(dt);
     this.armedTick(dt);
     this.safeTick("spectate", () => this.spectate(dt));
+    this.venomTick(dt);
     this.updateFocus(); this.updateGhost();
     if (this.ambience) { this.maybeSign(dt); this.maybeOmen(dt); }
     if (this.spearBy === "key" && Phaser.Input.Keyboard.JustUp(this.keys.SPACE)) this.releaseSpear();
@@ -4043,7 +4076,12 @@ abstract class PlayScene extends Phaser.Scene {
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
     const ven = VENOM[a.kind] ?? 0;
-    if (ven && dmg > 0 && !th("iron") && !th("diagnosis")) { G.addFatigue(ven); this.time.delayedCall(600, () => G.say(`The ${a.kind === "gscorpion" ? "sting" : "bite"} burns, and the venom saps you. (−${ven} Energy)`)); }
+    if (ven && dmg > 0 && !th("iron") && !th("diagnosis")) {
+      G.addFatigue(ven);
+      const e = ENVENOM[a.kind];
+      if (e) { const v = (G.data.envenom ??= { left: 0, t: e.every, numb: 1, name: e.name }); v.left = Math.min(v.left + e.ticks, e.ticks * 2); /* (stacks, but no more than two bites' worth) */ v.t = Math.min(v.t, e.every); v.numb = Math.min(v.numb, e.numb); v.name = e.name; v.every = e.every; }
+      this.time.delayedCall(600, () => G.say(`The ${/scorpion/.test(a.kind) ? "sting" : "bite"} burns like fire, and the venom is in you: it will work on for a while, numbing your legs. (−${ven} Energy. A healer's kit or a healing draught will stop it.)`));
+    }
     if (G.data.vitality <= 0) this.struckDown(a);
   }
 
@@ -13739,6 +13777,7 @@ class WildScene extends PlayScene {
     const s = this.site!; if (s.looted!.includes(key)) return;
     s.looted!.push(key); this.gesture("act"); img.setTint(0x9a9080);
     const got = searchCache(kind, this.depth >= 10 ? 1 : 0);
+    if (got.startsWith("!")) { this.cacheCritter(got.slice(1) as Species, img.x, img.y - 4); return; }
     G.say(got ? (kind === "jar" ? `You tip the great jar and reach down into it. ${got}.` : kind === "shards" ? `Among the sherds of what was once a great jar: ${got}.` : `You kick through the heap of rubbish, and something turns up: ${got}!`)
       : pick(kind === "jar" ? ["Only dust and a dead mouse.", "Empty, but for the smell of old oil.", "Cracked, and long since emptied."] : kind === "shards" ? ["Whatever it held went long ago.", "Sherds, and nothing among them."] : ["Rubble, rags and old bones. Nothing.", "Nothing but broken stuff and nests."]));
   }
@@ -21213,6 +21252,7 @@ class TowerScene extends PlayScene {
       if (R.looted.includes(id)) return;
       R.looted.push(id); img.setTexture(look.done); if (kind !== "jar") img.setTint(0x9a9080); SOUND.sfx("chop");
       const got = searchCache(kind, Math.min(2, this.level - 1));
+      if (got.startsWith("!")) { this.cacheCritter(got.slice(1) as Species, img.x, img.y - 4); return; }
       G.say(got ? (kind === "jar" ? `You tip the jar and break it open on the flags: ${got}.` : kind === "shards" ? `Among the sherds: ${got}.` : `You turn the rubbish over with your foot, and something catches the light: ${got}!`)
         : pick(kind === "jar" ? ["Only dust in it, and a dead mouse.", "Empty, but for the smell of old oil."] : kind === "shards" ? ["Whatever it held is long gone.", "Sherds, and nothing among them."] : ["Rubble, rags, old bones. Nothing.", "Broken stuff and bird droppings, and nothing worth taking."]));
     } };

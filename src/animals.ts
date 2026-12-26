@@ -82,7 +82,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   eagle: { name: "eagle", walk: 0, flee: 100, scare: 70, idle: [1.5, 4], body: [6, 3, 5, 3], frameRate: 6, aggression: 0, charge: 0, damage: 0, flies: true },
   crab: { name: "crab", walk: 10, flee: 34, scare: 26, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 1, charge: 30, damage: 3, temper: "defender" },
   jackal: { name: "jackal", walk: 28, flee: 95, scare: 60, idle: [0.6, 2.5], body: [10, 4, 3, 10], frameRate: 7, aggression: 4, charge: 92, damage: 6, temper: "hunter" },
-  scorpion: { name: "scorpion", walk: 9, flee: 22, scare: 22, idle: [1.5, 4], body: [8, 4, 4, 11], frameRate: 8, aggression: 4, charge: 40, damage: 8, notice: 34, temper: "defender" },
+  scorpion: { name: "scorpion", walk: 9, flee: 22, scare: 22, idle: [1.5, 4], body: [8, 4, 4, 11], frameRate: 8, aggression: 7, charge: 62, damage: 8, notice: 34, temper: "defender" },
   sheep: { name: "sheep", walk: 12, flee: 0, scare: 0, idle: [2, 6], body: [10, 5, 3, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0 },
   // The wild ram of the hills (the mouflon): shy, but in the autumn rut it stands its ground and butts what comes near.
   ram: { name: "wild ram", walk: 18, flee: 105, scare: 62, notice: 70, idle: [1.2, 4], body: [10, 5, 3, 10], frameRate: 7, aggression: 2, charge: 100, damage: 9, temper: "defender" },
@@ -102,7 +102,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   kampe: { name: "Kampe", walk: 8, flee: 40, scare: 999, notice: 64, idle: [2, 5], body: [26, 10, 11, 34], frameRate: 2, aggression: 12, charge: 80, damage: 36, giveUp: 120, temper: "defender" },
   talos: { name: "bronze man", walk: 16, flee: 40, scare: 999, notice: 150, idle: [2, 5], body: [14, 6, 8, 42], frameRate: 4, aggression: 12, charge: 66, damage: 21, temper: "hunter" },
   // The viper: lies still in the warm grass and rocks, and strikes at the foot that comes too close. Gone below in winter.
-  snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 32, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 8, charge: 72, damage: 9, temper: "defender" },
+  snake: { name: "viper", walk: 6, flee: 26, scare: 18, notice: 32, idle: [3, 8], body: [9, 3, 3, 12], frameRate: 5, aggression: 8, charge: 90, damage: 9, temper: "defender" },
   // Pegasus, the winged horse sprung from Medusa's blood: wild and shy past anything on earth. Only the gods' favored come near.
   pegasus: { name: "pegasus", walk: 22, flee: 170, scare: 150, notice: 160, idle: [1.5, 4], body: [12, 4, 2, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // One of the Hydra's heads (main.ts setupHydra/hydraTick): it never leaves the body, and the scene does its biting.
@@ -184,6 +184,7 @@ const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: num
  */
 const FLURRY: Record<string, [number, number]> = {
   wolf: [2, 3], madhound: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
+  snake: [2, 3], scorpion: [2, 3], // (Dec 25: quick, repeated strikes)
   erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
 };
 const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
@@ -200,10 +201,10 @@ export const FIGHT: Record<string, FightStyle> = {
   mormolyke: STYLE([1, 2], ["circle", "display"], 0.5, 1.3, 40), spartos: STYLE([1, 1], ["circle", "dart"], 0.45, 1.3, 36), erinys: STYLE([1, 2], ["circle", "dart"], 0.35, 1.5, 46),
   skeleton: STYLE([1, 2], ["circle", "display"], 0.5, 1.2, 34), eidolon: STYLE([2, 3], ["circle", "dart"], 0.4, 1.3, 36), // lurching; drifting in and out
   brigand: STYLE([1, 2], ["circle", "dart"], 0.4, 1.3, 30), centaur: STYLE([1, 2], ["circle", "dart"], 0.45, 1.4, 46),
-  nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), gcrab: STYLE([1, 2], ["circle", "display"], 0.6, 1.3, 40), gscorpion: STYLE([1, 2], ["circle", "display"], 0.55, 1.4, 42), gsnake: STYLE([0, 1], ["display", "circle"], 0.45, 1.6, 40), drakon: STYLE([1, 2], ["display", "circle"], 0.55, 1.6, 40), ladon: STYLE([1, 2], ["display", "circle"], 0.5, 1.6, 40), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
+  nemean: STYLE([1, 2], ["circle", "display"], 0.45, 1.55, 48), gcrab: STYLE([1, 2], ["circle", "display"], 0.6, 1.3, 40), gscorpion: STYLE([1, 2], ["circle", "display"], 0.55, 1.4, 42), gsnake: STYLE([0, 1], ["display", "circle"], 0.3, 1.9, 40), drakon: STYLE([1, 2], ["display", "circle"], 0.55, 1.6, 40), ladon: STYLE([1, 2], ["display", "circle"], 0.5, 1.6, 40), chimaera: STYLE([1, 2], ["display", "circle"], 0.6, 1.4, 52),
   gorgon: STYLE([1, 2], ["circle", "display"], 0.6, 1.35, 40), // she circles slowly, hair writhing, then strikes
-  bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), talos: STYLE([0, 1], ["display"], 0.9, 1.3, 34), cerberus: STYLE([0, 1], ["display", "dart"], 0.55, 1.5, 44), kampe: STYLE([0, 1], ["display"], 0.7, 1.4, 50), ketos: STYLE([0, 1], ["display", "circle"], 0.6, 1.5, 48), porphyrion: STYLE([1, 2], ["display", "circle"], 0.85, 1.35, 40), python: STYLE([1, 2], ["display", "circle"], 0.7, 1.5, 50), hoplite: STYLE([1, 2], ["circle", "display"], 1.0, 1.2, 30), snake: STYLE([0, 1], ["display"], 0.35, 1.6, 22), // the bull paws and snorts; the viper coils, then strikes fast
-  crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 30), myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
+  bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), talos: STYLE([0, 1], ["display"], 0.9, 1.3, 34), cerberus: STYLE([0, 1], ["display", "dart"], 0.55, 1.5, 44), kampe: STYLE([0, 1], ["display"], 0.7, 1.4, 50), ketos: STYLE([0, 1], ["display", "circle"], 0.6, 1.5, 48), porphyrion: STYLE([1, 2], ["display", "circle"], 0.85, 1.35, 40), python: STYLE([1, 2], ["display", "circle"], 0.7, 1.5, 50), hoplite: STYLE([1, 2], ["circle", "display"], 1.0, 1.2, 30), // the bull paws and snorts; the viper coils, then strikes fast
+  crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([0, 1], ["display", "dart"], 0.2, 1.9, 28), snake: STYLE([0, 1], ["display"], 0.16, 2.3, 26), // (vipers and scorpions: barely a warning, then fast) myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
   strix: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44), stymphalian: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44),
   cyclops: STYLE([1, 1], ["display"], 0.85, 1.35, 56), // raises the club high, and brings it down: slow to come, easy to see
   sphinx: STYLE([1, 2], ["display", "circle"], 0.55, 1.45, 46), empousa: STYLE([1, 2], ["circle", "dart"], 0.4, 1.4, 36), lampad: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 38),
@@ -506,7 +507,7 @@ export class Animal {
 
   /** A viper's strike from hiding: the briefest coil, then the lunge. */
   ambushT = 0;
-  ambush(seconds = 4) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; this.fightPhase = "windup"; this.fightT = 0.22; this.ambushT = 8; this.telegraph?.(this); }
+  ambush(seconds = 4) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; this.fightPhase = "windup"; this.fightT = 0.13; this.ambushT = 8; this.telegraph?.(this); }
 
   charge(seconds = 5) { this.state = "charge"; this.chaseT = seconds; this.awayT = 0; this.plx = undefined; if (this.fightPhase !== "feint" && this.fightPhase !== "windup") this.fightPhase = "close"; }
 
