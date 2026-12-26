@@ -140,7 +140,7 @@ export const STORAGE = new Set(["Chest", "Shelves"]);
 export interface DroppedThing { id: string; qty: number; q?: number; x: number; y: number; w?: number }
 
 /** A shade's plea: where it walks (screen key) and its name, what it asked, by when (day number), and how it stands. */
-export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" | "ring"; item?: string; bones?: [number, number]; due: number; state: "asked" | "atrest" | "failed" | "slain" }
+export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" | "ring"; item?: string; bones?: [number, number]; due: number; state: "asked" | "atrest" | "failed" | "slain"; /** Where the shade stood when it asked (it waits about there). */ at?: [number, number] }
 export interface SaveData {
   /** The thief's trade (theft.ts). */
   theft?: TheftRec;

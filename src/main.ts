@@ -974,6 +974,8 @@ const GHOST_MOAN: Record<GhostPlea["kind"] | "none", string[]> = {
   bones: ["My bones, in the rain...", "No earth over me...", "The beasts took me..."],
   ring: ["Give it to them...", "My ring... home...", "Do they remember me?"],
 };
+/** The map square of a ground key (w:x,y, farm, Village, Gym), or null (a cave or the like). */
+const pleaPlace = (key: string): [number, number] | null => { const m = /^w:(-?\d+),(-?\d+)$/.exec(key); return m ? [Number(m[1]), Number(m[2])] : key === "farm" || key === "house" ? [0, 0] : key === "Village" ? [0, 1] : key === "Gym" ? [1, 1] : null; };
 const ghostPlea = (key: string, name: string) => (G.data.ghostPleas ?? []).find((pl) => pl.key === key && pl.name === name && pl.state !== "atrest" && pl.state !== "slain");
 const hashStr = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 /** How a shade's death is told (the same each time for the same name). */
@@ -1200,9 +1202,18 @@ interface HerdSprite { b: Beast; sprite: Phaser.GameObjects.Sprite; t: Target; a
   /** Whistled for: comes to you until calledAt + CALL_MS, and minds you (no distractions) until focusUntil (scene time). */
   calledAt?: number; focusUntil?: number;
   /** A young hound's distractions: the next chance of one, and how long this one lasts; the donkey's wandering off. */
-  distractT?: number; rompT?: number; strayT?: number; strayUntil?: number; saidAt?: number }
+  distractT?: number; rompT?: number; strayT?: number; strayUntil?: number; saidAt?: number;
+  /** (Dec 26) The hound's fight, like a wolf's: its phase and timer, feints left, wind (lunges left), the lunge's line, which way it circles, whom it fights. */
+  fp?: "close" | "feint" | "windup" | "lunge" | "back" | "rest"; ft?: number; feints?: number; wind?: number; lx?: number; ly?: number; side?: number; bit?: boolean; fightOf?: Animal; pantAt?: number }
 /** Whistling: how long your animals come to you, and how long after that they mind you. */
 const CALL_MS = 3000, FOCUS_MS = 4000;
+/**
+ * (Dec 26, George: the hound shouldn't just run up and cling; he should lunge, feint like the wolves, and have wind for
+ * only a few attacks in a row.) Wind: lunges in hand, at most HOUND_WIND; one back every HOUND_BREATH seconds while
+ * he isn't lunging; spent, he falls back and circles until he has it all again. He keeps HOUND_RING px off between
+ * lunges and lunges at HOUND_LUNGE px/s.
+ */
+const HOUND_WIND = 3, HOUND_BREATH = 1.4, HOUND_RING = 34, HOUND_LUNGE = 280;
 /** How well a hound minds you, 0 (a pup's head full of birds) to 1: a month of days with you, and every time he came when called. */
 const houndDiscipline = (b: Beast) => Math.min(1, Math.max(0, (G.dayNumber - b.since) / 30) + 0.04 * (b.heeds ?? 0));
 /** The donkey's pace beside you: a walker of Aiolos 1; and its rush when whistled for, Aiolos 3's. */
@@ -1672,6 +1683,7 @@ abstract class PlayScene extends Phaser.Scene {
 
   makePlayer(x: number, y: number) {
     this.watch = null; // (scenes are reused: no crowd carried over from the last screen)
+    this.pleaWaits.clear(); // (a new screen: the shades waiting here come again)
     this.brokenTicks.clear(); // (a new screen: everything gets a fresh chance)
     if (G.data.hermArrive) this.time.delayedCall(0, () => this.arriveAtHerm()); // (once the scene has laid out its herm)
     this.player = this.physics.add.sprite(x, y, "player", 0);
@@ -4945,7 +4957,8 @@ abstract class PlayScene extends Phaser.Scene {
       const rec = shadeRec(this.groundKey()), taken = new Set(this.animals.map((b) => b.shade));
       const free = rec.names.filter((n) => !(rec.rest ?? []).includes(n)); // (those laid to rest walk no more)
       if (!free.length) { a.state = "gone"; a.sprite.setVisible(false); continue; }
-      a.shade = free.find((n) => !taken.has(n)) ?? free[0];
+      const waiting = (G.data.ghostPleas ?? []).filter((pl) => pl.key === this.groundKey() && pl.state === "asked").map((pl) => pl.name);
+      a.shade = free.find((n) => waiting.includes(n) && !taken.has(n)) ?? free.find((n) => !taken.has(n)) ?? free[0]; // (a shade waiting on a promise is the one you meet)
       if ((rec.friend[a.shade] ?? 0) >= 1) { a.appeased = true; if (a.state === "charge") { a.state = "idle"; a.sprite.setVelocity(0, 0); } }
     }
   }
@@ -5039,6 +5052,18 @@ abstract class PlayScene extends Phaser.Scene {
       }
     }
     for (const pl of G.data.ghostPleas ?? []) if (pl.kind === "bones" && pl.state === "asked" && pl.key === this.groundKey()) this.placeBones(pl);
+    // (Dec 26, George's playtester went for bones and couldn't find the ghost again.) A shade waiting on what you promised
+    // is there whenever you come back to its ground, day or night, near where it asked.
+    for (const pl of G.data.ghostPleas ?? []) if (pl.state === "asked" && pl.kind !== "ring" && pl.key === this.groundKey() && !this.pleaWaits.has(pl.name) && this.player?.active && !this.paused) {
+      this.pleaWaits.add(pl.name);
+      if (this.animals.some((b) => b.kind === "eidolon" && b.shade === pl.name && b.state !== "dead" && b.state !== "gone" && b.sprite.active)) continue;
+      const W = this.physics.world.bounds.width, H = this.physics.world.bounds.height, [ax, ay] = pl.at ?? [W / 2, H / 2];
+      let at: [number, number] | null = null;
+      for (let i = 0; i < 60 && !at; i++) { const ang = Math.random() * Math.PI * 2, r = i < 30 ? rand(0, 40) : rand(40, 140), x = Phaser.Math.Clamp(ax + Math.cos(ang) * r, 32, W - 32), y = Phaser.Math.Clamp(ay + Math.sin(ang) * r, 32, H - 32); if (this.depthAt(x, y) === 0 && !this.blockedAt(x, y) && Math.hypot(x - this.player.x, y - this.player.y) > 60) at = [x, y]; }
+      const a = at ? this.makeCreatureAt("eidolon", at[0], at[1]) : null; if (!a) continue;
+      a.shade = pl.name; a.appeased = true; a.state = "idle";
+      this.time.delayedCall(1500, () => G.say(`The shade of ${pl.name} is here still, waiting for what you promised.`));
+    }
     // A plea left too long turns to wrath; and the wronged dead come looking for you, now and then, after dark.
     for (const pl of G.data.ghostPleas ?? []) if (pl.state === "asked" && G.dayNumber > pl.due) {
       pl.state = "failed"; G.say(`A cold eye opens on you out of nowhere, and closes. The shade of ${pl.name} waited, and you did not come.`);
@@ -5058,6 +5083,8 @@ abstract class PlayScene extends Phaser.Scene {
     }
   }
   ghostRollT = 0;
+  /** The waiting shades already called up on this screen (reset with each new screen in makePlayer). */
+  pleaWaits = new Set<string>();
   /** The bones lying on this stretch of ground, by shade (laid again on each visit until gathered). */
   boneImgs = new Map<string, Phaser.GameObjects.Image>();
   /** Words that rise from someone and fade (a shade's lament). */
@@ -5068,7 +5095,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** The plea of a grieving shade: what it asks, said once; the bones laid somewhere on this stretch of ground. */
   makePlea(a: Animal): GhostPlea {
     const kinds: GhostPlea["kind"][] = ["pour", "bones", "ring"], kind = kinds[Math.floor(Math.random() * kinds.length)];
-    const pl: GhostPlea = { key: this.groundKey(), name: a.shade!, kind, due: G.dayNumber + PLEA_NIGHTS, state: "asked" };
+    const pl: GhostPlea = { key: this.groundKey(), name: a.shade!, kind, due: G.dayNumber + PLEA_NIGHTS, state: "asked", at: [Math.round(a.sprite.x), Math.round(a.sprite.y)] };
     if (kind === "pour") pl.item = pick(["Wine", "Milk", "Honey"]);
     if (kind === "bones") for (let i = 0; i < 30; i++) { // where the beasts left them, a little way off
       const ang = Math.random() * Math.PI * 2, r = rand(70, 170), x = a.sprite.x + Math.cos(ang) * r, y = a.sprite.y + Math.sin(ang) * r;
@@ -6929,21 +6956,83 @@ abstract class PlayScene extends Phaser.Scene {
       if (small) { h.goal = small; h.mode = "catch"; }
       else if (big) { h.goal = big; h.mode = "bay"; G.say(`${b.name} gives tongue and goes after the ${beast(big.kind)}!`); }
     }
-    if (!h.goal) return [0, 0];
+    if (!h.goal) { if (h.fightOf) { h.fightOf = undefined; s.clearTint(); } return [0, 0]; }
     const g = h.goal, d = Math.hypot(g.sprite.x - s.x, g.sprite.y - s.y) || 1;
-    if (h.mode === "bay" && d < 18) {
-      if ((g.held ?? 0) <= 0 && !h.tugOf) { g.held = HOLD_SECONDS; g.heldCool = 40; G.say(`${b.name} brings the ${beast(g.kind)} to bay! It stands at a loss: quick, while it's held.`); h.tugOf = g; h.tugT = 0; h.tugOff = 0; h.tugUx = (g.sprite.x - s.x) / d; h.tugUy = (g.sprite.y - s.y) / d; }
-      if ((g.held ?? 0) > 0 && g.sprite.active) { this.tug(h, dt); return [0, 0]; } // holding it, the two of them heaving to and fro
-      this.untug(h); h.goal = undefined; h.mode = undefined; return [0, 0];
+    if (h.tugOf) this.untug(h); // (an old hold, from before the hound fought like this)
+    if (h.mode === "bay") {
+      // He brings it to bay by dancing round it, feinting and snapping, never letting it break away; it stands at a loss.
+      if ((g.held ?? 0) <= 0 && (g.heldCool ?? 0) > 0) { h.goal = undefined; h.mode = undefined; h.fightOf = undefined; s.clearTint(); return [0, 0]; } // the hold is over
+      if ((g.held ?? 0) <= 0 && d < HOUND_RING + 10) { g.held = HOLD_SECONDS; g.heldCool = 40; G.say(`${b.name} brings the ${beast(g.kind)} to bay! It stands at a loss: quick, while it's held.`); }
+      return this.houndFight(h, g, dt, 0);
     }
-    if (h.tugOf) this.untug(h);
+    if (h.mode === "guard") return this.houndFight(h, g, dt, 0.5);
     if (d < 12 && (h.biteT -= dt) <= 0) {
       h.biteT = 1;
       if (h.mode === "catch") { G.say(`${b.name} runs down the ${beast(g.kind)} and brings it back to you.`); this.kill(g); h.goal = undefined; h.mode = undefined; }
-      else if (h.mode === "guard") this.beastBite(g, s, 0.5);
     }
     const sp = 160;
     return [(g.sprite.x - s.x) / d * sp, (g.sprite.y - s.y) / d * sp];
+  }
+  /**
+   * (Dec 26) The hound fighting a beast, the way the wolves fight: he closes to a ring a little off, feints in and out
+   * and circles, winds up (stops, bristling), then lunges once in a straight line; a lunge that reaches bites (dmg; 0 is
+   * only a snap, for holding game at bay). With wind left after a bite he may go straight in again, two or three in a
+   * row; then he backs off. Spent, he falls back panting and circles until his wind is whole. Returns his velocity.
+   */
+  houndFight(h: HerdSprite, g: Animal, dt: number, dmg: number): [number, number] {
+    const s = h.sprite, dx = g.sprite.x - s.x, dy = g.sprite.y - s.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, tx = -uy, ty = ux;
+    if (h.fightOf !== g) { h.fightOf = g; h.fp = "close"; h.ft = 0; h.bit = false; h.side = Math.random() < 0.5 ? 1 : -1; s.clearTint(); }
+    h.wind = Math.min(HOUND_WIND, (h.wind ?? HOUND_WIND) + (h.fp === "lunge" ? 0 : dt / HOUND_BREATH));
+    h.ft = (h.ft ?? 0) - dt;
+    const side = h.side ?? 1, face = () => s.setFlipX(dx < 0);
+    const toFeint = () => { h.fp = "feint"; h.feints = Math.random() < 0.25 ? 0 : 1 + Math.floor(Math.random() * 3); h.ft = 0.35 + Math.random() * 0.3; if (Math.random() < 0.4) h.side = -side; };
+    const toWindup = (t: number) => { h.fp = "windup"; h.ft = t; };
+    switch (h.fp) {
+      case "close":
+        if (d > HOUND_RING + 6) return [ux * 170, uy * 170];
+        toFeint(); return [0, 0];
+      case "feint": {
+        // In toward it and out again, sidestepping as he goes: the half-lunges that make a beast flinch.
+        if (h.ft! <= 0) {
+          h.feints = (h.feints ?? 0) - 1;
+          if ((h.feints ?? 0) >= 0) { h.ft = 0.35 + Math.random() * 0.3; if (Math.random() < 0.35) h.side = -side; }
+          else if (h.wind! >= 1) { toWindup(0.2 + Math.random() * 0.1); return [0, 0]; }
+          else { h.fp = "rest"; return [0, 0]; }
+        }
+        const inward = (h.ft! % 0.6) > 0.25 ? 150 : -120, keep = d < 16 ? -160 : d > HOUND_RING + 14 ? 120 : 0;
+        return [ux * (inward + keep) + tx * side * 70, uy * (inward + keep) + ty * side * 70];
+      }
+      case "windup":
+        // He stops, bristling, and gathers himself: a growl, a flicker of his coat.
+        face(); s.setTint(Math.floor(h.ft! * 20) % 2 ? 0xffd8a8 : 0xffffff);
+        if (h.ft! > 0) return [0, 0];
+        s.clearTint(); h.fp = "lunge"; h.ft = 0.3; h.bit = false; h.lx = ux; h.ly = uy; h.wind = Math.max(0, h.wind! - 1);
+        if (Math.hypot(this.player.x - s.x, this.player.y - s.y) < 260) SOUND.sfx("growl");
+        return [ux * HOUND_LUNGE, uy * HOUND_LUNGE];
+      case "lunge":
+        if (!h.bit && d < 13) {
+          h.bit = true; h.ft = Math.min(h.ft!, 0.05);
+          if (dmg > 0) this.beastBite(g, s, dmg);
+          else { g.sprite.setTint(0xffb0a0); this.time.delayedCall(160, () => g.sprite.active && g.sprite.clearTint()); } // a snap: it shies
+        }
+        if (h.ft! > 0) return [h.lx! * HOUND_LUNGE, h.ly! * HOUND_LUNGE];
+        if (h.bit && h.wind! >= 1 && Math.random() < 0.5) { toWindup(0.12); return [0, 0]; } // straight in again
+        h.fp = "back"; h.ft = 0.4 + Math.random() * 0.2; h.bit = false;
+        return [-ux * 140, -uy * 140];
+      case "back":
+        if (h.ft! > 0) return [-ux * 130 + tx * side * 40, -uy * 130 + ty * side * 40];
+        if (h.wind! < 1) { h.fp = "rest"; return [0, 0]; }
+        toFeint(); return [0, 0];
+      case "rest": {
+        // Winded: he hangs back, circling, tongue out, until he has his wind again.
+        const now = this.time.now;
+        if (now - (h.pantAt ?? -1e9) > 20000 && Math.hypot(this.player.x - s.x, this.player.y - s.y) < 260) { h.pantAt = now; G.say(`${h.b.name} falls back, panting, circling the ${g.kind === "brigand" ? "brigand" : beast(g.kind)} until he has his wind again.`); }
+        if (h.wind! >= HOUND_WIND - 0.01) { h.fp = "close"; return [0, 0]; }
+        const r = HOUND_RING + 18, radial = Phaser.Math.Clamp((d - r) * 4, -110, 110);
+        return [ux * radial + tx * side * 55, uy * radial + ty * side * 55];
+      }
+    }
+    return [0, 0];
   }
   /**
    * The donkey, following, now and then wanders off after a thistle or a patch of grass, ambling at its own pace,
@@ -24957,6 +25046,12 @@ class UIScene extends Phaser.Scene {
       const loves = n.loves.slice(0, n.told).map((l) => ITEMS[l].name.toLowerCase()), likes = n.known.filter((x) => n.likes.includes(x)).map((l) => ITEMS[l].name.toLowerCase());
       return `• ${n.rel >= AT_EASE ? n.name : "A"} ${n.rel >= AT_EASE ? "the " : ""}${def.title.toLowerCase()}, ${d} stadi${d === 1 ? "on" : "a"} out: ${heartWord(n.rel)} (heart ${Math.floor(n.rel * 2) / 2} of ${WED_HEART}). ${loves.length ? `Loves ${loves.join(" and ")}.` : "You don't yet know what she loves."}${likes.length ? ` Likes ${likes.join(", ")}.` : ""}`;
     }));
+    add("THE DEAD WHO ASKED", (G.data.ghostPleas ?? []).filter((pl) => pl.state === "asked" || pl.state === "failed").map((pl) => {
+      const where = pleaPlace(pl.key), left = pl.due - G.dayNumber, place = where ? `, ${where[0] === 0 && where[1] === 0 ? "on your farm" : where[0] === 0 && where[1] === 1 ? "in the village" : directions(where[0], where[1])}` : "";
+      if (pl.state === "failed") return `• The shade of ${pl.name}${place}: you didn't come in time, and it comes looking for you after dark.${pl.kind === "ring" ? " Myrrhine could still take its ring." : " You may still make amends where it walks."}`;
+      const what = pl.kind === "pour" ? `pour ${ITEMS[pl.item!].name.toLowerCase()} on the earth where it walks` : pl.kind === "bones" ? (G.count("ShadeBones") ? "lay its bones in the earth where it walks (you have them)" : "find its bones, a little way from where it walks, and lay them in the earth there") : "take its ring to Myrrhine";
+      return `• The shade of ${pl.name}${place}: ${what}. ${left > 1 ? `${left} nights left` : left === 1 ? "by tomorrow night" : "tonight, or never"}.`;
+    }));
     add("RUMORS TO REPORT", G.data.rumors.filter((r) => !r.told && r.found && VILLAGERS[r.from]).map((r) => `• You found the ${terrain(r.terrain).name.toLowerCase()} ${VILLAGERS[r.from].name} told you of: go and tell ${VILLAGERS[r.from].name}.`));
     const w = G.data.wonders.work;
     if (w) add("AT THE FORGE", [`• ${WONDERS[w.wid].name} on your ${ITEMS[w.item]?.name.toLowerCase() ?? w.item}: day ${w.done} of ${w.of}${w.last === G.dayNumber ? " (worked today)" : ""}. Work on it again at a forge.`]);
@@ -24997,6 +25092,7 @@ class UIScene extends Phaser.Scene {
         if (wild) add(`${poss(th.d.god)} month`, [[Number(th.r.vars.hx), Number(th.r.vars.hy)]]);
       } }
     { const k = G.data.kata; if (k?.seek && k.stage === 3) add("the road down", [num(G.data.anchors.deep), num(G.data.anchors.bough)]); }
+    for (const pl of G.data.ghostPleas ?? []) if ((pl.state === "asked" || pl.state === "failed") && pl.kind !== "ring") add(`the shade of ${pl.name}`, [pleaPlace(pl.key)]);
     for (const [key, r] of Object.entries(G.data.screens)) if (r.nymph?.met && !r.nymph.married) add(r.nymph.rel >= AT_EASE ? r.nymph.name : `the ${NYMPHS[r.nymph.kind].title.toLowerCase()}`, [num(key)]);
     return out;
   }
