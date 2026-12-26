@@ -34,7 +34,7 @@ import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT, passiveNow } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
-import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, nearestCitadel } from "./deeds";
+import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, deedKey, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
 import { HEROES, HERO_ARETAI, type Hero } from "./heroes";
 import { notoX, madX, FAN_EVERY, FAN_MAX, fanChance, FAN_GREET, FAN_LINES, FAN_GIFTS, challengeChance, CHALLENGES, madChance, MAD_SAY, MAD_REACT, madWobble, madFitChance, FIT_START } from "./afflictions";
@@ -10057,7 +10057,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { Animal, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { Animal, directions, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -22985,6 +22985,8 @@ class GymScene extends PlayScene {
 
 /** The UI scene, once made (for static helpers that need the chests near you). */
 let UI_NOW: UIScene | undefined;
+/** A quest's place, for the map (UIScene.questSpots): the button's words and the squares it points at. */
+interface QuestSpot { label: string; at: [number, number][]; }
 class UIScene extends Phaser.Scene {
   rainGfx?: Phaser.GameObjects.Graphics;
   drops: { x: number; y: number; v: number }[] = [];
@@ -24961,8 +24963,42 @@ class UIScene extends Phaser.Scene {
     const text = sec.length ? sec.join("\n\n") : "Nothing taken on. Villagers, households, travelers, farm folk and hut folk will ask now and then; the gods ask too, at their shrines.";
     const letters = G.data.perses?.letters ?? [];
     this.nextTalkTab = "quests";
-    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · Tab or ← → for the other screens`, text, [
+    const spots = this.questSpots();
+    this.showTalk("Your quests", `${G.dateLabel()} · O or Esc to close · Tab or ← → for the other screens`, text + (spots.length ? "\n\n(Choose one below to see where it is on your map.)" : ""), [
+      ...spots.map((s) => ({ label: `◎ On the map: ${s.label}`, fn: () => { this.closeTalk(); this.openMap(false, s); } })),
       ...(letters.length ? [{ label: "Read Perses' letters", fn: () => this.showTalk("Perses' letters", `${letters.length} tablet${letters.length > 1 ? "s" : ""}`, letters.join("\n\n— — —\n\n"), [{ label: "Back", fn: () => this.openQuests() }]) }] : [])]);
+  }
+  /**
+   * (Dec 26, George: click a quest and the map opens, flashing where it points.) Every quest with a place you could be
+   * shown: its words for the button, and the squares of the map it points at.
+   */
+  questSpots(): QuestSpot[] {
+    const out: QuestSpot[] = [], num = (k?: string) => (k ? (k.split(",").map(Number) as [number, number]) : null);
+    const add = (label: string, at: ([number, number] | null)[]) => { const a = at.filter((p): p is [number, number] => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1])); if (a.length) out.push({ label, at: a }); };
+    const er = errandOn();
+    if (er && !((er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found"))) add("your errand", [num(er.where)]);
+    { const dd = G.data.deeds, de = dd ? DEEDS[dd.step] : undefined;
+      if (dd && de && dd.said === dd.step && !de.check(deedCtx(G))[0]) add(de.title, [num(deedKey(G, de))]); }
+    { const p = G.data.perses;
+      if (p && p.step >= 1 && !p.end) { const L = p.trail ? persesLead(p) : undefined; add("Perses", p.trail ? (L && L.x !== undefined ? [[L.x, L.y!]] : []) : persesMarks(p).map((q) => [q.x, q.y] as [number, number])); }
+      else if (p?.end && G.count("GoldCup") > 0 && p.a) add(`${poss(persesKing(p) ?? "the king")} cup`, [[p.a.x, p.a.y]]); }
+    const pl = this.play();
+    for (const god of CHAMP_ORDER) {
+      const k = pl?.champNow(god); if (!k || !k.open) continue;
+      const V = k.r.vars, st = k.st;
+      if (st.at === "wild" && st.gather) { const called = new Set(String(V.called ?? "").split(",").filter(Boolean)); add(`${poss(god)} trial`, String(V.souls ?? "").split("|").filter((s, i) => s && !called.has(String(i))).map(num)); }
+      else if (st.at === "wild" && V.hx !== undefined) add(`${poss(god)} trial`, [[Number(V.hx), Number(V.hy)]]);
+      else if (st.at === "coast" && V.cx !== undefined) add(`${poss(god)} trial`, [[Number(V.cx), Number(V.cy)]]);
+      else if (st.at === "delphi" && G.data.anchors.delphi) add(`${poss(god)} trial`, [num(G.data.anchors.delphi)]);
+    }
+    { const th = threadNow(G);
+      if (th && th.r.stage >= 1 && th.r.vars.hx !== undefined) {
+        const kit = pl?.kitNow(), wild = kit ? kit.st.at === "wild" : /stadi/.test(th.d.step(th.r, G));
+        if (wild) add(`${poss(th.d.god)} month`, [[Number(th.r.vars.hx), Number(th.r.vars.hy)]]);
+      } }
+    { const k = G.data.kata; if (k?.seek && k.stage === 3) add("the road down", [num(G.data.anchors.deep), num(G.data.anchors.bough)]); }
+    for (const [key, r] of Object.entries(G.data.screens)) if (r.nymph?.met && !r.nymph.married) add(r.nymph.rel >= AT_EASE ? r.nymph.name : `the ${NYMPHS[r.nymph.kind].title.toLowerCase()}`, [num(key)]);
+    return out;
   }
   openJournal() {
     const reqs = G.data.requests.map((q) => `• ${UIScene.reqText(q)}`);
@@ -27297,7 +27333,7 @@ class UIScene extends Phaser.Scene {
       G.data.wx = gx; G.data.wy = gy; G.data.entry = "S"; G.data.scene = "Wild"; sc.leaving = false; sc.goTo("Wild");
     });
   }
-  openMap(road = false) {
+  openMap(road = false, focus?: QuestSpot) {
     if (this.mapPanel || this.dialog) return;
     if (G.data.scene === "Underworld") { this.openUnderMap(); return; }
     if (this.inv) this.toggleInventory(); this.closeTalk();
@@ -27308,7 +27344,7 @@ class UIScene extends Phaser.Scene {
     root.add(this.add.rectangle(x0, y0, w, h, 0x2a2016, 0.98).setOrigin(0, 0).setStrokeStyle(3, 0x8a6a3a));
     this.drawTabs(root, x0, y0, "map", 0x2a2016);
     root.add(this.add.rectangle(x0 + 10, y0 + 44, w - 20, h - 130, 0xd8c8a0, 1).setOrigin(0, 0)); // the painted cloth
-    root.add(this.add.text(W / 2, y0 + 12, "Your map: the lands you've walked", { ...font, fontSize: "19px" }).setOrigin(0.5, 0));
+    root.add(this.add.text(W / 2, y0 + 12, focus ? `Your map: ${focus.label}` : "Your map: the lands you've walked", { ...font, fontSize: "19px", color: focus ? "#ffe9a0" : font.color }).setOrigin(0.5, 0));
     const COL: Record<number, number> = { 1: 0xb8c46a, 2: 0x4f6b2c, 3: 0xa7a34e, 4: 0x9c8a6a, 5: 0x6a7a4a, 6: 0x3a6a8a, 7: 0x7aa0b0, 8: 0xd8b070, 9: 0x8a8a90, 10: 0xc8b060, 11: 0xa0563a, 12: 0xb8b0a0 };
     const cells = new Map<string, number>([["0,0", 3], ["0,1", 3]]);
     for (const [k, r] of Object.entries(G.data.screens)) cells.set(k, r.terrain);
@@ -27317,12 +27353,13 @@ class UIScene extends Phaser.Scene {
     const er = errandOn(), mark = er ? (er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found") ? null : er.where.split(",").map(Number) : null;
     const an = G.data.anchors, navOn = th("navigation");
     const nav: [string, number, number][] = navOn ? ([["Delphi", an.delphi], ["the Cyclops", an.cyclops], ["the Gorgon", an.gorgon], ["the Hydra", an.hydra], ["Knossos", an.knossosAt ?? an.knossos ?? an.crete], ["a citadel", nearestCitadel(G)]] as [string, string | undefined][]).filter(([, k]) => !!k).map(([n, k]) => { const [x, y] = k!.split(",").map(Number); return [n, x, y]; }) : [];
-    const dd = G.data.deeds, dk = dd && dd.said === dd.step && DEEDS[dd.step] ? (DEEDS[dd.step].place?.(G) ?? dd.where) : undefined, dmark = dk ? dk.split(",").map(Number) : null;
+    const dd = G.data.deeds, dk = dd && dd.said === dd.step && DEEDS[dd.step] ? deedKey(G, DEEDS[dd.step]) : undefined, dmark = dk ? dk.split(",").map(Number) : null;
     const xs = [...cells.keys()].map((k) => Number(k.split(",")[0])).concat(mark ? [mark[0]] : [], dmark ? [dmark[0]] : [], nav.map((n) => n[1])), ys = [...cells.keys()].map((k) => Number(k.split(",")[1])).concat(mark ? [mark[1]] : [], dmark ? [dmark[1]] : [], nav.map((n) => n[2]));
     // Places you've been told of (the lairs, the citadels in Perses' letters) count too, so their marks fall on the cloth.
     const extra: [number, number][] = [];
     for (const k of HINT_KINDS) { const a = an[k]; if (a && (G.data.told?.[k] || G.data.screens[a])) extra.push(a.split(",").map(Number) as [number, number]); }
     { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) extra.push([q.x, q.y]); }
+    for (const [fx, fy] of focus?.at ?? []) extra.push([fx - 1, fy - 1], [fx + 1, fy + 1]); // (the quest's place, and a stadion round it: on the cloth, even far past what you know, and never hard against its edge)
     const ex = extra.map((e) => e[0]), ey = extra.map((e) => e[1]);
     const minX = Math.min(...xs, ...ex, here[0]), maxX = Math.max(...xs, ...ex, here[0]), minY = Math.min(...ys, ...ey, here[1]), maxY = Math.max(...ys, ...ey, here[1]);
     // The cloth shows the whole of what you know, down to a smallest scale (MAP_MIN_CELL); past that it scrolls.
@@ -27464,7 +27501,16 @@ class UIScene extends Phaser.Scene {
         arrows.fillTriangle(pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
       }
     };
-    if (pans) { const [hx2, hy2] = at(here[0], here[1]); setPan(vx0 + vw / 2 - (hx2 + c / 2), vy0 + vh / 2 - (hy2 + c / 2)); }
+    if (pans) { const [fx, fy] = focus ? [focus.at.reduce((s, p) => s + p[0], 0) / focus.at.length, focus.at.reduce((s, p) => s + p[1], 0) / focus.at.length] : here, [hx2, hy2] = at(fx, fy); setPan(vx0 + vw / 2 - (hx2 + c / 2), vy0 + vh / 2 - (hy2 + c / 2)); }
+    // The quest's place, flashing: a frame closing in on each square, three times, then a steady blink.
+    const fg = this.add.graphics(); layer.add(fg);
+    if (focus) {
+      const frame = (inset: number, a: number) => { for (const [qx, qy] of focus.at) { const [px, py] = at(qx, qy), d = Math.round(inset / 2) * 2; if (!cells.has(`${qx},${qy}`)) fg.lineStyle(1, 0x6a5038, 0.8).strokeRect(px, py, c - 1, c - 1); fg.lineStyle(2, 0x3a1a10, a).strokeRect(px - 5 - d, py - 5 - d, c + 9 + 2 * d, c + 9 + 2 * d); fg.lineStyle(3, 0xe06a18, a).strokeRect(px - 2 - d, py - 2 - d, c + 3 + 2 * d, c + 3 + 2 * d); } };
+      const ping = { t: 0 };
+      this.tweens.add({ targets: ping, t: 1, duration: 650, repeat: 2, onUpdate: () => { if (shut) return; fg.clear(); frame((1 - ping.t) * c * 1.5, 0.35 + 0.65 * ping.t); },
+        onComplete: () => { if (shut) return; fg.clear(); frame(0, 1); this.tweens.add({ targets: fg, alpha: 0.2, duration: 380, yoyo: true, repeat: -1, ease: "Stepped", easeParams: [3] }); } });
+      frame(c * 1.5, 0.35);
+    }
     let drag: { x: number; y: number; lx: number; ly: number; moved: boolean } | null = null;
     const PAN_KEYS: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1], A: [1, 0], D: [-1, 0], W: [0, 1], S: [0, -1] };
     const onKey = (e: KeyboardEvent) => { if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return; if (e.key === "Tab" || TAB_KEY[e.key.toLowerCase()] && !e.shiftKey) return; /* (the tabs: handled above) */ if (!pans && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return; const k = PAN_KEYS[e.key]; if (k && pans) { setPan(layer.x + k[0] * c * 2, layer.y + k[1] * c * 2); return; } close(); };
@@ -27493,7 +27539,7 @@ class UIScene extends Phaser.Scene {
       close();
     };
     let shut = false;
-    const close = () => { if (shut) return; shut = true; if (this.mapClose === close) this.mapClose = undefined; this.mapPanel?.destroy(); clip.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", onKey); this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp); };
+    const close = () => { if (shut) return; shut = true; this.tweens.killTweensOf(fg); if (this.mapClose === close) this.mapClose = undefined; this.mapPanel?.destroy(); clip.destroy(); this.mapPanel = undefined; this.modal = false; this.input.keyboard!.off("keydown", onKey); this.input.off("pointerdown", onDown); this.input.off("pointermove", onMove); this.input.off("pointerup", onUp); };
     drawArrows(); this.mapClose = close; this.mapPans = pans;
     this.time.delayedCall(200, () => { if (shut) return; this.input.keyboard!.on("keydown", onKey); this.input.on("pointerdown", onDown); this.input.on("pointermove", onMove); this.input.on("pointerup", onUp); });
   }

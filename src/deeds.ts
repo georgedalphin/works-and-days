@@ -213,9 +213,13 @@ export function deedCtx(G: GameState): DeedCtx {
 }
 
 /** Where the deed sends you, in words. */
-export function deedWhere(G: GameState, deed: Deed): string {
+/** The square a deed points at: where you were told, or where it is now. (The journal, the quests and the map all use this.) */
+export function deedKey(G: GameState, deed: Deed): string | undefined {
   // (A place told before Dec 25 may be a living city for Lykos' deed: the live place wins when they differ.)
-  const k = (deed.from === "lykos" && deed.title === "A king's bronze" ? deed.place?.(G) : undefined) ?? G.data.deeds?.where ?? deed.place?.(G);
+  return (deed.from === "lykos" && deed.title === "A king's bronze" ? deed.place?.(G) : undefined) ?? G.data.deeds?.where ?? deed.place?.(G);
+}
+export function deedWhere(G: GameState, deed: Deed): string {
+  const k = deedKey(G, deed);
   if (k) { const [x, y] = k.split(",").map(Number); return directions(x, y); }
   return deed.rumor ?? "somewhere far off";
 }
