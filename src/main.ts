@@ -10115,6 +10115,9 @@ const needsOfRaw = (r: { needs: [string, number][]; at?: Station }): [string, nu
 };
 const him = (w: { folk: { female: boolean } }) => (w.folk.female ? "her" : "him");
 /** What Lykos the smith will make in bronze: [item, silver, copper ore]. */
+/** "a" / "an", or "a pair of" for the things that come in pairs (Dec 26, George: not "a pair of aspis"). */
+const PAIRED = new Set(["Greaves", "Boots", "Sandals"]);
+const aOrPair = (id: string, nm: string) => `${PAIRED.has(id) ? "a pair of" : /^[aeiou]/i.test(nm) ? "an" : "a"} ${nm}`;
 const SMITH_ARMOR: [string, number, number][] = [["Kopis", 60, 2], ["Greaves", 40, 1], ["Corinthian", 70, 2], ["ScaleCuirass", 110, 2], ["Aspis", 60, 1], ["Cuirass", 170, 4]];
 /** What some village households sell: the weaver clothes, the old soldier his old gear. [item, silver] */
 const HOUSE_WARES: Record<string, { say: string; wares: [string, number][] }> = {
@@ -25160,6 +25163,7 @@ class UIScene extends Phaser.Scene {
         if (!WEAR[job.tool]) { this.talkTo(v, `"There. Mind the edge: it's made for hacking, not for guarding yourself."\n\n(You receive the ${nm}.)`); return; }
         this.talkTo(v, `"There. Try it on: hold it, and press Space." He looks you up and down. "${WEAR[job.tool].slot === "head" ? "It'll ring if something hits it. Better it than your skull." : "Bronze is heavy. You'll be slower in it, and nobody will mistake you for a goatherd."}"\n\n(You receive the ${nm}.)`);
       } });
+      else opts.push({ label: `Ask after your ${nm}`, fn: () => this.talkTo(v, `"It's on the anvil. Tomorrow, I said, and tomorrow it'll be."`) });
       return;
     }
     if (job) {
@@ -25170,13 +25174,14 @@ class UIScene extends Phaser.Scene {
         G.data.tools[job.tool] = job.level; G.data.smithJob = null;
         this.talkTo(v, `"There. ${u.desc} Treat it well."\n\n(You receive the ${u.name.toLowerCase()}.)`);
       } });
+      else opts.push({ label: `Ask after your ${u.name.toLowerCase()}`, fn: () => this.talkTo(v, `"It's on the anvil. Tomorrow, I said, and tomorrow it'll be."`) });
       return;
     }
-    const discount = (G.rel("lykos") >= 4 ? 0.8 : 1) * (1 - charmDiscount());
+    const discount = (G.rel("lykos") >= 4 ? 0.8 : 1) * (1 - charmDiscount()), ware: { label: string; fn: () => void }[] = [];
     // A tool you've lost: he keeps plain ones on the rack (the water jar is the potter's).
     for (const id of Object.keys(KIT).filter((k) => k !== "jar" && !ownedAnywhere(k))) {
       const price = charmBuy(KIT[id] * (G.rel("lykos") >= 4 ? 0.8 : 1)), nm = ITEMS[id].name.toLowerCase().replace(/^bronze /, "");
-      opts.push({ label: `Buy a new ${nm}: ${money(price)}${G.data.silver >= price ? "" : " (you can't afford it yet)"}`, fn: () => {
+      ware.push({ label: `Buy a new ${nm}: ${money(price)}${G.data.silver >= price ? "" : " (you can't afford it yet)"}`, fn: () => {
         if (G.data.silver < price) { this.talkTo(v, `"${money(price)} for ${/^[aeiou]/.test(nm) ? "an" : "a"} ${nm}. I don't give bronze away."`); return; }
         freshKit(id);
         if (G.addItem(id, 1)) { this.talkTo(v, `"Make room in your pack first."`); return; }
@@ -25188,34 +25193,41 @@ class UIScene extends Phaser.Scene {
       if (G.toolLevel(u.tool) >= u.level || G.count(u.tool) <= 0) continue;
       const price = Math.round(u.cost * discount);
       const ok = G.data.silver >= price && G.count("Wood") >= u.wood;
-      opts.push({ label: `${u.name}: ${money(price)} and ${u.wood} wood${ok ? "" : " (you can't afford it yet)"}`, fn: () => {
+      ware.push({ label: `${u.name}: ${money(price)} and ${u.wood} wood${ok ? "" : " (you can't afford it yet)"}`, fn: () => {
         if (!ok) { this.talkTo(v, `"${money(price)} and ${u.wood} wood. Bronze isn't cheap, and neither is my time."`); return; }
         G.data.silver -= price; G.removeItem("Wood", u.wood); G.removeItem(u.tool, 1);
         G.data.smithJob = { tool: u.tool, level: u.level, ready: G.dayNumber + 1 };
         this.talkTo(v, `"Leave it with me. Come back tomorrow."\n\n(${u.desc}${G.rel("lykos") >= 4 ? " As a friend, you paid a fifth less." : discount < 1 ? " He knocks a little off: you have a way with people." : ""})`);
       } });
     }
-    if (G.data.lifeStage <= 1) { opts.push({ label: "Ask to see the swords and armor", fn: () => this.talkTo(v, `Lykos looks down at you, and down some more. "Come back when you can lift one."`) }); return; }
-    // Bronze armor, made to order (the Core Rules' prices, more or less, in the village's silver).
-    for (const [id, silver, copper] of SMITH_ARMOR) {
-      const price = Math.round(silver * discount), ok = G.data.silver >= price && G.count("Copper") >= copper, nm = ITEMS[id].name.toLowerCase();
-      opts.push({ label: `Make me ${nm.endsWith("s") ? "a pair of" : /^[aeiou]/i.test(nm) ? "an" : "a"} ${nm}: ${money(price)} and ${copper} copper ore${ok ? "" : " (you can't afford it yet)"}`, fn: () => {
-        if (!ok) { this.talkTo(v, `"${money(price)}, and ${copper} lumps of copper ore. Bronze is copper and tin, and the tin comes from the ends of the earth."`); return; }
-        G.data.silver -= price; G.removeItem("Copper", copper);
-        G.data.smithJob = { tool: id, level: 0, ready: G.dayNumber + 1 };
-        this.talkTo(v, WEAR[id] ? `"${WEAR[id].does.split(";")[0].replace(/\.$/, "")}. I'll fit it to you. Come back tomorrow."` : `"A kopis. A cruel blade: it falls like an axe. Come back tomorrow."`);
-      } });
+    if (G.data.lifeStage <= 1) ware.push({ label: "Ask to see the swords and armor", fn: () => this.talkTo(v, `Lykos looks down at you, and down some more. "Come back when you can lift one."`) });
+    else {
+      // Bronze armor, made to order (the Core Rules' prices, more or less, in the village's silver).
+      for (const [id, silver, copper] of SMITH_ARMOR) {
+        const price = Math.round(silver * discount), ok = G.data.silver >= price && G.count("Copper") >= copper, nm = ITEMS[id].name.toLowerCase().replace(/^corinthian/, "Corinthian");
+        ware.push({ label: `Make me ${aOrPair(id, nm)}: ${money(price)} and ${copper} copper ore${ok ? "" : " (you can't afford it yet)"}`, fn: () => {
+          if (!ok) { this.talkTo(v, `"${money(price)}, and ${copper} lumps of copper ore. Bronze is copper and tin, and the tin comes from the ends of the earth."`); return; }
+          G.data.silver -= price; G.removeItem("Copper", copper);
+          G.data.smithJob = { tool: id, level: 0, ready: G.dayNumber + 1 };
+          this.talkTo(v, WEAR[id] ? `"${WEAR[id].does.split(";")[0].replace(/\.$/, "")}. I'll fit it to you. Come back tomorrow."` : `"A kopis. A cruel blade: it falls like an axe. Come back tomorrow."`);
+        } });
     }
-    if (G.count("sword") <= 0) {
-      const price = Math.round(SWORD_ORDER.silver * discount);
-      const ok = G.data.silver >= price && G.count("Copper") >= SWORD_ORDER.copper;
-      opts.push({ label: `Forge me a sword: ${money(price)} and ${SWORD_ORDER.copper} copper ore${ok ? "" : " (you can't afford it yet)"}`, fn: () => {
-        if (!ok) { this.talkTo(v, `"A sword? ${money(price)}, and bring me ${SWORD_ORDER.copper} lumps of copper ore. I've tin, but copper I have to beg for."`); return; }
-        G.data.silver -= price; G.removeItem("Copper", SWORD_ORDER.copper);
-        G.data.smithJob = { tool: "sword", level: 1, ready: G.dayNumber + 1 };
-        this.talkTo(v, `"A leaf-bladed xiphos, then, the old way. Come back tomorrow, and don't go looking for trouble with it."`);
-      } });
+      if (G.count("sword") <= 0) {
+        const price = Math.round(SWORD_ORDER.silver * discount);
+        const ok = G.data.silver >= price && G.count("Copper") >= SWORD_ORDER.copper;
+        ware.push({ label: `Forge me a sword: ${money(price)} and ${SWORD_ORDER.copper} copper ore${ok ? "" : " (you can't afford it yet)"}`, fn: () => {
+          if (!ok) { this.talkTo(v, `"A sword? ${money(price)}, and bring me ${SWORD_ORDER.copper} lumps of copper ore. I've tin, but copper I have to beg for."`); return; }
+          G.data.silver -= price; G.removeItem("Copper", SWORD_ORDER.copper);
+          G.data.smithJob = { tool: "sword", level: 1, ready: G.dayNumber + 1 };
+          this.talkTo(v, `"A leaf-bladed xiphos, then, the old way. Come back tomorrow, and don't go looking for trouble with it."`);
+        } });
     }
+    }
+    // (Dec 26, George: his wares cluttered his greeting.) One question opens them, like the weaver's or the old soldier's.
+    if (ware.length) opts.push({ label: "Ask to see what he makes", fn: () => {
+      const sub = G.rel("lykos") >= 4 ? "his wares and his work · a friend's price" : "his wares and his work";
+      this.showTalk(v.name, sub, `He wipes his hands on his apron and nods at the rack. "Plain tools I keep ready. Better ones, and bronze for war, I make to order: bring the copper, come back the next day."`, [...ware, { label: "Back", fn: () => this.talkTo(v) }], v.id);
+    } });
   }
 
   /** The stranger at the inn. Xenia, the guest-friendship, is sacred to Zeus; and some guests are more than they seem. */
