@@ -6446,6 +6446,8 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** When you last came in by boat (scene time): the map's edges don't take you on for a moment after. */
   arrivedAt = -1e9;
+  /** How long the boat has been held against an edge, and how long a leave has been under way (WildScene.update). */
+  edgeT = 0; leavingT = 0;
   /** Arriving by boat: put it on the nearest water to where you came in (or, with no water near, carry it). */
   landBoat(): boolean {
     G.data.boatCarry = false; G.note("boatmap");
@@ -20679,6 +20681,9 @@ class WildScene extends PlayScene {
 
   update(_t: number, dms: number) {
     const dt = dms / 1000;
+    // A leave that never finished can't hold a map shut (and everything still: "leaving" pauses the scene): after 3 s
+    // still leaving and still here, it is let go. (Dec 27)
+    if (this.leaving) { if ((this.leavingT += dt) > 3) { console.warn("leave never finished: let go"); this.leaving = false; this.leavingT = 0; } } else this.leavingT = 0;
     this.cliffGuard(dt);
     this.updateAnimals(dt);
     this.departures(dt);
@@ -20705,6 +20710,11 @@ class WildScene extends PlayScene {
     this.mythTick(dt);
     this.desertHeat(dt);
     const px = this.player.x, py = this.player.y;
+    // (Dec 27, George: on some sea maps the boat reached the edge and nothing happened.) A boat held against an edge goes on, whatever else is holding it, once it has been there a moment.
+    if (this.boat && !this.leaving) {
+      const e: [number, number, Side] | null = px < 10 ? [-1, 0, "E"] : px > WW * TILE - 10 ? [1, 0, "W"] : py < 9 ? [0, -1, "S"] : py > WH * TILE - 15 ? [0, 1, "N"] : null;
+      if (e && (this.time.now - this.arrivedAt >= 1200)) { if ((this.edgeT += dt) > 0.6) { this.edgeT = 0; console.warn("boat at the edge: on", { knock: this.knock, open: this.open }); this.leaveFor(e[0], e[1], e[2]); return; } } else this.edgeT = 0;
+    }
     if (this.knock > 0) return; // a blow can't throw you onto the next map
     if (this.time.now - this.arrivedAt < 1200) return; // just come in by boat: a moment before an edge can take you on again
     if (px < 7 && this.open.W) { if (this.mayLeave(-1, 0)) this.leaveFor(-1, 0, "E"); }
