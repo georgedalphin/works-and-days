@@ -33,7 +33,7 @@ import { WEATHER_WORD, DAYLIGHT_REAL_SECONDS, MONTHS, rollWeather, STATION_NAME,
 import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT, passiveNow } from "./divine";
-import { TIRESIAS, TIR_CALLS, TIR_WEATHER } from "./tiresias";
+import { TIRESIAS, TIR_CALLS, TIR_WEATHER, TIR_STORIES } from "./tiresias";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, deedKey, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
 import { HEROES, HERO_ARETAI, type Hero } from "./heroes";
@@ -24612,6 +24612,24 @@ class UIScene extends Phaser.Scene {
     const [x, y] = a[kind]!.split(",").map(Number);
     return directions(x, y);
   }
+  /**
+   * A story from Tiresias, one a day (TIR_STORIES). He goes through them all in an order fixed by the world's seed
+   * before he tells any again (ev.storyN counts the tellings; the step is coprime to the count).
+   */
+  tirStory() {
+    const t = G.data.tir, N = TIR_STORIES.length, n = t.ev.storyN ?? 0;
+    let stepK = 7 + (G.data.seed % 13); const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a); while (gcd(stepK, N) !== 1) stepK++;
+    const s = TIR_STORIES[(G.data.seed + n * stepK) % N];
+    t.ev.storyDay = G.dayNumber; t.ev.storyN = n + 1;
+    const lead = n === 0 ? `"A story? I have more of those than I have teeth, and a great many more than I have years left."` : pick([`He settles his staff across his knees.`, `"Ah. Let me think which one."`, `He turns his blind face toward the hills, as if the story were out there.`, `"Here's one my grandmother told me, and I've seen the end of it myself."`, `"Sit down, then."`]);
+    this.talkTiresias(`${lead}
+
+${s.title.toUpperCase()}
+
+"${s.text}"
+
+(${n + 1 >= N ? `He has told you all ${N} of his stories now, and will start again tomorrow.` : "He'll tell you another tomorrow."})`);
+  }
   talkTiresias(said?: string) {
     const t = G.data.tir, today = G.dayNumber, step = TIRESIAS[t.step];
     const opts: { label: string; fn: () => void }[] = [];
@@ -24655,6 +24673,7 @@ class UIScene extends Phaser.Scene {
       ];
       this.talkTiresias(`You sit with him a while in the sun. Neither of you says much. Then:\n\n${says[(today + t.step) % says.length]}\n\n(You rest: Energy +6.)`);
     } });
+    if (t.ev.storyDay !== today) opts.push({ label: "Ask him for a story", fn: () => this.tirStory() }); // (Dec 27, George: one a day)
     if (!step && t.ev.counsel !== today) opts.push({ label: "Ask what tomorrow brings", fn: () => {
       t.ev.counsel = today;
       this.talkTiresias(`He tilts his head as if listening to birds you can't hear. "${TIR_WEATHER[G.data.nextWeather ?? "clear"]}"`);
