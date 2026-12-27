@@ -92,6 +92,16 @@ const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divi
 const PATHOS_SMALL = 0.1;
 const KHARIS_GIFT = 110, KHARIS_MORE = 55, KHARIS_BANK = 30; // (Dec 21, George: slower: about one a week at full tilt, one a fortnight with ordinary good play)
 /** What one kill adds to the tale of your hunting, in Kleos once told (four boars make one; a lion one by itself). */
+/**
+ * (Dec 27, George: the rarer the tale, the harder it is to believe) How hard a kill is to believe: by its lore's
+ * rarity (Common 0, Uncommon 1, Rare 2), and more for a great beast (worth a whole Kleos or two).
+ */
+export function huntRarity(kind: string): number {
+  const r = LORE[kind]?.rarity, v = HUNT_KLEOS[kind] ?? 0;
+  return Math.min(5, (r === "Rare" ? 2 : r === "Uncommon" ? 1 : 0) + (v >= 2 ? 2 : v >= 1 ? 1 : 0));
+}
+/** How hard a deed no one saw is to believe, by how much Kleos it is worth in all. */
+export function deedRarity(n: number) { return n >= 8 ? 5 : n >= 5 ? 4 : n >= 3 ? 3 : n >= 2 ? 2 : 1; }
 export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
@@ -330,7 +340,7 @@ export interface SaveData {
   favorPts: Record<string, number>;
   /** Kharis: grace building toward the next gift of Ambrosia (state.ts merit). best: each god's highest favor yet. */
   /** Kleos for deeds no one saw, waiting to be told at the inn; whose order your Hubris offended; humble acts toward Indignity; sights that moved you (Pathos, once each). */
-  untold: { why: string; n: number; hunt?: Record<string, number> }[]; offended: Record<string, number>; humble: number; awe: Record<string, number>; toldDay: number; confessed?: number;
+  untold: { why: string; n: number; hunt?: Record<string, number>; /** (Dec 27) How hard the tale is to believe: its rarest part, 0–5 (taleRarity). */ rare?: number }[]; offended: Record<string, number>; humble: number; awe: Record<string, number>; toldDay: number; confessed?: number;
   kharis: { pts: number; month: number; gifts: number; days: Record<string, number>; why: string; god?: string; bestN: number; best: Record<string, number>; week?: number; wgifts?: number; last?: number };
   /** Pathos part-way: fractions of a point from small things, and whole points given this week (G.moved). */
   /** Notoriety's challenges: the day each person last had the chance to challenge you. */
@@ -1097,7 +1107,7 @@ export class GameState {
     if (c === "Kleos" && n > 0) this.note("kleos");
     if (c === "Kleos" && n > 0 && !this.witnessed() && !th("presence")) {
       const now = Math.floor(n / 2), later = n - now;
-      this.data.currencies.Kleos += now; this.data.untold.push({ why, n: later }); if (now) this.marked("Kleos", now, why);
+      this.data.currencies.Kleos += now; this.data.untold.push({ why, n: later, rare: deedRarity(n) }); if (now) this.marked("Kleos", now, why);
       this.say(`${now ? `+${now} Kleos: ${why}, though no one saw it.` : `No one saw it: ${why}.`} (Tell of it at the inn, to Eudora, for the rest.)`);
       return;
     }
@@ -1140,11 +1150,13 @@ export class GameState {
     }
     let e = this.data.untold.find((u) => u.hunt);
     if (!e) this.data.untold.push(e = { why: "", n: 0, hunt: {} });
-    e.hunt![name] = (e.hunt![name] ?? 0) + 1; e.n += v;
+    e.hunt![name] = (e.hunt![name] ?? 0) + 1; e.n += v; e.rare = Math.max(e.rare ?? 0, huntRarity(kind));
     const many = (k: string) => (/f$/.test(k) ? k.slice(0, -1) + "ves" : /(s|x|ch)$/.test(k) ? k + "es" : k + "s");
     e.why = `your hunting (${Object.entries(e.hunt!).map(([k, c]) => (c > 1 ? `${c} ${many(k)}` : `${/^[aeiou]/.test(k) ? "an" : "a"} ${k}`)).join(", ")})`;
     this.say(v >= 1 ? `A tale worth telling. (+${v} Kleos, once told)` : `Another tale for your hunting, if you tell it with others. (${Math.floor(e.n)}${e.n % 1 ? ` and ${Math.round((e.n % 1) * 4)}/4` : ""} Kleos, once told)`);
   }
+  /** How hard the tale of the untold deeds is to believe: the rarest thing in it (0 everyday to 5 past belief). */
+  get taleRarity() { return this.data.untold.reduce((m, u) => Math.max(m, u.rare ?? (u.hunt ? 0 : deedRarity(u.n * 2))), 0); }
   /** How much Kleos telling would bring now: whole points only. */
   get untoldWhole() { return Math.floor(this.data.untold.reduce((a, u) => a + u.n, 0) + 1e-9); }
   /** After a telling: the untold whole points are spent; a part-point of hunting waits for more. */

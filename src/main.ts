@@ -467,6 +467,31 @@ function tellIsles(fx: number, fy: number, n: number, far = false): string {
   for (const i of pickd) T[i.id] = { x: i.x, y: i.y, name: i.name };
   return pickd.map((i) => `${i.named ? i.name : i.name}, ${directions(i.x, i.y)}`).join("; ");
 }
+/**
+ * (Dec 27, George) Telling the untold deeds: d12 at or under Logos + 4 + Oratory + your name (renown 10 → +1,
+ * 30 → +2, 80 → +3) − how hard the tale is to believe (G.taleRarity: the rarest thing in it) − weariness. Rhetoric
+ * and Memorable Words carry any tale. Fail it by more than 2 with a hard tale (2 or more), and they don't believe you:
+ * they turn on the story (scornTale), and it costs you Kleos instead.
+ */
+function taleCheck(mem: boolean) {
+  const D = G.taleRarity, rn = G.data.renown ?? 0, fame = rn >= 80 ? 3 : rn >= 30 ? 2 : rn >= 10 ? 1 : 0;
+  const sure = th("rhetoric") || mem, need = sure ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory") + fame - D, roll = d12();
+  const ok = roll <= need, scorn = !ok && D >= 2 && (roll > need + 2 || (globalThis as { SCORN_SURE?: boolean }).SCORN_SURE === true);
+  const odds = `Logos d12 ${roll}, ${need >= 1 ? `needed 1–${Math.min(12, need)}` : "no chance of being believed"}${!sure && D ? `; hard to believe −${D}` : ""}${!sure && fame ? `; your name +${fame}` : ""}`;
+  return { ok, scorn, odds, D, need, roll };
+}
+/** They turn on the story: half the tale's worth in Kleos lost (at least 1, never below none), and the tale is spent. */
+function scornTale(k: number): number {
+  const lost = Math.min(Math.max(0, G.data.currencies.Kleos), Math.max(1, Math.ceil(k / 2)));
+  G.data.currencies.Kleos -= lost; G.toldUntold(); return lost;
+}
+function scornWords(n: number) {
+  return pick([
+    `Halfway through someone laughs out loud. "You? With what, your bare hands?" The rest take it up, and by the end they're laughing at you, not with you. It will travel, but not the way you hoped.`,
+    `They hear you out in a silence that gets colder as you go. "A good story," someone says at the end, and spits. ${n >= 4 ? "By evening the whole place is saying you lie." : "They'll be saying you lie by evening."}`,
+    `Nobody believes a word of it. An old man asks you, very politely, whether you've seen any flying pigs while you were out there, and the laughter goes on and on.`,
+  ]);
+}
 // ------------------------------------------------------------------ Perses, your older brother
 /** Run by a test harness (Playwright sets navigator.webdriver): the opening view and the stranger wait to be asked for. */
 const AUTOMATED = () => typeof navigator !== "undefined" && !!navigator.webdriver;
@@ -8015,11 +8040,13 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.data.toldDay === today) { G.say("You've told your tale once today already. Let it travel."); return; }
     G.data.toldDay = today;
     const k = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
-    const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory");
-    const base = roll <= need ? k : Math.ceil(k / 2), crowd = n >= 6 ? Math.ceil(base / 2) : n >= 4 ? Math.ceil(base / 4) : 0, got = (base + crowd) * (mem ? 2 : 1);
-    G.practice("oratory", 4); G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, `your tale, told ${where}`); G.note("praise");
-    if (roll <= need && bob) for (const o of bob) this.tweens.add({ targets: o, y: o.y - 2, duration: 120, yoyo: true, repeat: 2, delay: Math.random() * 300 });
-    ui(this).showTalk("Your tale", `${n} listening`, `You tell it ${where}: ${what}. ${roll <= need ? "They lean in to listen, and at the end they shout and stamp." : "Your words come out badly, and some drift away; still, some of it will travel."}${crowd ? " So many heard it that it will go farther than one telling usually does." : ""} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)}${crowd ? `; ${n} listening: +${crowd}` : ""})`, [{ label: "Done", fn: () => ui(this).closeTalk() }]);
+    const mem = thUse("memorable"), tc = taleCheck(mem);
+    G.practice("oratory", 4);
+    if (tc.scorn) { const lost = scornTale(k); G.note("scorn"); ui(this).showTalk("Your tale", `${n} listening`, `You tell it ${where}: ${what}. ${scornWords(n)} (−${lost} Kleos; ${tc.odds})`, [{ label: "Done", fn: () => ui(this).closeTalk() }]); return; }
+    const base = tc.ok ? k : Math.ceil(k / 2), crowd = n >= 6 ? Math.ceil(base / 2) : n >= 4 ? Math.ceil(base / 4) : 0, got = (base + crowd) * (mem ? 2 : 1);
+    G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, `your tale, told ${where}`); G.note("praise");
+    if (tc.ok && bob) for (const o of bob) this.tweens.add({ targets: o, y: o.y - 2, duration: 120, yoyo: true, repeat: 2, delay: Math.random() * 300 });
+    ui(this).showTalk("Your tale", `${n} listening`, `You tell it ${where}: ${what}. ${tc.ok ? "They lean in to listen, and at the end they shout and stamp." : tc.D >= 2 ? "You can see some of them doubting it; still, some of it will travel." : "Your words come out badly, and some drift away; still, some of it will travel."}${crowd ? " So many heard it that it will go farther than one telling usually does." : ""} (+${got} Kleos; ${tc.odds}${crowd ? `; ${n} listening: +${crowd}` : ""})`, [{ label: "Done", fn: () => ui(this).closeTalk() }]);
   }
   /** Athena's bronze rattles: their din throws the bronze birds into a panic (they reel, and fly low). */
   rattleAt = -1e9;
@@ -10596,7 +10623,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -24573,10 +24600,12 @@ class UIScene extends Phaser.Scene {
     if (v.id === "eudora" && G.untoldWhole && G.data.toldDay !== today) opts.push({ label: "Tell of your deeds at the inn", fn: () => {
       G.data.toldDay = today;
       const n = G.untoldWhole, what = G.data.untold.map((u) => u.why).slice(0, 3).join("; ");
-      const mem = thUse("memorable"), roll = d12(), need = th("rhetoric") || mem ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory"), got = (roll <= need ? n : Math.ceil(n / 2)) * (mem ? 2 : 1); G.practice("oratory", 3);
+      const mem = thUse("memorable"), tc = taleCheck(mem); G.practice("oratory", 3);
+      if (tc.scorn) { const lost = scornTale(n); this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${scornWords(6)} Eudora gives you a look that's half pity. (−${lost} Kleos; ${tc.odds})`); return; }
+      const got = (tc.ok ? n : Math.ceil(n / 2)) * (mem ? 2 : 1);
       if (mem) { for (const vid of ["theron", "eudora", "lykos", "myrrhine"]) G.addRel(vid, 1); G.say("The rhapsode is listening, and by tomorrow it's a song. The whole village knows your name. (Memorable Words: twice the Kleos; +1 with Theron, Eudora, Lykos and Myrrhine)"); }
       G.toldUntold(); G.data.currencies.Kleos += got; G.marked("Kleos", got, "your tale, told at the inn");
-      this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${roll <= need ? "The room goes quiet to listen, and by morning it'll be all over the valley." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; Logos d12 ${roll}, needed 1–${Math.min(12, need)})`);
+      this.talkTo(v, `You tell it by the fire, with Eudora filling cups: ${what}. ${tc.ok ? "The room goes quiet to listen, and by morning it'll be all over the valley." : tc.D >= 2 ? "Some of them plainly don't believe a word; still, some of it will travel." : "You tell it badly, and half of them are talking over you; still, some of it will travel."} (+${got} Kleos; ${tc.odds})`);
     } });
     if (G.data.currencies.Kleos >= KLEOS_COST.villager && rec.named !== today && G.data.lifeStage >= 3) opts.push({ label: `Use your good name with ${v.name} (${KLEOS_COST.villager} Kleos)`, fn: () => {
       rec.named = today; G.data.currencies.Kleos -= KLEOS_COST.villager; this.changeRel(v.id, 4);
