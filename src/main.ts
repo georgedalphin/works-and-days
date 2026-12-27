@@ -23203,6 +23203,10 @@ class GymScene extends PlayScene {
 let UI_NOW: UIScene | undefined;
 /** A quest's place, for the map (UIScene.questSpots): the button's words and the squares it points at. */
 interface QuestSpot { label: string; at: [number, number][]; }
+/** The crafting tabs, in order (UIScene.craftTab). */
+const CRAFT_TAB_ORDER = ["Mending", "Tools", "Weapons", "Wear", "Building", "Furniture", "Goods", "Dyes"];
+const CRAFT_WEAPONS = new Set(["Arrow", "FireArrow", "bow", "Club", "Sling", "Cestus", "Javelin", "Knife", "Kopis", "SilverDagger", "spear"]);
+const CRAFT_FURNITURE = new Set(["Chest", "Strongbox", "Shelves", "Table", "Stool", "Chair", "Couch", "LampStand", "Rug", "Tapestry", "Vase", "Pelt"]);
 class UIScene extends Phaser.Scene {
   rainGfx?: Phaser.GameObjects.Graphics;
   drops: { x: number; y: number; v: number }[] = [];
@@ -26595,6 +26599,7 @@ ${s.title.toUpperCase()}
   }
 
   craftAt: Station = "hand";
+  craftShown = "";
   closedByE = -1;
   openCraft(at: Station = "hand") {
     if (this.market || this.dialog || this.loreBook) return;
@@ -26618,16 +26623,36 @@ ${s.title.toUpperCase()}
     return { q, roll, skill };
   }
 
+  /** The crafting window's tab at each station ("All" when unset). (Dec 27, George: clear tabs for different sorts of things.) */
+  craftTabs: Partial<Record<Station, string>> = {};
+  /** Which tab a recipe sits under. */
+  static craftTab(r: (typeof RECIPES)[number]): string {
+    if (r.mend) return "Mending";
+    if (r.dye) return "Dyes";
+    if (WEAR[r.out]) return "Wear";
+    if (CRAFT_WEAPONS.has(r.out)) return "Weapons";
+    const k = ITEMS[r.out]?.kind;
+    if (k === "tool") return "Tools";
+    if (k === "place") return CRAFT_FURNITURE.has(r.out) ? "Furniture" : "Building";
+    return "Goods";
+  }
   /** Handwork you can do anywhere (C), or the work of a station you have built (E at the station). */
   buildCraft() {
     const at = this.craftAt;
     // Tool work at the forge shows only while there's a better edge to give it.
-    const list = RECIPES.filter((r) => (r.at ?? "hand") === at && (!r.upgrade || G.toolLevel(r.out) < r.upgrade));
-    if (at === "dyevat") list.push(...UIScene.garmentDyes());
-    list.unshift(...UIScene.mendRows(at));
+    const every = RECIPES.filter((r) => (r.at ?? "hand") === at && (!r.upgrade || G.toolLevel(r.out) < r.upgrade));
+    if (at === "dyevat") every.push(...UIScene.garmentDyes());
+    every.unshift(...UIScene.mendRows(at));
+    // Tabs, in a fixed order, for the sorts of things made here (when there's more than one sort and the list is long enough to want them).
+    const tabOf = (r: (typeof RECIPES)[number]) => UIScene.craftTab(r);
+    const sorts = CRAFT_TAB_ORDER.filter((t) => every.some((r) => tabOf(r) === t));
+    const tabbed = sorts.length > 1 && every.length > 6;
+    let tab = this.craftTabs[at] ?? "All"; if (!tabbed || (tab !== "All" && !sorts.includes(tab))) tab = "All";
+    const list = (tab === "All" ? every : every.filter((r) => tabOf(r) === tab)).map((r, i) => ({ r, i })).sort((a, b) => CRAFT_TAB_ORDER.indexOf(tabOf(a.r)) - CRAFT_TAB_ORDER.indexOf(tabOf(b.r)) || a.i - b.i).map(({ r }) => r);
     const font = { fontFamily: FONT, color: "#f2e6c9" };
     const w = 600, textW = w - 64 - 30;
-    const keep = this.craft && this.scroller?.root === this.craft ? this.scroller.offset : 0; // rebuilt after making something: stay where you were
+    const keep = this.craft && this.scroller?.root === this.craft && this.craftShown === `${at}:${tab}` ? this.scroller.offset : 0; // rebuilt after making something: stay where you were (a new tab starts at the top)
+    this.craftShown = `${at}:${tab}`;
     this.craft?.destroy();
     // Each recipe's lines wrap to the window, and its row grows to fit them: measure them all first.
     const made = list.map((r) => {
@@ -26646,16 +26671,30 @@ ${s.title.toUpperCase()}
       : `Click a recipe to make it.${chests} Fine work: a Techne check (skill ${Math.max(1, (G.data.aretai.Techne ?? 3) + G.boon("Hephaestus"))}).`;
     const tm = techneCost(), costNote = tm === 1 ? "" : ` Costs ×${tm.toFixed(2).replace(/0$/, "")} (Techne).`;
     const subT = this.add.text(W / 2, 0, sub + costNote, { ...font, fontSize: "13px", color: "#c9b48f", wordWrap: { width: w - 30 }, align: "center" }).setOrigin(0.5, 0);
-    const top = 40 + subT.height + 10; // the list's top, from the window's
-    const rowsH = Math.min(total, H - 16 - top - 36), h = top + rowsH + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
+    const tabsH = tabbed ? 30 : 0, top = 40 + subT.height + 10 + tabsH; // the list's top, from the window's
+    // In "All", a heading over each sort of thing.
+    const heads = new Map<number, Phaser.GameObjects.Text>();
+    if (tabbed && tab === "All") made.forEach((m, k) => { if (k === 0 || tabOf(made[k - 1].r) !== tabOf(m.r)) { const ht = this.add.text(20, 0, tabOf(m.r).toUpperCase(), { ...font, fontSize: "13px", color: "#fbe39a" }); heads.set(k, ht); } });
+    const headH = 26;
+    const rowsH = Math.min(total + heads.size * headH, H - 16 - top - 36), h = top + rowsH + 36, x0 = (W - w) / 2, y0 = Math.max(8, (H - h) / 2 - 30);
     const root = this.add.container(0, 0).setDepth(23);
     this.craft = root;
     root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
     root.add(this.add.text(W / 2, y0 + 12, STATION_NAME[at], { ...font, fontSize: "20px" }).setOrigin(0.5, 0));
     root.add(subT.setY(y0 + 40));
+    if (tabbed) { // the tabs, in a row: click one to show only that sort of thing
+      const names = ["All", ...sorts], ty = y0 + 40 + subT.height + 8;
+      const tts = names.map((nm) => { const on = nm === tab, n = nm === "All" ? every.length : every.filter((r) => tabOf(r) === nm).length;
+        const tt = this.add.text(0, ty, `${nm} ${n}`, { ...font, fontSize: "13px", color: on ? "#1f1712" : "#f2e6c9", backgroundColor: on ? "#f2c14e" : "#3a2a1c", padding: { x: 7, y: 3 } });
+        if (!on) tt.setInteractive({ useHandCursor: true }).on("pointerover", () => tt.setColor("#f2c14e")).on("pointerout", () => tt.setColor("#f2e6c9")).on("pointerdown", () => { this.craftTabs[at] = nm; this.buildCraft(); });
+        return tt; });
+      const gap = 6, wide = tts.reduce((s, tt) => s + tt.width, 0) + gap * (tts.length - 1); let tx = W / 2 - wide / 2;
+      for (const tt of tts) { tt.setX(tx); tx += tt.width + gap; root.add(tt); }
+    }
     const sc = this.makeScroll(root, x0, y0 + top, w - 14, rowsH + 4, keep), rows = sc.content;
     let y = 0;
-    for (const { r, ok, t, dsc, h: rh } of made) {
+    for (const [k, { r, ok, t, dsc, h: rh }] of made.entries()) {
+      const hd = heads.get(k); if (hd) { hd.setY(y + 6); rows.add(hd); y += headH; }
       rows.add(this.add.image(34, y + 16, "items", r.mend ? wearFrame(r.out, r.mend.worn !== undefined ? G.data.wornW?.[r.mend.worn as WearSlot] : G.data.slots[r.mend.i ?? -1]?.w) : r.out).setScale(2));
       if (r.dye) rows.add(this.add.rectangle(46, y + 26, 8, 8, Phaser.Display.Color.HexStringToColor(r.dye).color).setStrokeStyle(1, 0x1f1712));
       t.setY(y); dsc.setY(y + t.height + 3);
