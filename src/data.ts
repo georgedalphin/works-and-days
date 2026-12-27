@@ -189,7 +189,7 @@ export const ITEMS: Record<string, ItemDef> = {
   WaterTrough: { id: "WaterTrough", value: 10, name: "Water trough", greek: "potistra", kind: "place", desc: "A stone trough for water. One inside an enclosure (with a feed trough) lets the space hold animals; each one also adds to the water your farm can keep." },
   HorseBarn: { id: "HorseBarn", value: 160, name: "Horse barn", greek: "hippon", kind: "place", desc: "A timber barn with a thatched roof and a wide door, nearly the size of a hovel: home for a horse. Leave fiber out at it, and a horse you left out in the world will find its way back by morning." },
   HermesHerm: { id: "HermesHerm", value: 220, name: "Herm of Hermes", greek: "hermes", kind: "place", desc: "A herm of white marble, the god's bearded head on a square pillar. Set it on your farm: while Hermes favors you (+6), his road is open to you on your map, once a day, to any herm you've seen." },
-  Sundial: { id: "Sundial", value: 90, name: "Gnomon", greek: "gnomon", kind: "place", desc: "A dressed stone dial with a black obsidian pointer: Kronos' measure of time. Set it in the sun on your homestead: its shadow tells the hour to the quarter and the daylight left, and by it you can pass days in routine (Chronos) and let whole months go by (Aion)." },
+  Sundial: { id: "Sundial", value: 90, name: "Sundial", greek: "gnomon", kind: "place", desc: "A dressed stone dial with a black obsidian pointer: Kronos' measure of time. Set it in the sun on your homestead: its shadow tells the hour to the quarter and the daylight left, and by it you can pass days in routine (Chronos) and let whole months go by (Aion)." },
   Kiln: { id: "Kiln", value: 30, name: "Kiln", greek: "kaminos", kind: "place", desc: "A beehive of clay and stone for firing pots. Place it on your homestead." },
   Loom: { id: "Loom", value: 25, name: "Loom", greek: "histos", kind: "place", desc: "An upright warp-weighted loom, Athena's gift. Place it on your homestead." },
   Chest: { id: "Chest", value: 18, name: "Chest", greek: "kibotos", kind: "place", desc: "A wooden chest with a pegged lid. Place it and keep things in it (20 places)." },
@@ -207,10 +207,10 @@ export const ITEMS: Record<string, ItemDef> = {
   Cloth: { id: "Cloth", value: 6, name: "Linen cloth", greek: "othone", kind: "material", desc: "A bolt of plain linen from your loom." },
   Cloak: { id: "Cloak", value: 30, name: "Woolen cloak", greek: "chlaina", kind: "wear", desc: "A thick traveler's cloak pinned at the shoulder." },
   // Weapons and tools from the Core Rules' Belongings tables.
-  Kopis: { id: "Kopis", value: 45, name: "Kopis", greek: "kopis", kind: "tool", desc: "A heavy forward-curved blade that hacks like an axe. Hits harder than the xiphos (4), but leaves you open: blows you take land 1 harder while you hold it." },
+  Kopis: { id: "Kopis", value: 45, name: "Chopping sword", greek: "kopis", kind: "tool", desc: "A heavy forward-curved blade that hacks like an axe. Hits harder than the xiphos (4), but leaves you open: blows you take land 1 harder while you hold it." },
   Club: { id: "Club", value: 3, name: "Club", greek: "rhopalon", kind: "tool", desc: "A knotted club of olive wood, Heracles' weapon. A crushing blow (it breaks bone, which shrugs off blades), and it knocks a beast back." },
   SilverDagger: { id: "SilverDagger", value: 50, name: "Silver dagger", greek: "argyromachaira", kind: "tool", desc: "A slim blade of silver. It cuts what bronze cannot: it wounds the dead, and bites deeper into monsters." },
-  Cestus: { id: "Cestus", value: 8, name: "Cestus", greek: "himantes", kind: "tool", desc: "Ox-hide thongs wound round the fists, as boxers wear them. Hold them to punch harder and surer." },
+  Cestus: { id: "Cestus", value: 8, name: "Boxing straps", greek: "himantes", kind: "tool", desc: "Ox-hide thongs wound round the fists, as boxers wear them. Hold them to punch harder and surer." },
   Sling: { id: "Sling", value: 4, name: "Sling", greek: "sphendone", kind: "tool", desc: "A pouch on two cords. Hold it, aim (hold Space), and loose a stone from your pack. Less sure than a bow, but stones are everywhere, and they break bone." },
   Javelin: { id: "Javelin", value: 4, name: "Javelin", greek: "akontion", kind: "material", desc: "A light throwing spear. Hold Space to aim and click to throw, like the bow; click without aiming to thrust. Carried in threes; some bend and are lost." },
   FireArrow: { id: "FireArrow", value: 5, name: "Fire arrow", greek: "pyrphoros oistos", kind: "material", desc: "Pitch-wrapped, lit as it's loosed. Hold these (with a bow in your pack) to shoot them: they strike harder, and fire touches the dead." },
@@ -225,21 +225,21 @@ export const ITEMS: Record<string, ItemDef> = {
   Knife: { id: "Knife", value: 5, name: "Bronze knife", greek: "encheiridion", kind: "material", desc: "A short blade for every small job. Carried, you skin what you hunt cleanly: an extra hide from any beast that gives one." },
   Pack: { id: "Pack", value: 12, name: "Traveler's pack", greek: "pera", kind: "wear", desc: "A weatherproofed leather pack on a frame, worn on your back (in place of a cloak): ten more places to carry things. Take it off and what's in them stays in the pack." },
   // Things to wear (gear.ts says what each does).
-  Chiton: { id: "Chiton", value: 5, name: "Chiton", greek: "chiton", kind: "wear", desc: "A plain linen tunic, belted." },
-  Exomis: { id: "Exomis", value: 6, name: "Exomis", greek: "exomis", kind: "wear", desc: "A short tunic fastened on one shoulder, for working in." },
-  Peplos: { id: "Peplos", value: 12, name: "Peplos", greek: "peplos", kind: "wear", desc: "A long woolen dress, folded over and pinned at the shoulders." },
+  Chiton: { id: "Chiton", value: 5, name: "Linen tunic", greek: "chiton", kind: "wear", desc: "A plain linen tunic, belted." },
+  Exomis: { id: "Exomis", value: 6, name: "Work tunic", greek: "exomis", kind: "wear", desc: "A short tunic fastened on one shoulder, for working in." },
+  Peplos: { id: "Peplos", value: 12, name: "Woolen gown", greek: "peplos", kind: "wear", desc: "A long woolen dress, folded over and pinned at the shoulders." },
   Robes: { id: "Robes", value: 20, name: "Ritual robes", greek: "stole", kind: "wear", desc: "White robes for the rites, bordered with saffron." },
-  Himation: { id: "Himation", value: 14, name: "Himation", greek: "himation", kind: "wear", desc: "A great rectangular mantle of wool, wrapped and draped." },
-  Petasos: { id: "Petasos", value: 5, name: "Petasos", greek: "petasos", kind: "wear", desc: "A broad-brimmed traveler's hat of straw and felt." },
+  Himation: { id: "Himation", value: 14, name: "Draped mantle", greek: "himation", kind: "wear", desc: "A great rectangular mantle of wool, wrapped and draped." },
+  Petasos: { id: "Petasos", value: 5, name: "Broad-brimmed hat", greek: "petasos", kind: "wear", desc: "A broad-brimmed traveler's hat of straw and felt." },
   Kynee: { id: "Kynee", value: 8, name: "Leather cap", greek: "kynee", kind: "wear", desc: "A close cap of hardened leather: a 'dog-skin'." },
   TuskHelm: { id: "TuskHelm", value: 35, name: "Boar's-tusk helmet", greek: "kaprodonton", kind: "wear", desc: "A leather cap sewn with rows of split boar's tusks, as the old heroes wore." },
   Corinthian: { id: "Corinthian", value: 50, name: "Corinthian helmet", greek: "korys", kind: "wear", desc: "Hammered from one sheet of bronze, with cheek-pieces and a nose-guard, crested with horsehair." },
   LeatherShirt: { id: "LeatherShirt", value: 20, name: "Leather jerkin", greek: "spolas", kind: "wear", desc: "A jerkin of thick hide." },
-  Linothorax: { id: "Linothorax", value: 40, name: "Linothorax", greek: "linothorax", kind: "wear", desc: "Layers of linen glued and stitched into a stiff cuirass, with shoulder-pieces." },
+  Linothorax: { id: "Linothorax", value: 40, name: "Linen corselet", greek: "linothorax", kind: "wear", desc: "Layers of linen glued and stitched into a stiff cuirass, with shoulder-pieces." },
   ScaleCuirass: { id: "ScaleCuirass", value: 90, name: "Scale cuirass", greek: "pholidotos thorax", kind: "wear", desc: "Bronze scales sewn on leather, like a fish's side." },
   Cuirass: { id: "Cuirass", value: 125, name: "Bronze cuirass", greek: "chalkochiton", kind: "wear", desc: "A bell of hammered bronze, front and back, shaped to the muscles of the chest." },
-  Pelte: { id: "Pelte", value: 18, name: "Pelte", greek: "pelte", kind: "wear", desc: "A light crescent shield of wicker and hide." },
-  Aspis: { id: "Aspis", value: 40, name: "Aspis", greek: "aspis", kind: "wear", desc: "A great round shield of wood faced with bronze, carried on the forearm." },
+  Pelte: { id: "Pelte", value: 18, name: "Wicker shield", greek: "pelte", kind: "wear", desc: "A light crescent shield of wicker and hide." },
+  Aspis: { id: "Aspis", value: 40, name: "Round shield", greek: "aspis", kind: "wear", desc: "A great round shield of wood faced with bronze, carried on the forearm." },
   Greaves: { id: "Greaves", value: 25, name: "Greaves", greek: "knemides", kind: "wear", desc: "Bronze shin-guards, sprung to clip around the leg." },
   Sandals: { id: "Sandals", value: 4, name: "Sandals", greek: "pedila", kind: "wear", desc: "Leather soles with thongs." },
   Boots: { id: "Boots", value: 18, name: "High boots", greek: "kothornoi", kind: "wear", desc: "Soft leather boots laced to the calf." },
@@ -270,14 +270,14 @@ export const ITEMS: Record<string, ItemDef> = {
   Myrrh: { id: "Myrrh", value: 25, name: "Myrrh", greek: "smyrna", kind: "material", desc: "A bitter, fragrant resin from the east: for anointing, for love and for the dead (love +2, death +2, blessing +2)." },
   NemeanPelt: { id: "NemeanPelt", value: 400, name: "Nemean lion's skin", greek: "leonte Nemeia", kind: "wear", desc: "The skin of the lion of Nemea, that no blade or arrow could pierce: its head your helmet, its paws knotted at your chest. Worn on the back." },
   Krotala: { id: "Krotala", value: 30, name: "Bronze rattles", greek: "krotala", kind: "tool", desc: "Athena's bronze clappers, from her old altar by the marsh. Hold them and press Space: their din throws the bronze birds into a panic." },
-  GraiaiEye: { id: "GraiaiEye", value: 5, name: "The Graiai's eye", greek: "ophthalmos Graion", kind: "find", desc: "The one eye the three grey sisters shared, stolen out of their hands. Hold it and press Space to see, once a week, where something terrible lairs." },
+  GraiaiEye: { id: "GraiaiEye", value: 5, name: "The Gray Sisters' eye", greek: "ophthalmos Graion", kind: "find", desc: "The one eye the three grey sisters shared, stolen out of their hands. Hold it and press Space to see, once a week, where something terrible lairs." },
   GoldCup: { id: "GoldCup", value: 150, name: "King's gold cup", greek: "depas chryseion", kind: "find", desc: "A heavy gold cup with two little gold doves on its handles, the treasure of a king's house. Your brother stole it. Return it to the king, or keep it, or sell it: it's yours to decide." },
   GiantClaw: { id: "GiantClaw", value: 45, name: "Giant crab's claw", greek: "chele karkinou", kind: "find", desc: "A crab's claw as long as your forearm, red as fired clay. Hera sent a crab like this one against Heracles at Lerna. A trophy, and a curiosity anyone would pay for." },
   GiantSting: { id: "GiantSting", value: 55, name: "Giant scorpion's sting", greek: "kentron skorpiou", kind: "find", desc: "The barbed sting of a scorpion as big as a dog, its venom gland still full. Artemis' scorpion killed Orion. Worth a good deal to a root-cutter or a witch." },
   GoldenFleece: { id: "GoldenFleece", value: 600, name: "Golden Fleece", greek: "chrysomallon deras", kind: "wear", desc: "The fleece of the golden ram that carried Phrixus over the sea, hung in Ares' grove under a serpent that never slept. It shines like the sun. Worn on the back." },
   GoldenApple: { id: "GoldenApple", value: 500, name: "Golden apple", greek: "chryseon melon", kind: "find", desc: "An apple of gold from the garden of the Hesperides, Gaia's wedding gift to Hera. Eaten, it lengthens the thread of a life. Use it to eat it." },
   LionPelt: { id: "LionPelt", value: 70, name: "Lion pelt", greek: "leonte", kind: "material", desc: "The hide of a lion of the high country, mane and all. Heracles wore one. Worth a great deal, and more in glory." },
-  Fibula: { id: "Fibula", value: 12, name: "Bronze fibula", greek: "porpe", kind: "find", desc: "A cloak pin, green with age. Someone lost it long ago." },
+  Fibula: { id: "Fibula", value: 12, name: "Bronze brooch", greek: "porpe", kind: "find", desc: "A cloak pin, green with age. Someone lost it long ago." },
   Figurine: { id: "Figurine", value: 10, name: "Clay figurine", greek: "kore", kind: "find", desc: "A little clay woman with raised arms: a votive, once offered to a goddess." },
   Arrowhead: { id: "Arrowhead", value: 4, name: "Flint arrowhead", greek: "glochis", kind: "find", desc: "Knapped by hands older than memory. Still sharp: it makes fine arrows." },
   OldCoin: { id: "OldCoin", value: 20, name: "Old silver coin", greek: "argyrion", kind: "find", desc: "Worn smooth; the stamp might be an owl, or a turtle." },
@@ -289,7 +289,7 @@ export const ITEMS: Record<string, ItemDef> = {
   Pearl: { id: "Pearl", value: 40, name: "Pearl", greek: "margarites", kind: "find", desc: "A sea-pearl, round and moon-pale. Aphrodite's, who rose from the foam." },
   Moly: { id: "Moly", value: 30, name: "Moly", greek: "moly", kind: "find", desc: "Black at the root, milk-white in flower: the herb Hermes gave Odysseus. Carried, no song or spell can bend your will." },
   Clew: { id: "Clew", value: 5, name: "Ariadne's thread", greek: "klôsma", kind: "find", desc: "A ball of red thread from Ariadne. Carried into the Labyrinth, it pays out behind you, so you can find your way back." },
-  Labrys: { id: "Labrys", value: 60, name: "Golden labrys", greek: "labrys", kind: "find", desc: "A double axe of gold, the sign of the palace of the Labyrinth, once offered to a goddess older than the Olympians. It is a weapon too: it strikes hard (4), crushes bone, and gives a beast pause while you hold it (+1 Intimidation)." },
+  Labrys: { id: "Labrys", value: 60, name: "Golden double axe", greek: "labrys", kind: "find", desc: "A double axe of gold, the sign of the palace of the Labyrinth, once offered to a goddess older than the Olympians. It is a weapon too: it strikes hard (4), crushes bone, and gives a beast pause while you hold it (+1 Intimidation)." },
   Thunderstone: { id: "Thunderstone", value: 60, name: "Thunderstone", greek: "keraunia", kind: "find", desc: "Black iron fallen from the sky where Zeus' bolt struck. Carried, Zeus' favor sits heavier on you." },
   HeliadTear: { id: "HeliadTear", value: 50, name: "Tear of the Heliades", greek: "dakry Heliadon", kind: "find", desc: "Amber that holds a faint light: a sister of Phaethon wept it. Carried, Apollo's aim is yours." },
   SeaFennel: { id: "SeaFennel", value: 3, name: "Sea fennel", greek: "krithmon", kind: "material", desc: "Salty shore greens, good pickled." },
@@ -683,7 +683,7 @@ ITEMS.ShadeBones = { id: "ShadeBones", name: "Unburied bones", greek: "ostea", v
 
 // Teeth from the slain drakon of Ares' grove: sown in a furrow and watered, armed men rise (main.ts FarmScene.riseSpartos).
 // The keepsakes of the month's threads (godthreads.ts): carried, they keep the god's gift with you.
-ITEMS.Kestos = { id: "Kestos", name: "Thread of the kestos", greek: "kestos", value: 0, kind: "find", desc: "A red thread from Aphrodite's embroidered girdle, given for mending a quarrel between lovers. Carried, every gift you give lands warmer (+1)." };
+ITEMS.Kestos = { id: "Kestos", name: "Thread of Aphrodite's girdle", greek: "kestos", value: 0, kind: "find", desc: "A red thread from Aphrodite's embroidered girdle, given for mending a quarrel between lovers. Carried, every gift you give lands warmer (+1)." };
 ITEMS.HindHair = { id: "HindHair", name: "Golden hind's hair", greek: "thrix chryse", value: 0, kind: "find", desc: "A hair of the golden-horned hind, Artemis' own, that you held and did not harm. Carried, the wild notices you less (beasts startle 15% nearer)." };
 ITEMS.EleusisEar = { id: "EleusisEar", name: "Ear of grain from Eleusis", greek: "stachys", value: 0, kind: "find", desc: "A single ear of grain, shown in silence at the Mysteries. Carried, your crops now and then grow two nights in one (15%)." };
 ITEMS.SmithTongs = { id: "SmithTongs", name: "Smith's tongs", greek: "pyragra", value: 0, kind: "find", desc: "Little bronze tongs, given at the Chalkeia for the tripod you forged with Lykos. Carried, they steady your hands: excellent work comes a little more often." };
@@ -691,7 +691,7 @@ ITEMS.TritonShell = { id: "TritonShell", name: "Triton's shell", greek: "kochlos
 ITEMS.Pomegranate = { id: "Pomegranate", name: "Hera's pomegranate", greek: "rhoa", value: 0, kind: "find", desc: "A pomegranate that never spoils, left by the hearth where you sheltered the cuckoo. Carried, it makes your home a warmer place (+2 comfort)." };
 ITEMS.BronzeOwl = { id: "BronzeOwl", name: "Little bronze owl", greek: "glaux", value: 0, kind: "find", desc: "A bronze owl no bigger than your thumb, from the old woman at the shrine. Carried, it makes study lighter work (less Air)." };
 ITEMS.Plectrum = { id: "Plectrum", name: "Apollo's plectrum", greek: "plektron", value: 0, kind: "find", desc: "A horn plectrum found on the shrine step the morning the fever broke. Carried, your songs come truer (+1)." };
-ITEMS.Kantharos = { id: "Kantharos", name: "Dionysus' kantharos", greek: "kantharos", value: 0, kind: "find", desc: "A deep two-handled wine cup, left on the theater's altar stone after the goat-song. Carried, your talk is merrier: chats go warmly more often." };
+ITEMS.Kantharos = { id: "Kantharos", name: "Dionysus' wine cup", greek: "kantharos", value: 0, kind: "find", desc: "A deep two-handled wine cup, left on the theater's altar stone after the goat-song. Carried, your talk is merrier: chats go warmly more often." };
 ITEMS.SandalStrap = { id: "SandalStrap", name: "Winged sandal-strap", greek: "pedilon", value: 0, kind: "find", desc: "A strap from a child's sandal, with a tiny wing stitched on it. Carried, the stadia go by more lightly (less Energy)." };
 ITEMS.AresSpearhead = { id: "AresSpearhead", name: "Bronze spearhead of Ares", greek: "aichme", value: 0, kind: "find", desc: "A spearhead from the raiders' camp, blessed at the shrine. Carried, your blows land a little more surely (+1)." };
 ITEMS.ZeusFeather = { id: "ZeusFeather", name: "Feather of Zeus' eagle", greek: "pteron aetou", value: 0, kind: "find", desc: "A feather from Zeus' eagle, which came down on the hall's roof the day the usurper fell. Carried, kings and merchants treat you as a guest-friend (better prices)." };

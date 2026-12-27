@@ -23,10 +23,10 @@ async def main():
         rows = [t.split("  ←")[0] for t in ts if "←" in t]
         print("wear tab", ok, rows)
         await pg.screenshot(path="/home/claude/test/craft_workbench_wear.png")
-        if not ok or "Aspis" not in rows or "Beehive" in rows: bad.append(f"wear tab rows {rows}")
+        if not ok or "Round shield" not in rows or "Beehive" in rows: bad.append(f"wear tab rows {rows}")
         # closing and reopening keeps the tab; making something keeps it
         await pg.evaluate(f"(()=>{{ const u={U}; u.closeCraft(); u.openCraft('workbench'); }})()")
         ts = await pg.evaluate(TEXTS)
-        if not any(t.startswith("Aspis") for t in ts if "←" in t) or any("Beehive" in t for t in ts if "←" in t): bad.append("tab not kept")
+        if not any(t.startswith("Round shield") for t in ts if "←" in t) or any("Beehive" in t for t in ts if "←" in t): bad.append("tab not kept")
         print("ERRS", errs); print("BAD", bad); await b.close()
 asyncio.run(main())
