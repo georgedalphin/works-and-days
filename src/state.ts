@@ -399,6 +399,8 @@ export interface SaveData {
   pegFeatherDay?: number;
   /** Lairs someone has told you of (Chiron, the Graiai, their eye): shown on the map before you've found them. */
   told?: Record<string, boolean>;
+  /** (Dec 27) Islands someone has told you of, by site id: where, and what it's called. Marked on your map until you land. */
+  isleTold?: Record<string, { x: number; y: number; name: string }>;
   /** The Graiai's eye: the day it last showed you a lair. */
   eyeDay?: number;
   /** Screens promised to a far dweller before they were walked: key → the terrain they must be (hints.ts). */

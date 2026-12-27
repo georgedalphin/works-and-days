@@ -367,6 +367,7 @@ const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
   hydra: { name: "the Hydra", rows: ["e..e..e", "e..e..e", ".e.e.e.", "..eee..", ".eeeee."] },
   pegasus: { name: "Pegasus' spring", rows: ["......p", "....ppp", "..ppppp", ".pppppp", "pppppp.", ".ppp..."] },
   cave: { name: "caves", rows: ["..qqq..", ".qqqqq.", "qqdddqq", "qdddddq", "qdddddq"] },
+  isle: { name: "an island you were told of", rows: ["...e...", "..eee..", ".yyeyy.", "yyyyyyy", "bbbbbbb"] },
   spring: { name: "the Naiad's spring", rows: ["...b...", "..bbb..", ".bbBbb.", ".bbbbb.", "..bbb.."] },
   chiron: { name: "Chiron", rows: [".y...y.", ".y...y.", ".ywwwy.", ".ywwwy.", "..yyy..", "...y..."] },
   sphinx: { name: "the Sphinx", rows: ["w.....w", "ww...ww", ".wwyww.", "..yyy..", ".yy.yy."] },
@@ -435,6 +436,33 @@ function foretellLair(kind: HintKind): string {
   (G.data.told ??= {})[kind] = true;
   const [x, y] = k.split(",").map(Number);
   return directions(x, y);
+}
+/**
+ * (Dec 27, George) Islands, as those who know the sea tell of them: the named isles anywhere (not the Isle of
+ * Cypresses, which is the road down's own), and the little islets and reefs within IS_NEAR stadia of where you ask;
+ * none you have landed on or been told of. Sorted nearest first.
+ */
+const IS_NEAR = 14;
+function islesUntold(fx: number, fy: number): { id: string; x: number; y: number; name: string; named: boolean; d: number }[] {
+  const seed = G.data.seed, told = G.data.isleTold ?? {}, out = new Map<string, { id: string; x: number; y: number; name: string; named: boolean; d: number }>();
+  const add = (n: { id: string; x0: number; y0: number; w: number; h: number; isle?: string; name?: string }, named: boolean) => {
+    if (G.data.sites[n.id] || told[n.id] || out.has(n.id) || n.isle === "nekyia") return;
+    const x = n.x0 + Math.floor(n.w / 2), y = n.y0 + Math.floor(n.h / 2);
+    out.set(n.id, { id: n.id, x, y, name: n.name ?? (n.isle === "reef" ? "a reef" : "a little green island"), named, d: Math.hypot(x - fx, y - fy) });
+  };
+  for (const n of namedIsles(seed)) add(n, true);
+  for (let y = fy - IS_NEAR; y <= fy + IS_NEAR; y++) for (let x = fx - IS_NEAR; x <= fx + IS_NEAR; x++) { const n = isleAt(seed, x, y); if (n && !n.name) add(n, false); }
+  return [...out.values()].sort((a, b) => a.d - b.d);
+}
+/** Tell of up to n islands from (fx, fy): the nearest, or (far) a named one first. They go on your map. Returns them in words, or "". */
+function tellIsles(fx: number, fy: number, n: number, far = false): string {
+  const all = islesUntold(fx, fy); if (!all.length) return "";
+  const pickd: typeof all = [];
+  if (far) { const nm = all.find((i) => i.named); if (nm) pickd.push(nm); }
+  for (const i of all) { if (pickd.length >= n) break; if (!pickd.includes(i)) pickd.push(i); }
+  const T = (G.data.isleTold ??= {});
+  for (const i of pickd) T[i.id] = { x: i.x, y: i.y, name: i.name };
+  return pickd.map((i) => `${i.named ? i.name : i.name}, ${directions(i.x, i.y)}`).join("; ");
 }
 // ------------------------------------------------------------------ Perses, your older brother
 /** Run by a test harness (Playwright sets navigator.webdriver): the opening view and the stranger wait to be asked for. */
@@ -9967,6 +9995,10 @@ abstract class PlayScene extends Phaser.Scene {
       if (roll <= need) { G.data.songBuff.row = G.absHour + 5; G.learnTo("triton", 2); end(`You sing ${inst.power ? `to the ${inst.name}` : "what you know"}, out over the water, and ${he} listens with ${his} head on one side. Then ${he} answers: a song with no words, that rises and falls like the swell itself, and the sea seems to settle and lean the way you're going. "There," ${he} says. "It'll carry you, for a while." (The sea runs with your oars for five hours. Pneuma d12 ${roll}, needed 1–${need})`); }
       else end(`You sing, and ${he} winces, and laughs, and goes under in a flick of tail. (Pneuma d12 ${roll}, needed 1–${need})`);
     } });
+    opts.push({ label: "Ask where the islands lie", fn: () => {
+      const told = tellIsles(G.data.wx, G.data.wy, 3, true); G.learnTo("triton", 2);
+      end(told ? `${He} laughs at the question, as if you'd asked where the sky is. But ${he} answers, pointing with a webbed hand, one way and another: "${cap1(told)}." Then ${he} looks at you sidelong. "Don't tell the fishermen." (On your map, M.)` : `"You've found them all, or been told them all. The rest are ours." ${He} grins, and is gone.`);
+    } });
     opts.push({ label: "Ask what the sea has to say", fn: () => {
       G.learnTo("triton", 2);
       end(`"The sea says a great deal. Mostly about the wind." ${He} tilts ${his} head toward the horizon. "Tomorrow: ${tomorrowWords()}. And the ketos is about, the big one, who comes up under boats. When the water boils, row." ${He} looks at you a moment longer, curious. Then ${he}'s gone.`);
@@ -10557,7 +10589,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { SNEAK, kratosBlowT: kratosBlow, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -16370,6 +16402,12 @@ class WildScene extends PlayScene {
     const hs = HUT_SONGS[kind.id];
     if (hs && !G.data.songs.includes(hs)) opts.push({ label: "Ask them for a song", fn: () => u.showTalk(kind.title, names, `They look at each other, then the eldest begins, and the others join in. It's an old song of their trade, and they sing it until you can sing it with them.\n\n${u.learnSong(melody(hs))}`, [{ label: "Back", fn: again }]) });
     if (hut.special !== today) opts.push({ label: kind.special, fn: () => { hut.special = today; this.hutSpecial(kind, names, again); } });
+    // (Dec 27, George) Fisher folk know the sea: where the islands lie, out past the headland.
+    const hi = hut as { isles?: number };
+    if (kind.id === "fisher" && hi.isles !== today) opts.push({ label: "Ask about the islands out at sea", fn: () => {
+      hi.isles = today; const told = tellIsles(G.data.wx, G.data.wy, 2);
+      u.showTalk(kind.title, names, told ? `The old one squints out at the water as if the islands were in plain sight. "Out there? ${cap1(told)}. Row steady, keep the sun on the right shoulder in the morning, and you'll raise them." (On your map, M.)` : `"We've told you all we know of the sea, friend. The rest is past where our boats go."`, [{ label: "Back", fn: again }]);
+    } });
     for (const [id, price] of kind.goods) if (G.data.silver >= price) opts.push({ label: `Buy ${ITEMS[id].name.toLowerCase()} (${price} silver)`, fn: () => { G.data.silver -= price; give(id, 1); again(); } });
     if (BUYERS[`hut:${kind.id}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`hut:${kind.id}`, names.split(/[,·]/)[0].trim() || kind.title, kind.title.toLowerCase(), `"Let's see it, then. Out here, we take what's useful to us, and pay what it's worth to us."`) });
     if (!hut.sensed) opts.push({ label: "Look closely at them (Pneuma)", fn: () => {
@@ -17151,7 +17189,7 @@ class WildScene extends PlayScene {
     this.cycAfterBlind(outside);
   }
   // ---------------------------------------------------------------- the wild folk (wildfolk.ts)
-  folkMeet?: { m: Meeting; imgs: Phaser.GameObjects.Image[]; name: string; done: boolean; t: number; item?: string; run?: { x: number; y: number; gx: number; gy: number; left: number; empty?: boolean; pause: number; next: number }; grab?: { t: number; ax: number; ay: number }; sang?: boolean };
+  folkMeet?: { m: Meeting; imgs: Phaser.GameObjects.Image[]; name: string; done: boolean; t: number; item?: string; run?: { x: number; y: number; gx: number; gy: number; left: number; empty?: boolean; pause: number; next: number }; grab?: { t: number; ax: number; ay: number }; sang?: boolean; islesAsked?: boolean };
   satyrWar = false;
   lairFolk: Phaser.GameObjects.Image[] = [];
   /** A free dry tile at least `far` px from you, as a pixel point; null if none turns up. */
@@ -18424,6 +18462,10 @@ class WildScene extends PlayScene {
       if (m.kind === "merfolk") { const [it, n] = SEA_GIFTS[Math.floor(Math.random() * SEA_GIFTS.length)]; end(`${fm.name} takes it with both hands and laughs like water over stones. A wave brings something to your feet. (${give(it, n)}; ${favorNow(m.god, v)})`); }
       else if (m.kind === "satyr") { const got = G.count("Syrinx") || G.data.met.satyrPipes ? give(...(SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)])) : (G.data.met.satyrPipes = 1, give("Syrinx", 1)); end(`He whoops and takes it, and presses something on you in return. (${got}; ${favorNow(m.god, v)})`); }
       else { const [it, n] = NYMPH_GIFTS[Math.floor(Math.random() * NYMPH_GIFTS.length)]; end(`She takes it with a small, grave smile, and when she has gone there is something where she stood. (${give(it, n)}; ${favorNow(m.god, v)})`); }
+    } });
+    if (m.kind === "merfolk" && m.id !== "netted" && !fm.islesAsked) opts.push({ label: "Ask where the islands lie", fn: () => { // (Dec 27, George)
+      fm.islesAsked = true; const told = tellIsles(G.data.wx, G.data.wy, 3, true);
+      again(told ? `${fm.name} points out to sea with a dripping arm, one way and then another. "${cap1(told)}. You'll know them when you see them." (On your map, M.)` : `"You know as much as we do now," ${fm.name} says, "or nearly."`);
     } });
     switch (m.id) {
       case "dryad":
@@ -28033,6 +28075,7 @@ ${s.title.toUpperCase()}
     // Places you've been told of (the lairs, the citadels in Perses' letters) count too, so their marks fall on the cloth.
     const extra: [number, number][] = [];
     for (const k of HINT_KINDS) { const a = an[k]; if (a && (G.data.told?.[k] || G.data.screens[a])) extra.push(a.split(",").map(Number) as [number, number]); }
+    for (const [id, t] of Object.entries(G.data.isleTold ?? {})) if (!G.data.sites[id]) extra.push([t.x, t.y]); // (islands you were told of)
     { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) extra.push([q.x, q.y]); }
     for (const [fx, fy] of focus?.at ?? []) extra.push([fx - 1, fy - 1], [fx + 1, fy + 1]); // (the quest's place, and a stadion round it: on the cloth, even far past what you know, and never hard against its edge)
     const ex = extra.map((e) => e[0]), ey = extra.map((e) => e[1]);
@@ -28119,6 +28162,7 @@ ${s.title.toUpperCase()}
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
     }
     { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) if (!q.id || !G.data.sites[q.id]) { icon(q.icon, q.x, q.y); const [px, py] = at(q.x, q.y); layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
+    for (const [id, t] of Object.entries(G.data.isleTold ?? {})) if (!G.data.sites[id]) { icon("isle", t.x, t.y); const [px, py] = at(t.x, t.y); const q = { name: t.name }; layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } // (Dec 27: islands you were told of, till you land)
     const seen = (key?: string) => !!key && !!G.data.screens[key];
     for (const [kind, key] of [...HINT_KINDS.map((k) => [k, an[k]]), ["spring", an.spring]] as [string, string | undefined][])
       if (seen(key) || (key && G.data.told?.[kind])) { const [x, y] = key!.split(",").map(Number); icon(kind, x, y); }
