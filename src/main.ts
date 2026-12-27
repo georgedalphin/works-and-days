@@ -258,6 +258,18 @@ const ROCK_HITS = 3;
 }
 /** Who you're talking with just now (for Madness: whose goodwill a strange word costs). Set when a talk opens. */
 const TALKING: { name: string; rel?: string } = { name: "" };
+/**
+ * How a talk card looks with someone you know, by where you stand with them (relLabel's bands): its fill, its edge,
+ * an inner line, stepped corner pieces (1 small, 2 large), and the color of the word for it. Acquaintances get the plain card.
+ */
+function talkStyle(r: number): { bg: number; edge: number; inner?: number; corner?: 1 | 2; word: string } {
+  if (r <= -6) return { bg: 0x261210, edge: 0x9a3a2a, word: "#e0806a" }; // hostile: blood-dark
+  if (r < 0) return { bg: 0x181b1f, edge: 0x5f6e7a, word: "#9fb2c0" }; // cool: grey and cold
+  if (r < 4) return { bg: 0x1f1712, edge: 0xc4703f, word: "#c9b48f" }; // acquaintance: as ever
+  if (r < 8) return { bg: 0x1c1d12, edge: 0x8fae52, inner: 0x5a6e34, word: "#b8d47a" }; // friend: olive green
+  if (r < 12) return { bg: 0x221b10, edge: 0xe0b040, inner: 0x8a6a28, corner: 1, word: "#f2c14e" }; // close friend: gold
+  return { bg: 0x26141c, edge: 0xe07a96, inner: 0x8e4058, corner: 2, word: "#f2a0b8" }; // beloved: rose
+}
 /** Who you've passed the time with, and asked, today (PlayScene.passerbyTalk). */
 /** Who proposed a contest today, and you took it or turned it down (contestOffer). */
 const CONTESTED = { day: -1, ids: new Set<string>() };
@@ -24125,7 +24137,18 @@ class UIScene extends Phaser.Scene {
     const w = tab ? 820 : long ? 760 : 680, h = Math.min(H - 20 - TT, 100 + (fits ? body.height : room) + optsH), x0 = (W - w) / 2, y0 = tab ? Math.max(TT, Math.min(H - h - 10, (H - h) / 2 - 10)) : Math.max(10, Math.min(H - h - 90, (H - h) / 2 + 60));
     const root = this.add.container(0, 0).setDepth(24);
     this.talkPanel = root;
-    root.add(this.add.rectangle(x0, y0, w, h, 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, 0xc4703f));
+    // (Dec 27, George) Talking with someone you know: the card takes the color of how you stand with them (TALK_STYLE).
+    const relId = !tab && TALKING.rel && TALKING.name && title.startsWith(TALKING.name) ? TALKING.rel : undefined, rv = relId ? G.rel(relId) : 0;
+    const sty = relId ? talkStyle(rv) : undefined;
+    root.add(this.add.rectangle(x0, y0, w, h, sty?.bg ?? 0x1f1712, 0.97).setOrigin(0, 0).setStrokeStyle(2, sty?.edge ?? 0xc4703f));
+    if (sty) {
+      if (sty.inner) root.add(this.add.rectangle(x0 + 5, y0 + 5, w - 10, h - 10).setOrigin(0, 0).setStrokeStyle(1, sty.inner).setFillStyle());
+      if (sty.corner) for (const [cx, cy] of [[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h]]) { // little stepped corner pieces, flat pixels
+        const sx = cx === x0 ? 1 : -1, sy = cy === y0 ? 1 : -1;
+        for (const [a, b, s] of sty.corner === 2 ? [[2, 2, 6], [9, 2, 3], [2, 9, 3]] : [[2, 2, 5]]) root.add(this.add.rectangle(cx + sx * (a + (sx < 0 ? s : 0)), cy + sy * (b + (sy < 0 ? s : 0)), s, s, sty.edge).setOrigin(0, 0));
+      }
+      if (!sub.includes(relLabel(rv))) root.add(this.add.text(x0 + w - 16, y0 + 14, `${relLabel(rv)}  ${rv >= 0 ? "+" : ""}${rv}`, { ...font, fontSize: "13px", color: sty.word }).setOrigin(1, 0));
+    }
     if (tab) this.drawTabs(root, x0, y0, tab);
     let tx = x0 + 20;
     if (img) { root.add(this.add.rectangle(x0 + 16, y0 + 16, 56, 56, 0x3a2c22).setOrigin(0, 0)); root.add(this.add.image(x0 + 44, y0 + 44, "people", img).setScale(3)); tx = x0 + 86; }
