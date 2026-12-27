@@ -27958,7 +27958,7 @@ class UIScene extends Phaser.Scene {
       const p = Math.round(offer(st.id, sl.id, sl.q ?? 1, soldToday(G.data.market, st.id, sl.id, day), { hermes, scale, market: mkt }) * thSell(st.id) * (st.id === "fence" && sl.from ? FENCE_STOLEN : 1));
       return p > 0 ? charmSell(p, st.relId) : 0;
     };
-    head(rx, y, `What ${st.keeper} will buy (click: one; "all")`); y += 24;
+    head(rx, y, `What ${st.keeper} will buy (click: one; "some"; "all")`); y += 24;
     const mine = G.data.slots.map((sl, i) => ({ sl, i })).filter(({ sl }) => sl && (ITEMS[sl.id].value ?? 0) > 0);
     const goods = mine.filter(({ sl }) => each(sl!) > 0), not = mine.filter(({ sl }) => each(sl!) <= 0);
     if (!goods.length) { row(rx, y, `Nothing you carry is any use to ${st.keeper}.`, false); y += 20; }
@@ -27983,6 +27983,7 @@ class UIScene extends Phaser.Scene {
       const p = each(sl!), mark = keenness(interest(st.id, sl!.id));
       row(0, k * 20, `${name(sl!)} × ${sl!.qty}  ·  ${money(p)}${mark ? `  (${mark})` : ""}`, true, () => sellN(i, 1), sc.content);
       if (sl!.qty > 1) row(x0 + w - 60 - rx, k * 20, "all", true, () => sellN(i, sl!.qty), sc.content);
+      if (sl!.qty > 2) row(x0 + w - 112 - rx, k * 20, "some", true, () => this.askCount(name(sl!), sl!.qty, (n) => sellN(i, n), "Sell"), sc.content); /* (Dec 27: less than all of a stack) */
       k++;
     }
     if (not.length) {
@@ -28019,18 +28020,23 @@ class UIScene extends Phaser.Scene {
 
     // Left: your goods, then what's already in the pithos.
     const lx = x0 + 24; let y = y0 + 74;
-    head(lx, y, mill ? "Your goods (click to sell a stack now)" : "Your goods (click to leave a stack in the pithos)"); y += 24;
+    head(lx, y, mill ? "Your goods (click: sell the stack; \"some\": part of it)" : "Your goods (click: leave the stack in the pithos; \"some\")"); y += 24;
     const goods = G.data.slots.map((s, i) => ({ s, i })).filter(({ s }) => s && interest("miller", s.id) > 0);
     if (!goods.length) { row(lx, y, "Nothing the miller wants. He buys grain, seed,\ngreens, fruit, oil and wine, honey and milk.", false); y += 40; }
     // All your goods, in a list that scrolls when it's long (the mill's fills the column; the cart's leaves room for the pithos).
     const listH = mill ? y0 + h - 44 - y : 7 * 20, sc = this.makeScroll(root, lx, y, x0 + w / 2 - 10 - lx, listH, 0, `${this.marketMode}:goods`);
+    /** Sell (or leave in the pithos) n of the stack in slot i. (Dec 27, George: less than all of a stack.) */
+    const part = (i: number, n: number) => {
+      const s = G.data.slots[i]; if (!s) return; n = Math.min(n, s.qty);
+      if (mill && this.knownStolen(s, "miller", "Theron", "theron")) { G.data.slots[i] = null; return; }
+      if (mill) { let got = 0; for (let k = 0; k < n; k++) { got += each(s); noteSold(G.data.market, "miller", s.id, day); } G.practice("mercantile", 1); G.data.silver += got; G.say(`Theron pays you ${money(got)} for ${n === s.qty ? "the" : n} ${name(s).toLowerCase()}.`); }
+      else { const o = G.data.outbox.find((t) => t.id === s.id && (t.q ?? 1) === (s.q ?? 1) && t.from === s.from); if (o) o.qty += n; else G.data.outbox.push({ ...s, qty: n }); }
+      s.qty -= n; if (s.qty <= 0) G.data.slots[i] = null;
+    };
+    const colR = x0 + w / 2 - 10 - lx;
     goods.forEach(({ s, i }, k) => {
-      row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))}${mill ? "" : " or so"} each${keenness(interest("miller", s!.id)) === "wanted" ? "  (wanted)" : ""}`, true, () => {
-        if (mill && this.knownStolen(s!, "miller", "Theron", "theron")) { G.data.slots[i] = null; return; }
-        if (mill) { let got = 0; for (let n = 0; n < s!.qty; n++) { got += each(s!); noteSold(G.data.market, "miller", s!.id, day); } G.practice("mercantile", 1); G.data.silver += got; G.say(`Theron pays you ${money(got)} for the ${name(s!).toLowerCase()}.`); }
-        else G.data.outbox.push({ ...s! });
-        G.data.slots[i] = null;
-      }, sc.content);
+      row(0, k * 20, `${name(s!)} × ${s!.qty}  ·  ${money(each(s!))}${mill ? "" : " or so"} each${keenness(interest("miller", s!.id)) === "wanted" ? "  (wanted)" : ""}`, true, () => part(i, s!.qty), sc.content);
+      if (s!.qty > 1) row(colR - 40, k * 20, "some", true, () => this.askCount(name(s!), s!.qty, (n) => part(i, n), mill ? "Sell" : "Leave"), sc.content);
     });
     sc.done();
     y += (goods.length ? Math.min(listH, goods.length * 20) : 0) + 10;
@@ -28139,13 +28145,13 @@ class UIScene extends Phaser.Scene {
   }
   stackRight = 0; // when a right-click last took one from a stack (so it doesn't also close the window)
   /** "How many?": type a number, or step it with the arrows, the wheel or the buttons; Enter takes them, Esc doesn't. */
-  askCount(what: string, max: number, done: (n: number) => void) {
+  askCount(what: string, max: number, done: (n: number) => void, verb = "Take") {
     this.countAsk?.off();
     let n = Math.max(1, Math.floor(max / 2)), typed = "";
     const font = { fontFamily: FONT, color: "#f2e6c9" }, x = W / 2, y = H / 2;
     const root = this.add.container(0, 0).setDepth(60);
     const back = this.add.rectangle(x, y, 300, 128, 0x1f1712, 0.98).setStrokeStyle(2, 0xf2c14e).setInteractive();
-    const title = this.add.text(x, y - 46, `Take how many ${what.toLowerCase()}?`, { ...font, fontSize: "15px" }).setOrigin(0.5);
+    const title = this.add.text(x, y - 46, `${verb} how many ${what.toLowerCase()}?`, { ...font, fontSize: "15px" }).setOrigin(0.5);
     const num = this.add.text(x, y - 12, "", { ...font, fontSize: "26px", color: "#fbe39a" }).setOrigin(0.5);
     const help = this.add.text(x, y + 16, "type a number · ↑↓ or the wheel · Enter · Esc", { ...font, fontSize: "11px", color: "#a8957a" }).setOrigin(0.5);
     const show = () => num.setText(`${n} of ${max}`);
@@ -28153,7 +28159,7 @@ class UIScene extends Phaser.Scene {
     const btn = (bx: number, label: string, fn: () => void) => { const t = this.add.text(bx, y + 42, label, { ...font, fontSize: "15px", backgroundColor: "#3a2a1c", padding: { x: 8, y: 3 } }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on("pointerdown", (p: Phaser.Input.Pointer) => { if (!p.rightButtonDown()) fn(); }); root.add(t); };
     root.add([back, title, num, help]);
     const finish = (ok: boolean) => { off(); if (ok) done(n); };
-    btn(x - 110, "−", () => set(n - 1)); btn(x - 70, "+", () => set(n + 1)); btn(x - 18, "All", () => set(max)); btn(x + 50, "Take", () => finish(true)); btn(x + 112, "Cancel", () => finish(false));
+    btn(x - 110, "−", () => set(n - 1)); btn(x - 70, "+", () => set(n + 1)); btn(x - 18, "All", () => set(max)); btn(x + 50, verb, () => finish(true)); btn(x + 112, "Cancel", () => finish(false));
     const onKey = (e: KeyboardEvent) => {
       if (/^[0-9]$/.test(e.key)) { typed = (typed + e.key).replace(/^0+/, ""); set(Number(typed || "1")); }
       else if (e.key === "Backspace") { typed = typed.slice(0, -1); set(Number(typed || "1")); }
@@ -28164,7 +28170,7 @@ class UIScene extends Phaser.Scene {
     };
     const onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number) => set(n + (dy < 0 ? 1 : -1));
     const kb = this.input.keyboard!; kb.on("keydown", onKey); this.input.on("wheel", onWheel);
-    const off = () => { kb.off("keydown", onKey); this.input.off("wheel", onWheel); root.destroy(); if (this.countAsk?.root === root) this.countAsk = undefined; this.time.delayedCall(0, () => { if (this.inv) this.drawInventory(); if (this.chestPanel) this.buildChest(); }); };
+    const off = () => { kb.off("keydown", onKey); this.input.off("wheel", onWheel); root.destroy(); if (this.countAsk?.root === root) this.countAsk = undefined; this.time.delayedCall(0, () => { if (this.inv) this.drawInventory(); if (this.chestPanel) this.buildChest(); if (this.market && this.stall && this.marketMode === "stall") this.buildStall(); else if (this.market && this.marketMode !== "stall") this.buildMarket(); }); };
     this.countAsk = { root, off };
     show();
   }
