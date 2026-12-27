@@ -355,7 +355,7 @@ export const LORE: Record<string, LoreDef> = {
     mundane: "Bring in the grapes: clusters picked in the next days are finer.", magical: "—", habits: "Orion and Sirius stand high and Dawn finds Arcturus.", full: "Known at Basics, the sign helps for 4 days after you see it.", perk: "—" }),
   augury: L({ id: "augury", name: "Augury", vague: "signs in the sky", category: "Sign", rarity: "Uncommon", found: "Study an omen with Q as it happens", patron: "Zeus", season: "Always",
     mundane: "Birds on the right are fair, on the left a warning", magical: "Reading the gods' will",
-    habits: "Pneuma decides whether you notice an omen; Gnosis and your knowledge of augury whether you read it rightly. A good omen lifts that god's boon by one for the day; a bad one lowers it. A misread only misleads you.",
+    habits: "Ourania, the eye on the sky, decides whether you notice an omen; Gnosis and your knowledge of augury whether you read it rightly. A good omen lifts that god's boon by one for the day; a bad one lowers it. A misread only misleads you.",
     full: "Your tier in augury adds to every reading.", perk: "—" }),
   // ---- rare finds ----
   fibula: L({ id: "fibula", name: "Bronze fibula", vague: "a green bronze pin", category: "Find", rarity: "Uncommon", found: "Turned up by the hoe or under broken stone", patron: "Athena", season: "Any",

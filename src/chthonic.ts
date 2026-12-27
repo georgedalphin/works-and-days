@@ -42,7 +42,7 @@ ARTS.guide = {
   requirement: "With a lost shade before you: guide it down to Hades' realm, where it can rest. The true work of a psychopomp.",
   cost: { Pathos: 2 },
   checks: [
-    { aretai: "Pneuma", label: "Know the roads of the dead", cr: 12 },
+    { aretai: "Gnosis", label: "Know the roads of the dead", cr: 12 },
     { aretai: "Gnosis", label: "Know where the soul must go, and how", cr: 11 },
     { aretai: "Ourania", label: "Guide it with the right order of things", cr: 10 },
   ],

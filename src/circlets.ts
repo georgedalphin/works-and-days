@@ -19,7 +19,7 @@ export interface Material {
   leaf: string; flower?: string;
 }
 export const MATERIALS: Material[] = [
-  { id: "laurel", name: "Laurel", item: "Laurel", god: "Apollo", seasons: ["Spring", "Summer", "Autumn", "Winter"], wild: true, check: { aretai: "Pneuma", cr: 8 }, days: 3, leaf: "#3f6a34",
+  { id: "laurel", name: "Laurel", item: "Laurel", god: "Apollo", seasons: ["Spring", "Summer", "Autumn", "Winter"], wild: true, check: { aretai: "Ourania", cr: 8 }, days: 3, leaf: "#3f6a34",
     crown: { gains: [["Pneuma", 1]], text: "Pneuma +1; songs come easier (+1), and no charm or song can bend your will" },
     wreath: { comfort: 1, text: "music at home +1; truth sits easier in the house" } },
   { id: "olive", name: "Olive", item: "OliveSprig", god: "Athena", seasons: ["Summer", "Autumn"], wild: false, check: { aretai: "Logos", cr: 8 }, days: 3, leaf: "#8a9a6a",

@@ -187,8 +187,25 @@ const CACHE_LOOK: Record<RuinCache, { label: string; tex: string; done: string }
   heap: { label: "Rummage in the heap of rubbish", tex: "theap", done: "theap" },
 };
 function cacheKind(h: number): RuinCache { const r = (h >>> 0) % 100; return r < 45 ? "jar" : r < 75 ? "shards" : "heap"; }
-/** Search one: what you find (already given, as give()'s text), or "" for nothing. rich: 0 plain, up to 2 for a deep or high place. */
+/**
+ * (Dec 27, George) An eye for what's worth taking (Ourania, with Perception): d12 at or under Ourania − 1 +
+ * Perception. When it holds, the search goes as if the place were one step richer, and a search that turns up
+ * nothing gets a second look.
+ */
+function cacheEye(): { ok: boolean; roll: number; need: number } {
+  const need = Math.max(1, Math.min(11, (G.data.aretai.Ourania ?? 3) - 1 + G.ex("perception") - wk())), roll = d12();
+  G.practice("perception", 1);
+  return { ok: roll <= need || !!(globalThis as { EYE_SURE?: boolean }).EYE_SURE, roll, need };
+}
+/** Search one: what you find (already given, as give()'s text), or "" for nothing. rich: 0 plain, up to 2 for a deep or high place. Ourania's eye helps (cacheEye). */
 function searchCache(kind: RuinCache, rich = 0): string {
+  const eye = cacheEye();
+  const got = searchCacheOnce(kind, rich + (eye.ok ? 1 : 0));
+  if (got || !eye.ok) return got;
+  const again = searchCacheOnce(kind, rich + 1);
+  return again && !again.startsWith("!") ? `${again} (your eye caught what a quicker search would have missed: Ourania d12 ${eye.roll}, needed 1–${eye.need})` : "";
+}
+function searchCacheOnce(kind: RuinCache, rich = 0): string {
   const r = Math.random();
   if (kind === "jar") {
     if (r < 0.22 - rich * 0.04) return "";
@@ -1465,6 +1482,20 @@ const ENVENOM: Record<string, { ticks: number; every: number; numb: number; name
   snake: { ticks: 4, every: 4, numb: 0.7, name: "viper's venom" }, gsnake: { ticks: 7, every: 3.5, numb: 0.55, name: "great serpent's venom" },
   scorpion: { ticks: 3, every: 3.5, numb: 0.8, name: "scorpion's sting" }, gscorpion: { ticks: 6, every: 3, numb: 0.6, name: "giant scorpion's sting" },
 };
+/**
+ * (Dec 27, George) Kratos behind a melee blow. At 7 and up, 6% a point above 6 that it's mighty: half the time a
+ * crushing blow (×1.5), half the time a blow that hurls the creature back (and staggers it, if not too big). At 2 or
+ * less, 15% a point below 3 that it lands soft (×0.6). Glancing blows are never mighty.
+ */
+function kratosBlow(glance: boolean): "crush" | "hurl" | "weak" | null {
+  const kr = G.data.aretai.Kratos ?? 3, sure = (globalThis as { KRATOS_SURE?: string }).KRATOS_SURE;
+  if (sure) return sure as "crush" | "hurl" | "weak";
+  if (kr >= 7 && !glance && Math.random() < 0.06 * (kr - 6)) return Math.random() < 0.5 ? "crush" : "hurl";
+  if (kr <= 2 && Math.random() < 0.15 * (3 - kr)) return "weak";
+  return null;
+}
+/** Foes that are one of a kind (a Metis strike from the crouch leaves them rigid, never dead). */
+const UNIQUE_FOES = new Set(["minotaur", "cyclops", "gorgon", "sphinx", "nemean", "hydra", "hydrahead", "chimaera", "ladon", "cerberus", "talos", "antaeus", "geryon"]);
 const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
@@ -4884,6 +4915,12 @@ abstract class PlayScene extends Phaser.Scene {
     if (unseen) dmg += 1;
     if (tool && tool !== "torch" && G.selectedItem?.id === tool && G.selectedItem.q === 3) dmg += 1; // an excellent weapon
     dmg *= pw?.mult ?? 1;
+    // (Dec 27, George) Kratos behind the blow: strong arms sometimes crush or hurl back; weak ones sometimes barely bruise.
+    const kb = !pw && !this.beastForm ? kratosBlow(glance) : null;
+    if (kb === "crush") dmg *= 1.5; else if (kb === "weak") dmg *= 0.6;
+    // (Dec 27, George) Metis from the crouch: a blow struck while crouched may find the spot that kills, or that leaves it rigid.
+    const crit = !glance && !pw ? this.metisCrit(a) : null;
+    if (crit === "kill") { a.hp = 0; SOUND.sfx("hit"); this.hitFx(a, true); G.say(`From the crouch you find the place, and the ${name} drops without a sound. (A deadly strike: Metis)`); this.slay(a); return; }
     if (G.songOn("aresHelm")) dmg *= 1.5; // Ares' helmet on your head today
     if (strong && !pw) dmg *= 2; else if (glance) dmg *= 0.5;
     dmg = this.foeSoak(a, dmg);
@@ -4897,21 +4934,51 @@ abstract class PlayScene extends Phaser.Scene {
     // Knocked back (a big beast less far), and staggered: during its wind-up, enough blows break it off; a strong blow
     // or a crushing power move staggers anything not too heavy to shake.
     const poise = POISE[a.kind] ?? 1, big = poise >= 3;
-    const k = (pw?.knock ?? st.knock) * (strong ? 1.4 : 1) * (big ? 0.45 : 1) * (a.kind === "hydrahead" || a.kind === "cyclops" ? 0 : 1);
-    if (k > 0) { const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x); a.sprite.setVelocity(Math.cos(ang) * k, Math.sin(ang) * k); a.knockT = 0.1 + k / 1600; }
+    const k = (kb === "hurl" ? Math.max(180, (pw?.knock ?? st.knock) * 2.2) : (pw?.knock ?? st.knock)) * (strong ? 1.4 : 1) * (big ? 0.45 : 1) * (a.kind === "hydrahead" || a.kind === "cyclops" ? 0 : 1);
     let staggered = false;
     if (a.state === "charge" && a.fightPhase === "windup") { a.poiseHits += strong || st.heavy ? 2 : 1; if (a.poiseHits >= poise) { a.stagger(0.8); staggered = true; } }
     else if (pw?.stagger) { a.stagger(pw.stagger * (big ? 0.6 : 1)); staggered = true; }
     else if (strong && poise <= 2 && !reeling) { a.stagger(0.6); staggered = true; }
+    else if (kb === "hurl" && !big) { a.stagger(0.7); staggered = true; }
     staggered = staggered && a.reeling; // (only a creature fighting you reels: a fleeing one just runs on)
+    // The knock last: a stagger stops a creature where it stands, and would swallow it (Dec 27: it did, for every strong blow).
+    if (k > 0) { const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x); a.sprite.setVelocity(Math.cos(ang) * k, Math.sin(ang) * k); a.knockT = 0.1 + k / 1600; }
     const dice = `(d12 ${roll}, ${strong ? `strong on 1–${Math.max(1, Math.floor(target / 3)) + (st.strong ?? 0)}` : `needed 1–${target}`})`;
+    if (kb === "crush") G.say(`You put your whole weight behind it: a crushing blow! (Kratos)`);
+    else if (kb === "hurl") G.say(`The force of it hurls the ${name} back${big ? " a step" : ""}! (Kratos)`);
+    else if (kb === "weak" && performance.now() - this.weakSaid > 6000) { this.weakSaid = performance.now(); G.say(`There isn't much strength behind it: the blow lands soft. (Kratos ${G.data.aretai.Kratos ?? 3})`); }
+    if (crit === "hold") G.say(`From the crouch your blow finds the nerve: the ${name} goes rigid, and can't move! (Metis)`);
     if (unseen) G.say(`You strike the ${name} before it ever knew you were there!${strong ? " A strong blow." : ""} ${dice}`);
     else if (reeling && !pw) G.say(`You catch the ${name} off balance: a strong blow!`);
     else if (strong && !pw) G.say(`A strong blow! ${staggered ? `The ${name} reels.` : `The ${name} shudders.`} ${dice}`);
     else if (glance && performance.now() - this.glanceSaid > 5000) { this.glanceSaid = performance.now(); G.say(`A glancing blow: the ${name} twists away from the worst of it. ${dice}`); }
     if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) { if (fightsBack(a.kind)) a.charge(6); else a.bolt(this.player); }
   }
-  glanceSaid = -1e9;
+  glanceSaid = -1e9; weakSaid = -1e9;
+  /**
+   * (Dec 27, George) A strike from the crouch (melee or a shot): with Metis 6 or more it may find the deadly spot,
+   * 5% a point above 5 (doubled against a creature that hasn't noticed you; at most 60%). An ordinary creature dies
+   * outright; a monster or anything too big to fell with one stroke is left rigid a few seconds instead (it stands,
+   * or reels if it was fighting you). Returns what happened, after doing the holding itself.
+   */
+  metisCrit(a: Animal): "kill" | "hold" | null {
+    if (!SNEAK.on || a.state === "dead" || a.state === "gone") return null;
+    const mt = G.data.aretai.Metis ?? 3; if (mt < 6) return null;
+    const unnoticed = !a.rolled && (a.state === "idle" || a.state === "walk");
+    const p = Math.min(0.6, 0.05 * (mt - 5) * (unnoticed ? 2 : 1));
+    if (!(globalThis as { CRIT_SURE?: boolean }).CRIT_SURE && Math.random() >= p) return null;
+    G.practice("ambush", 2);
+    if (!isMonster(a.kind) && (POISE[a.kind] ?? 1) < 3 && !UNIQUE_FOES.has(a.kind)) return "kill";
+    // Rigid: it reels where it stands for t seconds, open to strong blows, and then comes for you. (Set on the next
+    // tick, after the blow's own knock, stagger and fright are done, so none of them cuts it short.)
+    const t = 2.5 + 0.25 * (mt - 6);
+    this.time.delayedCall(0, () => {
+      if (!a.sprite.active || a.state === "dead" || a.state === "gone") return;
+      if (a.state !== "charge" && a.state !== "recoil") a.charge(6);
+      a.knockT = 0; a.stagger(t); a.sprite.setTint(0x9a9aaa);
+    });
+    return "hold";
+  }
   /** The weight of a blow landing: a moment's stillness, the creature flashing white, then red. */
   stopUntil = 0;
   hitFx(a: Animal, heavy: boolean) {
@@ -5512,11 +5579,15 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.paused) return;
     this.throwSpear(); this.aiming = false; this.drawAim(); G.practice("throw", 2);
   }
-  /** How wide a thrown spear may stray: Thymos and Ares steady the arm; distance, weariness and the dark don't. */
+  /**
+   * How wide a thrown spear may stray. (Dec 27, George: Ourania is the accuracy of everything ranged, Thymos of
+   * everything in hand.) Ourania's eye and the Throwing Expertise narrow it, Ares steadies the arm; distance,
+   * weariness and the dark don't.
+   */
   spearSpread(dist: number) {
-    const thy = (G.data.aretai.Thymos ?? 3) + 0.5 * G.ex("throw");
-    let r = Math.max(3, 24 - 2 * thy) * (0.45 + dist / SPEAR_THROW.range);
-    if (G.patron?.aretai === "Thymos") r *= 0.75;
+    const eye = (G.data.aretai.Ourania ?? 3) + 0.5 * G.ex("throw");
+    let r = Math.max(3, 24 - 2 * eye) * (0.45 + dist / SPEAR_THROW.range);
+    if (G.patron?.aretai === "Ourania") r *= 0.75;
     r *= Math.max(0.5, 1 - 0.08 * G.boon("Ares"));
     if (G.exhausted) r *= 1.4;
     if (inDark) r *= 1.6;
@@ -5548,7 +5619,10 @@ abstract class PlayScene extends Phaser.Scene {
     else if (hit) {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
-      let dmg = weaponWonder(ammo, hit.kind, hit.kind === "skeleton" ? (jav ? 0 : 1) : SPEAR_THROW.damage - (jav ? 1 : 0)) + (ret?.tier === 3 ? 1 : 0);
+      const crit = this.metisCrit(hit); // (thrown from the crouch: Metis)
+      if (crit === "kill") G.say(`Thrown from the crouch, your ${what} finds the place. (A deadly throw: Metis)`);
+      else if (crit === "hold") G.say(`Your ${what}, thrown from the crouch, strikes a nerve: the ${beast(hit.kind)} goes rigid! (Metis)`);
+      let dmg = crit === "kill" ? 999 : weaponWonder(ammo, hit.kind, hit.kind === "skeleton" ? (jav ? 0 : 1) : SPEAR_THROW.damage - (jav ? 1 : 0)) + (ret?.tier === 3 ? 1 : 0);
       if (hit.kind === "chimaera" && (hit as Breather).breathing) { // down its throat, as Bellerophon's spear went
         if (G.count("Lead") > 0) { G.removeItem("Lead", 1); dmg = 999; G.say(`Your ${what} goes deep into the Chimaera's burning jaws, and the lead you carry, bound to its head, melts in its own fire and runs down its throat. It chokes, and thrashes, and is still. So Bellerophon killed it.`); }
         else { dmg *= 3; G.say(`Your ${what} flies straight into the Chimaera's glowing jaws!`); }
@@ -6437,15 +6511,16 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * An omen: its truth is set by the god's mood (a god who favors you leans fair). Pneuma decides whether you notice it
+   * An omen: its truth is set by the god's mood (a god who favors you leans fair). Ourania decides whether you notice it
    * (d12 at or under Pneuma + Dionysus' boon); Gnosis whether you read it rightly (d12 at or under Gnosis + 2 + your augury).
    * What you see is the truth; what you are told is your reading of it.
    */
   fireOmen(d: OmenDef, given?: boolean, show = true) {
     const good = given ?? this.omenTruth(d.god);
-    const pneuma = (G.data.aretai.Pneuma ?? 3) + G.boon("Dionysus"), nRoll = 1 + Math.floor(Math.random() * 12);
+    // (Dec 27) Noticing an omen is the watcher's eye on the sky: Ourania, with Apollo's boon (it was Pneuma's).
+    const eye = (G.data.aretai.Ourania ?? 3) + G.boon("Apollo"), nRoll = 1 + Math.floor(Math.random() * 12);
     const sung = G.songOn("augury"); if (sung) G.data.songBuff.augury = -1; // Tiresias' bird-call
-    const noticed = sung || nRoll <= pneuma;
+    const noticed = sung || nRoll <= eye;
     G.data.omen = { day: G.dayNumber, god: d.god, good, noticed };
     if (noticed) G.note("omen");
     if (show) this.omenVisual(d, good);
@@ -7951,6 +8026,9 @@ abstract class PlayScene extends Phaser.Scene {
     else if (hit) {
       const q = QUARRY[hit.kind];
       if (hit.hp < 0) hit.hp = q.hp;
+      const crit = this.metisCrit(hit); // (a shot from the crouch: Metis)
+      if (crit === "kill") { hit.hp = 0; this.hitFx(hit, true); G.say(`Loosed from the crouch, your ${what} finds the place: the ${beast(hit.kind)} drops where it stands. (A deadly shot: Metis)`); this.slay(hit); if (!stone) G.practice("archery", 3); return; }
+      if (crit === "hold") G.say(`Your ${what}, loosed from the crouch, strikes a nerve: the ${beast(hit.kind)} goes rigid! (Metis)`);
       const throat = hit.kind === "chimaera" && (hit as Breather).breathing; if (throat) G.say(`Your ${what} flies into the Chimaera's glowing jaws!`);
       hit.hp -= this.foeSoak(hit, (fire || lead ? 2.5 : 1.5) * (throat ? 2 : 1)) * UNIT; broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
       if (!stone) this.poisonHit(hit);
@@ -8816,7 +8894,14 @@ abstract class PlayScene extends Phaser.Scene {
     return ok ? "" : n.words;
   }
   /** Try a god's champion step: its time, what it wants, its roll; then on. */
-  champTry(god: string, show: (t: string) => void) {
+  /** The options for a champion step: its own, and its other way through (check.alt), if it has one. */
+  champOpts(god: string, label: string, show: (t: string) => void): { label: string; fn: () => void }[] {
+    const k = this.champNow(god), alt = k?.st.check?.alt;
+    const o = [{ label, fn: () => this.champTry(god, show) }];
+    if (alt) o.push({ label: kitFill(alt.label, k!.r.vars), fn: () => this.champTry(god, show, true) });
+    return o;
+  }
+  champTry(god: string, show: (t: string) => void, useAlt = false) {
     const k = this.champNow(god); if (!k) return;
     const { r, st, trial } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (!k.open) { show(`${god} waits. (${this.champHint(god)})`); return; }
@@ -8827,7 +8912,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (st.fatigue) G.addFatigue(st.fatigue);
     let note = "";
     if (st.check) {
-      const c = st.check, need = Math.max(1, Math.min(11, (G.data.aretai[c.arete] ?? 3) + (c.base ?? 0) + (r.tries ?? 0) + (c.ex ? G.ex(c.ex) : 0) + G.boon(god) - wk()));
+      const c0 = st.check, c = useAlt && c0.alt ? { ...c0, arete: c0.alt.arete, ex: c0.alt.ex, fail: c0.alt.fail ?? c0.fail } : c0;
+      const need = Math.max(1, Math.min(11, (G.data.aretai[c.arete] ?? 3) + (c.base ?? 0) + (r.tries ?? 0) + (c.ex ? G.ex(c.ex) : 0) + G.boon(god) - wk()));
       const rolls = c.bouts ? [d12(), d12(), d12()] : [d12()], wins = rolls.filter((x) => x <= need).length, ok = c.bouts ? wins >= 2 : wins === 1;
       if (c.ex) G.practice(c.ex, 3);
       const words = c.bouts ? `${c.arete} d12 ${rolls.join(", ")}, needed ${need} or under for each: ${wins} of 3` : `${c.arete} d12 ${rolls[0]}, needed ${need} or under`;
@@ -8884,7 +8970,7 @@ abstract class PlayScene extends Phaser.Scene {
     for (const god of CHAMP_ORDER) {
       const k = this.champNow(god); if (!k || !k.open || k.st.at !== "talk") continue;
       const at = k.st.who === "house" ? String(k.r.vars.hId) : k.st.who;
-      if (at === who) opts.push({ label: kitFill(k.st.label, k.r.vars), fn: () => this.champTry(god, again) });
+      if (at === who) opts.push(...this.champOpts(god, kitFill(k.st.label, k.r.vars), again));
     }
   }
   /** What a champion step is about, here: a person, a thing, a beast to kill. */
@@ -8950,7 +9036,12 @@ abstract class PlayScene extends Phaser.Scene {
         return "";
       }
       return kitFill(T.st.label, T.r.vars);
-    }, act: () => { TALKING.name = god; sc.champTry(god, (t) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }])); } });
+    }, act: () => {
+      TALKING.name = god; const show = (t: string) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }]);
+      const now = sc.champNow(god);
+      if (now?.st.check?.alt && now.open) u.showTalk(now.trial.title, `${poss(god)} champion`, "There's more than one way to go about it.", sc.champOpts(god, kitFill(now.st.label, now.r.vars), show)); // (two ways through: choose)
+      else sc.champTry(god, show);
+    } });
     if (st.arrive) this.time.delayedCall(800, () => { if (live()) G.say(kitFill(st.arrive!, V)); });
   }
   /** A champion's deed changes a place for good: the picture becomes `tex` now, and on every visit (ScreenRec.champProps).
@@ -9011,7 +9102,7 @@ abstract class PlayScene extends Phaser.Scene {
       const u = ui(this), back = (t: string) => u.showTalk(k.trial.title, `${poss(god)} champion`, t, [{ label: "Back", fn: () => u.closeTalk() }]);
       TALKING.name = `King ${s.king}`;
       u.showTalk(`King ${s.king}`, `wanax of ${s.name}`, k.st.arrive ? kitFill(k.st.arrive, k.r.vars) : `The king receives you, for ${poss(god)} sake.`, [
-        { label: kitFill(k.st.label, k.r.vars), fn: () => this.champTry(god, back) },
+        ...this.champOpts(god, kitFill(k.st.label, k.r.vars), back),
         { label: "Speak with the king", fn: () => { this.champHallSkip = true; (this as unknown as WildScene).kingTalk(s); } },
       ]);
       return true;
@@ -10263,7 +10354,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { SNEAK, kratosBlowT: kratosBlow, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -14700,9 +14791,11 @@ class WildScene extends PlayScene {
     if (this.rec.lmCache === sk) { G.say("You've already been through it this season. Come back when the season turns."); return; }
     const b = labor(EFFORT.pull, 2, "Oikos"); if (b === null) return;
     this.rec.lmCache = sk; this.gesture("look"); G.note("landmark");
-    const got = d.cache!.items.filter(() => Math.random() < 0.75).map(([id, n]) => give(id, n));
+    const eye = cacheEye(); // (Dec 27, George) Ourania's eye: everything there is found, and something more besides
+    const got = d.cache!.items.filter(() => eye.ok || Math.random() < 0.75).map(([id, n]) => give(id, n));
     if (!got.length) got.push(give(d.cache!.items[0][0], d.cache!.items[0][1]));
-    G.say(`${d.cache!.text} ${got.join(", ")}.${b}`);
+    if (eye.ok) got.push(give(pick(["OldCoin", "OldCoin", "Amber", "Fibula", "Arrowhead", "Figurine"]), 1));
+    G.say(`${d.cache!.text} ${got.join(", ")}.${eye.ok ? ` (Your eye for it found more: Ourania d12 ${eye.roll}, needed 1–${eye.need})` : ""}${b}`);
     this.lmDangers("search");
   }
   /** From the heights you can see what lies around: the lands you will meet are fixed by what you saw. */
@@ -14746,12 +14839,12 @@ class WildScene extends PlayScene {
     const rec = this.rec, name = this.lm?.name.toLowerCase() ?? "place", god = this.lm?.def.god;
     if (rec.lmScry === G.dayNumber) return;
     rec.lmScry = G.dayNumber;
-    const roll = d12(), need = (G.data.aretai.Pneuma ?? 3) + 2 + G.ex("divination") + G.boon(god ?? "Apollo"); G.practice("divination", 2);
-    if (roll > need) { G.say(`You look into the ${name} a long while. Nothing comes. (Pneuma d12 ${roll}, needed 1–${need})`); return; }
+    const roll = d12(), need = (G.data.aretai.Ourania ?? 3) + 2 + G.ex("divination") /* (Dec 27: divination by the sky and the far sight: Ourania) */ + G.boon(god ?? "Apollo"); G.practice("divination", 2);
+    if (roll > need) { G.say(`You look into the ${name} a long while. Nothing comes. (Ourania d12 ${roll}, needed 1–${need})`); return; }
     const land = terrain(this.rec.terrain).name, unknown = Object.values(LORE).filter((l) => l.found?.includes(land) && G.lore(l.id) < 1);
     const l = unknown[Math.floor(Math.random() * unknown.length)];
     if (l) loreTo(l.id, 1);
-    G.say(`You look into the ${name}, and see tomorrow: ${tomorrowWords()}.${l ? ` And something of this land: ${l.name.toLowerCase()} (Basics; K to read).` : ""} (Pneuma d12 ${roll}, needed 1–${need})`);
+    G.say(`You look into the ${name}, and see tomorrow: ${tomorrowWords()}.${l ? ` And something of this land: ${l.name.toLowerCase()} (Basics; K to read).` : ""} (Ourania d12 ${roll}, needed 1–${need})`);
   }
   digWater() {
     if (G.data.jarWater >= jarCap()) { G.say("Your jar is already full."); return; }

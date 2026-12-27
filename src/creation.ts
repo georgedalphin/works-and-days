@@ -133,14 +133,14 @@ export const ARETAI_PLAIN: Record<string, string> = {
   Kardia: "The hunter's heart: foraging, tracking, dressing a kill, a way with animals, holding your breath. (Earth)",
   Oikos: "The household: farming, clearing land, cooking, the farm's daily work. (Earth)",
   Techne: "Skilled hands: making things at the workbench, kiln and forge, and how much stuff it takes (twice as much at 2 as at 6). (Earth)",
-  Metis: "Cunning: fishing and the sea, creeping unseen, slipping out of trouble. (Water)",
+  Metis: "Cunning: fishing and the sea, creeping unseen, slipping out of trouble; struck from the crouch, a blow or shot may kill outright or leave a foe rigid. (Water)",
   Gnosis: "Knowing: studying the plants, beasts and signs of the world, and binding wounds. (Water)",
   Logos: "Reason and speech: persuading, bargaining, learning from what people say. (Water)",
-  Ourania: "The heavens and the far-seeing eye: a steady aim with the bow, reading tomorrow's sky, spotting creatures hidden in brush and behind trees. (Air)",
-  Pneuma: "Spirit: wine, music and song, rites and festivals, the wonders bound into things. (Air)",
+  Ourania: "The heavens and the far-seeing eye: the aim of everything you shoot or throw, reading tomorrow's sky and noticing omens, scrying at sacred places, spotting creatures hidden in brush and behind trees, and the eye for what's worth taking from a cache. (Air)",
+  Pneuma: "Spirit: wine, music and song, rites and festivals, the dead, and binding wonders into things. (Air)",
   Aiolos: "The wind: how fast you walk and run (slow at 1, quick at 6 and up), walking the wild lighter, outrunning pursuit, sailing. (Air)",
-  Thymos: "Courage: fighting beasts and brigands, and standing your ground. (Fire)",
-  Kratos: "Strength: heavy labor, chopping, digging, quarrying. (Fire)",
+  Thymos: "Courage: landing your blows in a fight, facing down beasts and brigands, and standing your ground. (Fire)",
+  Kratos: "Strength: heavy labor, chopping, digging, quarrying; the weight behind your blows (high, a crushing or hurling blow now and then; low, a soft one). (Fire)",
 };
 export const ESSENCE_PLAIN = "Every kind of work spends one of four Essences, which refill as you rest: Earth (farm and craft), Water (mind and cunning), Air (spirit and the road) and Fire (strength and fighting). Your Aretai set how deep each one runs.";
 /** A few words on each upbringing and training, for the guide. */

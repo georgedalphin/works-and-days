@@ -4,7 +4,7 @@
  * Signs are Hesiod's farmer's calendar: the world telling you what time of year it is.
  * Known at Basics (study one with Q while it is happening), a sign gives a small help for a few days. Ignoring one costs nothing.
  *
- * Omens are the gods speaking. Pneuma decides whether you notice one; Gnosis (and your study of augury) whether you read it rightly.
+ * Omens are the gods speaking. Ourania decides whether you notice one; Gnosis (and your study of augury) whether you read it rightly.
  * The omen's effect is real either way: a misread only misleads you.
  *
  * Finds reward attention: lost things in the furrow, rarities in the stone, glints in the wild.

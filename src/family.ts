@@ -130,7 +130,7 @@ export const CHORES: ChoreDef[] = [
   { id: "m_study", title: "Learning", stages: [3], from: "master", train: ["Scrolls", "Nature"], ask: "Go and learn three things you didn't know: plants, beasts, the signs.",
     how: "Point at anything and press Q to study it.", deed: { note: "study", n: 3, what: "things studied" } },
   { id: "m_omen", title: "The signs", stages: [3], from: "master", train: ["Nature", "Temple"], ask: "Watch the birds and the sky, and bring me an omen.",
-    how: "Omens show themselves outdoors now and then: a bird, a sound, a flash. Your Pneuma notices them.", deed: { note: "omen", n: 1, what: "omens seen" } },
+    how: "Omens show themselves outdoors now and then: a bird, a sound, a flash. Your Ourania notices them.", deed: { note: "omen", n: 1, what: "omens seen" } },
   { id: "m_offer", title: "The god's due", stages: [3], from: "master", train: ["Temple"], ask: "Two offerings today, at any altar, and a prayer.",
     how: "Hold food or flowers and press E at an altar.", deed: { note: "offer", n: 2, what: "offerings made" } },
   { id: "m_song", title: "Practice", stages: [3], from: "master", train: ["Acting"], ask: "Sing something for the guests tonight. Practice first.",

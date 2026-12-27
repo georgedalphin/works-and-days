@@ -16,6 +16,8 @@ import { ITEMS } from "./data";
 export type KitWhen = "day" | "night" | "dawn" | "dusk" | "noon";
 export interface KitCheck {
   arete: string; ex?: string; base?: number;
+  /** (Dec 27, George: trials should sometimes have Metis options) Another way through, by another Arete: its own option, label and roll. */
+  alt?: { arete: string; label: string; ex?: string; fail?: string };
   /** Three bouts: two of three must come up. */
   bouts?: boolean;
   fail: string; fatigue?: number;

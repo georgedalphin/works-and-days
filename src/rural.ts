@@ -128,7 +128,7 @@ ARTS.panic = {
   checks: [
     { aretai: "Thymos", label: "Channel the terror without falling to it", cr: 13 },
     { aretai: "Aiolos", label: "The wild, chaotic rush", cr: 12 },
-    { aretai: "Pneuma", label: "Pan's own nature", cr: 11 },
+    { aretai: "Gnosis", label: "Pan's own nature", cr: 11 },
   ],
   components: [
     { item: "@pipes", label: "Pan's pipes carried, in respect", keep: true },
@@ -154,7 +154,7 @@ ARTS.solar = {
   checks: [
     { aretai: "Ourania", label: "The sun's watch over the world", cr: 13 },
     { aretai: "Logos", label: "Frame the question clearly", cr: 12 },
-    { aretai: "Pneuma", label: "Speak to the Titan", cr: 11 },
+    { aretai: "Logos", label: "Speak to the Titan", cr: 11 },
   ],
   components: [
     { item: ["GoldDust", "OldCoin", "HeliadTear"], label: "Gold or precious metal offered to the sun" },

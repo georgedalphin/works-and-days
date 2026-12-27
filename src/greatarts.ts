@@ -117,7 +117,7 @@ ARTS.beastspeech = {
   requirement: "Close to a creature that isn't frightened of you or coming at you, with patience: a request, never a command.",
   cost: { Pathos: 2 },
   checks: [
-    { aretai: "Pneuma", label: "Spiritual empathy with the animal", cr: 13 },
+    { aretai: "Kardia", label: "Feel what the animal feels", cr: 13 },
     { aretai: "Gnosis", label: "Knowledge of how it lives", cr: 12 },
     { aretai: "Oikos", label: "Kinship with the natural world", cr: 11 },
   ],

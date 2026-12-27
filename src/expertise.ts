@@ -69,11 +69,11 @@ export const EXPERTISES: ExpDef[] = [
   // Pneuma
   E("music", "Music", "Pneuma", "Songs come together more surely; you catch a heard tune more easily.", "playing and singing songs"),
   E("ritual", "Ritual", "Pneuma", "The Arts: every check of a rite.", "performing rites"),
-  E("divination", "Divination", "Pneuma", "Scrying, reading signs and omens, gazing into sacred places.", "scrying and studying signs"),
+  E("divination", "Divination", "Ourania", "Scrying, reading signs and omens, gazing into sacred places.", "scrying and studying signs"),
   E("soulsense", "Soul Sense", "Pneuma", "Facing the dead and the night-walkers; speaking with shades.", "meeting the dead"),
   // Aiolos
   E("sprint", "Sprint", "Aiolos", "Dashing is faster and cheaper; races.", "dashing"),
-  E("throw", "Throw", "Aiolos", "Spears and javelins fly truer.", "throwing spears and javelins"),
+  E("throw", "Throw", "Ourania", "Spears and javelins fly truer.", "throwing spears and javelins"),
   E("dance", "Dance", "Aiolos", "Revels, carouses and festival dances.", "dancing"),
   // Thymos
   E("spear", "Spear Combat", "Thymos", "Your thrusts land more often.", "fighting with the spear"),
