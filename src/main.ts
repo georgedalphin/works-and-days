@@ -454,6 +454,9 @@ function islesUntold(fx: number, fy: number): { id: string; x: number; y: number
   for (let y = fy - IS_NEAR; y <= fy + IS_NEAR; y++) for (let x = fx - IS_NEAR; x <= fx + IS_NEAR; x++) { const n = isleAt(seed, x, y); if (n && !n.name) add(n, false); }
   return [...out.values()].sort((a, b) => a.d - b.d);
 }
+/** How many islands merfolk will tell you of: none if Poseidon is against you, one, or three if he favors you well (MER_ISLES_FAVOR). */
+const MER_ISLES_FAVOR = 4;
+function merIsleCount() { const f = G.favor("Poseidon"); return f < 0 ? 0 : f >= MER_ISLES_FAVOR ? 3 : 1; }
 /** Tell of up to n islands from (fx, fy): the nearest, or (far) a named one first. They go on your map. Returns them in words, or "". */
 function tellIsles(fx: number, fy: number, n: number, far = false): string {
   const all = islesUntold(fx, fy); if (!all.length) return "";
@@ -9978,13 +9981,13 @@ abstract class PlayScene extends Phaser.Scene {
   merDive(words?: string) {
     const M = this.mer; if (!M || this.merLeaving) return; this.merLeaving = true;
     if (words) G.say(words);
-    this.splash(M.x, M.y); this.tweens.add({ targets: M.img, alpha: 0, y: M.y + 6, duration: 900, onComplete: () => { M.img.destroy(); this.mer = undefined; this.merLeaving = false; } });
+    this.splash(M.x, M.y); this.tweens.add({ targets: M.img, alpha: 0, y: M.y + 6, duration: 900, onComplete: () => { M.img.destroy(); if (this.mer === M) { this.mer = undefined; this.merLeaving = false; } } });
   }
   /** Talking with one of the merfolk: wine, a song, a question about the sea; or a hand laid on them, which is a mistake. */
   merTalk(said?: string) {
     const M = this.mer; if (!M) return;
     const u = ui(this), who = M.male ? "A merman" : "A mermaid", he = M.male ? "he" : "she", him = M.male ? "him" : "her", his = M.male ? "his" : "her", He = M.male ? "He" : "She";
-    const end = (t: string) => { M.talked = true; u.showTalk(who, "one of Triton's children", t, []); this.time.delayedCall(400, () => this.merDive()); };
+    const end = (t: string) => { M.talked = true; u.showTalk(who, "one of Triton's children", t, []); this.time.delayedCall(400, () => { if (this.mer === M) this.merDive(); }); };
     const opts: { label: string; fn: () => void }[] = [];
     if (G.count("Wine") > 0) opts.push({ label: "Pour out some wine for them", fn: () => {
       G.removeItem("Wine", 1); G.addFavor("Poseidon", 1); const two = Math.random() < 0.3; G.addOrDrop("Pearl", two ? 2 : 1); G.learnTo("triton", 2);
@@ -9996,8 +9999,10 @@ abstract class PlayScene extends Phaser.Scene {
       else end(`You sing, and ${he} winces, and laughs, and goes under in a flick of tail. (Pneuma d12 ${roll}, needed 1–${need})`);
     } });
     opts.push({ label: "Ask where the islands lie", fn: () => {
-      const told = tellIsles(G.data.wx, G.data.wy, 3, true); G.learnTo("triton", 2);
-      end(told ? `${He} laughs at the question, as if you'd asked where the sky is. But ${he} answers, pointing with a webbed hand, one way and another: "${cap1(told)}." Then ${he} looks at you sidelong. "Don't tell the fishermen." (On your map, M.)` : `"You've found them all, or been told them all. The rest are ours." ${He} grins, and is gone.`);
+      G.learnTo("triton", 2);
+      const n = merIsleCount(); if (!n) { end(`${He} looks at you a long moment, and ${his} face closes. "Poseidon has no love for you. Why should we?" ${He} is gone in a flick of tail.`); return; }
+      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1);
+      end(told ? (n > 1 ? `${He} laughs at the question, as if you'd asked where the sky is. But ${he} answers, pointing with a webbed hand, one way and another: "${cap1(told)}." Then ${he} looks at you sidelong. "Don't tell the fishermen." (On your map, M.)` : `${He} considers you, and then points, just once. "${cap1(told)}. That one you may have." (On your map, M.)`) : `"You've found them all, or been told them all. The rest are ours." ${He} grins, and is gone.`);
     } });
     opts.push({ label: "Ask what the sea has to say", fn: () => {
       G.learnTo("triton", 2);
@@ -16403,10 +16408,12 @@ class WildScene extends PlayScene {
     if (hs && !G.data.songs.includes(hs)) opts.push({ label: "Ask them for a song", fn: () => u.showTalk(kind.title, names, `They look at each other, then the eldest begins, and the others join in. It's an old song of their trade, and they sing it until you can sing it with them.\n\n${u.learnSong(melody(hs))}`, [{ label: "Back", fn: again }]) });
     if (hut.special !== today) opts.push({ label: kind.special, fn: () => { hut.special = today; this.hutSpecial(kind, names, again); } });
     // (Dec 27, George) Fisher folk know the sea: where the islands lie, out past the headland.
+    // One island a family: the one they know, the nearest (George, Dec 27). Asked again, they've nothing more.
     const hi = hut as { isles?: number };
-    if (kind.id === "fisher" && hi.isles !== today) opts.push({ label: "Ask about the islands out at sea", fn: () => {
-      hi.isles = today; const told = tellIsles(G.data.wx, G.data.wy, 2);
-      u.showTalk(kind.title, names, told ? `The old one squints out at the water as if the islands were in plain sight. "Out there? ${cap1(told)}. Row steady, keep the sun on the right shoulder in the morning, and you'll raise them." (On your map, M.)` : `"We've told you all we know of the sea, friend. The rest is past where our boats go."`, [{ label: "Back", fn: again }]);
+    if (kind.id === "fisher") opts.push({ label: "Ask about the islands out at sea", fn: () => {
+      if (hi.isles !== undefined) { u.showTalk(kind.title, names, `"We've told you the one we know, friend. The rest are past where our boats go. Ask the sea-people, if they'll talk to you."`, [{ label: "Back", fn: again }]); return; }
+      hi.isles = today; const told = tellIsles(G.data.wx, G.data.wy, 1);
+      u.showTalk(kind.title, names, told ? `The old one squints out at the water as if it were in plain sight. "Out there? ${cap1(told)}. We put in there when the weather turns. Row steady, and you'll raise it." (On your map, M.)` : `"There's nothing out there we know that you don't, friend."`, [{ label: "Back", fn: again }]);
     } });
     for (const [id, price] of kind.goods) if (G.data.silver >= price) opts.push({ label: `Buy ${ITEMS[id].name.toLowerCase()} (${price} silver)`, fn: () => { G.data.silver -= price; give(id, 1); again(); } });
     if (BUYERS[`hut:${kind.id}`]) opts.push({ label: "Offer them something you're carrying", fn: () => u.openTrader(`hut:${kind.id}`, names.split(/[,·]/)[0].trim() || kind.title, kind.title.toLowerCase(), `"Let's see it, then. Out here, we take what's useful to us, and pay what it's worth to us."`) });
@@ -18464,8 +18471,10 @@ class WildScene extends PlayScene {
       else { const [it, n] = NYMPH_GIFTS[Math.floor(Math.random() * NYMPH_GIFTS.length)]; end(`She takes it with a small, grave smile, and when she has gone there is something where she stood. (${give(it, n)}; ${favorNow(m.god, v)})`); }
     } });
     if (m.kind === "merfolk" && m.id !== "netted" && !fm.islesAsked) opts.push({ label: "Ask where the islands lie", fn: () => { // (Dec 27, George)
-      fm.islesAsked = true; const told = tellIsles(G.data.wx, G.data.wy, 3, true);
-      again(told ? `${fm.name} points out to sea with a dripping arm, one way and then another. "${cap1(told)}. You'll know them when you see them." (On your map, M.)` : `"You know as much as we do now," ${fm.name} says, "or nearly."`);
+      fm.islesAsked = true; const n = merIsleCount();
+      if (!n) { again(`${fm.name} looks at you coldly. "The Earth-shaker is angry with you. We don't help those he's angry with."`); return; }
+      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1);
+      again(told ? (n > 1 ? `${fm.name} points out to sea with a dripping arm, one way and then another. "${cap1(told)}. You'll know them when you see them." (On your map, M.)` : `${fm.name} points, once. "${cap1(told)}. That's all you get." (On your map, M.)`) : `"You know as much as we do now," ${fm.name} says, "or nearly."`);
     } });
     switch (m.id) {
       case "dryad":
