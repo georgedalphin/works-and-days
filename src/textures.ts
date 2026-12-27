@@ -362,7 +362,7 @@ export function makeTextures(scene: Phaser.Scene) {
   makeGlowTexture(scene);
   makeAmbientTextures(scene);
   makeOmenTextures(scene);
-  makeTiresiasTextures(scene);
+  makeTiresiasTextures(scene); makeSeaTextures(scene);
   makeFenceTextures(scene);
   makeHomeTextures(scene);
   makeFineTextures(scene);
@@ -3601,4 +3601,47 @@ export function makeLionGateTexture(scene: Phaser.Scene) {
     for (let y = 0; y < 14; y++) { const half = Math.round(((y + 1) / 14) * 22); px(c, 36 - half, y, half * 2, 1, "#a49a86"); }
     for (const [x, y, w] of [[30, 4, 8], [24, 8, 9], [36, 9, 10], [20, 12, 12], [34, 12, 14]]) px(c, x, y, w, 1, SDD); // the stones that fill it
   });
+}
+
+/**
+ * (Dec 27, George: the open sea) A whale's shadow under the water, its breach, its flukes going down, its spout; and
+ * the merfolk, a woman and a man of the Tritons' kind, from the waist up above the waves (two frames, 16×20 each).
+ */
+export function makeSeaTextures(scene: Phaser.Scene) {
+  canvasTex(scene, "whaleShadow", 48, 18, (c) => {
+    for (let y = 0; y < 18; y++) { const t = (y - 8.5) / 9, hw = Math.round(19 * Math.sqrt(Math.max(0, 1 - t * t))); if (hw > 0) px(c, 26 - hw, y, hw * 2, 1, "rgba(16,34,52,0.55)"); }
+    px(c, 0, 5, 6, 2, "rgba(16,34,52,0.5)"); px(c, 0, 11, 6, 2, "rgba(16,34,52,0.5)"); px(c, 4, 7, 4, 4, "rgba(16,34,52,0.55)"); /* the flukes */
+    px(c, 30, 3, 5, 1, "rgba(16,34,52,0.4)"); px(c, 30, 14, 5, 1, "rgba(16,34,52,0.4)"); /* the long fins */
+  });
+  canvasTex(scene, "whaleBreach", 28, 40, (c) => {
+    const B = "#3c4a58", D = "#2a343e", P = "#c8ccd0", Wt = "#eef6fa";
+    px(c, 10, 2, 8, 2, B); px(c, 9, 4, 10, 2, B); px(c, 8, 6, 12, 28, B); px(c, 8, 6, 1, 28, D); px(c, 19, 6, 1, 28, D);
+    for (let y = 8; y < 26; y += 2) px(c, 11, y, 6, 1, P); /* the grooves of the throat */
+    px(c, 10, 9, 1, 1, "#101418"); px(c, 17, 9, 1, 1, "#101418");
+    for (let i = 0; i < 7; i++) { px(c, 7 - i, 14 + i * 2, 2, 2, P); px(c, 19 + i, 14 + i * 2, 2, 2, P); } /* the long white fins */
+    px(c, 0, 34, 28, 2, Wt); px(c, 2, 36, 6, 2, Wt); px(c, 11, 36, 7, 2, Wt); px(c, 21, 36, 5, 2, Wt); px(c, 4, 31, 3, 3, Wt); px(c, 21, 30, 3, 4, Wt); px(c, 13, 38, 3, 2, Wt);
+  });
+  canvasTex(scene, "whaleFluke", 24, 12, (c) => {
+    const B = "#3c4a58", P = "#c8ccd0";
+    px(c, 10, 4, 4, 6, B); px(c, 2, 1, 8, 3, B); px(c, 14, 1, 8, 3, B); px(c, 0, 0, 3, 2, B); px(c, 21, 0, 3, 2, B); px(c, 4, 3, 5, 1, P); px(c, 15, 3, 5, 1, P);
+    px(c, 3, 10, 18, 2, "#eef6fa"); px(c, 8, 9, 2, 1, "#eef6fa"); px(c, 14, 9, 2, 1, "#eef6fa");
+  });
+  canvasTex(scene, "whaleSpout", 10, 18, (c) => {
+    const Wt = "rgba(238,246,250,0.85)";
+    px(c, 4, 4, 2, 13, Wt); px(c, 2, 2, 2, 4, Wt); px(c, 6, 2, 2, 4, Wt); px(c, 0, 0, 3, 2, Wt); px(c, 7, 0, 3, 2, Wt); px(c, 3, 1, 4, 2, Wt);
+  });
+  const t = canvasTex(scene, "seafolk", 32, 20, (c) => {
+    const Wv = "rgba(220,240,250,0.8)", sea = "rgba(40,90,120,0.35)";
+    for (const [o, f] of [[0, 0], [16, 1]] as [number, number][]) {
+      const skin = f ? "#b8946a" : "#d8b898", hair = f ? "#2a5a48" : "#3a7a64", tail = f ? "#2e6a78" : "#3a8a6a", tl = f ? "#4a8a98" : "#5aaa86";
+      px(c, o + 11, 6, 4, 2, tail); px(c, o + 12, 8, 2, 5, tail); px(c, o + 10, 5, 2, 1, tl); px(c, o + 14, 5, 2, 1, tl); /* the tail fin, flicked up behind */
+      px(c, o + 5, 7, 6, 8, skin); px(c, o + 5, 13, 6, 2, tail); px(c, o + 6, 13, 1, 1, tl); px(c, o + 9, 14, 1, 1, tl);
+      px(c, o + 6, 2, 4, 4, skin); px(c, o + 7, 4, 1, 1, "#1a2a2a"); px(c, o + 9, 4, 1, 1, "#1a2a2a");
+      if (f) { px(c, o + 6, 1, 4, 2, hair); px(c, o + 5, 2, 1, 3, hair); px(c, o + 6, 5, 4, 2, hair); px(c, o + 2, 3, 1, 12, "#c8a040"); px(c, o + 1, 2, 3, 1, "#c8a040"); } /* beard; a trident */
+      else { px(c, o + 5, 1, 6, 2, hair); px(c, o + 4, 2, 2, 9, hair); px(c, o + 10, 2, 2, 7, hair); px(c, o + 6, 9, 4, 1, "#e8e0d0"); } /* long hair; a string of shells */
+      px(c, o + 3, 8, 2, 4, skin); px(c, o + 11, 8, 2, 4, skin); /* arms */
+      px(c, o + 0, 15, 16, 5, sea); px(c, o + 1, 15, 5, 1, Wv); px(c, o + 9, 15, 6, 1, Wv); px(c, o + 4, 16, 8, 1, Wv);
+    }
+  });
+  t.add(0, 0, 0, 0, 16, 20); t.add(1, 0, 16, 0, 16, 20);
 }

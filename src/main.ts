@@ -1495,6 +1495,8 @@ function kratosBlow(glance: boolean): "crush" | "hurl" | "weak" | null {
   return null;
 }
 /** Foes that are one of a kind (a Metis strike from the crouch leaves them rigid, never dead). */
+/** Within this of where a breaching whale comes down, your boat goes over (PlayScene.whaleCrash). */
+const WHALE_FLIP = 34;
 const UNIQUE_FOES = new Set(["minotaur", "cyclops", "gorgon", "sphinx", "nemean", "hydra", "hydrahead", "chimaera", "ladon", "cerberus", "talos", "antaeus", "geryon"]);
 const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
 /**
@@ -1796,6 +1798,7 @@ abstract class PlayScene extends Phaser.Scene {
 
   makePlayer(x: number, y: number) {
     this.watch = null; // (scenes are reused: no crowd carried over from the last screen)
+    this.whale = undefined; this.mer = undefined; this.whaleT = 20; this.merT = 30; // (the sea's creatures belong to the screen they were seen on)
     this.pleaWaits.clear(); // (a new screen: the shades waiting here come again)
     this.fallsShown = false; // (and the skulls where you fell here are laid again)
     this.brokenTicks.clear(); // (a new screen: everything gets a fresh chance)
@@ -2665,7 +2668,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
-    else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : "Get in the boat"; }, act: () => sc.boardBoat(o) };
+    else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? "Right the boat (Kratos)" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : sc.boardBoat(o)) };
     else if (p.id === "Campfire") {
       o.t = { ...o.t, get label() { return campLit(p) ? `The campfire (about ${Math.max(1, Math.round(p.fuel! - G.absHour))} h of fuel)` : "The campfire (cold)"; }, act: () => sc.campfireMenu(p) };
       const glow = this.add.image(cx, by - 6, "focusGlow").setDepth(by - 1).setTint(0xffa040).setAlpha(0.5).setScale(2.2).setBlendMode(Phaser.BlendModes.ADD);
@@ -6354,6 +6357,15 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setCrop(new Phaser.Geom.Rectangle(0, 0, 16, 11));
     b.img?.setPosition(this.player.x, this.player.y + 12).setDepth(this.player.y + 1).setFlipX(this.facing === 1);
   }
+  /** Heave an overturned boat back over, in the water: a Kratos check (or it takes longer and more out of you); then in. */
+  rightBoat(o: { p: Placed; img?: Phaser.GameObjects.Image }) {
+    const b = labor(EFFORT.boulder, 3, "Kratos"); if (b === null) return;
+    const need = Math.max(2, Math.min(11, (G.data.aretai.Kratos ?? 3) + 3 + G.ex("swimming") - wk())), roll = d12();
+    if (roll > need && !(globalThis as { RIGHT_SURE?: boolean }).RIGHT_SURE) { G.addFatigue(4); G.say(`You get your hands on the keel and heave, and the boat rolls, and rolls back. Again. (Kratos d12 ${roll}, needed 1–${need})`); return; }
+    o.p.capsized = false; o.img?.setFlipY(false).clearTint();
+    G.say(`You heave on the keel, and over it comes, half full of sea. You bail it out with your hands and drag yourself in. (Kratos d12 ${roll}, needed 1–${need})`);
+    this.boardBoat(o, true);
+  }
   boardBoat(o: { p: Placed; img?: Phaser.GameObjects.Image }, quiet = false) {
     if (this.boat) return;
     if (!quiet) this.leaveForBoat();
@@ -9699,8 +9711,13 @@ abstract class PlayScene extends Phaser.Scene {
   peacockShown = new Map<Animal, number>(); peacockFans = new Map<Animal, Phaser.GameObjects.Image>();
   /** When each flock of crows last gave an omen (scene ms). */
   crowOmenAt = new Map<Animal, { at: number; side: number }>();
-  /** Dolphins running beside the boat: their place beside you, their time left, their next leap. */
-  dolphins = new Map<Animal, { slot: [number, number]; life: number; leapT: number; up: number; away: number }>();
+  /**
+   * Dolphins with the boat (Dec 27, George: they swam fixed beside you, as if tethered). Each ranges round the boat on
+   * its own: its bearing from the boat (ang), which way and how fast it swings round (angV), how far out it runs (rad,
+   * swelling and shrinking with ph), its time left, its next leap and how far through one it is (up), the way it
+   * goes when it leaves, and whether it is running under the surface just now (under).
+   */
+  dolphins = new Map<Animal, { ang: number; angV: number; rad: number; ph: number; life: number; leapT: number; up: number; away: number; under: number; turnT: number }>();
   dolphinT = 6; dolphinsWith = false;
   /**
    * Each frame: crows learn to make omens; an owl goes to roost when the sun is well up; a peacock spreads its tail
@@ -9736,6 +9753,8 @@ abstract class PlayScene extends Phaser.Scene {
     }
     this.dolphinsWith = running && !!this.boat;
     if (this.boat) this.maybeDolphins(dt);
+    if (this.boat || this.whale) this.whaleTick(dt); // (Dec 27: the open sea)
+    if (this.boat || this.mer) this.merTick(dt);
   }
 
   /** Crows go up before you: where they fly is Apollo's omen (once a day, the day's omen if none has come yet). Tests: window.CROW_OMEN. */
@@ -9789,31 +9808,215 @@ abstract class PlayScene extends Phaser.Scene {
     if (deep < 90 || Math.random() >= ((globalThis as { DOLPHIN_PCT?: number }).DOLPHIN_PCT ?? 0.2)) return; // (open water only: not a river)
     const side = Math.random() < 0.5 ? -1 : 1, n = 2 + Math.floor(Math.random() * 3), deepAt = (x: number, y: number) => this.depthAt(x, y) === 2;
     for (let i = 0; i < n; i++) {
-      const slot: [number, number] = [side * (26 + i * 14), (i - n / 2) * 14], x = p.x + slot[0] * 3, y = p.y + slot[1] * 2;
-      const a = new Animal(this, "dolphin", deepAt(x, y) ? x : p.x + slot[0], deepAt(x, y) ? y : p.y + slot[1], new Phaser.Geom.Rectangle(p.x - 200, p.y - 200, 400, 400), deepAt);
+      // They come up from one side, spread out, each on its own course round the boat.
+      const ang = (side < 0 ? Math.PI : 0) + (i - n / 2) * 0.5, rad = 46 + Math.random() * 40, x = p.x + Math.cos(ang) * rad * 1.6, y = p.y + Math.sin(ang) * rad;
+      const a = new Animal(this, "dolphin", deepAt(x, y) ? x : p.x + Math.cos(ang) * 30, deepAt(x, y) ? y : p.y + Math.sin(ang) * 30, new Phaser.Geom.Rectangle(p.x - 200, p.y - 200, 400, 400), deepAt);
       a.state = "stalk"; a.appeased = true; a.rolled = true; a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 1, duration: 700 });
-      this.animals.push(a); this.dolphins.set(a, { slot, life: 26 + Math.random() * 16, leapT: 0.6 + i * 0.5 + Math.random(), up: 0, away: Math.random() * Math.PI * 2 });
+      this.animals.push(a);
+      this.dolphins.set(a, { ang, angV: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.7), rad, ph: Math.random() * 6, life: 26 + Math.random() * 16, leapT: 0.8 + i * 0.7 + Math.random() * 1.5, up: 0, away: Math.random() * Math.PI * 2, under: 0, turnT: 3 + Math.random() * 5 });
     }
     G.learnTo("dolphin", 1);
     const day = G.data.divine.day, today = G.dayNumber, fav = (day.dolphins ?? -99) <= today - 3; if (fav) { day.dolphins = today; G.addFavor("Poseidon", 1); }
     if (day.dolphinSaid !== today) { day.dolphinSaid = today; G.say(`Dolphins! ${n === 2 ? "Two" : n === 3 ? "Three" : "Four"} of them come up beside the boat, blowing and leaping, and run with you for the joy of it. While they keep you company, the oars pull easier.${fav ? " A good sign: Poseidon's sea is kind today." : ""}`); }
   }
-  /** One dolphin of a running pod: it keeps its place beside the boat, leaping now and then; when its time is up it turns away and goes under. */
+  /**
+   * One dolphin of a running pod. It swings round the boat on its own course, now wide, now close, sometimes cutting
+   * across your bow, now and then turning to swing the other way; it runs under for a while and comes up again; and it
+   * leaps clear in an arc (the picture rises off the water; where it is doesn't change). When its time is up it goes.
+   */
   dolphinTick(a: Animal, dt: number, d: number): boolean {
     const r = this.dolphins.get(a)!, s = a.sprite, p = this.player, v = (p.body as Phaser.Physics.Arcade.Body).velocity;
     r.life -= dt; a.state = "stalk";
     const leaving = r.life <= 0 || !this.boat;
-    const tx = leaving ? s.x + Math.cos(r.away) * 80 : p.x + r.slot[0] + v.x * 0.5, ty = leaving ? s.y + Math.sin(r.away) * 80 : p.y + r.slot[1] + v.y * 0.5;
-    const dx = tx - s.x, dy = ty - s.y, dd = Math.hypot(dx, dy) || 1, sp = leaving ? 70 : Math.min(140, dd * 2.4 + 10);
-    const nx = s.x + (dx / dd) * 10, ny = s.y + (dy / dd) * 10;
-    if (this.depthAt(nx, ny) === 2) s.setVelocity((dx / dd) * sp, (dy / dd) * sp); else { s.setVelocity(0, 0); r.away += 1.3; }
-    // A leap now and then: up out of the water, and down with a splash.
-    if (r.up > 0) { r.up -= dt; s.setFrame(1); if (r.up <= 0) { s.setFrame(0); this.splash(s.x, s.y + 5); } }
-    else { s.setFrame(0); if ((r.leapT -= dt) <= 0) { r.leapT = 1.6 + Math.random() * 2.6; r.up = 0.55; } }
+    r.ph += dt;
+    if ((r.turnT -= dt) <= 0) { r.turnT = 4 + Math.random() * 6; if (Math.random() < 0.45) r.angV = -r.angV; r.angV = Math.sign(r.angV) * (0.45 + Math.random() * 0.8); }
+    r.ang += r.angV * dt;
+    const rad = r.rad * (0.75 + 0.35 * Math.sin(r.ph * 0.9)) + 10 * Math.sin(r.ph * 2.3); // in and out
+    const lead = 0.7; // they run a little ahead of where the boat is going
+    const tx = leaving ? s.x + Math.cos(r.away) * 90 : p.x + Math.cos(r.ang) * rad * 1.5 + v.x * lead, ty = leaving ? s.y + Math.sin(r.away) * 90 : p.y + 4 + Math.sin(r.ang) * rad + v.y * lead;
+    const dx = tx - s.x, dy = ty - s.y, dd = Math.hypot(dx, dy) || 1, top = leaving ? 80 : 150, want = Math.min(top, dd * 2.2 + 25);
+    const body = s.body as Phaser.Physics.Arcade.Body, k = Math.min(1, dt * 3); // they swim: speed and heading change smoothly
+    let vx = body.velocity.x + ((dx / dd) * want - body.velocity.x) * k, vy = body.velocity.y + ((dy / dd) * want - body.velocity.y) * k;
+    if (this.depthAt(s.x + Math.sign(vx) * 10, s.y + Math.sign(vy) * 6) !== 2) { vx *= -0.3; vy *= -0.3; r.ang += Math.PI / 2 * Math.sign(r.angV); r.away += 1.3; } // shallows ahead: turn off
+    s.setVelocity(vx, vy);
+    if (Math.abs(vx) > 8) s.setFlipX(vx < 0);
+    // Under the surface for a while, now and then: a dim shape that comes up again.
+    if (r.up <= 0) {
+      if (r.under > 0) { r.under -= dt; if (r.under <= 0) this.splash(s.x, s.y + 4); }
+      else if (!leaving && Math.random() < dt / 9) r.under = 1.2 + Math.random() * 1.8;
+    }
+    const under = r.under > 0;
+    // A leap: up out of the water in an arc, and down with a splash (frame 1 in the air).
+    if (r.up > 0) {
+      r.up -= dt; const u = 1 - r.up / 0.8, h = Math.sin(Math.PI * Math.min(1, u)) * 13;
+      s.setFrame(1).setDisplayOrigin(s.width / 2, s.height / 2 + h);
+      if (r.up <= 0) { s.setFrame(0).setDisplayOrigin(s.width / 2, s.height / 2); this.splash(s.x, s.y + 5); }
+    } else {
+      s.setFrame(0);
+      if (!under && (r.leapT -= dt) <= 0) { r.leapT = 2 + Math.random() * 4; r.up = 0.8; this.splash(s.x, s.y + 5); }
+    }
+    if (!leaving || r.life >= -2.5) s.setAlpha(under ? 0.35 : 1);
     if (leaving && r.life < -2.5) { s.setAlpha(Math.max(0, 1 + (r.life + 2.5))); if (r.life < -3.5) { a.state = "gone"; a.stayGone = true; s.setVisible(false).setVelocity(0, 0); this.dolphins.delete(a); } }
-    return !leaving && d < 110;
+    return !leaving && d < 140;
   }
-  /** A little white splash on the water. */
+  // ---------------------------------------------------------------- the open sea (Dec 27, George)
+  /** Is it open sea round the boat (not a river or a little bay)? The same test the dolphins use. */
+  openSeaHere(): boolean {
+    const p = this.player; if (!this.boat || this.depthAt(p.x, p.y + 4) < 2) return false;
+    let deep = 0; for (let dy = -5; dy <= 5; dy++) for (let dx = -6; dx <= 6; dx++) if (this.depthAt(p.x + dx * TILE, p.y + dy * TILE) === 2) deep++;
+    return deep >= 90;
+  }
+  /**
+   * A whale: its shadow under the water, sliding past the boat on a slow course, blowing now and then. Near the boat
+   * it may come up: bubbles boil up in a ring (warn, 2 s), then it breaches clear of the sea and falls back. Within
+   * WHALE_FLIP px of where it comes down, your boat goes over (capsize); a little further and the wave rocks you.
+   * Then its flukes go up and it sounds, and is gone. Tests: window.WHALE_PCT, WHALE_NOW.
+   */
+  whale?: { sh: Phaser.GameObjects.Image; vx: number; vy: number; phase: "swim" | "warn" | "breach" | "dive"; t: number; bx: number; by: number; spoutT: number; life: number; up?: Phaser.GameObjects.Image; bubbleT: number };
+  whaleT = 20;
+  whaleTick(dt: number) {
+    const W0 = this.whale, p = this.player;
+    if (!W0) {
+      if ((this.whaleT -= dt) > 0) return; this.whaleT = 30;
+      const now = (globalThis as { WHALE_NOW?: boolean }).WHALE_NOW;
+      if (!now && (!this.openSeaHere() || Math.random() >= ((globalThis as { WHALE_PCT?: number }).WHALE_PCT ?? 0.1))) return;
+      if (!this.openSeaHere()) return;
+      const ang = Math.random() * Math.PI * 2, x = Phaser.Math.Clamp(p.x + Math.cos(ang) * 190, 30, WW * TILE - 30), y = Phaser.Math.Clamp(p.y + Math.sin(ang) * 150, 30, WH * TILE - 30);
+      const ax = p.x + (Math.random() - 0.5) * 70, ay = p.y + (Math.random() - 0.5) * 50, d = Math.hypot(ax - x, ay - y) || 1, sp = 20 + Math.random() * 8;
+      const sh = this.add.image(x, y, "whaleShadow").setDepth(1.5).setAlpha(0).setFlipX(ax < x);
+      this.tweens.add({ targets: sh, alpha: 1, duration: 1500 });
+      this.whale = { sh, vx: (ax - x) / d * sp, vy: (ay - y) / d * sp, phase: "swim", t: 0, bx: 0, by: 0, spoutT: 1.5, life: 30 + Math.random() * 15, bubbleT: 0 };
+      G.learnTo("whale", 1);
+      G.say(`Something vast slides under the water ${compassWord(x - p.x, y - p.y)} of you, darker than the deep: a whale. Give it room. When they come up, they come up all at once.`);
+      return;
+    }
+    const W = W0, s = W.sh; W.t += dt; W.life -= dt;
+    const d = Math.hypot(s.x - p.x, s.y - p.y);
+    if (W.phase === "swim") {
+      s.x += W.vx * dt; s.y += W.vy * dt;
+      if (this.depthAt(s.x + Math.sign(W.vx) * 20, s.y) !== 2) { W.vx = -W.vx; s.setFlipX(!s.flipX); }
+      if (this.depthAt(s.x, s.y + Math.sign(W.vy) * 10) !== 2) W.vy = -W.vy;
+      if ((W.spoutT -= dt) <= 0) { W.spoutT = 6 + Math.random() * 5; this.whaleSpout(s.x + (s.flipX ? -14 : 14), s.y - 4); }
+      // Near the boat it may come up; and before it leaves, it surely will.
+      const sure = (globalThis as { WHALE_BREACH?: boolean }).WHALE_BREACH;
+      if (this.boat && (sure || (d < 80 && Math.random() < dt / 4) || W.life < 6)) { W.phase = "warn"; W.t = 0; W.bx = s.x; W.by = s.y; G.say("The water by the shadow begins to boil: bubbles, rising in a ring. It's coming up!"); SOUND.creature("ketos", 0.5); }
+      else if (W.life <= 0 || s.x < -30 || s.x > WW * TILE + 30 || s.y < -30 || s.y > WH * TILE + 30) this.whaleGone();
+    } else if (W.phase === "warn") {
+      s.setScale(1 + W.t * 0.12).setAlpha(Math.min(1, 0.8 + W.t * 0.2));
+      if ((W.bubbleT -= dt) <= 0) { W.bubbleT = 0.12; const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 12; this.splash(W.bx + Math.cos(a) * r, W.by + Math.sin(a) * r * 0.6); }
+      if (W.t >= 2) { W.phase = "breach"; W.t = 0; s.setVisible(false); W.up = this.add.image(W.bx, W.by + 6, "whaleBreach").setOrigin(0.5, 1).setDepth(W.by + 30).setCrop(0, 0, 28, 0); SOUND.creature("ketos", 1); }
+    } else if (W.phase === "breach") {
+      // Out of the sea and up (only what's above the water shows), a moment hanging there, and down.
+      const up = W.up!, h = 40, rise = Math.min(1, W.t / 0.5), fall = W.t > 0.9 ? Math.min(1, (W.t - 0.9) / 0.35) : 0;
+      const shown = Math.round(h * rise * (1 - fall)); up.setCrop(0, 0, 28, shown).setY(W.by + 6 + (h - shown));
+      if (W.t >= 1.25 && up.visible) {
+        up.setVisible(false); this.whaleCrash(W.bx, W.by);
+        W.phase = "dive"; W.t = 0; up.destroy();
+        const fl = this.add.image(W.bx + 8, W.by, "whaleFluke").setOrigin(0.5, 1).setDepth(W.by + 20).setAlpha(0); W.up = fl;
+        this.tweens.add({ targets: fl, alpha: 1, duration: 500, yoyo: true, hold: 900, delay: 1500 });
+      }
+    } else if (W.phase === "dive") { if (W.t > 4.5) this.whaleGone(); }
+  }
+  /**
+   * Merfolk (rare): one of Triton's children comes up near the boat, far out on a calm open sea, at most once a day.
+   * It watches you, bobbing on the swell; speak to it, and be courteous. It goes down again after a while, or after
+   * you have talked. Tests: window.MER_PCT, MER_NOW.
+   */
+  mer?: { img: Phaser.GameObjects.Image; x: number; y: number; t: number; life: number; male: boolean; talked: boolean };
+  merT = 30;
+  merTick(dt: number) {
+    const M = this.mer, p = this.player, today = G.dayNumber, day = G.data.divine.day;
+    if (!M) {
+      if ((this.merT -= dt) > 0) return; this.merT = 30;
+      const now = (globalThis as { MER_NOW?: boolean }).MER_NOW;
+      if (!this.openSeaHere() || (!now && (day.mer === today || G.data.weather === "rain" || Math.random() >= ((globalThis as { MER_PCT?: number }).MER_PCT ?? 0.04)))) return;
+      let x = 0, y = 0, ok = false;
+      for (let i = 0; i < 20 && !ok; i++) { const a = Math.random() * Math.PI * 2; x = p.x + Math.cos(a) * 70; y = p.y + Math.sin(a) * 50; ok = this.depthAt(x, y) === 2 && x > 20 && y > 20 && x < WW * TILE - 20 && y < WH * TILE - 20; }
+      if (!ok) return;
+      day.mer = today;
+      const male = Math.random() < 0.5, img = this.add.image(x, y, "seafolk", male ? 1 : 0).setOrigin(0.5, 1).setDepth(y).setAlpha(0).setFlipX(p.x < x);
+      this.tweens.add({ targets: img, alpha: 1, duration: 900 }); this.splash(x, y);
+      const M2 = { img, x, y, t: 0, life: 45, male, talked: false }; this.mer = M2;
+      this.targets.push({ get x() { return M2.img.x; }, get y() { return M2.img.y - 8; }, get label() { return M2.img.active && M2.img.alpha > 0.5 && !M2.talked ? `Speak to the ${M2.male ? "merman" : "mermaid"}` : ""; }, act: () => this.merTalk() });
+      G.learnTo("triton", 1);
+      G.say(`Something breaks the water ${compassWord(x - p.x, y - p.y)} of the boat, and it isn't a dolphin: a ${male ? "man" : "woman"} from the waist up, sea-green hair streaming, watching you over the swell. Below the water, a long tail. One of Triton's children.`);
+      return;
+    }
+    M.t += dt; M.life -= dt;
+    M.img.setY(M.y + Math.round(Math.sin(M.t * 1.6) * 1.5)).setFlipX(p.x < M.x); // bobbing on the swell
+    if ((M.life <= 0 || !this.boat) && M.img.alpha >= 1 && !this.merLeaving) this.merDive();
+  }
+  merLeaving = false;
+  merDive(words?: string) {
+    const M = this.mer; if (!M || this.merLeaving) return; this.merLeaving = true;
+    if (words) G.say(words);
+    this.splash(M.x, M.y); this.tweens.add({ targets: M.img, alpha: 0, y: M.y + 6, duration: 900, onComplete: () => { M.img.destroy(); this.mer = undefined; this.merLeaving = false; } });
+  }
+  /** Talking with one of the merfolk: wine, a song, a question about the sea; or a hand laid on them, which is a mistake. */
+  merTalk(said?: string) {
+    const M = this.mer; if (!M) return;
+    const u = ui(this), who = M.male ? "A merman" : "A mermaid", he = M.male ? "he" : "she", him = M.male ? "him" : "her", his = M.male ? "his" : "her", He = M.male ? "He" : "She";
+    const end = (t: string) => { M.talked = true; u.showTalk(who, "one of Triton's children", t, []); this.time.delayedCall(400, () => this.merDive()); };
+    const opts: { label: string; fn: () => void }[] = [];
+    if (G.count("Wine") > 0) opts.push({ label: "Pour out some wine for them", fn: () => {
+      G.removeItem("Wine", 1); G.addFavor("Poseidon", 1); const two = Math.random() < 0.3; G.addOrDrop("Pearl", two ? 2 : 1); G.learnTo("triton", 2);
+      end(`You pour the wine over the side, a dark red cloud in the water, and ${he} laughs, and puts ${his} face down into it like a child at a fountain. When ${he} comes up ${he} has something in ${his} hand, and tosses it into the boat: ${two ? "two pearls, as big as chickpeas" : "a pearl, as big as a chickpea"}. "From the bottom," ${he} says. "Poseidon's cellar is deep, but it has no wine in it." (Poseidon: favor +1)`);
+    } });
+    opts.push({ label: "Sing to them (Pneuma)", fn: () => {
+      const inst = curInstrument(), need = Math.max(1, Math.min(11, (G.data.aretai.Pneuma ?? 3) + G.ex("music") + inst.power + (G.lore("triton") >= 2 ? 1 : 0) - wk())), roll = d12(); G.practice("music", 3);
+      if (roll <= need) { G.data.songBuff.row = G.absHour + 5; G.learnTo("triton", 2); end(`You sing ${inst.power ? `to the ${inst.name}` : "what you know"}, out over the water, and ${he} listens with ${his} head on one side. Then ${he} answers: a song with no words, that rises and falls like the swell itself, and the sea seems to settle and lean the way you're going. "There," ${he} says. "It'll carry you, for a while." (The sea runs with your oars for five hours. Pneuma d12 ${roll}, needed 1–${need})`); }
+      else end(`You sing, and ${he} winces, and laughs, and goes under in a flick of tail. (Pneuma d12 ${roll}, needed 1–${need})`);
+    } });
+    opts.push({ label: "Ask what the sea has to say", fn: () => {
+      G.learnTo("triton", 2);
+      end(`"The sea says a great deal. Mostly about the wind." ${He} tilts ${his} head toward the horizon. "Tomorrow: ${tomorrowWords()}. And the ketos is about, the big one, who comes up under boats. When the water boils, row." ${He} looks at you a moment longer, curious. Then ${he}'s gone.`);
+    } });
+    opts.push({ label: `Reach out and catch hold of ${him}`, fn: () => {
+      G.addFavor("Poseidon", -2); G.earn("Hubris", 1, "you laid hands on one of Triton's children");
+      M.talked = true; u.closeTalk(); this.merDive();
+      if (this.boat) this.capsize(M.x, M.y, `Your hand closes on a cold arm, and ${he} twists like a fish, and is gone; and then the whole sea heaves under you, and the boat goes over. (Poseidon: favor −2; Hubris +1)`);
+    } });
+    opts.push({ label: "Leave them be", fn: () => { M.talked = true; u.closeTalk(); this.merDive(`${He} watches you row away, and then ${he}'s gone, with hardly a ripple.`); } });
+    TALKING.name = who; TALKING.rel = undefined;
+    u.showTalk(who, "one of Triton's children", said ?? `${He} rests ${his} arms on the swell as if it were a table, and looks you over with eyes the color of deep water. "A boat," ${he} says, in a voice like water over pebbles. "Where are you going, in your little boat?"`, opts);
+  }
+  /** The whale goes down and away. */
+  whaleGone() { const W = this.whale; if (!W) return; W.up?.destroy(); this.tweens.add({ targets: W.sh, alpha: 0, duration: 1200, onComplete: () => W.sh.destroy() }); this.whale = undefined; }
+  /** A whale's spout: a white plume, up and gone. */
+  whaleSpout(x: number, y: number) {
+    const sp = this.add.image(x, y, "whaleSpout").setOrigin(0.5, 1).setDepth(y + 30).setAlpha(0.9).setScale(1, 0.3);
+    this.tweens.add({ targets: sp, scaleY: 1.2, alpha: 0, duration: 1400, ease: "Quad.easeOut", onComplete: () => sp.destroy() });
+    SOUND.creature("ketos", 0.25);
+  }
+  /** It comes down: a mountain of water. Too close, and the boat goes over; a little further, and you're rocked. */
+  whaleCrash(x: number, y: number) {
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; this.splash(x + Math.cos(a) * 18, y + Math.sin(a) * 10); this.splash(x + Math.cos(a) * 30, y + Math.sin(a) * 18); }
+    this.cameras.main.shake(400, 0.01);
+    const p = this.player, d = Math.hypot(p.x - x, (p.y + 4 - y) * 1.3), flip = (globalThis as { WHALE_FLIP?: number }).WHALE_FLIP ?? WHALE_FLIP;
+    if (!this.boat) return;
+    if (d < flip) this.capsize(x, y);
+    else if (d < flip * 2) { G.addFatigue(4); const ang = Math.atan2(p.y - y, p.x - x); p.setVelocity(Math.cos(ang) * 120, Math.sin(ang) * 120); G.say("The whale comes down in a mountain of white water. The wave of it lifts the boat and slews it round, and for a moment you think you're going over. You aren't."); }
+    else G.say("The whale throws itself clear of the sea, hangs there, and comes down in a mountain of white water. The swell of it rolls under the boat.");
+  }
+  /**
+   * The boat turned over (a whale coming down on you, or merfolk you wronged): you're in the water, swimming; the boat
+   * floats upside down where it was. Something may go to the bottom. Swim to it and right it (Kratos) to go on.
+   */
+  capsize(x: number, y: number, why = "The whale comes down almost on top of you. The sea heaves up, the boat goes over, and you go under with it.") {
+    const b = this.boat!, ptx = Math.floor(this.player.x / TILE), pty = Math.floor((this.player.y + 4) / TILE);
+    b.p.x = ptx; b.p.y = pty; b.p.capsized = true;
+    b.img?.setPosition(ptx * TILE + 8, pty * TILE + 15).setDepth(pty * TILE + 15).setFlipY(true).setTint(0x8a9aa8);
+    const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) { t.x = ptx * TILE + 8; t.y = pty * TILE + 10; }
+    this.boat = undefined; this.player.setCrop();
+    for (const h of this.herd.values()) if (h.b.inBoat) h.b.inBoat = false; // (your hound swims for it too)
+    const ang = Math.atan2(this.player.y - y, this.player.x - x), nx = this.player.x + Math.cos(ang) * 14, ny = this.player.y + Math.sin(ang) * 14;
+    this.player.setPosition(nx, ny).setVelocity(0, 0);
+    G.addFatigue(8); SOUND.sfx("hurt"); this.splash(nx, ny + 4);
+    // What wasn't held tight may go to the bottom: now and then, one thing you carry (never a tool, or what you wear).
+    let lost = "";
+    if (Math.random() < 0.35) { const i = G.data.slots.map((s, k) => ({ s, k })).filter(({ s, k }) => s && k >= 10 && ITEMS[s.id]?.kind !== "tool").map(({ k }) => k); if (i.length) { const k = pick(i), s = G.data.slots[k]!; lost = ` Your ${ITEMS[s.id].name.toLowerCase()} goes to the bottom.`; G.data.slots[k] = null; } }
+    G.say(`${why}${lost} Swim to the boat and right it, quickly: the sea is deep here.`);
+  }
   splash(x: number, y: number) {
     for (let i = 0; i < 3; i++) { const q = this.add.image(x + (i - 1) * 4, y, "puff").setDepth(y + 2).setAlpha(0.7).setScale(0.4); this.tweens.add({ targets: q, y: q.y - 5, alpha: 0, duration: 380 + i * 60, onComplete: () => q.destroy() }); }
   }
