@@ -1005,6 +1005,49 @@ function kardiaCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.ar
 /** A Phoenix check: d12 at or under Phoenix + mod. */
 /** Asking travelers to let you sleep at their fire: a stranger after dark is a hard ask (a chat is +4). */
 const CAMP_NIGHT_MOD = -1;
+/**
+ * (Dec 27, George: people sometimes flirtier with the player.) Only between grown-ups: the player a Young Adult or
+ * older, the other an adult or elder with no partner at home. A chat sometimes turns warm; the chance grows with
+ * friendship, Phoenix, Aphrodite, a myrtle or rose crown, a love charm or the nightingale's song, and renown. Once a
+ * person a day. FLIRT_LINES[kind] are what they say ({n} their name, {he}/{his} theirs); elders tease gentler.
+ */
+interface Flirter { id: string; name: string; female: boolean; age?: "adult" | "elder" | "child"; rel?: number }
+const FLIRTED = new Set<string>();
+let flirtDay = -1;
+const FLIRT_LINES = {
+  adult: [
+    `{n} holds your eye a moment longer than talk needs. "You should come by more often. For the company." {He} doesn't say whose.`,
+    `"Has anyone told you that colour suits you?" {n} tilts {his} head. "No? Then I'm the first. Remember that."`,
+    `{n} brushes a bit of chaff from your shoulder, and {his} hand stays there a heartbeat too long. "There. Now you're fit to be seen. Mostly."`,
+    `"I was hoping you'd pass this way," says {n}, and then colours, and pretends {he} said something about the weather.`,
+    `{n} laughs at your joke, though it wasn't very good, and keeps laughing, and looks at you sideways through it.`,
+    `"If you ever want someone to show you the good spring, the one nobody else knows," {n} says lightly, "you know where I am."`,
+    `{n} straightens your cloak pin, which didn't need it. "You go about the country looking like that? No wonder they talk about you."`,
+    `"Sit a while. No, closer, I don't bite." A pause. "Often."`,
+    `{n} hums a few bars of a love song under {his} breath while you talk, and stops, and grins when you notice.`,
+    `"The gods made some people for work and some for looking at," says {n}. "You've been doing a lot of work. It's a waste."`,
+  ],
+  elder: [
+    `{n} pats your hand. "If I were thirty years younger, I'd give the young ones something to worry about. Go on, blush. It's good for you."`,
+    `"In my day," says {n}, "someone who looked like you wouldn't have been let out alone." {He} winks, slowly, so you won't miss it.`,
+    `{n} looks you up and down. "Hm. You'll do. You'll do very well for someone. Pity it isn't me."`,
+  ],
+};
+/** Should this chat turn flirty? (The chance, or 0 when it mustn't.) */
+function flirtChance(f: Flirter): number {
+  if (G.dayNumber !== flirtDay) { FLIRTED.clear(); flirtDay = G.dayNumber; }
+  if ((G.data.lifeStage ?? 4) < 4 || !f.age || f.age === "child" || FLIRTED.has(f.id)) return 0;
+  const sp = G.spouse; if (sp && sp.id === f.id) return 0; // (your own spouse has other ways)
+  if ((window as unknown as { FLIRT_SURE?: boolean }).FLIRT_SURE) return 1; // (tests)
+  const rel = f.rel ?? 0, ph = G.data.aretai.Phoenix ?? 3;
+  let p = 0.07 + Math.min(0.12, Math.max(0, rel) * 0.012) + Math.max(0, ph - 3) * 0.015;
+  if (G.boon("Aphrodite") >= 2) p += 0.04; if (G.grace("Aphrodite") >= 4) p += 0.05;
+  if (G.crownHas("myrtle") || G.crownHas("rose")) p += 0.08;
+  if (G.songOn("charm")) p += 0.1; if (G.songOn("charm2")) p += 0.05;
+  p += renownTier(G) * 0.015;
+  if (f.age === "elder") p *= 0.6; if (sp) p *= 0.6; // (they know you're spoken for, and are a little less bold)
+  return Math.min(0.45, p);
+}
 function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Phoenix ?? 3) + mod - wk())), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need || th("presence"), roll, need, warm: roll <= Math.floor(((G.data.aretai.Phoenix ?? 3) + mod) / 3) }; }
 /**
  * A friendly chat: a Phoenix check (+4) decides whether it warms them at all; a fine roll (a third of what you
@@ -3863,7 +3906,8 @@ abstract class PlayScene extends Phaser.Scene {
       const talk = ctx.kind === "townsfolk" ? pick([`${f.name} complains about the price of oil since the last ship came in short, and about the palace scribes, who count everything twice.`, `"You should see this place at the ${ctx.god ? `feast of ${ctx.god}` : "great feast"}. Bulls on the altar, and meat for everyone, even us."`, `${f.name} points out who lives where: the potter who drinks, the widow who doesn't, the smith whose daughter is going to marry above herself.`, `"I was born under these walls and I'll die under them. There are worse places." ${He} considers. "Not many better."`, `${f.name} tells you the walls were built by Cyclopes in the old days. "Look at the size of those stones. Men didn't lift those."`])
         : ctx.kind === "hamlet" ? pick([`${f.name} talks about the weather, which has been either too wet or too dry for as long as anyone can remember.`, `"We don't get many through here. The last one sold my cousin a goat that turned out to be two goats' worth of trouble."`, `${f.name} tells you about the spring, and the nymph some say is in it, and the old woman who leaves her honey cakes.`, `"Quiet here. That's how we like it." ${He} says it as though daring you to make it otherwise.`])
         : pick([`${f.name} has walked in from the hills with a basket of cheeses and means to walk home with an empty basket and a full purse.`, `"Market day's the only day I see anyone but goats." ${He} laughs. "The goats are better company, mind."`, `${f.name} haggles with you over nothing in particular, for practice, and seems pleased with the result.`, `${f.name} tells you what everything at the stalls ought to cost, and what it actually costs, and whom to blame.`]);
-      again(`${talk}${talkLearn({ who: f.name, mod: -2, pron: he, god: ctx.god })}`);
+      const said = `${talk}${talkLearn({ who: f.name, mod: -2, pron: he, god: ctx.god })}`;
+      if (ctx.kind === "guard" || !u.flirtTurn({ id: `pass:${f.id}`, name: f.name, female: f.female, age: f.age }, said, again)) again(said);
     } });
     if (!PASSER_TALKED.asked.has(f.id)) opts.push({ label: ctx.kind === "market" ? "Ask where they're from" : `Ask about ${P}`, fn: () => {
       PASSER_TALKED.asked.add(f.id);
@@ -10180,7 +10224,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { Animal, directions, brewOf, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { Animal, directions, brewOf, flirtChance, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -20017,7 +20061,9 @@ class WildScene extends PlayScene {
       const heard = talkLearn({ who: w.folk.name, topics: d.id, god: g.god, terrain: this.rec.terrain, mod: -1, pron: w.folk.female ? "she" : "he" });
       // Charm: they like you, and share what they have.
       const c = charmCheck(0), share = c.ok && !g.done.shared && G.data.fatigue > 0 ? (g.done.shared = today, G.addFatigue(-12), `\n\nThey like you, and share what they have: bread, a few olives, a mouthful of wine. (Phoenix d12 ${c.roll}, needed 1–${c.need}: Energy +12)`) : "";
-      again(`You stand a while and talk: where ${g.people.length > 1 ? "they've" : w.folk.female ? "she's" : "he's"} been, the weather, the price of things.${heard || ` Nothing you didn't know, but it passes the time pleasantly.`}${share}`);
+      const said = `You stand a while and talk: where ${g.people.length > 1 ? "they've" : w.folk.female ? "she's" : "he's"} been, the weather, the price of things.${heard || ` Nothing you didn't know, but it passes the time pleasantly.`}${share}`;
+      const alone = g.people.filter((p) => !p.lying).length === 1 && !["couple", "procession", "soldiers", "pilgrims"].includes(d.id); // (one on the road, not with a partner or a crowd)
+      if (!alone || !u.flirtTurn({ id: `road:${w.folk.name}`, name: w.folk.name, female: w.folk.female, age: w.folk.age }, said, again)) again(said);
     } });
     switch (d.id) {
       case "traveler":
@@ -22703,7 +22749,9 @@ class VillageScene extends PlayScene {
       G.data.weaveTaught = true;
       again(`${f.name} laughs and takes a handful of whatever's nearest. "Over, under, and tuck. Tight enough to hold, loose enough not to bruise. And fresh, always: a crown of yesterday's leaves is just rubbish on your head." Your fingers learn it.\n\n(You learn to weave crowns and wreaths properly. Press R for the Arts.)`);
     } });
-    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; G.note(`chat:${f.id}`); if (G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); again(`You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`); } });
+    if (rec.talked !== today) opts.push({ label: "Chat a while", fn: () => { rec.talked = today; G.note(`chat:${f.id}`); if (G.rel(f.id) >= 8) G.note("love"); const cw = chatWarmth(this.warmth()), g = cw.gain; ui(this).changeRel(f.id, g); const said = `You talk about the weather, the harvest, the gossip from the well. ${g ? `${f.name} laughs at something you say. (+${g}: ${relLabel(G.rel(f.id))})${cw.note}` : cw.note}${talkLearn({ who: f.name, topics: h.trade.id, noFood: f.age === "child", god: h.trade.patron, terrain: 3, mod: -1, friend: G.rel(f.id) >= 4, pron: f.female ? "she" : "he" })}`;
+      const partnered = h.members.some((m) => m !== f && m.age === "adult" && m.female !== f.female); // (someone at home already)
+      if (partnered || !ui(this).flirtTurn({ id: f.id, name: f.name, female: f.female, age: f.age, rel: G.rel(f.id) }, said, again)) again(said); } });
     if (f.age !== "child") u.contestOffer(f.id, f.name, f.female, "village", opts, again); // a wager, now and then
     if (G.data.currencies.Pathos >= 1 && rec.opened !== today && f.age !== "child") opts.push({ label: `Open your heart to ${f.name} (1 Pathos)`, fn: () => {
       rec.opened = today; G.data.currencies.Pathos--; ui(this).changeRel(f.id, 2);
@@ -23326,6 +23374,7 @@ class UIScene extends Phaser.Scene {
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Nymphs: far out, a dryad may live in a great oak, a naiad at a spring, a Nereid in the shallows, an oread on a crag. Each loves certain gifts (she'll let slip what, as she warms to you), likes some, and can't bear one; one gift a day. Pleased (heart 3), she shares something each day and her nearness refills your Essence; at heart 10, with her god's favor at 8, offer a garland and she may marry you, and her place comes home with her. O lists the nymphs you know.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
+      "Flirting: once you're grown, the unattached now and then flirt with you as you chat: more with friends, and with a myrtle or rose crown, a love charm or Aphrodite's favor. Flirt back (Phoenix) for a little warmth, or let it pass; with a spouse at home, Hera notices.",
       "Courting: become friends first (chat every day, bring gifts they like: they'll tell you what those are, help with their troubles). A village friend has one great thing they need doing; do it and they are your sworn friend, and may come to live with you. Living with you, keep talking and giving: when their friendship reaches the top (12), and you are no longer a child, bring a garland (wildflowers on a cord, made by hand) and ask them to marry you. A spouse with a trade works it in the village by day and comes home at the eighth hour. Nymphs are courted at their own homes with the gifts their kind loves (and their god's favor); satyrs and centaurs, at theirs.",
       "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Expertises (G): particular skills under each Arete, 43 of them, from Hunting and Farming to Archery, Herbalism, Music and Spear Combat. Each point adds 1 to every check it fits, and counts a little on the smooth scales (a bow's spread, a price, a stroke of breath). They grow as you do the work, a little each day at most, so a level takes about a month of steady practice; teachers give more; Ambrosia buys a level (twice the new level). An Expertise can never reach its Arete.",
@@ -25300,6 +25349,32 @@ class UIScene extends Phaser.Scene {
     } });
   }
 
+  /**
+   * (Dec 27) After a chat, a flirt now and then (flirtChance). If it comes, the chat's words are shown with their line,
+   * and you may flirt back (Phoenix: warmer, and a little more friendship where it's kept) or let it pass; with a spouse
+   * at home, flirting back is a small wrong to Hera. Returns whether it took the turn; `back(said)` returns to their talk.
+   */
+  flirtTurn(f: Flirter, said: string, back: (said: string) => void, title?: string): boolean {
+    if (Math.random() >= flirtChance(f)) return false;
+    FLIRTED.add(f.id);
+    const He = f.female ? "She" : "He", he = f.female ? "she" : "he", his = f.female ? "her" : "his", him = f.female ? "her" : "him";
+    const line = pick(FLIRT_LINES[f.age === "elder" ? "elder" : "adult"]).replace(/\{n\}/g, f.name).replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his);
+    const sp = G.spouse, opts: { label: string; fn: () => void }[] = [];
+    opts.push({ label: "Flirt back (Phoenix)", fn: () => {
+      const c = charmCheck(G.crownHas("myrtle") || G.crownHas("rose") ? 1 : 0), roll = `(Phoenix d12 ${c.roll}, needed 1–${c.need})`;
+      if (sp) G.slight("Hera", "flirt", `flirting, with ${sp.name} at home`);
+      if (c.ok) {
+        if (f.rel !== undefined) this.changeRel(f.id, 1);
+        G.moved(0.5, `flirting with ${f.name}`, false, `flirt:${f.id}`);
+        back(`${pick([`You give as good as you get, and ${f.name} laughs, delighted, and looks at you differently after.`, `You say something you'd never dare say sober, and ${f.name} goes pink to the ears and doesn't look away.`, `${f.name} meets your eye, and for a moment neither of you says anything at all. Then ${he} grins. "Well."`])} ${roll}${f.rel !== undefined ? ` (+1 with ${f.name})` : ""}${sp ? `\n\nHera, who keeps marriages, notices.` : ""}`);
+      } else back(`${pick([`You try, and it comes out wrong, and ${f.name} laughs, kindly, and pats your arm. "Never mind. You're sweet."`, `You mean to say something clever. You say something about turnips. ${f.name} is too kind to mention it.`])} ${roll}${sp ? `\n\nHera, who keeps marriages, notices.` : ""}`);
+    } });
+    if (sp) opts.push({ label: `Mention ${sp.name}`, fn: () => back(`You mention ${sp.name}, lightly. ${f.name} laughs. "Lucky ${sp.female ? "woman" : "man"}. Tell ${sp.female ? "her" : "him"} I said so." No harm done.`) });
+    opts.push({ label: "Smile and let it pass", fn: () => back(`You smile and let it pass. ${f.name} doesn't seem to mind; it was only a little sunshine on an ordinary day.`) });
+    this.showTalk(title ?? f.name, "", `${said}\n\n${line}`, opts);
+    void him;
+    return true;
+  }
   /**
    * (Dec 26, George: a fine chest to keep your gold in.) The strongbox: silver in and out. What's in it stays home:
    * brigands on the road, and a hard fall, take only what's in your purse.
