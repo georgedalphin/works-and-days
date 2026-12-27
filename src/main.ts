@@ -1033,20 +1033,45 @@ const FLIRT_LINES = {
     `{n} looks you up and down. "Hm. You'll do. You'll do very well for someone. Pity it isn't me."`,
   ],
 };
+/** The four of the village have their own ways of it. */
+const VILLAGER_FLIRT: Record<string, string[]> = {
+  theron: [`Theron dusts flour off your sleeve with a big slow hand, and then off your shoulder, and then seems to forget what he was doing. "You've a face for the mill-house," he says. "Comes in, and the day goes better."`,
+    `"I keep the best sack of the grinding back," Theron says, not looking at you, "for people I like. Just so you know there is one."`,
+    `Theron laughs his deep laugh, and leans on the doorpost very close. "If you ever tire of your own bread, come and eat mine."`],
+  eudora: [`Eudora refills your cup without asking and sets it down with her fingers on yours. "On the house," she says. "Don't tell the others. They'd think I had favourites." She smiles. "I do."`,
+    `"Half the travellers in this room are looking at you," says Eudora, wiping the same spot on the table. "The other half are looking at me. I like the odds."`,
+    `Eudora tucks a sprig of something sweet behind your ear. "There. Now you smell better than the soup."`],
+  myrrhine: [`Myrrhine looks at you over the smoke of the altar, and her mouth twitches. "Aphrodite is a goddess too, you know. I serve them all." She lets that sit. "Devoutly."`,
+    `"You came to the shrine three times this week," says Myrrhine. "Either you're very pious, or there's something here you like to look at." She raises an eyebrow. "The gods know which."`,
+    `Myrrhine ties a ribbon off a garland and loops the end round your wrist instead. "A blessing. Mostly."`],
+  lykos: [`Lykos sets down the hammer and looks at your arms. "You've been working. It shows." He clears his throat, which is red from more than the forge.`,
+    `"Hold this," says Lykos, and puts the tongs in your hands, and his hands over yours, and holds them there a good while longer than tongs need.`,
+    `Lykos grins through the soot. "The forge is warm, the night's long, and I make a good stew." A pause. "That's all. I'm only saying."`],
+};
 /** Should this chat turn flirty? (The chance, or 0 when it mustn't.) */
 function flirtChance(f: Flirter): number {
   if (G.dayNumber !== flirtDay) { FLIRTED.clear(); flirtDay = G.dayNumber; }
   if ((G.data.lifeStage ?? 4) < 4 || !f.age || f.age === "child" || FLIRTED.has(f.id)) return 0;
   const sp = G.spouse; if (sp && sp.id === f.id) return 0; // (your own spouse has other ways)
   if ((window as unknown as { FLIRT_SURE?: boolean }).FLIRT_SURE) return 1; // (tests)
-  const rel = f.rel ?? 0, ph = G.data.aretai.Phoenix ?? 3;
-  let p = 0.07 + Math.min(0.12, Math.max(0, rel) * 0.012) + Math.max(0, ph - 3) * 0.015;
-  if (G.boon("Aphrodite") >= 2) p += 0.04; if (G.grace("Aphrodite") >= 4) p += 0.05;
-  if (G.crownHas("myrtle") || G.crownHas("rose")) p += 0.08;
-  if (G.songOn("charm")) p += 0.1; if (G.songOn("charm2")) p += 0.05;
-  p += renownTier(G) * 0.015;
-  if (f.age === "elder") p *= 0.6; if (sp) p *= 0.6; // (they know you're spoken for, and are a little less bold)
-  return Math.min(0.45, p);
+  return flirtOdds(f.rel ?? 0) * (f.age === "elder" ? 0.6 : 1) * (sp ? 0.6 : 1); // (elders gentler; they know you're spoken for, and are a little less bold)
+}
+/**
+ * (Dec 27, George: how often you're flirted with should be a calculus of your Phoenix and your Kleos.) Phoenix, your
+ * charm, is the main term: 2% a point (Phoenix 3: 6%, 6: 12%, 9: 18%, 12: 24%). Kleos, your fame (renown: all the
+ * Kleos you've ever won), adds up to 15% more, quickly at first and then slowly (renown 10: +5%, 25: +9%, 55: +13%).
+ * The two together count for a little more than their sum: a charming person who is also famous turns heads. Then
+ * friendship (up to +8%), Aphrodite's boon and grace, a myrtle or rose crown, a love charm or the nightingale's song.
+ * Never above 50%.
+ */
+function flirtOdds(rel = 0): number {
+  const ph = Math.max(0, G.data.aretai.Phoenix ?? 3), fame = renown(G);
+  const charm = 0.02 * ph, kleos = 0.15 * (1 - Math.exp(-fame / 25)), both = 2 * charm * kleos;
+  let p = charm + kleos + both + Math.min(0.08, Math.max(0, rel) * 0.008);
+  if (G.boon("Aphrodite") >= 2) p += 0.03; if (G.grace("Aphrodite") >= 4) p += 0.04;
+  if (G.crownHas("myrtle") || G.crownHas("rose")) p += 0.06;
+  if (G.songOn("charm")) p += 0.08; if (G.songOn("charm2")) p += 0.04;
+  return Math.min(0.5, p);
 }
 function charmCheck(mod = 0) { const need = Math.max(1, Math.min(12, (G.data.aretai.Phoenix ?? 3) + mod - wk())), roll = 1 + Math.floor(Math.random() * 12); return { ok: roll <= need || th("presence"), roll, need, warm: roll <= Math.floor(((G.data.aretai.Phoenix ?? 3) + mod) / 3) }; }
 /**
@@ -10224,7 +10249,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { Animal, directions, brewOf, flirtChance, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -23374,7 +23399,7 @@ class UIScene extends Phaser.Scene {
       "Bare hands (an empty slot): a light punch that knocks a creature back.",
       "Nymphs: far out, a dryad may live in a great oak, a naiad at a spring, a Nereid in the shallows, an oread on a crag. Each loves certain gifts (she'll let slip what, as she warms to you), likes some, and can't bear one; one gift a day. Pleased (heart 3), she shares something each day and her nearness refills your Essence; at heart 10, with her god's favor at 8, offer a garland and she may marry you, and her place comes home with her. O lists the nymphs you know.",
       "Friends: chat with and give gifts to village folk and people on the road. Help a close friend with something great and they may join you, to follow you or live on your farm (how many: your Phoenix less 2). Marry one with a garland. J lists them.",
-      "Flirting: once you're grown, the unattached now and then flirt with you as you chat: more with friends, and with a myrtle or rose crown, a love charm or Aphrodite's favor. Flirt back (Phoenix) for a little warmth, or let it pass; with a spouse at home, Hera notices.",
+      "Flirting: once you're grown, the unattached (Theron, Eudora, Myrrhine and Lykos among them) now and then flirt with you as you chat. How often is your Phoenix and your Kleos (your fame): a charming name that's known turns most heads; friends, a myrtle or rose crown, a love charm and Aphrodite's favor add to it. Flirt back (Phoenix) for a little warmth, or let it pass; with a spouse at home, Hera notices.",
       "Courting: become friends first (chat every day, bring gifts they like: they'll tell you what those are, help with their troubles). A village friend has one great thing they need doing; do it and they are your sworn friend, and may come to live with you. Living with you, keep talking and giving: when their friendship reaches the top (12), and you are no longer a child, bring a garland (wildflowers on a cord, made by hand) and ask them to marry you. A spouse with a trade works it in the village by day and comes home at the eighth hour. Nymphs are courted at their own homes with the gifts their kind loves (and their god's favor); satyrs and centaurs, at theirs.",
       "What your Aretai do outside of work: Phoenix is charm (a chat warms someone only on a Phoenix check; a gift they like may land as one they love; people who like you, and charming people, get kinder prices; strangers share food; robbers can be won over). Kardia is the hunter's heart (wild foraging, a sharp eye for scarce plants, tracks and scent of beasts nearby, dressing a kill, a way with your flock, and holding your breath swimming). Techne is skilled hands (the less stuff a thing takes: Techne 6 pays the listed cost, 3 three quarters more, 2 twice); Aiolos is the wind (your walking and running pace everywhere, less worn by each stadion walked, chasers give up sooner, rowing). Ourania reads the sky: at dawn you may know tomorrow's weather.",
       "Expertises (G): particular skills under each Arete, 43 of them, from Hunting and Farming to Archery, Herbalism, Music and Spear Combat. Each point adds 1 to every check it fits, and counts a little on the smooth scales (a bow's spread, a price, a stroke of breath). They grow as you do the work, a little each day at most, so a level takes about a month of steady practice; teachers give more; Ambrosia buys a level (twice the new level). An Expertise can never reach its Arete.",
@@ -24150,7 +24175,9 @@ class UIScene extends Phaser.Scene {
         const felt = 1 + Math.floor(Math.random() * 12) <= (G.data.aretai.Pneuma ?? 3) + 2;
         kledon = `\n\nAs you turn to go, ${v.name} says to no one in particular: ${KLEDON[G.data.nextWeather]}${felt ? " The words stay with you, as if meant for you: a kledon." : ""}`;
       }
-      this.talkTo(v, `"${pick(v.lines[relTier(r)])}"${kledon}\n\n${gain ? `(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${cw.note}` : cw.note}${talkLearn({ who: v.name, topics: v.id, god: v.patron, terrain: 3, mod: -2, friend: r >= 4, pron: ["eudora", "myrrhine"].includes(v.id) ? "she" : "he" })}`);
+      const said = `"${pick(v.lines[relTier(r)])}"${kledon}\n\n${gain ? `(${v.name} warms to you: +${gain}${phoenix > 0 ? ", Aphrodite smiles on it" : ""}${welcome ? ", the Hospitality Blessing" : ""}.)${cw.note}` : cw.note}${talkLearn({ who: v.name, topics: v.id, god: v.patron, terrain: 3, mod: -2, friend: r >= 4, pron: ["eudora", "myrrhine"].includes(v.id) ? "she" : "he" })}`;
+      // (Dec 27, George: the four of the village flirt too.)
+      if (!this.flirtTurn({ id: v.id, name: v.name, female: ["eudora", "myrrhine"].includes(v.id), age: "adult", rel: G.rel(v.id) }, said, (s) => this.talkTo(v, s))) this.talkTo(v, said);
     } });
     // An apprentice's master, and the kindnesses of the village to a small child.
     const fam = G.data.family, ch = fam?.chore;
@@ -25358,7 +25385,7 @@ class UIScene extends Phaser.Scene {
     if (Math.random() >= flirtChance(f)) return false;
     FLIRTED.add(f.id);
     const He = f.female ? "She" : "He", he = f.female ? "she" : "he", his = f.female ? "her" : "his", him = f.female ? "her" : "him";
-    const line = pick(FLIRT_LINES[f.age === "elder" ? "elder" : "adult"]).replace(/\{n\}/g, f.name).replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his);
+    const line = pick(VILLAGER_FLIRT[f.id] ?? FLIRT_LINES[f.age === "elder" ? "elder" : "adult"]).replace(/\{n\}/g, f.name).replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his);
     const sp = G.spouse, opts: { label: string; fn: () => void }[] = [];
     opts.push({ label: "Flirt back (Phoenix)", fn: () => {
       const c = charmCheck(G.crownHas("myrtle") || G.crownHas("rose") ? 1 : 0), roll = `(Phoenix d12 ${c.roll}, needed 1–${c.need})`;
