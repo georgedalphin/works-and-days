@@ -6269,7 +6269,9 @@ abstract class PlayScene extends Phaser.Scene {
     const wind = G.data.weather === "wind" ? 1.15 : 1; // a wind to row with, and the skill to use it (Aiolos)
     const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * (this.dolphinsWith ? 1.2 : 1) * (G.data.calypso?.stars ? 1.25 : 1) * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master; dolphins alongside
     let vx = dx * speed, vy = dy * speed;
-    const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(x, y)?.index) > 0;
+    // (Dec 27) Past the map's edge there is no tile: judge by the edge tile itself, or the look ahead stops the boat a
+    // pixel short of the line that takes you on, and only a lucky surge ever got you across.
+    const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(Math.max(0, Math.min(WW * TILE - 1, x)), Math.max(0, Math.min(WH * TILE - 1, y)))?.index) > 0;
     const look = 8;
     if (vx && !wetAt(this.player.x + Math.sign(vx) * look, this.player.y + 4)) vx = 0;
     if (vy && !wetAt(this.player.x, this.player.y + 4 + Math.sign(vy) * look)) vy = 0;
