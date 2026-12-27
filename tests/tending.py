@@ -29,11 +29,11 @@ async def main():
           for (let n=0;n<34;n++) {
             for (const [x,y] of cells) { const k=x+','+y; if (G.data.crops[k] && !G.data.crops[k].withered && (n %% cfg.every)===0) { G.data.ground[k]='wet'; f.tendCrop(x,y); } }
             G.data.weather='clear'; G.data.nextWeather='clear'; G.data.forecast=[]; G.data.fatigue=0;
-            G.sleep(false);
+            G.sleep(false); G.data.month=window._M; G.data.day=Math.min(G.data.day, 20); /* (held in summer) */
           }
           G.data.month=window._M; G.data.day=1;
           const qn = ['poor','ordinary','fine','excellent'];
-          for (const [x,y] of cells) { const c = G.data.crops[x+','+y]; if (!c) continue; if (c.withered) { out.fail++; continue; }
+          for (const [x,y] of cells) { const c = G.data.crops[x+','+y]; if (!c) continue; if (c.withered) { out.fail++; out[c.diedDay===undefined?"seasonDead":"sickDead"]=(out[c.diedDay===undefined?"seasonDead":"sickDead"]||0)+1; continue; }
             out.m = (out.m||[]); if (out.m.length<6) out.m.push([c.tends, c.tend, c.hourBonus, c.sign, c.dryNights, G.ex('farming')].join('/')); if (!f.isRipe(c)) { out.unripe=(out.unripe||0)+1; continue; }
             const before = G.data.slots.map(s=>s&&s.id==='Millet'?s.q+':'+s.qty:'').join(); for (let i=0;i<G.data.slots.length;i++) if (G.data.slots[i]?.id==='Millet') G.data.slots[i]=null;
             f.workCrop(x,y,null); const s = G.data.slots.find(s=>s&&s.id==='Millet'); out[qn[s.q ?? 1]]++; out.yield = (out.yield||0) + s.qty; }
@@ -50,17 +50,17 @@ async def main():
             G.data.ground['10,14']='tilled'; G.addItem('seed_Millet',2); G.essence={{...G.essenceMax}}; f.plant(10,14,'seed_Millet');
             const j=G.data.slots.findIndex(s=>s&&s.id==='jar'); G.data.selected=j; G.data.jarWater=5; f.player.setPosition(10*16+8,13*16+3); f.facing=0;
             const r0=Math.random; Math.random=()=>11.5/12; f.useItem(); Math.random=r0;
-            const c=G.data.crops['10,14']; return [c.tends, c.tend, c.tendDay===G.dayNumber, window._log.slice(-1)[0]]; }})()""")
+            const c=G.data.crops['10,14']; return [c.pends, c.pend, c.tendDay===G.dayNumber, c.tends ?? 0]; }})()""")
         print("jar watering on a 12:", t)
-        if t[0] != 1 or t[1] != -1 or not t[2] or "wrong at the root" not in (t[3] or ""): bad.append("the jar didn't tend")
-        again = await pg.evaluate(f"(()=>{{ const f={F}; G.data.ground['10,14']='tilled'; G.data.jarWater=5; f.useItem(); return G.data.crops['10,14'].tends; }})()")
+        if t[0] != 1 or t[1] != -1 or not t[2] or t[3] != 0: bad.append(f"the jar didn't tend, or showed at once {t}")
+        again = await pg.evaluate(f"(()=>{{ const f={F}; G.data.ground['10,14']='tilled'; G.data.jarWater=5; f.useItem(); return G.data.crops['10,14'].pends; }})()")
         if again != 1: bad.append("tended twice in a day")
         # look it over
         look = await pg.evaluate(f"(()=>{{ const f={F}, c=G.data.crops['10,14']; c.tend=-3; c.tends=3; f.workCrop(10,14,null); return window._log.slice(-1)[0]; }})()")
         print("looking:", look)
         if "sickly" not in look: bad.append("no sickly look")
         # rain tends what you didn't
-        rn = await pg.evaluate("(()=>{ const c=G.data.crops['10,14']; c.tend=0; c.tends=0; G.data.ground['10,14']='wet'; c.tendDay=-1; G.data.weather='clear'; G.sleep(false); G.data.month=window._M; return c.tends; })()")
+        rn = await pg.evaluate("(()=>{ const c=G.data.crops['10,14']; c.tend=0; c.tends=0; c.pend=0; c.pends=0; G.data.ground['10,14']='wet'; c.tendDay=-1; G.data.weather='clear'; G.sleep(false); G.data.month=window._M; return c.tends; })()")
         if rn != 1: bad.append(f"rain didn't tend ({rn})")
         # the field to look at: healthy, sickly, withered at each size
         await pg.evaluate(f"""(()=>{{ for (const k of Object.keys(G.data.crops)) delete G.data.crops[k];

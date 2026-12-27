@@ -12059,9 +12059,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if (!c || c.withered || this.isRipe(c)) return;
     const t = tend(c, tendSkill(G.data.aretai.Oikos ?? 3, G.boon("Demeter"), G.ex("farming")), G.dayNumber);
     if (!t) return;
-    const nm = CROPS[c.id].name.toLowerCase();
-    if (t.r === 12) G.say(`Grey spots on the ${nm}'s leaves: something is wrong at the root.`);
-    else if (t.x === 2 && Math.random() < 0.35) G.say(`The ${nm} drinks deep, and seems to lift.`);
+    void t; // (how it took shows in the morning: tending.ts settle)
     this.drawCrop(k);
   }
 

@@ -1,5 +1,5 @@
 import { placeCrete, placeIsles, fitSeaPlan, type SeaPlan } from "./seaplan";
-import { LAND_SKILL, tend, witherChance } from "./tending";
+import { LAND_SKILL, tend, witherChance, settle, standing, SICKLY, BAR_FINE } from "./tending";
 import { type TheftRec, rustleDawn } from "./theft";
 import { type ChampRec, champDawn } from "./champions";
 import { FINE, fineBase, fineDef, fineLook } from "./finethings";
@@ -64,7 +64,7 @@ export interface PersesRec {
   end?: "home" | "judged" | "gone";
 }
 export interface Slot { id: string; qty: number; q?: number; /** wear left, 0–100 (wear.ts); none is new */ w?: number; /** stolen, and from where (theft.ts) */ from?: string } // q: quality 1-3 for produce
-export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean; /** tending (tending.ts): the sum and count of its rolls, and the day it was last tended */ tend?: number; tends?: number; tendDay?: number; /** the day it withered (sickness or drought), for the Linos song */ diedDay?: number }
+export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean; /** tending (tending.ts): the sum and count of its rolls, and the day it was last tended */ tend?: number; tends?: number; tendDay?: number; /** (Dec 27) today's tending, not yet shown: it settles into tend/tends overnight */ pend?: number; pends?: number; /** the day it withered (sickness or drought), for the Linos song */ diedDay?: number }
 /** What a young farmer already knows on the first day. */
 /** What the gods notice, and how much (state.ts merit): [points, why, god, once-a-day key]. 30 points make a gift of Ambrosia. */
 const MERIT: Record<string, [number, string, string?, string?]> = {
@@ -1467,7 +1467,7 @@ export class GameState {
     const moist = (this.data.moist ??= {});
     for (const [k, v] of Object.entries(this.data.ground)) if (v === "wet") moist[k] = MOIST_NIGHTS;
     for (const k of Object.keys(moist)) if (!(k in this.data.ground)) delete moist[k]; // (no longer worked soil)
-    let withered = 0, blighted = 0, dried = 0;
+    let withered = 0, blighted = 0, dried = 0, yellowed = 0, perked = 0;
     const tday = this.dayNumber - 1 /* (the day just ended) */, landSkill = LAND_SKILL + this.boon("Demeter"), dgrace = this.grace("Demeter"), dward = this.warded("Demeter");
     for (const [k, c] of Object.entries(this.data.crops)) {
       if (c.withered) continue;
@@ -1476,6 +1476,8 @@ export class GameState {
       const ripeAt = c.picks > 0 && def.regrow ? def.regrow : def.days;
       if (c.growth >= ripeAt) continue; // ripe: it waits for you
       if (this.data.ground[k] === "wet") tend(c, landSkill, tday); // rain, a friend, a song: the land's own tending (if your hand didn't today)
+      const before = standing(c), had = c.tends ?? 0; settle(c); // (yesterday's watering shows only now, in the morning)
+      if (had >= 1 && (c.tends ?? 0) >= 2) { if (before >= SICKLY && standing(c) < SICKLY) yellowed++; else if (before < BAR_FINE && standing(c) >= BAR_FINE) perked++; }
       if (Math.random() < witherChance(c, dgrace, dward || !!this.data.champ?.Demeter?.home)) { /* (Demeter's golden ear on your altar: no crop of yours sickens) */ c.withered = true; c.diedDay = tday; blighted++; continue; } // a sickly crop may die on any night
       if ((moist[k] ?? 0) > 0 || this.warded("Demeter")) { c.growth += (this.grace("Demeter") >= 7 && Math.random() < 0.5) || (this.count("EleusisEar") && Math.random() < 0.15) ? 2 : 1; c.growth = Math.min(c.growth, ripeAt); c.dryStreak = 0; } // Demeter's protection waters them; her blessing hastens them
       else { c.dryNights++; c.dryStreak++; if (c.dryStreak >= DRY_LIMIT + (this.blessed("crop") ? 2 : 0)) { c.withered = true; c.diedDay = tday; withered++; dried++; } }
@@ -1483,6 +1485,8 @@ export class GameState {
     if (withered) notes.push(`${withered} planting${withered > 1 ? "s" : ""} withered.`);
     if (dried) notes.push(this.slight("Demeter", "dried", "crops left to wither for want of water", 1, true)); // (out of season is no one's fault)
     if (blighted) notes.push(`${blighted === 1 ? "A planting" : `${blighted} plantings`} sickened and died in the night.`);
+    if (yellowed) notes.push(`${yellowed === 1 ? "One of your plantings has" : `${yellowed} of your plantings have`} yellowed overnight: the watering didn't take.`);
+    if (perked) notes.push(`${perked === 1 ? "One of your plantings stands" : `${perked} of your plantings stand`} greener this morning for yesterday's care.`);
     for (const k of Object.keys(moist)) if (--moist[k] <= 0) delete moist[k]; // a night's drying
     notes.push(...rustleDawn(this)); // owners following a stolen flock's trail
     notes.push(...champDawn(this)); // the gods' callings, and their gifts

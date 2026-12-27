@@ -32,12 +32,21 @@ export function tendRoll(skill: number, r = 1 + Math.floor(Math.random() * 12)):
   return { r, x: -1 };
 }
 
-/** Tend a crop once (no more than once a day): returns the roll, or null if it was already tended today. */
+/**
+ * Tend a crop once (no more than once a day): returns the roll, or null if it was already tended today. (Dec 27,
+ * George: watering shouldn't show its effect till the next day.) The roll waits in pend/pends and settles into the
+ * crop's standing overnight (settle, from G.sleep), so a plant doesn't yellow under your jar.
+ */
 export function tend(c: CropRec, skill: number, day: number, r?: number) {
   if (c.tendDay === day) return null;
   const t = tendRoll(skill, r);
-  c.tend = (c.tend ?? 0) + t.x; c.tends = (c.tends ?? 0) + 1; c.tendDay = day;
+  c.pend = (c.pend ?? 0) + t.x; c.pends = (c.pends ?? 0) + 1; c.tendDay = day;
   return t;
+}
+/** Overnight: the day's tending shows. */
+export function settle(c: CropRec) {
+  if (!c.pends) return;
+  c.tend = (c.tend ?? 0) + (c.pend ?? 0); c.tends = (c.tends ?? 0) + c.pends; c.pend = 0; c.pends = 0;
 }
 
 /** How a crop is doing: the mean of its tending (0 before any). */
@@ -54,6 +63,7 @@ export function witherChance(c: CropRec, grace: number, warded: boolean) {
 
 /** Its quality at harvest, 0 (poor) to 3 (excellent). */
 export function harvestQuality(c: CropRec) {
+  settle(c); // (a watering today still counts at the harvest)
   const m = standing(c) + TEND_BONUS * ((c.hourBonus ? 1 : 0) + (c.sign ? 1 : 0) + (c.nymph ? 1 : 0)) - DRY_COST * c.dryNights;
   return m >= BAR_EXCELLENT ? 3 : m >= BAR_FINE ? 2 : m >= BAR_ORDINARY ? 1 : 0;
 }
@@ -66,4 +76,4 @@ export function lookOf(c: CropRec) {
 }
 
 /** Start a crop's tending over (a regrowing crop, after it is picked). */
-export function retend(c: CropRec) { c.tend = 0; c.tends = 0; }
+export function retend(c: CropRec) { c.tend = 0; c.tends = 0; c.pend = 0; c.pends = 0; }
