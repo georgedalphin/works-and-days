@@ -28848,14 +28848,21 @@ ${s.title.toUpperCase()}
     const exId = ad.work === "apprentice" ? ad.arg.split(":")[2] : "", ex0 = exId ? G.ex(exId) : 0, facts0 = ad.work === "study" ? G.knownFacts(ad.arg).length : 0;
     const said: string[] = [], say0 = G.say.bind(G);
     G.data.scene = "House";
+    // (Dec 28, George: a month by the gnomon tanked the gods' favor.) You live at home all month: the hearth is kept
+    // every day, and a festival day spent in the village with everyone counts as keeping it. The small wrongs that are
+    // left (hungry animals, a dead field) cost each god at most one step of favor for the whole month (G.slightCap).
+    const favor0: Record<string, number> = { ...G.data.favor };
+    G.slightCap = {};
     const night = () => {
       if (G.data.clock < G.daylight + 1) G.data.clock = G.daylight + 1;
+      G.data.tendedHearthDay = G.dateKey;
       for (const n of G.sleep(false, false).notes) seen.set(n, (seen.get(n) ?? 0) + 1);
     };
+    try {
     if (!(G.isDay && G.data.clock < 2.5)) night();
     for (let d = 0; d < days; d++) {
       const ft = festToday();
-      if (ft) { fests.push(`${ft.name} (${ft.god})`); G.note("festival"); night(); continue; } // (a day in the village with everyone)
+      if (ft) { fests.push(`${ft.name} (${ft.god})`); G.note("festival"); const fr = festRec(ft); fr.feast ??= 1; night(); continue; } // (a day in the village with everyone: your share of the feast)
       const pools = { ...(G.essenceMax as Record<Elem, number>) }; let spent = 0;
       const pay = (c: Partial<Record<Elem, number>>) => { if (!ELEMS.every((e) => (c[e] ?? 0) <= pools[e])) return false; for (const e of ELEMS) { pools[e] -= c[e] ?? 0; spent += c[e] ?? 0; } return true; };
       // The long work first: it's what the month is for.
@@ -28885,6 +28892,9 @@ ${s.title.toUpperCase()}
       if ((G.data.goats ?? []).length && Math.random() < 0.06 && !(G.data.boundShade?.to === "farm")) foxes++; // driven off at dusk
       night();
     }
+    } finally { G.slightCap = undefined; }
+    // How the gods stand now, against the month's start (drift toward nothing, service, small wrongs).
+    const godMoves = Object.keys({ ...favor0, ...G.data.favor }).map((g) => [g, (G.data.favor[g] ?? 0) - (favor0[g] ?? 0)] as const).filter(([, d]) => d);
     // What the work came to.
     if (work?.id === "apprentice") {
       const [, who] = ad.arg.split(":"), name = VILLAGERS[who]?.name ?? villageHouseholds(G.data.seed).flatMap((h) => h.members).find((m) => m.id === who)?.name ?? "them";
@@ -28909,6 +28919,7 @@ ${s.title.toUpperCase()}
       ...(work ? [`${work.name}: ${workLine}`, ""] : ["No long work this month."]),
       Object.keys(tally).length ? `Your routines: ${Object.entries(tally).map(([n, k]) => `${n.toLowerCase()} (${k} days)`).join("; ")}.` : "No routines ran.",
       ...Object.entries(idleWhy).map(([n, why]) => `  ${n}: some days not done (${why})`),
+      godMoves.length ? `The gods, over the month: ${godMoves.map(([g, d]) => `${g} ${d > 0 ? "+" : "−"}${Math.abs(d)}`).join(", ")}. (Favor eases back toward nothing when you aren't at the altars; a month's service at the shrine keeps one god close.)` : "",
       gains.length ? `In your pack and chests now, more than before: ${gains.slice(0, 16).join(", ")}${gains.length > 16 ? ", and more" : ""}.` : "",
       G.data.silver !== silver0 ? `Silver: ${money(Math.abs(G.data.silver - silver0))} ${G.data.silver > silver0 ? "more" : "less"} than at the month's start.` : "",
       fests.length ? `You went down to the village for ${fests.join(" and ")}.` : "",
@@ -29017,7 +29028,7 @@ ${s.title.toUpperCase()}
     const cd = chronosData(), lines: string[] = [];
     let dawn: string[] = [], fox = false, stopped = "";
     G.data.scene = "House";
-    const night = () => { if (G.data.clock < G.daylight + 1) G.data.clock = G.daylight + 1; const r = G.sleep(false, false); dawn = r.notes; };
+    const night = () => { if (G.data.clock < G.daylight + 1) G.data.clock = G.daylight + 1; G.data.tendedHearthDay = G.dateKey; /* (home all day: the fire kept) */ const r = G.sleep(false, false); dawn = r.notes; };
     if (!(G.isDay && G.data.clock < 2.5)) night(); // the evening: sleep first, and begin at dawn
     for (let d = 0; d < days; d++) {
       const ft = festToday();

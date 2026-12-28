@@ -102,6 +102,10 @@ export function huntRarity(kind: string): number {
 }
 /** How hard a deed no one saw is to believe, by how much Kleos it is worth in all. */
 export function deedRarity(n: number) { return n >= 8 ? 5 : n >= 5 ? 4 : n >= 3 ? 3 : n >= 2 ? 2 : 1; }
+/** In a month passed by the gnomon, the most favor small wrongs can cost one god. */
+export const SLIGHT_MONTH = 1;
+/** In a month passed by the gnomon, how fast favor eases back toward nothing (the libations at home every day): half. */
+export const AION_DRIFT = 0.5;
 export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
@@ -966,10 +970,13 @@ export class GameState {
    * A small wrong that a god notices: one moment of favor lost (n), at most once a day for each kind of wrong (key), so
    * a habit wears favor down slowly rather than all at once. Returns the line (said unless quiet), or "" if already counted.
    */
+  /** (Dec 28) While a month passes by the gnomon: favor each god has lost to small wrongs so far (at most SLIGHT_MONTH each). */
+  slightCap?: Record<string, number>;
   slight(god: string, key: string, why: string, n = 1, quiet = false): string {
     const dv = this.data.divine, k = `sl:${key}`;
     if (dv.day[k] === this.dayNumber) return "";
     dv.day[k] = this.dayNumber;
+    if (this.slightCap) { const had = this.slightCap[god] ?? 0; n = Math.max(0, Math.min(n, SLIGHT_MONTH - had)); this.slightCap[god] = had + n; if (!n) return ""; }
     const log = (dv.slights ??= []); log.unshift({ god, why, day: this.dayNumber }); if (log.length > 24) log.length = 24;
     const first = !dv.day[`sl1:${god}`]; dv.day[`sl1:${god}`] = this.dayNumber;
     const line = `${why[0].toUpperCase()}${why.slice(1)}. ${god} marks it, and thinks a little less of you.${first ? ` (Small wrongs cost a god's favor a little at a time; the gods panel, F, says what angers each.)` : ""}`;
@@ -1016,7 +1023,7 @@ export class GameState {
     for (const god of ALL_GODS) {
       const f = this.favor(god);
       // Drift: every DRIFT_DAYS days (on average) a step back toward 0, either way.
-      if (f !== 0 && !(f > 0 && this.data.champ?.Zeus?.home) && Math.random() < 1 / DRIFT_DAYS) { /* (Zeus' bolt on your altar: no favor fades) */ const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f) * (f > 0 && jealousOf(god, (g) => this.favor(g)).length ? RIVAL_MULT : 1), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
+      if (f !== 0 && !(f > 0 && this.data.champ?.Zeus?.home) && Math.random() < (this.slightCap ? AION_DRIFT : 1) / DRIFT_DAYS) { /* (a month by the gnomon: the household's own libations, every day, slow the fading: AION_DRIFT) */ /* (Zeus' bolt on your altar: no favor fades) */ const [l, p] = advance(f, this.data.favorPts[god], -Math.sign(f) * (f > 0 && jealousOf(god, (g) => this.favor(g)).length ? RIVAL_MULT : 1), -12, 12); this.data.favor[god] = l; this.data.favorPts[god] = p; this.checkChosen(god); } // a moment's drift back toward nothing
       const p = giftChance(f);
       if (p && Math.random() < p) {
         if (f > 0 && !dv.gifts.some((g) => g.god === god)) {
