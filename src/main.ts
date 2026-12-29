@@ -64,7 +64,8 @@ import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMa
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
 import { kids as kidsOf, living as livingKids, ageOf, stageOf, daysOld, kidName, sonOr, STAGE_WORD, TRAIN_AGE, takeFoundling, tendChild, heir as heirOf, inherit, type ChildRec } from "./children";
-import { reqOf, REQ_DAYS, ageYears, type Person, ceremonyNeeds, nameIdeas, foundPolis, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
+import { THREAT_WORD, defenders, resolveAway, losses, wound, rackItems, defenseScore, threatScore, type ThreatRec, type Defender } from "./threats";
+import { dies as resDies, reqOf, REQ_DAYS, ageYears, type Person, ceremonyNeeds, nameIdeas, foundPolis, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -2720,12 +2721,19 @@ abstract class PlayScene extends Phaser.Scene {
       const body = this.add.zone(cx, by - 4, f.w * TILE - 2, 8); this.physics.add.existing(body, true);
       this.physics.add.collider(this.player, body); o.body = body;
     }
+    // (Dec 29) Walls stop the whole square, for you and for raiders; a gate stops only raiders and beasts.
+    if (WALLS.has(p.id)) {
+      o.body?.destroy();
+      const [w, h] = [f.w * TILE, f.h * TILE], z = this.add.zone(cx, by - h / 2, w - (p.id === "TownGate" ? 0 : 2), h - 2); this.physics.add.existing(z, true);
+      if (p.id !== "TownGate") this.physics.add.collider(this.player, z);
+      o.body = z; (this.wallGroup ??= this.physics.add.staticGroup()).add(z);
+    }
     const sc = this;
     const station: Record<string, Station> = { Workbench: "workbench", Kiln: "kiln", Loom: "loom", Press: "press", Forge: "forge", HolyForge: "forge", DyeVat: "dyevat" };
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (p.id === "Strongbox") o.t = { ...o.t, get label() { return `Open the strongbox (${money(p.silver ?? 0)})`; }, act: () => ui(sc).strongbox(p) };
-    else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : p.id === "Granary" ? "Open the granary" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : p.id === "Granary" ? "The granary" : "The chest") };
+    else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : p.id === "Granary" ? "Open the granary" : p.id === "WeaponRack" ? "The weapon rack" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : p.id === "Granary" ? "The granary" : p.id === "WeaponRack" ? "The weapon rack (your people arm themselves from it)" : "The chest") };
     else if (p.id === "Gate") { // you pass; the flock doesn't
       if (o.body) { o.body.destroy(); o.body = undefined; }
       const z = this.add.zone(cx, by - 8, 16, 14); this.physics.add.existing(z, true); this.gateBodies.add(z); o.body = z;
@@ -2736,6 +2744,8 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "HorseBarn") o.t = { ...o.t, y: by - 6, label: "The horse barn", act: () => sc.barnMenu() };
     else if (p.id === "Altar") o.t = { ...o.t, label: "The altar", act: () => sc.altarMenu() };
     else if (p.id === "MarketStall") o.t = { ...o.t, y: by - 2, label: "The market stall", act: () => sc.stallMenu(p) };
+    else if (p.id === "Watchtower") o.t = { ...o.t, y: by - 2, label: "The watchtower", act: () => { const u = ui(sc), ds = defenders(G).filter((d) => d.bow); u.showTalk("The watchtower", "pyrgos", `From the platform you can see over the whole farm and a long way down the road. When the farm is attacked, two of your people with bows shoot from here${ds.length ? ` (bows in the weapon rack now: ${ds.length})` : ": put bows and arrows in the weapon rack"}. With a tower, the watch sees trouble coming sooner.`, [{ label: "Leave it", fn: () => u.closeTalk() }]); } };
+    else if (WALLS.has(p.id)) o.t = { ...o.t, label: "" };
     else if (p.id === "FountainHouse") o.t = { ...o.t, y: by - 2, get label() { return G.count("jar") && G.data.jarWater < jarCap() ? "Fill your jar at the fountain house" : "The fountain house"; }, act: () => sc.fountainMenu() };
     else if (p.id === "Stoa") o.t = { ...o.t, y: by - 2, label: "The stoa", act: () => { const u = ui(sc); u.showTalk("The stoa", "a colonnade", `Cool shade between the columns, a painted wall behind, a bench along it.${hamletRec(G).res.length ? " Your people come here to talk in the heat of the day, and are glad of it." : ""}`, [{ label: "Leave it", fn: () => u.closeTalk() }]); } };
     else if (p.id === "Temple") o.t = { ...o.t, y: by - 2, get label() { return p.god ? `The temple of ${p.god}` : "The temple (not yet dedicated)"; }, act: () => sc.templeMenu(p) };
@@ -2784,6 +2794,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Your people about their huts by day, indoors by night. */
   residentTick(dt: number) {
+    if ((this as unknown as { raid?: unknown }).raid) return; // (a raid: the armed are out fighting, the rest indoors)
     const day = G.isDay && G.data.clock < G.daylight - 0.5, H = hamletRec(G), sc = this;
     for (const r of H.res) {
       if (!day) continue;
@@ -2926,6 +2937,13 @@ abstract class PlayScene extends Phaser.Scene {
       const went = marketRun(G), who = H.res.find((r) => r.kind === "laborer") ?? H.res[0];
       this.peoplePanel(back, went.length ? `${who?.name ?? "One of your people"} loads a donkey with ${went.join(", ")}, and takes it down to the miller's cart: it sells at dawn, and the silver comes back in the pithos.` : "There's nothing in the stores worth the walk: more than two of anything to sell (amphorae, cloth, cheese, wool, milk, honey, wax, oil, wine).");
     } });
+    // (Dec 29) Drill at arms: once a week, two hours, with weapons in the rack; your people fight better for a fortnight.
+    if (H.res.length && rackItems(G).length && (H.drillDay === undefined || G.dayNumber - H.drillDay >= 7)) opts.unshift({ label: "Drill your people at arms (2 hours)", fn: () => {
+      if (!G.isDay || G.data.clock + 2 > G.daylight) { this.peoplePanel(back, "Not enough daylight left to drill. Tomorrow."); return; }
+      const c = labor(EFFORT.station, 8, "Thymos"); if (c === null) return;
+      G.data.clock += 2; H.drillDay = G.dayNumber;
+      this.peoplePanel(back, `Two hours in the agora with spears and shields from the rack: how to stand together, how to hold a gate, when to run. They're clumsy, then less clumsy. They'll fight better for a fortnight.${c}`);
+    } });
     if (polisTier(G).tier === 3) opts.unshift({ label: ceremonyNeeds(G).length ? "The naming ceremony (what it needs)" : "Hold the naming ceremony", fn: () => this.ceremonyMenu() });
     u.showTalk("Your people", hamletRec(G).polis ? `the polis of ${hamletRec(G).polis!.name}` : "the farm village", `${said ? said + "\n\n" : ""}${peopleLedger(G)}`, [...opts, ...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
   }
@@ -3027,6 +3045,33 @@ abstract class PlayScene extends Phaser.Scene {
     opts.push({ label: "Back", fn: back });
     u.showTalk(r.name, "trader · routes", `${said ? said + "\n\n" : ""}${routes.length ? routes.map((rt) => `${rt.name}: ${ITEMS[rt.out].name.toLowerCase()} out, ${ITEMS[rt.back].name.toLowerCase()} back, every ${rt.every} days (${rt.trips} trip${rt.trips === 1 ? "" : "s"}${rt.lost ? `, ${rt.lost} lost to raiders` : ""}; next in ${Math.max(0, rt.next - G.dayNumber)} days)`).join("\n") : "No routes yet."}`, opts);
   }
+  // ---------------------------------------------------------------- threats to the village (threats.ts)
+  wallGroup?: Phaser.Physics.Arcade.StaticGroup;
+  /** The clock of a threat: the warning (by how far from home you are), the hour it strikes, and the reckoning if you're not there. */
+  threatTick() {
+    const t = G.data.threat; if (!t) return;
+    const key = this.scene.key, clock = G.data.clock, u = ui(this), W = THREAT_WORD[t.kind];
+    if (t.state === "done") {
+      if (key === "Farm" && t.report && !t.seen && !u.talkPanel) { t.seen = true; u.showTalk("While you were away", W.many, t.report, [{ label: "Leave it", fn: () => u.closeTalk() }]); }
+      return;
+    }
+    if (t.day !== G.dayNumber || this.paused) return;
+    const lead = G.data.placed.some((p) => p.id === "Watchtower" && p.where === "farm") ? 3 : 2;
+    if (!t.warned && clock >= t.at - lead) {
+      t.warned = true;
+      const far = key === "Wild" ? Math.abs(G.data.wx) + Math.abs(G.data.wy) : key === "Farm" || key === "House" ? 0 : 1;
+      if (far === 0) G.say(`From the edge of the farm: ${W.noise}. ${W.many[0].toUpperCase() + W.many.slice(1)} ${t.kind === "lion" ? "is" : "are"} coming. Arm your people at the weapon rack!`);
+      else if (far <= 3) G.say(`From the direction of home you hear ${W.noise}. Something is coming for the farm: get back, quickly. (About ${lead} hours.)`);
+      else G.say(`A boy from your village finds you, out of breath: "${W.many[0].toUpperCase() + W.many.slice(1)}! Coming for your farm, before long! Come quick!" (About ${lead} hours, and you're ${far} stadia away.)`);
+      SOUND.sfx("growl");
+    }
+    if (t.state === "coming" && clock >= t.at) {
+      if (key === "Farm") (this as unknown as FarmScene).spawnRaid(t);
+      else if (clock >= t.at + 1.5) { const s = resolveAway(G); if (key === "House") { t.seen = true; u.showTalk("Too late", W.many, s, [{ label: "Leave it", fn: () => u.closeTalk() }]); } else G.say("Far off, the noise from home has stopped. Whatever happened there is over."); }
+      else if (key === "House" && !t.told) { t.told = true; G.say(`Shouts outside, and ${W.noise}! Go out to the farm!`); }
+    }
+    if (t.state === "here" && key !== "Farm") { const s = resolveAway(G); G.say(`You left the fight behind. ${s.replace(/^While you were away, /, "")}`); t.seen = true; }
+  }
   // ---------------------------------------------------------------- children (children.ts)
   kidWalk: { k: ChildRec; w: Walker; t: Target }[] = [];
   /** A baby in the cradle by the bed (the house). */
@@ -3038,7 +3083,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** Children about the house, and about the farm by day (not when ill: then they're abed). */
   kidTick(dt: number) {
-    const key = this.scene.key, day = G.isDay && G.data.clock < G.daylight - 0.5, sc = this;
+    const key = this.scene.key, sc = this, raid = !!(this as unknown as { raid?: unknown }).raid, day = G.isDay && G.data.clock < G.daylight - 0.5 && !raid;
     for (const k of livingKids(G)) {
       if (stageOf(G, k) === 0 || stageOf(G, k) === 4 || this.kidWalk.some((e) => e.k === k)) continue;
       if (key === "Farm" && (!day || k.sick)) continue;
@@ -3310,7 +3355,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (held.id === "Snare" && G.data.placed.filter((p) => p.id === "Snare" && p.where === key).length >= 3) { G.say("Three snares on one stretch of ground is plenty."); return; }
     const hq = held.q; held.qty -= 1; if (held.qty <= 0) G.data.slots[G.data.selected] = null; // (from the slot in hand, quality and all)
     const p: Placed = { id: held.id, where: key, x: tx, y: ty, ...(hq ? { q: hq } : {}) };
-    if (STORAGE.has(held.id)) p.store = Array(held.id === "Shelves" ? SHELF_SIZE : held.id === "Granary" ? GRANARY_SIZE : CHEST_SIZE).fill(null);
+    if (STORAGE.has(held.id)) p.store = Array(held.id === "Shelves" ? SHELF_SIZE : held.id === "Granary" ? GRANARY_SIZE : held.id === "WeaponRack" ? 12 : CHEST_SIZE).fill(null);
     if (held.id === "Snare") p.set = G.dayNumber;
     if (held.id === "Campfire") p.fuel = G.absHour + CAMP_HOURS_PER_FIBER; // lit with one fiber's worth
     G.data.placed.push(p); this.spawnPlaced(p); G.note(`place:${held.id}`); this.placedChanged(p.id, [p.x, p.y]);
@@ -4502,6 +4547,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   common(dt: number): boolean {
     this.safeTick("falls", () => this.showFalls()); // (even while a panel pauses the screen)
+    this.safeTick("threats", () => this.threatTick());
     this.safeTick("spells", () => this.spellTick(dt)); this.safeTick("admirers", () => this.fanTick(dt)); this.safeTick("birds in flight", () => this.flightTick(dt));
     if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
     if (this.sundials.length && (this.sundialT -= dt) <= 0) { this.sundialT = 1; const f = sundialFrame(); for (const s of this.sundials) if (s.active) s.setFrame(f); }
@@ -12419,9 +12465,11 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.placeForage(rng(G.data.seed ^ 0x51f0a9e), HOME_TERRAIN, 6, (x, y) =>
       x < MW - 2 && y < MH - 2 && Math.hypot((x - 24) / 1.3, y - 14) > 9 && objs[y][x] === -1 && this.baseGround[y][x] !== T.PATH && !inPen(x, y));
     this.spawnAnimals(r, objs);
+    this.wallGroup = undefined;
     this.drawPlaced();
+    this.markWalled();
     this.resWalk = []; this.hamletDraw(); // (scene instances are reused: the old walkers went with the old screen)
-    this.kidWalk = [];
+    this.kidWalk = []; this.raid = undefined;
     this.refreshFences();
     this.rehomeFlock();
     this.setupTiresias(solids);
@@ -12454,6 +12502,237 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if (!G.isDay) return pick(TIR_CALLS.night);
     if (G.data.weather === "rain" && Math.random() < 0.5) return pick(TIR_CALLS.rain);
     return pick(step ? TIR_CALLS.idle : TIR_CALLS.done);
+  }
+  // ---------------------------------------------------------------- a raid on the farm (threats.ts)
+  raid?: { t: ThreatRec; foes: RaidFoe[]; defs: RaidDef[]; holdT: number; slain: number; fell: string[]; grid?: Uint8Array; gridT: number; leader?: Animal; paid?: boolean };
+  /** Squares raiders and beasts can't cross: walls, gates, towers, fences, and whatever blocks the ground (trees, rocks, the house). */
+  raidGrid(): Uint8Array {
+    const g = new Uint8Array(MW * MH);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (!this.free(x * TILE + 8, y * TILE + 8) && !inPen(x, y)) g[y * MW + x] = 1;
+    for (const p of G.data.placed) if (p.where === "farm" && !furn(p.id).flat && p.id !== "Snare") for (const [x, y] of footprint(p.id, p.x, p.y)) if (x >= 0 && y >= 0 && x < MW && y < MH) g[y * MW + x] = 1; // (walls, and every hut, stall and stoa: things stand in the way)
+    return g;
+  }
+  /** Breadth-first from (sx, sy): the path to (gx, gy), or null; and every square reached. */
+  raidPath(grid: Uint8Array, sx: number, sy: number, gx: number, gy: number): { path: [number, number][] | null; seen: Int32Array } {
+    const prev = new Int32Array(MW * MH).fill(-2), q: number[] = [], start = sy * MW + sx;
+    prev[start] = -1; q.push(start);
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % MW, y = (i / MW) | 0;
+      if (x === gx && y === gy) { const path: [number, number][] = []; for (let k = i; k !== -1; k = prev[k]) path.push([k % MW, (k / MW) | 0]); return { path: path.reverse(), seen: prev }; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, j = ny * MW + nx;
+        if (nx < 0 || ny < 0 || nx >= MW || ny >= MH || prev[j] !== -2 || (grid[j] && !(nx === gx && ny === gy))) continue;
+        prev[j] = i; q.push(j);
+      }
+    }
+    return { path: null, seen: prev };
+  }
+  /** Is the farm walled in: no way from the map's edges to the pen or a hut's door? (Beasts then can't get in at all.) */
+  markWalled() {
+    if (!hamletRec(G).res.length && !G.data.goats.length) { if (G.data.hamlet) G.data.hamlet.walled = false; return; }
+    const grid = this.raidGrid(), goals: [number, number][] = [[Math.floor((PEN.x0 + PEN.x1) / 2), Math.floor((PEN.y0 + PEN.y1) / 2)], ...huts(G).filter((p) => p.where === "farm").map((p) => [p.x, p.y + 1] as [number, number])];
+    const edges: [number, number][] = []; for (let x = 2; x < MW - 2; x += 3) edges.push([x, 2], [x, MH - 3]); for (let y = 2; y < MH - 2; y += 3) edges.push([2, y], [MW - 3, y]);
+    const open = edges.filter(([x, y]) => !grid[y * MW + x]).some(([x, y]) => { const { seen } = this.raidPath(grid, x, y, -9, -9); return goals.some(([gx, gy]) => seen[gy * MW + gx] !== -2 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen[(gy + dy) * MW + gx + dx] !== -2)); });
+    (G.data.hamlet ??= { res: [], gone: [], next: 1 }).walled = !open;
+  }
+  /** Something comes for the farm: in at an edge, for the pen, the fields or the stores. Your armed people come out; the rest go in. */
+  spawnRaid(t: ThreatRec) {
+    t.state = "here";
+    const W = THREAT_WORD[t.kind], grid = this.raidGrid(), sc = this;
+    const pen: [number, number] = [Math.floor((PEN.x0 + PEN.x1) / 2), Math.floor((PEN.y0 + PEN.y1) / 2)];
+    const crops = Object.keys(G.data.crops).map((k) => k.split(",").map(Number) as [number, number]);
+    const store = G.data.placed.find((p) => p.where === "farm" && p.id === "Granary");
+    const goal: [number, number] = t.kind === "brigands" ? (store ? [store.x, store.y + 1] : [Math.floor(DOOR_X / TILE), DOOR.ty + 2]) : t.kind === "boars" && crops.length ? crops[Math.floor(Math.random() * crops.length)] : pen;
+    // In at one edge: a free square along it.
+    const side = Math.floor(Math.random() * 3), spots: [number, number][] = [];
+    for (let i = 3; i < (side === 1 ? MW : MH) - 3; i++) { const [x, y] = side === 0 ? [2, i] : side === 1 ? [i, 2] : [MW - 3, i]; if (!grid[y * MW + x]) spots.push([x, y]); }
+    const at = spots.length ? spots[Math.floor(Math.random() * spots.length)] : [2, 18] as [number, number];
+    const foes: RaidFoe[] = [];
+    for (let i = 0; i < t.n; i++) {
+      const x = at[0] * TILE + 8 + (i % 3) * 10 * (side === 1 ? 1 : 0), y = at[1] * TILE + 8 + (i % 3) * 10 * (side === 1 ? 0 : 1) + Math.floor(i / 3) * 8;
+      let a: Animal;
+      if (t.kind === "brigands") {
+        const f = makeFolk(rng(G.dayNumber * 97 + i), `brig${G.dayNumber}_${i}`, "adult", false, new Set()); f.extras = { ...f.extras, beard: true, gear: { hand: i % 2 ? "spear" : "Club", head: i === 0 ? "Helmet" : null } } as Folk["extras"];
+        const key = folkTexKey(f.id, f.look, f.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras);
+        if (!this.textures.exists("brigand")) makeFigureTexture(this, "brigand", f.look, f.extras);
+        const ff = new FigureFoe(this, "brigand", x, y, new Phaser.Geom.Rectangle(0, 0, MW * TILE, MH * TILE), (px, py) => this.free(px, py));
+        ff.sprite.setTexture(key, 0); ff.folk = f; ff.armor = foeArmor(f.extras.gear); a = ff;
+      } else a = new Animal(this, t.kind === "wolves" ? "wolf" : t.kind === "boars" ? "boar" : "lion", x, y, new Phaser.Geom.Rectangle(0, 0, MW * TILE, MH * TILE), (px, py) => this.free(px, py));
+      a.decide = () => {}; a.rolled = true; a.state = "stalk";
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite); if (this.wallGroup) this.physics.add.collider(a.sprite, this.wallGroup);
+      this.animals.push(a);
+      foes.push({ a, path: [], pi: 0, pathT: 0, goal, edge: [x, y], hitT: 0, stuckT: 0, lx: x, ly: y });
+    }
+    // Your people: the armed come out to fight (archers to the towers); the rest go indoors.
+    const defs: RaidDef[] = [], towers = G.data.placed.filter((p) => p.where === "farm" && p.id === "Watchtower");
+    for (const e of [...this.resWalk]) { e.w.sprite.destroy(); this.targets = this.targets.filter((q) => q !== e.t); }
+    this.resWalk = [];
+    let tw = 0;
+    for (const d of defenders(G)) {
+      if (!d.weapon && !d.bow && Math.random() < 0.5) continue; // (some of the unarmed stay in with the children)
+      const hut = hutOf(G, d.r), [hx, hy] = hut ? hutDoor(hut) : [DOOR_X, (DOOR.ty + 2) * TILE];
+      const f: Folk = { id: `def_${d.r.id}_${d.name}`, name: d.name, age: "adult", female: d.who.female, look: d.who.look, extras: { ...d.who.extras, gear: { hand: d.weapon ?? (d.bow ? "bow" : null) } } as Folk["extras"] };
+      const archer = d.bow && tw < towers.length * 2 ? (() => { const p = towers[Math.floor(tw / 2)]; const [cx, by] = footAnchor("Watchtower", p.x, p.y); tw++; return [cx + (tw % 2 ? -6 : 6), by - 40] as [number, number]; })() : undefined;
+      const w = new Walker(this, f, archer ? archer[0] : hx, archer ? archer[1] : hy, [hx, hy]); w.wait = 999;
+      if (archer) w.sprite.setDepth(99800);
+      defs.push({ d, w, hp: 8 + d.def * 3, hitT: 0, archer });
+    }
+    this.raid = { t, foes, defs, holdT: t.kind === "brigands" ? 8 : 1.5, slain: 0, fell: [], gridT: 0 };
+    if (t.kind === "brigands") {
+      const lead = foes[0].a; this.raid.leader = lead;
+      this.targets.push({ get x() { return lead.sprite.x; }, get y() { return lead.sprite.y + 2; }, get label() { return lead.sprite.active && sc.raid && !sc.raid.paid && lead.state !== "dead" ? "Talk to the brigands' leader" : ""; }, act: () => sc.parley() });
+      this.time.delayedCall(500, () => G.say(`${W.many[0].toUpperCase() + W.many.slice(1)} at the edge of the farm! Their leader shouts: "Open your stores and nobody gets hurt!" ${defs.length ? `${defs.length} of your people come out armed.` : "Your people bar their doors."}`));
+    } else this.time.delayedCall(300, () => G.say(`${W.many[0].toUpperCase() + W.many.slice(1)}, out of the ${side === 1 ? "north" : side === 0 ? "west" : "east"}! ${defs.length ? `${defs.length} of your people run out with ${defs.some((x) => x.d.weapon) ? "spears" : "sticks and torches"}.` : "Your people shut themselves in."}`));
+    SOUND.sfx("growl");
+  }
+  /** Talk to the brigands' leader: pay them to go (if they'll take it), or not. */
+  parley() {
+    const R = this.raid; if (!R || R.paid) return;
+    const t = R.t, u = ui(this), tier = polisTier(G).tier;
+    t.treat ??= Math.random() < (G.favor("Ares") >= 2 ? 0.8 : G.favor("Ares") <= -3 ? 0.2 : 0.6);
+    t.price ??= 20 + 12 * t.n + 10 * tier;
+    if (!t.treat) { u.showTalk("The brigands' leader", "a robber chief", `He spits. "Pay? We'll take it all, and your silver with it." There's no bargaining with him today.`, [{ label: "Fight them", fn: () => { R.holdT = 0; u.closeTalk(); } }]); return; }
+    const opts = [{ label: "Fight them", fn: () => { R.holdT = 0; u.closeTalk(); } }];
+    if ((G.data.silver ?? 0) >= t.price) opts.unshift({ label: `Pay them ${t.price} silver to go (Kleos -1)`, fn: () => {
+      G.data.silver -= t.price!; R.paid = true; G.data.currencies.Kleos = Math.max(0, (G.data.currencies.Kleos ?? 0) - 1);
+      for (const f of R.foes) f.leaving = true;
+      u.showTalk("The brigands' leader", "paid", `He weighs the silver in his hand, and grins, and whistles his men off. "Until next time." They go back the way they came. Your people watch them go, and don't look at you. (Kleos -1)`, [{ label: "Leave it", fn: () => u.closeTalk() }]);
+    } });
+    u.showTalk("The brigands' leader", "a robber chief", `"${t.price} silver, and we go back to the hills and leave your little village be. Or we take what we like. Your choice."${(G.data.silver ?? 0) < t.price ? `\n\n(You have ${G.data.silver} silver.)` : ""}`, opts);
+  }
+  /** Each frame of a raid: paths, battering walls, fighting your people, reaching the goal, and the end. */
+  raidTick(dt: number) {
+    const R = this.raid!; if (this.paused) return;
+    const W = THREAT_WORD[R.t.kind];
+    if ((R.gridT -= dt) <= 0) { R.grid = this.raidGrid(); R.gridT = 2; }
+    if (R.holdT > 0) R.holdT -= dt;
+    const alive = (a: Animal) => a.sprite.active && a.state !== "dead" && a.state !== "gone";
+    const liveDefs = R.defs.filter((d) => d.hp > 0);
+    for (const f of R.foes) {
+      const a = f.a; if (!alive(a)) continue;
+      const x = a.sprite.x, y = a.sprite.y, tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+      // Gone home (fled, paid, or done what it came for).
+      if (f.leaving) { a.state = "stalk"; const dx = f.edge[0] - x, dy = f.edge[1] - y, d = Math.hypot(dx, dy); if (d < 10) { a.state = "gone"; a.sprite.destroy(); this.animals = this.animals.filter((q) => q !== a); continue; } a.sprite.setVelocity((dx / d) * 80, (dy / d) * 80); continue; }
+      if (R.holdT > 0) { a.sprite.setVelocity(0, 0); continue; }
+      // You, close by: it fights you as it would anywhere.
+      const dp = Math.hypot(this.player.x - x, this.player.y - y);
+      if (dp < 70) { if (a.state !== "charge" && a.state !== "recoil") a.state = "charge"; continue; }
+      if (a.state === "charge" || a.state === "recoil") { if (dp < 140) continue; a.state = "stalk"; }
+      a.state = "stalk";
+      // One of your people within reach: go for them.
+      const near = liveDefs.filter((d) => !d.archer).map((d) => ({ d, k: Math.hypot(d.w.sprite.x - x, d.w.sprite.y - y) })).sort((p, q) => p.k - q.k)[0];
+      if (near && near.k < 64) {
+        if (near.k > 14) { a.sprite.setVelocity(((near.d.w.sprite.x - x) / near.k) * 70, ((near.d.w.sprite.y - y) / near.k) * 70); }
+        else { a.sprite.setVelocity(0, 0); if ((f.hitT -= dt) <= 0) { f.hitT = 1.2; const dmg = (a.def.damage ?? 8) / 5 * (1 - Math.min(0.6, near.d.d.def * 0.12)); near.d.hp -= dmg; near.d.w.sprite.setTint(0xff8080); this.time.delayedCall(180, () => near.d.w.sprite.active && near.d.w.sprite.clearTint()); if (near.d.hp <= 0) this.raidFall(near.d); } }
+        continue;
+      }
+      // There: the goal.
+      if (Math.hypot(f.goal[0] * TILE + 8 - x, f.goal[1] * TILE + 8 - y) < 18) { this.raidReach(f); continue; }
+      // Battering a wall in the way.
+      if (f.batter) {
+        const p = f.batter; if (!G.data.placed.includes(p)) { f.batter = undefined; f.pathT = 0; continue; }
+        const [bx, by] = footAnchor(p.id, p.x, p.y), d = Math.hypot(bx - x, by - 8 - y);
+        if (d > 22) { a.sprite.setVelocity(((bx - x) / d) * 50, ((by - 8 - y) / d) * 50); continue; }
+        a.sprite.setVelocity(0, 0);
+        if ((f.hitT -= dt) <= 0) { f.hitT = 1.2; p.hp = (p.hp ?? WALL_HP[p.id] ?? 8) - 1; SOUND.sfx("chop"); const o = this.placedObjs.find((q) => q.p === p); if (o?.img) { const x0 = o.img.x; this.tweens.add({ targets: o.img, x: x0 + 1, yoyo: true, duration: 50, onComplete: () => o.img?.active && o.img.setX(x0) }); }
+          if (p.hp <= 0) { this.raidBreak(p); f.batter = undefined; f.pathT = 0; } }
+        continue;
+      }
+      // Walking: a path to the goal, or (no way through) a wall to break, or (beasts) prowling and giving up.
+      if ((f.pathT -= dt) <= 0) {
+        f.pathT = 1.5;
+        const res = this.raidPath(R.grid!, Phaser.Math.Clamp(tx, 0, MW - 1), Phaser.Math.Clamp(ty, 0, MH - 1), f.goal[0], f.goal[1]);
+        if (res.path) { f.path = res.path; f.pi = 1; }
+        else if (R.t.kind === "brigands") {
+          // The weakest stretch of wall they can reach that's nearest their goal.
+          let best: Placed | undefined, bk = 1e9;
+          for (const p of G.data.placed) if (p.where === "farm" && (WALLS.has(p.id) || p.id === "Fence" || p.id === "Gate")) {
+            const ok = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const j = (p.y + dy) * MW + p.x + dx; return res.seen[j] !== -2 && res.seen[j] !== undefined; });
+            if (!ok) continue; const k = Math.hypot(p.x - f.goal[0], p.y - f.goal[1]) + (p.hp ?? WALL_HP[p.id] ?? 8) * 0.5;
+            if (k < bk) { bk = k; best = p; }
+          }
+          if (best) { f.batter = best; continue; }
+        } else {
+          f.stuckT += 1.5;
+          if (f.stuckT > 18) { f.leaving = true; if (R.foes.every((q) => q.leaving || !alive(q.a))) G.say(`The ${W.many.replace(/^a |^an /, "")} prowl${R.t.kind === "lion" ? "s" : ""} along your walls, and find no way in, and give${R.t.kind === "lion" ? "s" : ""} up.`); continue; }
+          const p0 = this.raidPath(R.grid!, Phaser.Math.Clamp(tx, 0, MW - 1), Phaser.Math.Clamp(ty, 0, MH - 1), -9, -9); void p0;
+          f.path = [[Phaser.Math.Clamp(tx + Math.floor(Math.random() * 9) - 4, 2, MW - 3), Phaser.Math.Clamp(ty + Math.floor(Math.random() * 9) - 4, 2, MH - 3)]]; f.pi = 0;
+        }
+      }
+      const wp = f.path[f.pi];
+      if (!wp) { a.sprite.setVelocity(0, 0); continue; }
+      const wx = wp[0] * TILE + 8, wy = wp[1] * TILE + 8, d = Math.hypot(wx - x, wy - y);
+      if (d < 6) { f.pi++; continue; }
+      const sp = R.t.kind === "brigands" ? 48 : R.t.kind === "boars" ? 56 : 66;
+      a.sprite.setVelocity(((wx - x) / d) * sp, ((wy - y) / d) * sp); a.sprite.setFlipX(wx < x);
+    }
+    // Your people: go for the nearest raider; archers shoot from the towers.
+    for (const d of liveDefs) {
+      d.w.update(dt, false);
+      const foe = R.foes.filter((f) => alive(f.a) && !f.leaving).map((f) => ({ f, k: Math.hypot(f.a.sprite.x - d.w.sprite.x, f.a.sprite.y - d.w.sprite.y) })).sort((p, q) => p.k - q.k)[0];
+      if (!foe) continue;
+      if (d.archer) {
+        if (foe.k < 200 && (d.hitT -= dt) <= 0) { d.hitT = 1.8; this.raidArrow(d.w.sprite.x, d.w.sprite.y, foe.f.a); this.raidHurt(foe.f.a, d.d.dmg + 0.5); }
+        continue;
+      }
+      if (foe.k > 16) { if (foe.k < 260 && (d.hitT -= dt) <= 0) { d.hitT = 0.4; d.w.goTo(foe.f.a.sprite.x, foe.f.a.sprite.y); } }
+      else if ((d.hitT -= dt) <= 0) { d.hitT = 1.1; d.w.doing = "idle"; d.w.wait = 999; SOUND.sfx("hit"); this.raidHurt(foe.f.a, d.d.dmg); }
+    }
+    // Over: every raider dead or gone.
+    if (R.foes.every((f) => !alive(f.a))) this.raidEnd();
+  }
+  raidArrow(x: number, y: number, a: Animal) {
+    const s = this.add.rectangle(x, y, 6, 1, 0xd8c8a0).setDepth(99850).setRotation(Math.atan2(a.sprite.y - y, a.sprite.x - x));
+    this.tweens.add({ targets: s, x: a.sprite.x, y: a.sprite.y - 4, duration: 260, onComplete: () => s.destroy() });
+  }
+  raidHurt(a: Animal, dmg: number) {
+    if (!a.sprite.active || a.state === "dead") return;
+    if (a.hp < 0) a.hp = QUARRY[a.kind]?.hp ?? 3;
+    a.hp -= dmg * UNIT; a.sprite.setTint(0xff8080); this.time.delayedCall(180, () => a.sprite.active && a.state !== "dead" && a.sprite.clearTint());
+    if (a.hp <= 0) { this.slay(a); if (this.raid) this.raid.slain++; }
+  }
+  /** One of your people goes down: wounded (laid up), or (rarely) killed. */
+  raidFall(d: RaidDef) {
+    const R = this.raid!; d.w.sprite.setTint(0x806060).setAngle(0); this.time.delayedCall(600, () => d.w.sprite.destroy());
+    const who = d.d.who;
+    if ((globalThis as { RAID_DEATH?: boolean }).RAID_DEATH || Math.random() < 0.12) {
+      const notes: string[] = [];
+      if ("kind" in who) resDies(G, d.d.r, who, R.t.kind === "brigands" ? "cut down defending the farm" : `killed by ${R.t.kind === "lion" ? "the lion" : `the ${R.t.kind}`}`, notes);
+      else { d.d.r.young = (d.d.r.young ?? []).filter((y) => y !== who); notes.push(`${who.name} was killed.`); }
+      R.fell.push(notes.join(" ").replace("died in the night: ", "died: ")); G.say(`${d.d.name} falls, and doesn't get up.`);
+    } else if ("kind" in who) { wound(G, who, R.t.kind); R.fell.push(`${d.d.name} was hurt (${who.sick!.what}).`); G.say(`${d.d.name} goes down, hurt, and is dragged back.`); }
+  }
+  /** A raider has got to what it came for. */
+  raidReach(f: RaidFoe) {
+    const R = this.raid!; if (f.reached) return; f.reached = true; f.leaving = true;
+    if (R.t.kind === "brigands") G.say("A brigand is in among the stores, filling a sack!");
+    else if (R.t.kind === "boars") { const [gx, gy] = f.goal; for (const k of Object.keys(G.data.crops)) { const [x, y] = k.split(",").map(Number); if (Math.abs(x - gx) <= 1 && Math.abs(y - gy) <= 1) delete G.data.crops[k]; } G.say("A boar tears through the plantings!"); }
+    else { const g = this.goats.find((e) => e.a.sprite.active); if (g) { g.a.sprite.destroy(); this.animals = this.animals.filter((x) => x !== g.a); this.targets = this.targets.filter((t) => t !== g.t); this.goats = this.goats.filter((e) => e !== g); G.data.goats = G.data.goats.filter((x) => x !== g.g); G.say(`The ${THREAT_WORD[R.t.kind].animal} has ${g.g.name}!`); } }
+  }
+  /** A stretch of wall broken through. */
+  raidBreak(p: Placed) {
+    const o = this.placedObjs.find((q) => q.p === p);
+    o?.img?.destroy(); o?.body?.destroy(); this.placedObjs = this.placedObjs.filter((q) => q !== o);
+    G.data.placed = G.data.placed.filter((q) => q !== p);
+    if (p.id === "Fence") this.objLayer()?.removeTileAt(p.x, p.y);
+    if (this.raid) this.raid.gridT = 0;
+    this.cameras.main.shake(120, 0.003); G.say(`The ${ITEMS[p.id]?.name.toLowerCase() ?? "wall"} gives way!`);
+    this.markWalled();
+  }
+  /** The raid is over: count what got through, what was lost, and what it means. */
+  raidEnd() {
+    const R = this.raid!; this.raid = undefined;
+    const t = R.t, W = THREAT_WORD[t.kind], got = R.foes.filter((f) => f.reached).length;
+    t.state = "done"; t.seen = true;
+    if (R.paid) return;
+    const sev = got === 0 ? 0 : got === 1 ? 1 : got <= t.n / 2 ? 2 : 3;
+    const lost = losses(G, t, sev, true);
+    if (R.slain) G.earn("Kleos", sev === 0 ? 2 : 1, `defending the farm against ${W.many}`);
+    const head = sev === 0 ? `${W.many[0].toUpperCase() + W.many.slice(1)} ${R.slain ? `driven off: ${R.slain} killed` : "driven off"}, and nothing taken. Your people cheer, and clap you on the back.` : sev === 1 ? `${W.many[0].toUpperCase() + W.many.slice(1)} driven off, but not before ${t.kind === "brigands" ? "one of them got into the stores" : "one got in among the farm"}.` : `${W.many[0].toUpperCase() + W.many.slice(1)} got in among the farm before they were gone.`;
+    const u = ui(this);
+    u.showTalk("The fight is over", W.many, [head, ...R.fell, ...lost, R.slain ? `(Kleos +${sev === 0 ? 2 : 1})` : ""].filter(Boolean).join(" "), [{ label: "Leave it", fn: () => u.closeTalk() }]);
+    for (const d of R.defs) if (d.w.sprite.active) d.w.sprite.destroy();
+    this.markWalled();
   }
   tiresiasTick(dt: number) {
     const T0 = this.tir, s = T0.s, t = G.data.tir;
@@ -12615,6 +12894,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     });
   }
   placedChanged(id: string, at?: [number, number]) {
+    if (WALLS.has(id) || id === "Fence" || id === "Gate") this.markWalled();
     const before = G.data.penRoom ?? 0; this.rehomeFlock(); const now = G.data.penRoom ?? 0;
     if (now !== before) { G.say(now > before ? `Your enclosures can hold ${now - before} more head now: room for ${G.flockMax} goats and sheep in all.` : `Your enclosures hold fewer now: room for ${G.flockMax} goats and sheep in all.`); return; }
     if (!at || !["Fence", "Gate", "FeedTrough", "WaterTrough"].includes(id)) return;
@@ -12773,6 +13053,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if (!this.common(dt)) return;
     this.residentTick(dt);
     this.kidTick(dt);
+    if (this.raid) this.safeTick("raid", () => this.raidTick(dt));
     this.tiresiasTick(dt);
     this.visitTick(dt);
     if (G.data.boundShade?.to !== "farm") this.noumeniaVisit([[26, 13], [21, 12], [29, 12]], 0.45, 1, "It is the night of Noumenia. A shade has come up to your hut, and stands by the door as if it once lived here.");
@@ -13645,6 +13926,13 @@ const FEAR_CRY: Record<string, string[]> = {
   dead: ["The dead! The dead walk!", "Run!"],
 };
 /** (Dec 28) Who on the road might settle in a hut of yours, and what they'd do there (laborer if that work isn't ready). */
+/** (Dec 29) What stops raiders and beasts: a stretch of wall, a gate, a tower; how many blows each takes to break. */
+const WALLS = new Set(["Palisade", "StoneWall", "TownGate", "Watchtower"]);
+const WALL_HP: Record<string, number> = { Palisade: 8, StoneWall: 30, TownGate: 16, Watchtower: 40, Fence: 3, Gate: 3 };
+/** A raider on the farm: its path, its goal, battering a wall, going home. */
+interface RaidFoe { a: Animal; path: [number, number][]; pi: number; pathT: number; goal: [number, number]; edge: [number, number]; reached?: boolean; leaving?: boolean; batter?: Placed; hitT: number; stuckT: number; lx: number; ly: number }
+/** One of your people fighting: who, the walker, hit points; an archer stands on a tower. */
+interface RaidDef { d: Defender; w: Walker; hp: number; hitT: number; archer?: [number, number] }
 const ROAD_KIND: Record<string, ResKind> = { traveler: "laborer", peddler: "trader", rhapsode: "laborer", woodcutter: "laborer", herbwoman: "priestess", fisher: "laborer", pilgrim: "priestess", runner: "laborer" };
 /** Something a stranger would be glad to eat. */
 const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || ITEMS[id].kind === "meal" || ITEMS[id].kind === "crop" || ["Milk", "Honey", "Plum", "Cornel", "WildGrapes", "Grapes", "Wine"].includes(id));

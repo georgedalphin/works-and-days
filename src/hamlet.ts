@@ -52,7 +52,7 @@ export interface Young { name: string; female: boolean; bornDay: number; look: F
 export interface Route { to: string; name: string; kind: "citadel" | "village"; out: string; back: string; every: number; next: number; trips: number; lost: number }
 /** Someone at your door asking for shelter, this morning (taken in, turned away, or sent on). */
 export interface Suppliant { day: number; seed: number; kind: ResKind; done?: "taken" | "turned" | "sent" }
-export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant; /** The tier last told of; your spouse's kin has come; the last market run. */ tier?: number; kinCame?: boolean; marketDay?: number; /** Wild screens claimed for the village ("w:x,y"). */ claimed?: string[]; routes?: Route[]; /** (Milestone 5) The polis, once named: its name, patron, founding day (month, day) and year. */ polis?: { name: string; god: string; month: number; day: number; year: number; lastFest?: number } }
+export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant; /** The tier last told of; your spouse's kin has come; the last market run. */ tier?: number; kinCame?: boolean; marketDay?: number; /** Wild screens claimed for the village ("w:x,y"). */ claimed?: string[]; /** (Dec 29) The last drill at arms; whether the farm is walled in (set by the farm screen from its grid). */ drillDay?: number; walled?: boolean; routes?: Route[]; /** (Milestone 5) The polis, once named: its name, patron, founding day (month, day) and year. */ polis?: { name: string; god: string; month: number; day: number; year: number; lastFest?: number } }
 
 export const hamlet = (g: GameState): HamletRec => (g.data.hamlet ??= { res: [], gone: [], next: 1 });
 
@@ -460,6 +460,7 @@ export function peopleLedger(g: GameState): string {
     lines.push(`Food ${foodTotal(g)} (${d.food >= 99 ? "plenty" : `${plural(d.food, "day")}`}), wood ${storeCount(g, "Wood")} (${d.wood >= 99 ? "plenty" : `${plural(d.wood, "day")}`})${H.res.some((r) => r.kind === "potter") ? `, clay ${storeCount(g, "Clay")}` : ""}${H.res.some((r) => r.kind === "shepherd") ? `, fiber ${storeCount(g, "Fiber")}` : ""}.`);
     if (d.food < 3 || d.wood < 3) lines.push("Running low: fill the chests soon.");
   }
+  if (H.res.length) lines.push("", DEFENSE_WORDS.fn ? DEFENSE_WORDS.fn(g) : "");
   if (H.res.length < cap) {
     lines.push("", emptyHuts(g).length ? "Who might come to an empty hut:" : "Build a hut at the workbench to make room. Who might come:", ...mightCome(g));
   }
@@ -485,7 +486,7 @@ function makePerson(g: GameState, seed: number, female: boolean, age: "adult" | 
   return makeFolk(r, `hp${seed % 100000}`, age, female, used);
 }
 /** Someone of a household dies: a partner mourned, or the household goes on under the partner or the eldest, or ends. */
-function dies(g: GameState, r: Resident, p: Resident | Person, why: string, notes: string[]) {
+export function dies(g: GameState, r: Resident, p: Resident | Person, why: string, notes: string[]) {
   const H = hamlet(g), { his } = pron(p), P = { name: p.name, title: RES[p.kind].title, ...pron(p) }; // (captured: r may take another's name below)
   g.data.currencies.Pathos = (g.data.currencies.Pathos ?? 0) + 1;
   if (p !== r) { r.partner = undefined; r.content = Math.max(0, r.content - 3); notes.push(`${p.name}, ${poss(r.name)} ${p.female ? "wife" : "husband"}, died in the night: ${why}. ${r.name} sits by the door and won't eat. (+1 Pathos)`); return; }
@@ -619,3 +620,5 @@ export function householdWords(g: GameState, r: Resident): string {
   const q = reqOf(r); if (q) bits.push(`asks for ${q.ask(g, r).split(":")[0].split(",")[0]}`);
   return ` [${bits.join("; ")}]`;
 }
+/** (Dec 29) The defense line in the ledger, set by threats.ts (it imports this module, so it registers itself). */
+export const DEFENSE_WORDS: { fn?: (g: GameState) => string } = {};

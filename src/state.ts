@@ -38,6 +38,7 @@ import type { Request, Rumor } from "./quests";
 import { ALL_GODS, DIVINE, boonOf, giftChance, DRIFT_DAYS, jealousOf, RIVAL_MULT } from "./divine";
 import { hamletDawn, type HamletRec } from "./hamlet";
 import { childDawn } from "./children";
+import { threatDawn } from "./threats";
 import { START_CURRENCIES, type Currency, favorLabel } from "./gods";
 import { SIGNS, SIGN_DAYS, MAGIC_FINDS, type SignEffect, DREAMS, MOROS_DREAMS, OMEN_MEANING } from "./omens";
 import {
@@ -146,12 +147,12 @@ const slotKey = (i: number) => i === 0 ? SAVE_KEY : `${SAVE_KEY}.${i + 1}`;
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
 /** Something you made and set down: a station, a chest, a fence, a snare. */
-export interface Placed { id: string; where: string; x: number; y: number; /** a strongbox: the silver kept in it */ silver?: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean; /** (Dec 27) A boat a whale turned over: right it before you can get in. */ capsized?: boolean; /** (Dec 28) A hut built up (the farm village): level 2, as a house or the household's workshop. */ lvl?: number; form?: "house" | "workshop"; /** A temple: the god it is raised to. */ god?: string }
+export interface Placed { id: string; where: string; x: number; y: number; /** a strongbox: the silver kept in it */ silver?: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean; /** (Dec 27) A boat a whale turned over: right it before you can get in. */ capsized?: boolean; /** (Dec 28) A hut built up (the farm village): level 2, as a house or the household's workshop. */ lvl?: number; form?: "house" | "workshop"; /** A temple: the god it is raised to. */ god?: string; /** (Dec 29) A wall's blows left before it breaks (unset: whole). */ hp?: number }
 export const CHEST_SIZE = 20;
 /** Plain wooden shelves hold less than a chest. */
 export const SHELF_SIZE = 12;
 /** Placed things you keep goods in (each has a `store`). */
-export const STORAGE = new Set(["Chest", "Shelves", "Granary"]);
+export const STORAGE = new Set(["Chest", "Shelves", "Granary", "WeaponRack"]);
 /** (Dec 28) A granary holds twice a chest. */
 export const GRANARY_SIZE = 40;
 
@@ -165,6 +166,8 @@ export interface SaveData {
   hamlet?: HamletRec;
   /** Your children (children.ts), and a child on the way. */
   kids?: import("./children").ChildRec[]; expecting?: import("./children").ExpectRec;
+  /** (Dec 29) Something coming for the village today, or what came while you were away (threats.ts). */
+  threat?: import("./threats").ThreatRec;
   /** The thief's trade (theft.ts). */
   theft?: TheftRec;
   /** The gods' champions (champions.ts), by god. */
@@ -1559,7 +1562,8 @@ export class GameState {
       notes.push("Rain is falling: the fields are watered.");
     } else if (this.data.weather !== "clear") notes.push(`${WEATHER_WORD[this.data.weather]} today.`);
     notes.push(...childDawn(this, this.data.scene === "House" && !collapsed && !rough));
-    notes.push(...hamletDawn(this)); // (the households' morning: after the rain, so a laborer waters only what it didn't)
+    notes.push(...hamletDawn(this));
+    notes.push(...threatDawn(this)); // (the households' morning: after the rain, so a laborer waters only what it didn't)
     // (Dec 21) The dead man who cannot speak: the first dream of the road down (katabasis.ts), once, when the time is right.
     if (!collapsed && kataWants(this.data, this.dayNumber) && Math.random() < 0.5) {
       const young = !!this.data.family?.parents.some((p) => !p.female);

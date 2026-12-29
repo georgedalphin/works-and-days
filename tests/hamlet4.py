@@ -35,6 +35,7 @@ async def main():
         print("route:", rt)
         if isinstance(rt, str): bad.append("route menu failed")
         await pg.evaluate(f"{U}.closeTalk()")
+        await pg.evaluate("window.ROUTE_RAID=false")
         n2 = await pg.evaluate("G.sleep(false,false).notes.filter(n=>/back from|raiders|claimed/i.test(n))"); print("trip:", n2)
         if not any("back from Tiryns" in n for n in n2): bad.append("no trip")
         await pg.evaluate("G.data.hamlet.routes[0].next=G.dayNumber+1; window.ROUTE_RAID=true")
