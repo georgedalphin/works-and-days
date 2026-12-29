@@ -1508,6 +1508,9 @@ const DELPHI_PARTS = [
   ["the Sibyl's rock and Gaia's cleft", "the temple of Apollo and the great altar", "the Castalian stream and the gift-houses of Mycenae and Tiryns"],
   ["the olive groves and the pilgrims' camp", "the Sacred Way, below the great gate", "Python's hollow"],
 ];
+/** (Dec 29, George) People, not beasts: a death among them, seen, moves you a quarter of the way to a Pathos. */
+const HUMAN_KINDS = new Set(["brigand", "hoplite"]);
+const HUMAN_DEATH_PATHOS = 0.25;
 const SIBYL_LINES = [
   "\"A swan comes down to a queen by the Eurotas, and out of the egg comes a girl. For that girl the ships will outnumber the waves, and Asia and Europe will both weep.\"",
   "\"The Trojan queen dreams she has given birth to a torch. Let her dream it. The torch will burn her city.\"",
@@ -8897,6 +8900,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (venge) { venge.state = "slain"; this.time.delayedCall(400, () => G.say(`The shade of ${venge.name} tears apart like mist in a wind. It will not come for you again; nor will it ever rest.`)); }
     if (!isDead(a.kind) && !isShade(a.kind) && a.kind !== "lampad" && !a.bound) this.bodies.push({ kind: a.kind, x: a.sprite.x, y: a.sprite.y, at: G.absHour });
     const known = G.lore(a.kind) >= 1;
+    if (HUMAN_KINDS.has(a.kind)) this.time.delayedCall(900, () => G.moved(HUMAN_DEATH_PATHOS, "a man dying in front of you", false, undefined, true)); // (Dec 29, George: any human death you see)
     G.note("kill"); G.note(`kill:${a.kind}`);
     a.state = "dead"; a.sprite.setVelocity(0, 0).setFlipY(true).setTint(0xb0a090); this.hpShown.delete(a);
     for (let i = 0; i < 3; i++) { const p = this.add.image(a.sprite.x + (i - 1) * 4, a.sprite.y + 2, "puff").setDepth(a.sprite.y + 2).setAlpha(0.6).setScale(0.5); this.tweens.add({ targets: p, y: p.y - 6, alpha: 0, scale: 1, duration: 420 + i * 60, onComplete: () => p.destroy() }); }
@@ -12784,7 +12788,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if ((globalThis as { RAID_DEATH?: boolean }).RAID_DEATH || Math.random() < 0.12) {
       const notes: string[] = [];
       if ("kind" in who) resDies(G, d.d.r, who, R.t.kind === "brigands" ? "cut down defending the farm" : `killed by ${R.t.kind === "lion" ? "the lion" : `the ${R.t.kind}`}`, notes);
-      else { d.d.r.young = (d.d.r.young ?? []).filter((y) => y !== who); notes.push(`${who.name} was killed.`); }
+      else { d.d.r.young = (d.d.r.young ?? []).filter((y) => y !== who); notes.push(`${who.name} was killed. (+1 Pathos)`); G.data.currencies.Pathos++; }
       R.fell.push(notes.join(" ").replace("died in the night: ", "died: ")); G.say(`${d.d.name} falls, and doesn't get up.`);
     } else if ("kind" in who) { wound(G, who, R.t.kind); R.fell.push(`${d.d.name} was hurt (${who.sick!.what}).`); G.say(`${d.d.name} goes down, hurt, and is dragged back.`); }
   }

@@ -1150,12 +1150,12 @@ export class GameState {
     const t = (this.data.pathosPart ?? 0) + n, whole = Math.floor(t + 1e-9); this.data.pathosPart = t - whole;
     if (whole) this.earn("Pathos", whole, why); else this.say(`Something in you is moved: ${why}. (Toward a Pathos: ${Math.round(t * 100)}%)`);
   }
-  moved(n: number, why: string, great = false, daily?: string) {
+  moved(n: number, why: string, great = false, daily?: string, exact = false) {
     if (great) { this.earn("Pathos", n, why); return; }
     if (daily) { const d = (this.data.pathosDays ??= {}); if (d[daily] === this.dayNumber) return; d[daily] = this.dayNumber; }
     // (Dec 21, George: Pathos came in a day or two of good talk and songs; it should take a week or two at full speed.)
     // The small everyday stirrings count a tenth of what they say; whole moments (n of 1 or more) count as they are.
-    const m = n < 1 ? n * PATHOS_SMALL : n;
+    const m = exact || n >= 1 ? n : n * PATHOS_SMALL; // (exact: the fraction of a Pathos as given, not an everyday stirring)
     const t = (this.data.pathosPart ?? 0) + m, whole = Math.floor(t + 1e-9);
     this.data.pathosPart = t - whole;
     if (whole) this.earn("Pathos", whole, why); // (named for what just moved you: this)
