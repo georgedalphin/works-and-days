@@ -27,6 +27,7 @@ import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverer
 import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
 import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
+import { FOLK_TALK, DECO_LORE, loreText, type FolkTalk } from "./sanctLore";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, purseTier, foeArmor, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
 import { SOUND } from "./audio";
@@ -729,7 +730,12 @@ const FONT = "Georgia, serif";
 const TEACH = "\n\n(You learn Pharmakeia, the herb-Art: every check is 2 easier now, and you know what the plants you know do. Make a mortar and pestle (C: 2 stone, 1 wood), hold it and press Space to brew.)";
 
 /** Something the player can use with E: a door, the bed, a sign. */
-interface Target { x: number; y: number; label: string; act: () => void }
+interface Target {
+  x: number; y: number; label: string; act: () => void;
+  /** (Dec 29, George: at Delphi the spot to use a thing wasn't where you'd think) The thing's whole picture, x, y, w, h:
+   *  facing or pointing anywhere on it finds it, the smaller of two pictures winning where they overlap. */
+  area?: [number, number, number, number];
+}
 /** The screens about you and your doings, in tab order (Dec 17, George): one strip of folder tabs on each. */
 type TabId = "self" | "gods" | "skills" | "lore" | "journal" | "quests" | "map";
 const TABS: { id: TabId; name: string; key: string }[] = [{ id: "self", name: "You", key: "P" }, { id: "gods", name: "The gods", key: "F" }, { id: "skills", name: "Expertise", key: "G" }, { id: "lore", name: "Knowledge", key: "K" }, { id: "journal", name: "Journal", key: "J" }, { id: "quests", name: "Quests", key: "O" }, { id: "map", name: "Map", key: "M" }];
@@ -737,6 +743,15 @@ const TAB_H = 22;
 const TAB_KEY: Record<string, TabId> = { p: "self", f: "gods", g: "skills", k: "lore", j: "journal", o: "quests", m: "map" };
 /** The group one of the wild folk belongs to: where, whose, and the group's welcome a good meeting counts toward. */
 interface FolkGroup { where: string; god: string; warm: () => string; cool: () => void }
+/** "Look at the tripod" → "The tripod". */
+const loreTitle = (label: string) => { const t = label.replace(/^Look at /, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+/** How near a point is to a target's picture (Infinity if it has none, or the point is off it by more than pad):
+ *  a little over 4 for a small picture, up to 10 for a large one, so a target's own spot still wins close up. */
+function areaD(t: Target, x: number, y: number, pad: number): number {
+  const a = t.area; if (!a) return Infinity;
+  if (x < a[0] - pad || x > a[0] + a[2] + pad || y < a[1] - pad || y > a[1] + a[3] + pad) return Infinity;
+  return 4 + 6 * Math.min(1, (a[2] * a[3]) / 40000);
+}
 /** A Greek name's possessive: Argos' and Onos', but Aura's. */
 /** Livestock: never a target for your weapons. */
 const TAME = new Set<string>(["goat", "sheep"]);
@@ -4197,7 +4212,7 @@ abstract class PlayScene extends Phaser.Scene {
       let best: Target | null = null, bestD = 14;
       for (const t of this.targets) {
         if (!t.label || !this.inReach(t.x, t.y)) continue;
-        const d = Math.hypot(t.x - cx, t.y - cy);
+        const d = Math.min(Math.hypot(t.x - cx, t.y - cy), areaD(t, cx, cy, 0));
         if (d < bestD) { bestD = d; best = t; }
       }
       return best ?? this.targetOnPicture(cx, cy, (t) => this.inReach(t.x, t.y));
@@ -4207,7 +4222,7 @@ abstract class PlayScene extends Phaser.Scene {
     let best: Target | null = null, bestD = 22;
     for (const t of this.targets) {
       if (!t.label) continue;
-      const d = Math.min(Math.hypot(t.x - fx, t.y - fy), Math.hypot(t.x - this.player.x, t.y - this.player.y - 4) + 6);
+      const d = Math.min(Math.hypot(t.x - fx, t.y - fy), Math.hypot(t.x - this.player.x, t.y - this.player.y - 4) + 6, areaD(t, fx, fy, 6));
       if (d < bestD) { bestD = d; best = t; }
     }
     return best ?? this.targetOnPicture(fx, fy, (t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 72);
@@ -15227,21 +15242,28 @@ class WildScene extends PlayScene {
       // (Dec 29) The pictures and the people of this screen of Delphi, then what you can do here.
       const templeDepth = this.sanctDeco(L, here, at); void templeDepth;
       if (G.data.wy === si.y0) this.delphiEagles(); // (over the Shining Rocks)
-      const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act }); };
-      T2(L.at.temple, "Consult the Pythia", () => sc.oracle(), 4);
-      T2(L.at.altar, "Make an offering at Apollo's altar", () => ui(sc).priestTalk("Apollo", "", "the great altar at Delphi", true, 8), 14);
-      T2(L.at.omphalos, () => s.marks!.omphalos ? "The omphalos" : "Lay your hand on the omphalos", () => sc.omphalos(), 12);
-      T2(L.at.spring, () => pure() ? "" : "Wash in the Castalian spring", () => { s.marks!.pure = G.dayNumber; sc.gesture("act"); G.say("You go down the cut steps into the basin and wash your hands and face and hair where the water comes out of the mountain. It is so cold it burns. You are clean to ask the god."); });
-      T2(L.at.sibyl, "Listen to the Sibyl", () => sc.delphiSibyl());
-      T2(L.at.gaia, "Kneel at Gaia's cleft", () => sc.delphiGaia());
-      T2(L.at.kronos, "The stone Kronos swallowed", () => sc.delphiKronos(), 12);
-      T2(L.at.laurel, "Apollo's laurel", () => sc.delphiLaurel());
-      T2(L.at.kassotis, "Drink from the Kassotis spring", () => sc.delphiKassotis());
-      T2(L.at.halos, "The threshing floor", () => sc.delphiHalos());
-      T2(L.at.python, "The place where Python fell", () => sc.delphiPython());
+      // (Dec 29, George: the spots weren't where you'd think) Each target covers its thing's whole picture, or its ground.
+      const tiles = (x0: number, y0: number, x1: number, y1: number): [number, number, number, number] => { const [ax, ay] = at([x0, y0]); return [ax - 8, ay - 8, (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE]; };
+      const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0, pics: string[] | [number, number, number, number] = []) => {
+        if (!p || !here(p)) return; const [x, y] = at(p);
+        const area = typeof pics[0] === "number" ? (pics as [number, number, number, number]) : this.picArea(pics as string[], x, y + dy);
+        this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act, area });
+      };
+      // The Pythia: from the foot of the porch steps right up to her, on her tripod in the doorway.
+      T2(L.at.temple, "Consult the Pythia", () => sc.oracle(), 4, ["pythia", "tripod"]);
+      T2(L.at.altar, "Make an offering at Apollo's altar", () => ui(sc).priestTalk("Apollo", "", "the great altar at Delphi", true, 8), 14, ["dl_altar", "dl_fire"]);
+      T2(L.at.omphalos, () => s.marks!.omphalos ? "The omphalos" : "Lay your hand on the omphalos", () => sc.omphalos(), 12, ["dl_omphalos"]);
+      T2(L.at.spring, () => pure() ? "" : "Wash in the Castalian spring", () => { s.marks!.pure = G.dayNumber; sc.gesture("act"); G.say("You go down the cut steps into the basin and wash your hands and face and hair where the water comes out of the mountain. It is so cold it burns. You are clean to ask the god."); }, 0, ["dl_spring", "dl_fall"]);
+      T2(L.at.sibyl, "Listen to the Sibyl", () => sc.delphiSibyl(), 0, ["dl_sibyl", "sibyl"]);
+      T2(L.at.gaia, "Kneel at Gaia's cleft", () => sc.delphiGaia(), 0, ["dl_gaia"]);
+      T2(L.at.kronos, "The stone Kronos swallowed", () => sc.delphiKronos(), 12, ["dl_kronos"]);
+      T2(L.at.laurel, "Apollo's laurel", () => sc.delphiLaurel(), 0, ["dl_biglaurel"]);
+      T2(L.at.kassotis, "Drink from the Kassotis spring", () => sc.delphiKassotis(), 0, tiles(67, 14, 71, 18));
+      T2(L.at.halos, "The threshing floor", () => sc.delphiHalos(), 0, tiles(12, 11, 28, 27));
+      T2(L.at.python, "The place where Python fell", () => sc.delphiPython(), 0, tiles(100, 72, 118, 82));
       if (L.at.python && here(L.at.python)) this.time.delayedCall(2500, () => sc.delphiPythonRise(at(L.at.python!)));
       if (G.data.wy === si.y0) this.delphiStairs(); // (the goat tracks down the Shining Rocks, where the country above comes in)
-      for (const [name, p] of L.treasuries) T2(p, `Look into ${name}`, () => sc.treasuryOf(name));
+      for (const [name, p] of L.treasuries) T2(p, `Look into ${name}`, () => sc.treasuryOf(name), 0, ["dl_gift*"]);
       return;
     }
     // (Dec 29) Knossos, three by three: its pictures and people, then what you can do here.
@@ -15257,15 +15279,15 @@ class WildScene extends PlayScene {
           const w = new Walker(this, f, spot[0], spot[1], spot); this.cityFolk.push({ w, door: spot, spot });
           this.passerTarget(w, { kind: "townsfolk", place: "Knossos", king: "Minos", god: "Poseidon" });
         } }); }
-      const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act }); };
-      T2(L.at.minos, "Stand before Minos", () => sc.knMinos());
+      const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0, pics: string[] = []) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act, area: this.picArea(pics, x, y + dy) }); };
+      T2(L.at.minos, "Stand before Minos", () => sc.knMinos(), 0, ["minos"]);
       const gone = (id: string) => (G.data.friends ?? []).some((fr) => fr.id === id);
-      if (!gone("kn_ariadne")) T2(L.at.ariadne, "Speak with Ariadne", () => sc.ariadne());
-      if (!gone("kn_daedalus")) T2(L.at.daedalus, "Speak with Daedalus", () => sc.knDaedalus());
-      T2(L.at.cow, "The wooden cow", () => sc.knCow());
-      T2(L.at.dance, "Ariadne's dancing floor", () => sc.knDance());
-      T2(L.at.shrine, "The goddess with the snakes", () => sc.knShrine());
-      T2(L.at.gate, "Go into the Labyrinth", () => sc.knGate(), 10);
+      if (!gone("kn_ariadne")) T2(L.at.ariadne, "Speak with Ariadne", () => sc.ariadne(), 0, ["ariadne"]);
+      if (!gone("kn_daedalus")) T2(L.at.daedalus, "Speak with Daedalus", () => sc.knDaedalus(), 0, ["daedalus"]);
+      T2(L.at.cow, "The wooden cow", () => sc.knCow(), 0, ["kn_cow"]);
+      T2(L.at.dance, "Ariadne's dancing floor", () => sc.knDance(), 0, ["kn_dance"]);
+      T2(L.at.shrine, "The goddess with the snakes", () => sc.knShrine(), 0, ["kn_shrine"]);
+      T2(L.at.gate, "Go into the Labyrinth", () => sc.knGate(), 10, ["kn_labgate"]);
       if (L.at.bulls && here(L.at.bulls)) this.knBullCourt(at(L.at.bulls));
       if (L.at.herd && here(L.at.herd)) { const [hx, hy] = at(L.at.herd); for (let k = 0; k < 4; k++) { const a = this.makeCreatureAt("bull", hx + (k % 2 ? 40 : -40) + k * 6, hy + (k < 2 ? -16 : 16)); if (a) { a.appeased = true; a.rolled = true; a.hungerT = 1e9; a.home = new Phaser.Geom.Rectangle(hx - 150, hy - 60, 300, 110); } } } // (a herd grazing among the olives)
       L.pithoi.forEach((p) => {
@@ -15349,13 +15371,44 @@ class WildScene extends PlayScene {
     return `"${hi[0]} holds a hand over you; ${lo[0]} ${lo[1] < 0 ? "remembers a slight" : "has not yet noticed you"}. Honor the one who is cold to you, before you need them."`;
   }
   /** (Dec 29) A great sanctuary's pictures and people on this screen (Delphi, Knossos): drawn, made solid, set going. Returns the temple's depth. */
+  /** (Dec 29) The pictures and people of this screen of a sanctuary, by their key or figure id, for targets to cover. */
+  sanctPics: { key: string; o: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite }[] = [];
+  /** The picture area of the nearest of these keys (a key ending in * takes any key it begins) to (x, y), joined together, and stretched to take in the point itself. */
+  picArea(keys: string[], x: number, y: number): [number, number, number, number] | undefined {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of keys) {
+      const m = (q: string) => (k.endsWith("*") ? q.startsWith(k.slice(0, -1)) : q === k);
+      let best: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite | undefined, bd = 200;
+      for (const p of this.sanctPics) if (m(p.key) && p.o.active) { const d = Math.hypot(p.o.x - x, p.o.y - y); if (d < bd) { bd = d; best = p.o; } }
+      if (!best) continue;
+      const b = best.getBounds(); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.right); y1 = Math.max(y1, b.bottom);
+    }
+    if (x0 === Infinity) return undefined;
+    x0 = Math.min(x0, x - 4); x1 = Math.max(x1, x + 4); y0 = Math.min(y0, y - 4); y1 = Math.max(y1, y + 4);
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+  /** Talking with one of the people of a sanctuary: what they are, and a few things to ask; passing the time once a day. */
+  sanctFolkTalk(id: string, F: FolkTalk, place: string) {
+    const u = ui(this), s = this.site!, rid = `sn_${id}`;
+    const menu = (text: string) => {
+      const opts = F.asks.map(([label, said]) => ({ label, fn: () => menu(said) }));
+      if (s.marks![`chat_${id}`] !== G.dayNumber) opts.push({ label: "Pass the time", fn: () => { s.marks![`chat_${id}`] = G.dayNumber; G.addRel(rid, 1); G.practice("flattery", 1); menu(`You talk a while with ${F.name} about nothing much: the weather on the mountain, the road, the price of things. ${F.name} seems glad of it.`); } });
+      u.showTalk(F.name, `${place} · ${F.role}`, text, opts);
+    };
+    menu(F.hello);
+  }
   sanctDeco(L: UniqueLayout, here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number]): number {
-    let templeDepth = 0;
+    let templeDepth = 0; this.sanctPics = [];
+    const place = this.site?.kind === "knossos" ? "Knossos" : "Delphi", sc = this;
     for (const d of L.deco ?? []) {
       if (!here(d.p)) continue;
       const [x, y] = at(d.p), bx = x + (d.dx ?? 0), by = y + (d.dy ?? 0);
       if (d.key === "smoke") { this.delphiSmoke(bx, by - 6, by + 400, 700); continue; } // (a hearth's smoke from a roof: no picture of its own)
       const img = this.add.image(bx, by, d.key, d.anim ? 0 : undefined).setOrigin(0.5, 1).setDepth(d.depth ?? footDepth(by)).setFlipX(!!d.flip);
+      this.sanctPics.push({ key: d.key, o: img });
+      // (Dec 29, George) Every strange thing there tells you what it is.
+      const lore = DECO_LORE[d.key];
+      if (lore) { const b = img.getBounds(), ty = by + 2, p = d.p; this.targets.push({ x: bx, y: ty, label: lore.label, area: [b.x, b.y, b.width, Math.max(b.height, ty + 4 - b.y)], act: () => ui(sc).showTalk(loreTitle(lore.label), place, loreText(lore, p), []) }); }
       if (d.key === "dl_temple") templeDepth = img.depth;
       if ((d.key === "tripod" || d.key === "dl_fire") && templeDepth && d.key === "tripod") img.setDepth(templeDepth + 1); // (the Pythia's tripod stands in the temple's porch)
       if (d.block) this.solidAt(bx, by - d.block[1] / 2, d.block[0], d.block[1]);
@@ -15371,7 +15424,10 @@ class WildScene extends PlayScene {
       if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
       const [x, y] = at(f.p), fig = this.add.sprite(x, y + (f.dy ?? 0), key, 0).setDepth(f.id === "pythia" && templeDepth ? templeDepth + 2 : f.id === "sibyl" ? y + 60 : y + 8);
       if (f.id !== "pythia" && f.id !== "sibyl") this.solidAt(x, y + 4, 10, 6);
-      void fig;
+      this.sanctPics.push({ key: f.id, o: fig });
+      // (Dec 29, George) Everyone there can be talked to.
+      const F = FOLK_TALK[f.id];
+      if (F) { const b = fig.getBounds(); this.targets.push({ x, y: y + 10, label: `Talk to ${F.name}`, area: [b.x, b.y, b.width, b.height + 6], act: () => sc.sanctFolkTalk(f.id, F, place) }); }
     }
     return templeDepth;
   }
