@@ -45,9 +45,11 @@ export const T = {
   PLANK: 66,
   // A living citadel's houses: whitewashed walls on stone footings, a wooden door, flat roofs of beaten clay or reed matting.
   HWALL: 67, HDOOR: 68, ROOF: 69, ROOF2: 70,
+  // (Dec 29) Knossos and the Labyrinth: the palace's red-banded plastered wall, its gypsum paving; the Labyrinth's wall and floor.
+  KWALL: 71, GYPSUM: 72, LABWALL: 73, LABFLOOR: 74,
 };
 export const TILE = 16;
-const COUNT = 71;
+const COUNT = 75;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -193,6 +195,18 @@ function drawTile(c: Ctx, i: number) {
       break;
     }
     case T.FLAGS: speckle(c, o, "#cdbf9c", ["#d8cca9", "#bfb18f"], 10, 113); for (const y of [0, 8]) px(c, o, y, 16, 1, "#a89a7a"); px(c, o + 5, 0, 1, 8, "#a89a7a"); px(c, o + 12, 8, 1, 8, "#a89a7a"); break;
+    case T.KWALL: // the palace's wall: smooth plaster over rubble, a red dado, a band of black and yellow, the top lit
+      px(c, o, 0, 16, 16, "#ecdcc0"); px(c, o, 0, 16, 1, "#faf0dc"); px(c, o, 9, 16, 7, "#a8382a"); px(c, o, 9, 16, 1, "#2a2018"); px(c, o, 10, 16, 1, "#d8b040");
+      px(c, o, 15, 16, 1, "#7a2418"); px(c, o + 3, 3, 2, 1, "#e0d0b4"); px(c, o + 11, 5, 3, 1, "#e0d0b4"); break;
+    case T.GYPSUM: // gypsum slabs, glassy and pale, set in red plaster joints
+      speckle(c, o, "#e4dccc", ["#efe9dc", "#d4ccba"], 10, 211); px(c, o, 0, 16, 1, "#cdb8a4"); px(c, o + 7, 0, 1, 16, "#cdb8a4"); px(c, o + 2, 3, 3, 1, "#faf6ee"); px(c, o + 10, 9, 2, 1, "#faf6ee"); break;
+    case T.LABWALL: { // the Labyrinth: dressed blocks gone black with smoke and age, a faded red band, double axes scratched in
+      px(c, o, 0, 16, 16, "#5a5248"); px(c, o, 0, 16, 2, "#7a7064"); px(c, o, 2, 16, 1, "#3a342c");
+      for (const [x, y, w] of [[0, 6, 7], [8, 6, 8], [0, 11, 10], [11, 11, 5]] as [number, number, number][]) { px(c, o + x, y, w - 1, 1, "#3a342c"); px(c, o + x, y + 1, w - 1, 1, "#6a6256"); }
+      px(c, o, 8, 16, 2, "#6a3a30"); px(c, o + 5, 13, 1, 3, "#8a8070"); px(c, o + 3, 13, 2, 2, "#8a8070"); px(c, o + 6, 13, 2, 2, "#8a8070"); break; // (the axe, scratched by some prisoner)
+    }
+    case T.LABFLOOR: // big worn flagstones, a hollow trodden down the middle
+      speckle(c, o, "#6e665a", ["#7a7266", "#625a4e"], 12, 307); px(c, o, 0, 16, 1, "#4e483e"); px(c, o + 8, 0, 1, 16, "#4e483e"); px(c, o + 3, 6, 10, 4, "#655d51"); break;
     case T.HWALL: // whitewash over mudbrick, a rough stone footing, the plaster patched and a little stained
       px(c, o, 0, 16, 16, "#ece4d2"); px(c, o, 0, 16, 1, "#f8f4ea"); px(c, o, 11, 16, 5, "#a89e86");
       for (const [x, y, w] of [[0, 11, 5], [5, 12, 6], [11, 11, 5], [2, 14, 7], [9, 14, 7]] as [number, number, number][]) { px(c, o + x, y, w - 1, 2, "#bcb298"); px(c, o + x, y + 1, w - 1, 1, "#8e846e"); }

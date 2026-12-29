@@ -134,7 +134,7 @@ export interface FortLayout {
 
 /** Tile numbers, passed in so this module needn't know the tile sheet. */
 export interface Tiles { WALL: number; FLAGS: number; COLUMN: number; STONE: number; BOULDER: number; BRUSH: number; TREE: number; OLIVE: number; WATER: number; PATH: number; DIRT: number; LIMESTONE: number; FLOWERS: number; TERRACE?: number; CYPRESS?: number;
-  /** (Dec 29, Delphi) */ CLIFF?: number; SHALLOW?: number; PLANE?: number; PINE?: number; PLANK?: number; DRYGRASS?: number; BONES?: number; THORN?: number; HWALL?: number; HDOOR?: number; ROOF?: number; TUFT?: number; PEBBLES?: number; BLOOMS?: number }
+  /** (Dec 29, Delphi) */ CLIFF?: number; SHALLOW?: number; PLANE?: number; PINE?: number; PLANK?: number; DRYGRASS?: number; BONES?: number; THORN?: number; HWALL?: number; HDOOR?: number; ROOF?: number; TUFT?: number; PEBBLES?: number; BLOOMS?: number; KWALL?: number; GYPSUM?: number; FENCE?: number }
 
 /**
  * The citadel: a ring of wall wandering round the middle of the site, a gate in it on the gate side and a postern
@@ -500,7 +500,7 @@ export function uniqueAt(anchors: Record<string, string | undefined>, wx: number
   for (const k of ["delphi", "knossos"] as UniqueKind[]) {
     const a = anchors[k]; if (!a) continue;
     const [x0, y0] = a.split(",").map(Number);
-    const n = k === "delphi" ? DELPHI_SIZE : 2;
+    const n = k === "delphi" ? DELPHI_SIZE : KNOSSOS_SIZE;
     if (wx >= x0 && wy >= y0 && wx < x0 + n && wy < y0 + n) return { id: k === "delphi" ? "Delphi" : "Knossos", kind: k, x0, y0, w: n, h: n, seed: (x0 * 7919 + y0 * 104729) >>> 0 };
   }
   return null;
@@ -758,6 +758,157 @@ export function knossosLayoutGrand(T: Tiles): UniqueLayout {
   // A road in from the south.
   for (let y = Y1; y < H; y++) for (const x of [39, 40]) set(x, y, { o: -1, g: T.PATH });
   return { cells, pithoi, treasuries: [], at: { throne: [25, 26], ariadne: [33, 26], stair: [19, 13], court: [40, 30], horns: [44, 21] } };
+}
+
+/** Knossos' size, in screens a side (Dec 29: three by three, like Delphi; it was two by two). */
+export const KNOSSOS_SIZE = 3;
+
+/**
+ * Knossos (Dec 29, George: the same upgrade Delphi had): Minos' palace and its town on Crete, three screens by three,
+ * each holding its parts whole.
+ *   NW  the theatral steps, and the dancing floor Daedalus made for Ariadne, the labyrinth inlaid in it
+ *   N   the town: houses, a well, the market, and the road down to the harbour
+ *   NE  Daedalus' workshop, the hollow wooden cow he made for Pasiphae at his door
+ *   W   the West Court: the long storerooms of great jars, the round grain pits
+ *   C   the palace round its central court: the throne room and its griffins, the Hall of the Double Axes and its
+ *       dolphins, the north entrance's charging bull, the procession, red columns, horns of consecration, Minos on his
+ *       throne, Ariadne in the court
+ *   E   the bull court, where the young leap the bulls
+ *   SW  olives, and the snake goddess' little shrine
+ *   S   the road south over the stream, and the travellers' house
+ *   SE  the Labyrinth's gate, cut into the hillside
+ */
+export function knossosLayout3(T: Tiles): UniqueLayout {
+  const W = 40 * KNOSSOS_SIZE, H = 30 * KNOSSOS_SIZE;
+  const cells: (FortCell | undefined)[][] = []; for (let y = 0; y < H; y++) cells.push(new Array(W).fill(undefined));
+  const set = (x: number, y: number, c: FortCell) => { if (x >= 0 && y >= 0 && x < W && y < H) cells[y][x] = { ...cells[y][x], ...c }; };
+  const get = (x: number, y: number) => cells[y]?.[x];
+  const r = rng(0x6b07);
+  const deco: Deco[] = [], figs: Fig[] = [], pithoi: [number, number][] = [];
+  const KW = T.KWALL ?? T.WALL, GY = T.GYPSUM ?? T.FLAGS, HW = T.HWALL ?? T.WALL, ROOF = T.ROOF ?? T.WALL, HD = T.HDOOR ?? -1, SHALLOW = T.SHALLOW ?? T.WATER, CYP = T.CYPRESS ?? T.TREE, FENCE = T.FENCE ?? T.WALL;
+  const fill = (x0: number, y0: number, x1: number, y1: number, c: FortCell) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, c); };
+  const way = (pts: [number, number][], g = T.PATH, w = 2) => { for (let k = 1; k < pts.length; k++) { let [x, y] = pts[k - 1]; const [tx, ty] = pts[k]; for (let i = 0; i < 400; i++) { for (let d = 0; d < w; d++) set(x + (y === ty ? 0 : d), y + (y === ty ? d : 0), { o: -1, g }); if (x === tx && y === ty) break; if (x !== tx) x += Math.sign(tx - x); else y += Math.sign(ty - y); } } };
+  const clearish = (x: number, y: number) => { const c = get(x, y); return !!c && c.o === -1 && (c.g === T.LIMESTONE || c.g === (T.DRYGRASS ?? -9)); };
+  const scatter = (x0: number, y0: number, x1: number, y1: number, o: number, p: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (clearish(x, y) && r() < p) set(x, y, { o }); };
+  /** A walled room (outline in o), its floor g, with doorways [x, y]. */
+  const room = (x0: number, y0: number, x1: number, y1: number, o: number, g: number, doors: [number, number][]) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, { o: x === x0 || x === x1 || y === y0 || y === y1 ? o : -1, g });
+    for (const [x, y] of doors) set(x, y, { o: -1, g });
+  };
+  /** A town house: white walls, a flat roof along its top, a door in its front. */
+  const house = (x0: number, y0: number, w: number, h: number) => { fill(x0, y0, x0 + w - 1, y0 + h - 1, { o: HW, g: T.DIRT }); fill(x0, y0, x0 + w - 1, y0, { o: ROOF }); set(x0 + (w >> 1), y0 + h - 1, { o: HD }); };
+
+  // The ground: dry grass of the plain, paths of beaten earth.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, { o: -1, g: T.DRYGRASS ?? T.LIMESTONE });
+
+  // ---- C: the palace
+  const P = { x0: 42, y0: 31, x1: 77, y1: 58 };
+  fill(P.x0, P.y0, P.x1, P.y1, { o: -1, g: GY });
+  for (let x = P.x0; x <= P.x1; x++) { set(x, P.y0, { o: KW }); set(x, P.y1, { o: KW }); }
+  for (let y = P.y0; y <= P.y1; y++) { set(P.x0, y, { o: KW }); set(P.x1, y, { o: KW }); }
+  for (const [x, y] of [[59, P.y0], [60, P.y0], [59, P.y1], [60, P.y1], [P.x0, 44], [P.x0, 45], [P.x1, 44], [P.x1, 45]] as [number, number][]) set(x, y, { o: -1, g: GY }); // the four ways in
+  const court = { x0: 52, y0: 39, x1: 67, y1: 50 };
+  // The colonnade round the court, gaps where the passages come in.
+  for (let x = court.x0 - 1; x <= court.x1 + 1; x += 3) for (const y of [court.y0 - 1, court.y1 + 1]) if (x !== 59 && x !== 60 && x !== 61) set(x, y, { o: T.COLUMN });
+  for (let y = court.y0 + 1; y <= court.y1 - 1; y += 3) for (const x of [court.x0 - 1, court.x1 + 1]) if (y !== 44 && y !== 45) set(x, y, { o: T.COLUMN });
+  // West wing: the throne room (its door on the court), a shrine of the double axes north of it, rooms south.
+  room(43, 39, 50, 48, KW, GY, [[50, 44], [50, 45]]);
+  deco.push({ key: "kn_fr_griffins", p: [47, 39], dx: 0, dy: 8 }, { key: "kn_throne", p: [47, 40], dx: -8, dy: 10, block: [20, 8] });
+  for (const x of [45, 49]) set(x, 46, { o: T.STONE }); // the benches, and the basin between
+  figs.push({ p: [47, 41], id: "minos", female: false, tunic: "#a8382a", dy: -2 }, { p: [44, 44], id: "kncourtier1", female: false, tunic: "#e8dcc4" });
+  room(43, 32, 50, 38, KW, GY, [[50, 35], [46, 38]]);
+  deco.push({ key: "kn_labrys", p: [45, 34], dy: 8, block: [14, 6] }, { key: "kn_labrys", p: [48, 34], dy: 8, block: [14, 6] });
+  room(43, 49, 50, 57, KW, GY, [[50, 53], [46, 49]]);
+  deco.push({ key: "kn_pithos", p: [45, 55], dy: 8, block: [12, 6] }, { key: "kn_pithos", p: [48, 55], dy: 8, block: [12, 6] });
+  // East wing: the Hall of the Double Axes and the queen's rooms with their dolphins.
+  room(69, 39, 76, 48, KW, GY, [[69, 44], [69, 45]]);
+  deco.push({ key: "kn_fr_dolphins", p: [72, 39], dx: 8, dy: 8 }, { key: "kn_labrys", p: [74, 46], dy: 8, block: [14, 6] });
+  figs.push({ p: [73, 43], id: "knqueen", female: true, tunic: "#3a5a8a", veil: "#e8c040" });
+  room(69, 32, 76, 38, KW, GY, [[69, 35], [72, 38]]); room(69, 49, 76, 57, KW, GY, [[69, 53], [72, 49]]);
+  deco.push({ key: "kn_fr_spirals", p: [72, 32], dx: 8, dy: 8 }, { key: "kn_fr_spirals", p: [72, 49], dx: 8, dy: 8 });
+  // North and south: the entrance passage with its charging bull; the procession along the south corridor.
+  for (const y of [32, 33, 34, 35, 36, 37]) { set(57, y, { o: KW }); set(62, y, { o: KW }); }
+  for (const y of [52, 53, 54, 55, 56, 57]) { set(57, y, { o: KW }); set(62, y, { o: KW }); }
+  deco.push({ key: "kn_fr_bulls", p: [53, 32], dx: 0, dy: 8 }, { key: "kn_fr_procession", p: [53, 52], dx: 0, dy: 8 }, { key: "kn_fr_procession", p: [66, 52], dx: 0, dy: 8 }, { key: "kn_fr_bulls", p: [66, 32], dx: 0, dy: 8 });
+  for (let x = 51; x <= 56; x++) set(x, 32, { o: KW }); for (let x = 63; x <= 68; x++) set(x, 32, { o: KW }); for (let x = 51; x <= 56; x++) set(x, 52, { o: KW }); for (let x = 63; x <= 68; x++) set(x, 52, { o: KW });
+  // Horns of consecration along the roofs; double axes in the court's corners; Ariadne in the court.
+  for (const x of [44, 50, 56, 63, 69, 75]) deco.push({ key: "kn_horns", p: [x, P.y0], dx: 0, dy: 4 });
+  for (const [x, y] of [[53, 40], [66, 40], [53, 49], [66, 49]] as [number, number][]) deco.push({ key: "kn_labrys", p: [x, y], dy: 8, block: [14, 6] });
+  figs.push({ p: [57, 43], id: "ariadne", female: true, tunic: "#c0392b" }, { p: [63, 47], id: "kncourtier2", female: true, tunic: "#e8c040", veil: "#3a5a8a" }, { p: [61, 41], id: "kncourtier3", female: false, tunic: "#3a5a8a" });
+
+  // ---- W: the West Court, the storerooms, the grain pits
+  fill(21, 32, 39, 56, { o: -1, g: T.FLAGS });
+  way([[22, 44], [41, 44]], GY, 2); way([[30, 33], [30, 56]], GY, 2); // raised walkways of gypsum across the court
+  for (const y of [36, 47]) deco.push({ key: "kn_kouloura", p: [25, y], dy: 8, block: [52, 26] }, { key: "kn_kouloura", p: [35, y], dy: 8, block: [52, 26] });
+  room(3, 32, 19, 57, KW, GY, [[19, 44], [19, 45]]);
+  for (let y = 33; y <= 56; y++) set(17, y, { o: -1, g: GY }); for (let y = 33; y <= 56; y++) set(18, y, { o: -1, g: GY }); // the corridor in front of the magazines
+  for (let k = 0; k < 8; k++) { const y0 = 33 + k * 3; if (y0 + 1 > 56) break; for (let x = 4; x <= 16; x++) set(x, y0 + 2, { o: KW }); set(16, y0 + 2, { o: KW }); for (let x = 4; x <= 15; x += 3) pithoi.push([x, y0 + 1]); }
+  for (let y = 33; y <= 56; y++) if (get(16, y)?.o !== KW) set(16, y, { o: -1, g: GY });
+  way([[0, 44], [3, 44]]);
+  for (const [x, y] of [[23, 30], [37, 30], [22, 58], [38, 58]] as [number, number][]) set(x, y, { o: CYP });
+  figs.push({ p: [27, 41], id: "knsteward", female: false, tunic: "#e8dcc4" });
+
+  // ---- NW: the theatral steps and the dancing floor
+  deco.push({ key: "kn_steps", p: [20, 9], dx: -8, dy: 8, block: [176, 56] }); // (blocked: seats to look down from, from the floor)
+  deco.push({ key: "kn_dance", p: [20, 19], dx: -8, dy: 16, depth: 0.5 });
+  for (let y = 12; y <= 26; y++) for (let x = 9; x <= 31; x++) if (Math.hypot((x + 0.5 - 20) / 11, (y + 0.5 - 19) / 8) < 1) set(x, y, { o: -1, g: T.LIMESTONE });
+  figs.push({ p: [15, 18], id: "kndancer1", female: true, tunic: "#e8c040" }, { p: [25, 18], id: "kndancer2", female: false, tunic: "#3a5a8a" }, { p: [20, 22], id: "kndancer3", female: true, tunic: "#a8382a" }, { p: [20, 15], id: "kndancer4", female: false, tunic: "#e8dcc4" });
+  way([[20, 27], [20, 28], [40, 28], [59, 28]]);
+  for (const [x, y] of [[4, 6], [36, 6], [4, 26], [36, 26], [8, 3], [32, 3]] as [number, number][]) set(x, y, { o: CYP });
+
+  // ---- N: the town
+  way([[59, 0], [59, 30]], T.PATH, 2); way([[42, 14], [78, 14]]); way([[42, 22], [78, 22]]);
+  for (const [x0, y0, w, h] of [[43, 3, 6, 4], [51, 2, 5, 5], [63, 3, 6, 4], [71, 2, 6, 5], [43, 16, 5, 4], [50, 16, 6, 4], [64, 16, 5, 4], [71, 16, 6, 4], [43, 24, 6, 4], [64, 24, 7, 4]] as [number, number, number, number][]) house(x0, y0, w, h);
+  house(50, 24, 8, 5); // the Little Palace
+  set(68, 10, { o: T.WATER, g: T.WATER }); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) set(68 + dx, 10 + dy, { o: T.STONE }); // the well
+  for (const [x, y] of [[48, 10], [53, 10], [72, 10]] as [number, number][]) deco.push({ key: "kn_stall", p: [x, y], dy: 8, block: [32, 8] });
+  figs.push({ p: [49, 12], id: "knseller1", female: true, tunic: "#c87a4a" }, { p: [54, 12], id: "knseller2", female: false, tunic: "#5a8a3a" }, { p: [70, 11], id: "knwater", female: true, tunic: "#e8dcc4", veil: "#3a5a8a" }, { p: [62, 19], id: "kntown1", female: false, tunic: "#8a6a44" });
+
+  // ---- NE: Daedalus' workshop
+  fill(88, 6, 112, 26, { o: -1, g: T.DIRT });
+  house(94, 4, 14, 6); for (let x = 97; x <= 104; x++) set(x, 9, { o: -1, g: T.DIRT }); // open-fronted, its shutters back
+  deco.push({ key: "kn_bench", p: [100, 12], dy: 8, block: [48, 10] }, { key: "kn_cow", p: [92, 18], dy: 8, block: [40, 12] });
+  figs.push({ p: [103, 13], id: "daedalus", female: false, old: true, tunic: "#6a5a48" }, { p: [96, 14], id: "icarus", female: false, tunic: "#e8dcc4" });
+  way([[78, 22], [88, 22], [100, 22], [100, 14]]);
+  for (let k = 0; k < 8; k++) set(108 + (k % 3), 14 + Math.floor(k / 3) * 2, { o: T.STONE }); // blocks of stone, cut and waiting
+  scatter(80, 0, 119, 29, T.OLIVE, 0.03);
+
+  // ---- E: the bull court
+  for (let x = 86; x <= 114; x++) for (const y of [34, 54]) set(x, y, { o: FENCE, g: T.DIRT });
+  for (let y = 34; y <= 54; y++) for (const x of [86, 114]) set(x, y, { o: FENCE, g: T.DIRT });
+  fill(87, 35, 113, 53, { o: -1, g: T.DIRT });
+  for (const y of [44, 45]) set(86, y, { o: -1, g: T.PATH });
+  deco.push({ key: "kn_steps", p: [100, 32], dx: -8, dy: 8, block: [176, 40] });
+  way([[78, 44], [86, 44]]); way([[115, 44], [119, 44]]);
+  figs.push({ p: [90, 37], id: "knleaper1", female: true, tunic: "#e8c040" }, { p: [93, 37], id: "knleaper2", female: false, tunic: "#e8dcc4" }, { p: [108, 50], id: "knherd", female: false, tunic: "#8a6a44" });
+
+  // ---- SW: olives, and the snake goddess' shrine
+  scatter(0, 60, 39, 89, T.OLIVE, 0.12);
+  deco.push({ key: "kn_shrine", p: [20, 72], dy: 8, block: [40, 14] });
+  for (let y = 66; y <= 76; y++) for (let x = 13; x <= 27; x++) if (get(x, y)?.o === T.OLIVE) set(x, y, { o: -1 });
+  way([[20, 73], [20, 80], [40, 80], [58, 80]]);
+  figs.push({ p: [23, 74], id: "knpriestess", female: true, tunic: "#e8c040", veil: "#a8382a" });
+
+  // ---- S: the road south, the stream and its bridge, the travellers' house
+  way([[59, 59], [59, 89]], T.PATH, 2);
+  for (let x = 40; x < 80; x++) { const y = 76 + Math.round(Math.sin(x / 7) * 1.5); for (const dy of [0, 1]) set(x, y + dy, { o: -1, g: SHALLOW }); }
+  for (let y = 73; y <= 79; y++) for (const x of [58, 59, 60, 61]) if (get(x, y)?.g === SHALLOW) set(x, y, { o: -1, g: T.PLANK ?? T.FLAGS });
+  house(66, 63, 9, 5); way([[61, 66], [70, 66], [70, 68]]);
+  figs.push({ p: [63, 70], id: "kntraveller", female: false, tunic: "#7a6a4a" });
+  scatter(40, 60, 79, 89, T.OLIVE, 0.04);
+
+  // ---- SE: the Labyrinth's gate in the hill
+  for (let y = 60; y <= 74; y++) for (let x = 84; x <= 118; x++) { const d = Math.hypot((x - 101) / 18, (y - 66) / 9); if (d < 1) set(x, y, { o: T.CLIFF ?? T.BOULDER, g: T.LIMESTONE }); }
+  deco.push({ key: "kn_hill", p: [101, 75], dx: -8, dy: 8, depth: 2 }, { key: "kn_labgate", p: [101, 75], dx: -8, dy: 8, block: [140, 30] });
+  way([[101, 77], [101, 82], [62, 82]]);
+  figs.push({ p: [96, 77], id: "knguard1", female: false, tunic: "#a8382a" }, { p: [106, 77], id: "knguard2", female: false, tunic: "#a8382a" });
+  scatter(80, 76, 119, 89, T.OLIVE, 0.03); scatter(80, 76, 119, 89, T.STONE, 0.02);
+
+  // Flowers and tufts on the open ground.
+  scatter(0, 0, W - 1, H - 1, T.FLOWERS, 0.008);
+  if (T.TUFT !== undefined) scatter(0, 0, W - 1, H - 1, T.TUFT, 0.03);
+  return { cells, pithoi, treasuries: [], deco, figs,
+    at: { throne: [47, 42], minos: [47, 42], ariadne: [57, 44], stair: [101, 76], gate: [101, 76], court: [59, 44], dance: [20, 24], daedalus: [103, 14], cow: [92, 19], shrine: [20, 73], bulls: [100, 44], horns: [60, 31] } };
 }
 
 /**

@@ -19,7 +19,8 @@ import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, 
 import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, GRANARY_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { makeDelphiTextures } from "./delphiArt";
-import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { makeKnossosTextures } from "./knossosArt";
+import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout3, KNOSSOS_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, TRADE_WORK, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -114,7 +115,7 @@ let inDark = false;
 const darkPen = () => (!inDark || G.warded("Hecate") || G.data.divine.day.hecateLight === G.dayNumber ? 0 : Math.max(0, Math.min(6, 3 - G.boon("Hecate"))));
 
 /** Things that fill a tile: arrows and dropped things are lost in them. */
-const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2];
+const BLOCKING = [T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BRUSH, T.SAPLING, T.STONE, T.TREE, T.BOULDER, T.EDGE, T.OLIVE, T.FENCE, T.WATER, T.SHALLOW, T.CAVEWALL, T.CAVEFACE, T.STALAG, T.ORE, T.VEIN_LEAD, T.VEIN_SILVER, T.VEIN_CRYSTAL, T.VEIN_SULPHUR, T.VEIN_ELECTRUM, T.VEIN_OBSIDIAN, T.PINE, T.REEDS, T.THORN, T.CYCLO, T.COLUMN, T.WALL, T.CLIFF, T.HWALL, T.HDOOR, T.ROOF, T.ROOF2, T.KWALL, T.LABWALL];
 /** Water: 1 for shallows (wade), 2 for deep (swim), 0 for none. */
 /** The least water (tiles, all of it joined, on one stretch) a boat is worth putting on, unless it runs on off the stretch. */
 const BOAT_WATER = 60;
@@ -391,7 +392,7 @@ function spaced(x0: number, y0: number, w: number, h: number, self: string): boo
   const A = G.data.anchors, me = { x0, y0, w, h }, rects: { x0: number; y0: number; w: number; h: number }[] = [];
   const at = (k: string | undefined, rw: number, rh: number) => { if (!k) return; const [x, y] = k.split(",").map(Number); rects.push({ x0: x, y0: y, w: rw, h: rh }); };
   if (self !== "delphi") at(A.delphi, DELPHI_SIZE, DELPHI_SIZE);
-  if (self !== "crete") { at(A.crete, 6, 3); if (!A.crete && A.knossos) at(A.knossos, 2, 2); }
+  if (self !== "crete") { at(A.crete, 6, 3); if (!A.crete && A.knossos) at(A.knossos, KNOSSOS_SIZE, KNOSSOS_SIZE); }
   for (const k of HINT_KINDS) if (k !== self) at(A[k], 1, 1);
   for (const st of Object.values(G.data.sites)) if (st.kind === "fortress" || st.kind === "delphi" || st.kind === "knossos") rects.push(st);
   if (rects.some((r) => rectGap(me, r) < SPECIAL_GAP)) return false;
@@ -1492,6 +1493,12 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
 const SING = { on: false, mode: 0, wheel: 0, wheelAt: 0, turnAt: 0, buf: [] as { n: number; t: number; mode: number }[], pending: null as null | { id: string; until: number }, hintAt: -1e9, lit: {} as Record<number, number>, heard: {} as Record<string, number> };
 /** What you are making music with: the instrument in your hand, or your voice. */
 /** A melody's name in a sentence: "the Paean", "the nightingale's song", "Tiresias' bird-call". */
+/** (Dec 29) The tiles a great sanctuary's layout is drawn in (sites.ts knows them only by these names). */
+function sanctTiles() {
+  return { WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
+    TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF,
+    TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS, KWALL: T.KWALL, GYPSUM: T.GYPSUM, FENCE: T.FENCE };
+}
 /** (Dec 29, war songs) Shaken by the war cry: it strikes weaker, and is easier to hurt, until then. */
 const cowed = (a: Animal) => ((a as unknown as { cowed?: number }).cowed ?? -1) > G.absHour;
 /** Emboldened by a war song that failed: it strikes harder, and is harder to break, until then. */
@@ -1513,6 +1520,12 @@ const HUMAN_KINDS = new Set(["brigand", "hoplite"]);
 const HUMAN_DEATH_PATHOS = 0.25;
 /** (Dec 29) Seconds a mauled traveller can lie untended before the wounds decide it (half die of them). */
 const MAUL_BLEED = 75;
+/** (Dec 29) The nine screens of Knossos, by row (north to south) and column (west to east). */
+const KNOSSOS_PARTS = [
+  ["the theatral steps and Ariadne's dancing floor", "the town of Knossos", "Daedalus' workshop"],
+  ["the West Court and the storerooms", "the palace of Minos and its central court", "the bull court"],
+  ["the olive groves and the snake goddess' shrine", "the road south and the bridge", "the gate of the Labyrinth"],
+];
 const SIBYL_LINES = [
   "\"A swan comes down to a queen by the Eurotas, and out of the egg comes a girl. For that girl the ships will outnumber the waves, and Asia and Europe will both weep.\"",
   "\"The Trojan queen dreams she has given birth to a torch. Let her dream it. The torch will burn her city.\"",
@@ -10646,7 +10659,7 @@ abstract class PlayScene extends Phaser.Scene {
 // ------------------------------------------------------------------ boot and title
 class BootScene extends Phaser.Scene {
   constructor() { super("Boot"); }
-  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); makeDelphiTextures(this); this.scene.start("Title"); }
+  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); makeDelphiTextures(this); makeKnossosTextures(this); this.scene.start("Title"); }
 }
 
 /** Lines of Hesiod for the title screen (Works and Days, tr. H. G. Evelyn-White, 1914). */
@@ -11178,7 +11191,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { BLOCKING, DELPHI_LAYOUT: () => delphiLayout({ WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS, TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF, TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS }), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -14945,13 +14958,17 @@ class WildScene extends PlayScene {
       a.crete = undefined; a.knossosAt = undefined;
       const p = G.seaPlan;
       if (a.knossos && !G.data.sites.Knossos && !(p.crete && onCrete(p, ...(a.knossos.split(",").map(Number) as [number, number])))) a.knossos = undefined;
+      // (Dec 29) Knossos is three screens by three now: a Knossos not yet found is placed afresh, once.
+      if (!a.knossos3 && !G.data.sites.Knossos) { a.knossos = undefined; a.knossos3 = "1"; }
       if (!a.knossos && p.crete) {
-        const c = p.crete, cands: [number, number, number][] = [];
-        for (let y0 = Math.floor(c.y - c.len); y0 <= c.y + c.len; y0++) for (let x0 = Math.floor(c.x - c.len); x0 <= c.x + c.len; x0++) {
-          let ok = true;
-          for (let v = -0.5; v <= 1.5 && ok; v += 0.5) for (let u = -0.5; u <= 1.5 && ok; u += 0.5) if (seaField(p, x0 + u, y0 + v) > -0.4) ok = false; // all dry, edges too
-          for (let y = y0; y <= y0 + 1 && ok; y++) for (let x = x0; x <= x0 + 1 && ok; x++) if (G.data.screens[`${x},${y}`]) ok = false;
-          if (ok) cands.push([x0, y0, Math.hypot(x0 + 0.5 - c.x, y0 + 0.5 - c.y) + ((Math.imul(G.data.seed ^ (x0 * 73856093), 19349663) ^ y0) >>> 0) % 100 / 60]);
+        const c = p.crete, cands: [number, number, number][] = [], n = KNOSSOS_SIZE;
+        for (let y0 = Math.floor(c.y - c.len) - 1; y0 <= c.y + c.len; y0++) for (let x0 = Math.floor(c.x - c.len) - 1; x0 <= c.x + c.len; x0++) {
+          // Best all dry, edges too; else dry over its middle, the sea coming in at its edges (the shore is drawn inside it).
+          let wet = 0, mid = true;
+          for (let v = -0.5; v <= n - 0.5; v += 0.5) for (let u = -0.5; u <= n - 0.5; u += 0.5) if (seaField(p, x0 + u, y0 + v) > -0.4) { wet++; if (u > 0.2 && u < n - 1.2 && v > 0.2 && v < n - 1.2) mid = false; }
+          if (!mid) continue;
+          let ok = true; for (let y = y0; y < y0 + n && ok; y++) for (let x = x0; x < x0 + n && ok; x++) if (G.data.screens[`${x},${y}`]) ok = false;
+          if (ok) cands.push([x0, y0, wet * 3 + Math.hypot(x0 + 1 - c.x, y0 + 1 - c.y) + ((Math.imul(G.data.seed ^ (x0 * 73856093), 19349663) ^ y0) >>> 0) % 100 / 60]);
         }
         cands.sort((q, r) => q[2] - r[2]);
         if (cands.length) a.knossos = `${cands[0][0]},${cands[0][1]}`;
@@ -14962,7 +14979,7 @@ class WildScene extends PlayScene {
     const s = this.site!, si = this.siteInfo!, wx = G.data.wx, wy = G.data.wy;
     const tiles = { WALL: s.kind === "knossos" ? T.WALL : T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
       TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF, TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS };
-    const L = s.kind === "delphi" ? delphiLayout(tiles) : knossosLayoutGrand(tiles);
+    const L = s.kind === "delphi" ? delphiLayout(tiles) : knossosLayout3(sanctTiles());
     this.sanct = L;
     const ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH, within = this.siteSides(wx, wy);
     for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
@@ -14973,6 +14990,12 @@ class WildScene extends PlayScene {
       if (c.o === undefined) continue;
       if (b && !within.includes(b) && objs[y][x] === T.EDGE && c.g !== T.PATH) continue;
       objs[y][x] = c.o;
+    }
+    // (Dec 29) Knossos on Crete: where the sea comes in at its edges, the shore is drawn inside it, not cut off at the screen's side.
+    if (s.kind === "knossos") for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
+      const f = seaField(G.seaPlan, wx - 0.5 + (x + 0.5) / WW, wy - 0.5 + (y + 0.5) / WH);
+      if (f > 0) { objs[y][x] = T.WATER; ground[y][x] = T.SAND; }
+      else if (f > -0.3 && (objs[y][x] === -1 || objs[y][x] === T.OLIVE || objs[y][x] === T.TUFT || objs[y][x] === T.FLOWERS || objs[y][x] === T.EDGE)) { objs[y][x] = -1; ground[y][x] = T.SAND; }
     }
     // (Dec 29, George: arriving at Delphi from the north) Where the country above comes in at a gap, a goat track is cut
     // zigzag down the Shining Rocks to the scree; a gap in the side of the top row, under the rocks, runs down to it too.
@@ -15007,27 +15030,7 @@ class WildScene extends PlayScene {
     s.marks ??= {}; s.looted ??= [];
     if (s.kind === "delphi") {
       // (Dec 29) The pictures and the people of this screen of Delphi, then what you can do here.
-      let templeDepth = 0;
-      for (const d of L.deco ?? []) {
-        if (!here(d.p)) continue;
-        const [x, y] = at(d.p), bx = x + (d.dx ?? 0), by = y + (d.dy ?? 0);
-        const img = this.add.image(bx, by, d.key, d.anim ? 0 : undefined).setOrigin(0.5, 1).setDepth(d.depth ?? footDepth(by)).setFlipX(!!d.flip);
-        if (d.key === "dl_temple") templeDepth = img.depth;
-        if ((d.key === "tripod" || d.key === "dl_fire") && templeDepth && d.key === "tripod") img.setDepth(templeDepth + 1); // (the Pythia's tripod stands in the temple's porch)
-        if (d.block) this.solidAt(bx, by - d.block[1] / 2, d.block[0], d.block[1]);
-        if (d.anim) { let f = 0; const n = d.anim.frames; this.time.addEvent({ delay: d.anim.ms, loop: true, callback: () => { f = (f + 1) % n; if (img.active) img.setFrame(f); } }); }
-        if (d.key === "dl_altar") this.delphiSmoke(bx, by - 48, by + 300, 300);
-        if (d.key === "dl_temple") this.delphiSmoke(bx + 37, by - 134, by + 300, 520);
-        if (d.key === "dl_gaia") this.delphiSmoke(bx - 6, by - 14, by + 40, 900, "dl_vapor");
-      }
-      for (const f of L.figs ?? []) {
-        if (!here(f.p)) continue;
-        const look = { tunic: f.tunic, hair: f.old ? "#d0ccc4" : "#2a1a12", skin: f.female ? "#d8a47a" : "#b07850" }, ex = { veil: f.veil, long: f.female }, key = folkTexKey(f.id, look, ex);
-        if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
-        const [x, y] = at(f.p), fig = this.add.sprite(x, y + (f.dy ?? 0), key, 0).setDepth(f.id === "pythia" && templeDepth ? templeDepth + 2 : f.id === "sibyl" ? y + 60 : y + 8);
-        if (f.id !== "pythia" && f.id !== "sibyl") this.solidAt(x, y + 4, 10, 6);
-        void fig;
-      }
+      const templeDepth = this.sanctDeco(L, here, at); void templeDepth;
       if (G.data.wy === si.y0) this.delphiEagles(); // (over the Shining Rocks)
       const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act }); };
       T2(L.at.temple, "Consult the Pythia", () => sc.oracle(), 4);
@@ -15046,7 +15049,27 @@ class WildScene extends PlayScene {
       for (const [name, p] of L.treasuries) T2(p, `Look into ${name}`, () => sc.treasuryOf(name));
       return;
     }
-    // Knossos
+    // (Dec 29) Knossos, three by three: its pictures and people, then what you can do here.
+    if (s.kind === "knossos" && L.deco) {
+      this.sanctDeco(L, here, at);
+      const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act }); };
+      T2(L.at.minos, "Stand before Minos", () => sc.knMinos());
+      T2(L.at.ariadne, "Speak with Ariadne", () => sc.ariadne());
+      T2(L.at.daedalus, "Speak with Daedalus", () => sc.knDaedalus());
+      T2(L.at.cow, "The wooden cow", () => sc.knCow());
+      T2(L.at.dance, "Ariadne's dancing floor", () => sc.knDance());
+      T2(L.at.shrine, "The goddess with the snakes", () => sc.knShrine());
+      T2(L.at.gate, "Go into the Labyrinth", () => sc.knGate(), 10);
+      if (L.at.bulls && here(L.at.bulls)) this.knBullCourt(at(L.at.bulls));
+      L.pithoi.forEach((p) => {
+        if (!here(p)) return;
+        const key = `${p[0]},${p[1]}`, [x, y] = at(p), img = this.add.image(x, y + 8, "kn_pithos").setOrigin(0.5, 1).setDepth(footDepth(y + 8)); this.solidAt(x, y + 4, 12, 6);
+        if (s.looted!.includes(key)) img.setTint(0x9a9080);
+        this.targets.push({ x, y: y + 10, get label() { return s.looted!.includes(key) ? "" : "Search the storage jar"; }, act: () => sc.searchJar(key, img) });
+      });
+      return;
+    }
+    // Knossos (the old one-screen palace on an older Crete)
     if (here(L.at.throne)) prop("throne", L.at.throne);
     if (here(L.at.horns)) prop("horns", L.at.horns, false, 4);
     if (here(L.at.stair)) {
@@ -15117,6 +15140,31 @@ class WildScene extends PlayScene {
     const gods = TWELVE.map((g) => [g, G.favor(g)] as [string, number]).sort((a, b) => b[1] - a[1]);
     const [hi, lo] = [gods[0], gods[gods.length - 1]];
     return `"${hi[0]} holds a hand over you; ${lo[0]} ${lo[1] < 0 ? "remembers a slight" : "has not yet noticed you"}. Honor the one who is cold to you, before you need them."`;
+  }
+  /** (Dec 29) A great sanctuary's pictures and people on this screen (Delphi, Knossos): drawn, made solid, set going. Returns the temple's depth. */
+  sanctDeco(L: UniqueLayout, here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number]): number {
+    let templeDepth = 0;
+    for (const d of L.deco ?? []) {
+      if (!here(d.p)) continue;
+      const [x, y] = at(d.p), bx = x + (d.dx ?? 0), by = y + (d.dy ?? 0);
+      const img = this.add.image(bx, by, d.key, d.anim ? 0 : undefined).setOrigin(0.5, 1).setDepth(d.depth ?? footDepth(by)).setFlipX(!!d.flip);
+      if (d.key === "dl_temple") templeDepth = img.depth;
+      if ((d.key === "tripod" || d.key === "dl_fire") && templeDepth && d.key === "tripod") img.setDepth(templeDepth + 1); // (the Pythia's tripod stands in the temple's porch)
+      if (d.block) this.solidAt(bx, by - d.block[1] / 2, d.block[0], d.block[1]);
+      if (d.anim) { let f = 0; const n = d.anim.frames; this.time.addEvent({ delay: d.anim.ms, loop: true, callback: () => { f = (f + 1) % n; if (img.active) img.setFrame(f); } }); }
+      if (d.key === "dl_altar") this.delphiSmoke(bx, by - 48, by + 300, 300);
+      if (d.key === "dl_temple") this.delphiSmoke(bx + 37, by - 134, by + 300, 520);
+      if (d.key === "dl_gaia") this.delphiSmoke(bx - 6, by - 14, by + 40, 900, "dl_vapor");
+    }
+    for (const f of L.figs ?? []) {
+      if (!here(f.p)) continue;
+      const look = { tunic: f.tunic, hair: f.old ? "#d0ccc4" : "#2a1a12", skin: f.female ? "#d8a47a" : "#b07850" }, ex = { veil: f.veil, long: f.female }, key = folkTexKey(f.id, look, ex);
+      if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
+      const [x, y] = at(f.p), fig = this.add.sprite(x, y + (f.dy ?? 0), key, 0).setDepth(f.id === "pythia" && templeDepth ? templeDepth + 2 : f.id === "sibyl" ? y + 60 : y + 8);
+      if (f.id !== "pythia" && f.id !== "sibyl") this.solidAt(x, y + 4, 10, 6);
+      void fig;
+    }
+    return templeDepth;
   }
   /** (Dec 29) Smoke going up, a puff at a time: from the altar, the temple's smoke-hole, Gaia's cleft. */
   delphiSmoke(x: number, y: number, depth: number, every: number, key = "dl_smoke") {
@@ -15226,6 +15274,63 @@ class WildScene extends PlayScene {
     } });
     u.showTalk(name[4].toUpperCase() + name.slice(5), "Delphi · the cities' gifts to the god", said ?? `A little house of fitted stone that a city built to hold its gifts to the god: bronze tripods and cauldrons, boar's-tusk helmets and shields taken in war, gold cups, a king's sceptre on a peg, a heap of iron spits. ${find ? "" : "(Hold a fine find to dedicate it here.)"}`, opts);
   }
+  /** (Dec 29) Minos on his gypsum throne, among the griffins: a king who speaks with Zeus. */
+  knMinos(said?: string) {
+    const s = this.site!, u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    const slain = s.minotaur === "slain";
+    if (!said) opts.push({ label: "Ask him about the tribute from Athens", fn: () => this.knMinos(`"My son Androgeos went to Athens to the games, and won them all, and they killed him for it. So every nine years they send me seven youths and seven girls. The Labyrinth has them. ${slain ? "Or had them." : "That is justice, as Zeus taught it to me in the cave on Ida, every ninth year."}"`) });
+    if (!said) opts.push({ label: "Ask him about the Labyrinth", fn: () => this.knMinos(`"Daedalus built it, to hold what my wife bore. The Athenian had a hand in that too, the clever one: he made her a cow." He looks at you a long while. "${slain ? "Someone has gone down into it and come back. I know who. I will not forget it." : "Go and look at the gate if you like. Going in is easy."}"`) });
+    u.showTalk("Minos", "Knossos · king of Crete, son of Zeus and Europa", said ?? (slain ? "Minos does not rise, nor look at you for long. The griffins on the wall behind him look at you for him." : "Minos sits on his gypsum throne between the painted griffins, a staff across his knees, a ring of gold on every finger. He has his father's eyes, they say: Zeus' own. \"A stranger. Every man who comes to Crete wants something. Say what.\""), opts);
+  }
+  /** (Dec 29) Daedalus, who made the Labyrinth: his advice marks the way in it for you (chalk arrows). */
+  knDaedalus(said?: string) {
+    const s = this.site!, u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    if (!s.marks!.daedalus) opts.push({ label: "Ask him how to find the way in the Labyrinth", fn: () => {
+      const roll = d12(), need = (G.data.aretai.Phoenix ?? 3) + 2 + (G.count("Wine") ? 1 : 0);
+      if (roll > need) { this.knDaedalus(`He goes on planing a board. "I built it so that no one finds the way. Do you think I'll tell the first stranger who asks?" (Phoenix d12 ${roll}, needed 1–${need}) Come back another day; he likes wine.`); return; }
+      s.marks!.daedalus = G.dayNumber;
+      this.knDaedalus(`He puts the plane down and looks at the door, and lowers his voice. "Minos would have my head. Listen: I marked it, for myself, the way to the middle, in chalk, low on the floor at every turning where it matters. No one looks at floors. Follow the marks and you'll come to the hall; follow them back the other way and you'll come out. And take the girl's thread anyway." (Phoenix d12 ${roll}, needed 1–${need}) (In the Labyrinth, chalk arrows now show you the way to its middle.)`);
+    } });
+    if (!said && s.marks!.daedalus) opts.push({ label: "Ask him about the wooden cow", fn: () => this.knCow() });
+    u.showTalk("Daedalus", "Knossos · the Athenian craftsman", said ?? `An old man with burned, clever hands, his beard full of sawdust, a boy fetching and carrying for him: Daedalus of Athens, who made the dancing floor and the cow and the Labyrinth, and who can't go home. "Mind the shavings."${s.marks!.daedalus ? " He winks: the chalk." : ""}`, opts);
+  }
+  knCow() {
+    ui(this).showTalk("The wooden cow", "Knossos · Daedalus' door", "A hollow cow of wood on little wheels, a real cowhide stretched over it, a door in its flank. Daedalus made it for the queen, Pasiphae, when Poseidon cursed her with love for the white bull; she hid in it, and the bull came. The Minotaur was born of that. He has never broken it up. He says it is the best thing he ever made, and the worst.", []);
+  }
+  knDance() {
+    ui(this).showTalk("Ariadne's dancing floor", "Knossos · below the theatral steps", "A floor of white plaster with the Labyrinth itself laid into it in dark stone, seven rings turning back on themselves around the middle: Daedalus made it for Ariadne, so they say, and the young of Knossos dance it, holding hands, winding in to the middle and out again, as the Athenian youths will wind through the real one. The steps above it are for watching from.", []);
+  }
+  knShrine() {
+    const s = this.site!, u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    const gift = ["Milk", "Honey", "Wine", "OliveOil"].find((id) => G.count(id) > 0);
+    if (gift && s.marks!.shrineD !== G.dayNumber) opts.push({ label: `Leave her a little ${ITEMS[gift].name.toLowerCase()}`, fn: () => {
+      G.removeItem(gift, 1); s.marks!.shrineD = G.dayNumber; const v = G.addFavor("Demeter", 1, 6); this.gesture("act");
+      u.showTalk("The goddess with the snakes", "Knossos · a shrine among the olives", `You pour it into the dish in front of her. Her painted eyes look past you, at the olives and the grain. The Cretans call her the Mistress; on the mainland she has other names. (Demeter ${v >= 0 ? "+" : ""}${v})`, []);
+    } });
+    u.showTalk("The goddess with the snakes", "Knossos · a shrine among the olives", "A little shrine with horns on its roof, and in its niche a goddess of painted clay, bare-breasted in a flounced skirt, a snake held up writhing in each hand. Offerings of milk and honey stand in small jars before her.", opts);
+  }
+  knGate() {
+    const s = this.site!, u = ui(this);
+    if (s.minotaur === "slain") { this.intoLabyrinth(); return; }
+    u.showTalk("The Labyrinth's gate", "Knossos · cut into the hill", "Two of Minos' men in red stand at the bronze doors, the double axe cut deep in the stone either side. \"Only the tribute goes in,\" says one, \"and the tribute doesn't come out. You want to go in?\" The other laughs. Behind the doors something breathes, a long way down.", [
+      { label: "Go in", fn: () => { u.closeTalk(); G.say("The guards look at each other, and swing one door open a crack, and let you through. It booms shut behind you."); this.intoLabyrinth(); } },
+      { label: "Not today", fn: () => u.closeTalk() },
+    ]);
+  }
+  /** (Dec 29) The bull court: two bulls in the ring, and now and then a leaper goes over one, hands on its horns. */
+  knBullCourt([cx, cy]: [number, number]) {
+    const bulls: Animal[] = [];
+    for (const [dx, dy] of [[-40, 0], [50, 30]]) { const a = this.makeCreatureAt("bull", cx + dx, cy + dy); if (!a) continue; a.appeased = true; a.rolled = true; a.hungerT = 1e9; (a as Animal & { home?: Phaser.Geom.Rectangle }).home = new Phaser.Geom.Rectangle(cx - 190, cy - 130, 380, 260); bulls.push(a); }
+    const look = { tunic: "#e8c040", hair: "#2a1a12", skin: "#b07850" }, key = folkTexKey("knleaper", look, {});
+    if (!this.textures.exists(key)) makeFigureTexture(this, key, look, {});
+    this.time.addEvent({ delay: 9000, loop: true, callback: () => {
+      const b = bulls.find((x) => x.sprite.active && x.state !== "dead"); if (!b || Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) > 420) return;
+      const x0 = b.sprite.x - 34, y0 = b.sprite.y, lp = this.add.sprite(x0, y0, key, 0).setDepth(y0 + 20);
+      const st = { t: 0 };
+      this.tweens.add({ targets: st, t: 1, duration: 1300, ease: "Linear", onUpdate: () => { lp.setPosition(Math.round(x0 + 68 * st.t), Math.round(y0 - Math.sin(st.t * Math.PI) * 30)); lp.setFlipY(st.t > 0.3 && st.t < 0.7); }, onComplete: () => { lp.setFlipY(false); this.time.delayedCall(700, () => lp.destroy()); } });
+      if (Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) < 260 && Math.random() < 0.5) this.time.delayedCall(1400, () => G.say(pick(["A leaper takes the bull by the horns and goes over its back, clean, and lands on her feet. The steps roar.", "Over the bull, hands on its horns, a somersault, and down: the crowd on the steps shouts for him.", "The bull tosses its head and the leaper goes up off it like a thrown thing, turns in the air, and lands behind."])));
+    } });
+  }
   ariadne(said?: string) {
     const s = this.site!, u = ui(this), opts: { label: string; fn: () => void }[] = [];
     if (s.minotaur !== "slain") {
@@ -15254,11 +15359,11 @@ class WildScene extends PlayScene {
     const s = this.site!, part = partOf(s, G.data.wx, G.data.wy), wx = G.data.wx, wy = G.data.wy;
     const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
     if (s.kind === "delphi" || s.kind === "knossos") {
-      const dp = s.kind === "delphi" ? DELPHI_PARTS[wy - s.y0]?.[wx - s.x0] : undefined;
+      const dp = s.kind === "delphi" ? DELPHI_PARTS[wy - s.y0]?.[wx - s.x0] : KNOSSOS_PARTS[wy - s.y0]?.[wx - s.x0];
       if (found) G.say(s.kind === "delphi"
         ? `Above you the mountain stands up in two great walls of rock, the Shining Rocks, pale gold in the sun, and eagles turn in front of them. Under them, on the mountain's shoulder, terraces climb behind a Cyclopean wall: a stone house of the god with red columns, smoke going up from a great altar, laurels, bronze tripods flashing all up the Sacred Way. You have come to the middle of the world. ${s.line} (Wash at the Castalian spring, under the cleft in the rocks, before you ask the god anything. Your journal, J, marks the place.)${dp ? ` You are at ${dp}.` : ""}`
-        : `A palace with no walls, its roofs crowned with stone horns, its columns painted red: so many rooms it looks like a town. ${s.line} (Your journal, J, marks the place.)`);
-      else G.say(dp ? `Delphi: ${dp}.` : `${s.name}.`);
+        : `A palace with no walls to keep anyone out, so many rooms it looks like a town itself, on its hill among the olives: plastered walls banded in red, red columns wider at the top than the foot, horns of consecration along every roof, painted bulls and dolphins glimpsed through doorways, the smoke of a city round it. Bronze-red men with long curled hair and narrow waists, women in flounced skirts. And somewhere under the hill, they say, the thing that Minos keeps. ${s.line} (Your journal, J, marks the place.)${dp ? ` You are at ${dp}.` : ""}`);
+      else G.say(dp ? `${s.name}: ${dp}.` : `${s.name}.`);
       return;
     }
     if (s.kind === "fortress") {
@@ -21977,7 +22082,7 @@ class LabyrinthScene extends PlayScene {
   get site() { return G.data.sites.Crete ?? G.data.sites.Knossos; }
 
   create() {
-    this.leaving = false;
+    this.leaving = false; this.labSolids = undefined;
     const site = this.site, r = rng(((site?.seed ?? 77) ^ 0x1abe) >>> 0);
     // The maze: a backtracker over cells, then some walls knocked through so there is more than one way round.
     const g: number[][] = []; for (let y = 0; y < LH; y++) g.push(new Array(LW).fill(1));
@@ -22001,14 +22106,25 @@ class LabyrinthScene extends PlayScene {
     // The hall in the middle.
     const hx0 = 13 * 3 + 1, hy0 = 9 * 3 + 1, hx1 = 19 * 3, hy1 = 15 * 3;
     for (let y = hy0; y <= hy1; y++) for (let x = hx0; x <= hx1; x++) g[y][x] = 0;
+    // (Dec 29) Chambers off the passages, two cells by two: bones of the tribute, a forgotten shrine, a shaft of daylight.
+    const rooms: { kind: "bones" | "shrine" | "light" | "fresco"; x0: number; y0: number }[] = [];
+    const kinds: ("bones" | "shrine" | "light" | "fresco")[] = ["bones", "shrine", "light", "fresco", "bones", "fresco", "light", "bones"];
+    for (let k = 0, tries = 0; k < kinds.length && tries < 200; tries++) {
+      const cx = 1 + Math.floor(r() * (LCX - 3)), cy = 1 + Math.floor(r() * (LCY - 3));
+      if (cx >= 11 && cx <= 20 && cy >= 7 && cy <= 16) continue; // (clear of the hall)
+      if (cy < 2 && Math.abs(cx - LCX / 2) < 3) continue; // (and of the door)
+      if (rooms.some((q) => Math.abs(q.x0 - (cx * 3 + 1)) < 12 && Math.abs(q.y0 - (cy * 3 + 1)) < 12)) continue;
+      for (let y = cy * 3 + 1; y <= cy * 3 + 5; y++) for (let x = cx * 3 + 1; x <= cx * 3 + 5; x++) g[y][x] = 0;
+      rooms.push({ kind: kinds[k++], x0: cx * 3 + 1, y0: cy * 3 + 1 });
+    }
     this.grid = g;
     this.door = { x: Math.floor(LCX / 2) * 3 + 1, y: 1 };
-    const objs = g.map((row) => row.map((v) => (v ? T.CYCLO : -1))), ground = g.map((row) => row.map(() => T.FLAGS));
+    const objs = g.map((row) => row.map((v) => (v ? T.LABWALL : -1))), ground = g.map((row) => row.map(() => T.LABFLOOR));
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: LW, height: LH });
     const ts = map.addTilesetImage("tiles", "tiles", TILE, TILE, 0, 0)!;
-    map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0).setTint(0x9a9080);
+    map.createBlankLayer("ground", ts)!.putTilesAt(ground, 0, 0);
     this.objects = map.createBlankLayer("objects", ts)!;
-    this.objects.putTilesAt(objs, 0, 0).setTint(0xa09888);
+    this.objects.putTilesAt(objs, 0, 0);
     this.objects.setCollision(SOLID).setDepth(1);
     this.cameras.main.setBackgroundColor("#0a0908");
     this.physics.world.setBounds(0, 0, LW * TILE, LH * TILE);
@@ -22018,10 +22134,11 @@ class LabyrinthScene extends PlayScene {
     this.targets = [];
     const dx = this.door.x * TILE + 16, dy = this.door.y * TILE + 8;
     this.add.image(dx, dy, "ladder").setDepth(TILE * 2);
-    this.targets.push({ x: dx, y: dy + 8, label: "Climb back up into the palace", act: () => this.climbOut() });
+    this.targets.push({ x: dx, y: dy + 8, label: "Climb back up to the daylight", act: () => this.climbOut() });
     // Bones of the tribute, here and there; and in the hall, the gold they wore.
     for (let i = 0; i < 14; i++) { const cx = Math.floor(r() * LCX), cy = Math.floor(r() * LCY); this.add.image(cx * 3 * TILE + 24, cy * 3 * TILE + 26, "lmbones").setDepth(cy * 3 * TILE + 20).setAlpha(0.85); }
     const hc = { x: ((hx0 + hx1) / 2) * TILE + 8, y: ((hy0 + hy1) / 2) * TILE + 8 };
+    this.labDress(g, rooms, r, hx0, hy0, hx1, hy1, site);
     if (site) {
       const hoard = site.marks?.lab ? null : this.add.image(hc.x, hc.y + 30, "hoard").setDepth(hc.y + 30);
       const sc = this;
@@ -22033,6 +22150,7 @@ class LabyrinthScene extends PlayScene {
     this.makePlayer(sx, sy);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.objects); this.buildTrunks();
+    if (this.labSolids) this.physics.add.collider(this.player, this.labSolids);
     // The thread, tied at the door.
     this.thread = G.count("Clew") > 0 ? [[dx, dy + 12]] : [];
     this.threadG = this.add.graphics().setDepth(5);
@@ -22049,6 +22167,61 @@ class LabyrinthScene extends PlayScene {
     G.say(site?.minotaur === "slain" ? "The Labyrinth. Quiet now, and still the same dark turnings." : `You go down the stair into the Labyrinth. The air is cold and smells of a byre.${this.thread.length ? " You tie the end of Ariadne's thread to the doorpost." : " (Without a thread, you may not find your way back.)"}${inDark ? " (Light a torch: it is utterly dark.)" : ""}`);
   }
 
+  /**
+   * (Dec 29, George: the Labyrinth wanted an upgrade) Its furnishings: smoke-dark frescoes and cold torches on the
+   * passage walls, the chambers (bones, a forgotten shrine, a shaft of daylight, more frescoes), the pillar crypt round
+   * the hall and the Minotaur's den in it, and (if Daedalus told you) his chalk arrows at the turnings.
+   */
+  labDress(g: number[][], rooms: { kind: string; x0: number; y0: number }[], r: () => number, hx0: number, hy0: number, hx1: number, hy1: number, site?: SiteRec) {
+    const at = (x: number, y: number): [number, number] => [x * TILE + 8, y * TILE + 8];
+    const wallFace = (x: number, y: number, w: number) => { for (let k = 0; k < w; k++) if (!g[y]?.[x + k] || g[y + 1]?.[x + k] !== 0) return false; return true; };
+    const FR = ["bulls", "dolphins", "griffins", "procession", "spirals"];
+    let fr = 0, tor = 0;
+    for (let i = 0; i < 900 && (fr < 22 || tor < 30); i++) {
+      const x = 1 + Math.floor(r() * (LW - 4)), y = 1 + Math.floor(r() * (LH - 3));
+      if (fr < 22 && wallFace(x, y, 3)) { this.add.image((x + 1.5) * TILE, (y + 1) * TILE, `lab_fr_${FR[fr % FR.length]}`).setOrigin(0.5, 1).setDepth(TILE * (y + 1) - 7.99); fr++; continue; }
+      if (tor < 30 && wallFace(x, y, 1)) { this.add.image(x * TILE + 8, (y + 1) * TILE - 2, "lab_torch").setOrigin(0.5, 1).setDepth(TILE * (y + 1) - 7.98); tor++; }
+    }
+    for (const q of rooms) {
+      const [cx, cy] = at(q.x0 + 2, q.y0 + 2);
+      if (q.kind === "bones") for (let k = 0; k < 4; k++) this.add.image(cx - 24 + r() * 48, cy - 16 + r() * 32, "lmbones").setDepth(cy).setAlpha(0.9);
+      if (q.kind === "light") this.add.image(cx, cy + 24, "lab_light").setOrigin(0.5, 1).setDepth(99995).setBlendMode(Phaser.BlendModes.ADD);
+      if (q.kind === "fresco") for (let x = q.x0; x <= q.x0 + 2; x += 3) if (wallFace(x, q.y0 - 1, 3)) this.add.image((x + 1.5) * TILE, q.y0 * TILE, `lab_fr_${FR[Math.floor(r() * FR.length)]}`).setOrigin(0.5, 1).setDepth(TILE * q.y0 - 7.99);
+      if (q.kind === "shrine") {
+        const img = this.add.image(cx, q.y0 * TILE + 30, "lab_shrine").setOrigin(0.5, 1).setDepth(q.y0 * TILE + 30); this.labSolid(cx, q.y0 * TILE + 24, 24, 10); void img;
+        this.targets.push({ x: cx, y: q.y0 * TILE + 40, get label() { return site?.marks?.labShrine ? "" : "Pour something at the forgotten shrine"; }, act: () => this.labShrine() });
+      }
+    }
+    // The pillar crypt round the hall, and the Minotaur's den in its corner.
+    for (const [px, py] of [[hx0 + 3, hy0 + 3], [hx1 - 3, hy0 + 3], [hx0 + 3, hy1 - 3], [hx1 - 3, hy1 - 3], [hx0 + 3, (hy0 + hy1) >> 1], [hx1 - 3, (hy0 + hy1) >> 1]] as [number, number][]) {
+      const [x, y] = at(px, py); this.add.image(x, y + 8, "lab_pillar").setOrigin(0.5, 1).setDepth(footDepth(y + 8)); this.labSolid(x, y + 4, 14, 8); g[py][px] = 1;
+    }
+    { const [x, y] = at(hx1 - 5, hy1 - 1); this.add.image(x, y + 6, "lab_den").setOrigin(0.5, 1).setDepth(y - 20); }
+    // Daedalus' chalk: at every turning, an arrow toward the hall.
+    if (site?.marks?.daedalus) {
+      const W = LW, H = LH, d = new Int32Array(W * H).fill(-1), q: number[] = [];
+      const sx = (hx0 + hx1) >> 1, sy = (hy0 + hy1) >> 1; d[sy * W + sx] = 0; q.push(sy * W + sx);
+      for (let i = 0; i < q.length; i++) { const n = q[i], x = n % W, y = (n / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H || g[ny][nx]) continue; const m = ny * W + nx; if (d[m] >= 0) continue; d[m] = d[n] + 1; q.push(m); } }
+      for (let y = 1; y < H - 1; y += 3) for (let x = 1; x < W - 1; x += 3) { // one mark to a cell, at the cells where the way branches
+        if (g[y][x] || d[y * W + x] < 0 || (x >= hx0 && x <= hx1 && y >= hy0 && y <= hy1)) continue;
+        // (a cell is 2 × 2 open from (x, y); its walls are the line just past it: x + 2 east, x - 1 west, y + 2 south, y - 1 north)
+        const exits = [[2, 0], [-1, 0], [0, 2], [0, -1]].filter(([dx, dy]) => { const wx = x + dx, wy = y + dy; return wy >= 0 && wx >= 0 && wy < H && wx < W && !g[wy][wx]; });
+        if (exits.length < 3) continue;
+        let best = "", bd = d[y * W + x];
+        for (const [dx, dy, k] of [[1, 0, "e"], [-1, 0, "w"], [0, 1, "s"], [0, -1, "n"]] as [number, number, string][]) { const v = d[(y + dy) * W + x + dx]; if (v >= 0 && v < bd) { bd = v; best = k; } }
+        if (best) this.add.image(x * TILE + 16, y * TILE + 16, `lab_chalk_${best}`).setDepth(2);
+      }
+    }
+  }
+  labSolids?: Phaser.Physics.Arcade.StaticGroup;
+  labSolid(x: number, y: number, w: number, h: number) { const z = this.add.zone(x, y, w, h); this.physics.add.existing(z, true); (this.labSolids ??= this.physics.add.staticGroup()).add(z); }
+  labShrine() {
+    const s = this.site; if (!s || s.marks?.labShrine) return;
+    const gift = ["Wine", "Milk", "Honey", "OliveOil"].find((id) => G.count(id) > 0);
+    if (!gift) { G.say("A shrine of the double axe, horns on a ledge, a cup gone dry long ago. Whoever served here had nothing left to pour. Nor do you."); return; }
+    G.removeItem(gift, 1); (s.marks ??= {}).labShrine = G.dayNumber; this.gesture("act"); const v = G.addFavor("Poseidon", 1, 8);
+    G.say(`You pour a little ${ITEMS[gift].name.toLowerCase()} into the dry cup. The bull was Poseidon's before it was Minos'. Somewhere in the dark, a long way off, the breathing stops for a moment. (Poseidon ${v >= 0 ? "+" : ""}${v})`);
+  }
   picked() { return ((G.data as unknown as { labPicked?: Record<string, number> }).labPicked ??= {}); }
   mapKey() { return "labyrinth"; }
   openGround(x: number, y: number) { const o = this.objects.getTileAt(Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1; return !BLOCKING.includes(o); }
@@ -22058,7 +22231,7 @@ class LabyrinthScene extends PlayScene {
     const tool = G.selectedItem && ITEMS[G.selectedItem.id].kind === "tool" ? G.selectedItem.id : null;
     if (this.tryStrike(tool)) return;
     const [x, y] = this.facingTile();
-    if ((this.objects.getTileAt(x, y)?.index ?? -1) === T.CYCLO) G.say("Stone blocks fitted without a crack. Daedalus built well.");
+    if ((this.objects.getTileAt(x, y)?.index ?? -1) === T.LABWALL) G.say("Stone blocks fitted without a crack, black with the smoke of old torches. Someone has scratched a double axe into one with a sharp stone. Daedalus built well.");
   }
 
   climbOut() {
@@ -22066,7 +22239,7 @@ class LabyrinthScene extends PlayScene {
     const k = G.data.sites.Crete ? undefined : G.data.sites.Knossos, ka = G.data.anchors.knossosAt;
     if (G.data.sites.Crete && ka) { const [sx, sy] = knossosLayout({ WALL: T.WALL, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS }).at.stair;
       [G.data.wx, G.data.wy] = ka.split(",").map(Number); G.data.px = sx * TILE + 8; G.data.py = sy * TILE + 26; }
-    if (k) { const L = knossosLayoutGrand({ WALL: T.WALL, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS }); const [sx, sy] = L.at.stair;
+    if (k) { const L = knossosLayout3(sanctTiles()); const [sx, sy] = L.at.stair;
       G.data.wx = k.x0 + Math.floor(sx / WW); G.data.wy = k.y0 + Math.floor(sy / WH); G.data.px = (sx % WW) * TILE + 8; G.data.py = (sy % WH) * TILE + 26; }
     G.data.entry = ""; G.data.scene = "Wild"; G.data.torchLit = false;
     this.goTo("Wild");
