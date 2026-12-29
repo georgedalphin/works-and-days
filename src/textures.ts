@@ -921,6 +921,105 @@ export function makeTextures(scene: Phaser.Scene) {
   canvasTex(scene, "pl_SailBoat", 56, 40, (c) => { sbRig(c, 2); sbHull(c, 28); });
   canvasTex(scene, "sb_hull", 56, 16, (c) => sbHull(c, 4));
   canvasTex(scene, "sb_rig", 56, 28, (c) => sbRig(c, 1));
+  // (Dec 29, George: a boat's condition shown in three looks, like a tool's wear) _1 battered and patched, _2 badly
+  // holed (and the sail torn). Drawn over a copy of each boat picture; hull marks at the hull's own rows.
+  {
+    const hullMarks = (c: Ctx, x0: number, x1: number, y0: number, lv: number) => {
+      const w = x1 - x0;
+      px(c, x0 + Math.round(w * 0.2), y0 + 2, 4, 2, "#a8865a"); px(c, x0 + Math.round(w * 0.62), y0 + 3, 3, 2, "#a8865a"); // patches
+      px(c, x0 + Math.round(w * 0.4), y0 + 1, 1, 3, "#1a120c"); px(c, x0 + Math.round(w * 0.4) + 1, y0 + 3, 2, 1, "#1a120c"); // a crack
+      if (lv < 2) return;
+      c.clearRect(x0 + Math.round(w * 0.3), y0 - 1, 3, 2); c.clearRect(x0 + Math.round(w * 0.75), y0 - 1, 2, 2); // the rail broken through
+      px(c, x0 + Math.round(w * 0.12), y0 + 1, 2, 4, "#120c08"); px(c, x0 + Math.round(w * 0.82), y0 + 2, 2, 3, "#120c08"); // holes
+      px(c, x0 + 3, y0 + 2, w - 6, 1, "rgba(70,120,150,0.55)"); // water shipped inside
+      px(c, x0 + Math.round(w * 0.55), y0 + 1, 1, 4, "#1a120c");
+    };
+    const sailMarks = (c: Ctx, oy: number, lv: number) => {
+      px(c, 33, oy + 7, 5, 4, "#d4c4a0"); px(c, 33, oy + 7, 5, 1, "#c0b088"); // a patch
+      if (lv < 2) return;
+      c.clearRect(16, oy + 13, 4, 6); c.clearRect(18, oy + 10, 2, 3); c.clearRect(37, oy + 15, 5, 5); // torn
+      px(c, 16, oy + 19, 2, 4, "#e8dcc0"); px(c, 39, oy + 20, 2, 3, "#e8dcc0"); // hanging strips
+    };
+    const wearCopy = (key: string, marks: (c: Ctx, lv: number) => void) => {
+      const src = scene.textures.get(key).getSourceImage() as HTMLCanvasElement;
+      for (const lv of [1, 2]) canvasTex(scene, `${key}_${lv}`, src.width, src.height, (c) => { c.drawImage(src, 0, 0); marks(c, lv); });
+    };
+    wearCopy("pl_Boat", (c, lv) => hullMarks(c, 3, 27, 4, lv));
+    wearCopy("sb_hull", (c, lv) => hullMarks(c, 6, 50, 7, lv));
+    wearCopy("sb_rig", (c, lv) => sailMarks(c, 1, lv));
+    wearCopy("pl_SailBoat", (c, lv) => { sailMarks(c, 2, lv); hullMarks(c, 6, 50, 31, lv); });
+  }
+  // (Dec 29) The sea's hazards and its other sailors.
+  { // a reef: black rocks just breaking the surface, foam about them (two frames)
+    const t = scene.textures.createCanvas("reef", 36 * 2, 22)!, c = t.getContext();
+    for (let f = 0; f < 2; f++) {
+      const o = f * 36;
+      for (const [x, y, w, h] of [[6, 9, 9, 6], [14, 6, 8, 8], [21, 10, 9, 5], [11, 13, 6, 4]] as number[][]) { px(c, o + x, y, w, h, "#3e3c3a"); px(c, o + x + 1, y, w - 2, 1, "#6a6864"); px(c, o + x, y + h - 1, w, 1, "#2a2826"); }
+      px(c, o + 16, 7, 2, 1, "#8a8884");
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2 + f * 0.17, x = Math.round(18 + Math.cos(a) * (14 + (i % 3))), y = Math.round(11 + Math.sin(a) * (8 + ((i + f) % 2))); px(c, o + x, y, i % 2 ? 2 : 1, 1, "rgba(240,246,250,0.85)"); }
+    }
+    t.add(0, 0, 0, 0, 36, 22); t.add(1, 0, 36, 0, 36, 22); t.refresh();
+  }
+  canvasTex(scene, "shoal", 64, 40, (c) => { // a sandbank under a hand's depth of water: paler, with ripples
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 64; x++) { const d = Math.hypot((x - 32) / 31, (y - 20) / 19) + Math.sin(x * 0.4 + y * 0.7) * 0.06; if (d < 1) px(c, x, y, 1, 1, d < 0.7 ? "rgba(214,204,150,0.42)" : "rgba(200,196,150,0.25)"); }
+    for (const [x, y, w] of [[18, 12, 10], [30, 18, 14], [22, 25, 12], [38, 28, 8]] as number[][]) px(c, x, y, w, 1, "rgba(240,236,210,0.45)");
+  });
+  canvasTex(scene, "shipwreck", 64, 34, (c) => { // a ship broken on the shore: the hull on its side, ribs bare, the mast down
+    px(c, 4, 29, 56, 3, "rgba(0,0,0,0.22)");
+    px(c, 8, 20, 44, 9, "#3a3028"); px(c, 6, 22, 4, 6, "#3a3028"); px(c, 50, 18, 6, 9, "#3a3028"); px(c, 54, 14, 3, 6, "#2e2620"); // the hull, keel up toward you
+    for (let x = 10; x < 50; x += 5) { px(c, x, 20, 2, 1, "#5a4a38"); px(c, x, 21, 1, 7, "#4a3c2e"); }
+    for (let x = 14; x < 46; x += 5) { px(c, x, 9, 2, 11, "#8a7458"); px(c, x + 1, 7, 2, 3, "#8a7458"); px(c, x + 2, 5, 2, 3, "#8a7458"); } // ribs, bare
+    px(c, 13, 10, 33, 2, "#6a5640"); // a stringer still holding them
+    px(c, 20, 24, 10, 4, "#120c08"); px(c, 36, 23, 6, 3, "#120c08"); // stove in
+    px(c, 0, 28, 40, 2, "#8a6038"); px(c, 0, 28, 40, 1, "#a07448"); // the mast, down in the sand
+    px(c, 30, 26, 14, 3, "#c8b898"); px(c, 32, 26, 9, 1, "#e0d4b8"); // a rag of sail
+  });
+  const vessel = (key: string, hull: string, rail: string, sail: string | null, device: string | null, crew: string[]) => canvasTex(scene, key, 60, 42, (c) => {
+    px(c, 4, 36, 52, 3, "rgba(0,0,0,0.2)");
+    if (sail) { px(c, 29, 4, 2, 28, "#8a6038"); px(c, 14, 6, 32, 2, "#6b4a2b"); px(c, 15, 8, 30, 17, sail); px(c, 15, 8, 30, 1, "rgba(255,255,255,0.25)"); for (const x of [20, 25, 35, 40]) px(c, x, 8, 1, 17, "rgba(0,0,0,0.12)"); if (device) { px(c, 26, 12, 8, 7, device); px(c, 28, 14, 4, 3, sail); px(c, 29, 15, 2, 1, device); } }
+    px(c, 8, 30, 44, 6, hull); px(c, 6, 29, 48, 2, rail); px(c, 4, 28, 3, 4, hull); px(c, 53, 25, 3, 7, hull); px(c, 55, 23, 2, 3, hull);
+    crew.forEach((col, i) => { const x = 14 + i * 9; px(c, x, 22, 3, 7, col); px(c, x, 19, 3, 3, "#c08a5a"); px(c, x, 19, 3, 1, "#2a1a12"); });
+    if (!sail) { for (let i = 0; i < 6; i++) px(c, 40 + (i % 3) * 3, 25 + Math.floor(i / 3) * 3, 2, 2, "rgba(200,190,160,0.8)"); } // a net heaped
+  });
+  vessel("v_fish", "#5e4026", "#8a6a44", null, null, ["#8a7a5a", "#a08060"]);
+  vessel("v_merchant", "#4a3a2a", "#7a6040", "#c8a878", "#7a4a2a", ["#a08060", "#6a5a4a", "#c8b8a0"]);
+  vessel("v_pirate", "#1e1a18", "#3a3028", "#3a2c2c", "#a82a20", ["#5a2a20", "#3a3a3a", "#5a2a20", "#3a3a3a"]);
+  { // seals: lying, and head up (two frames)
+    const t = scene.textures.createCanvas("seal", 22 * 2, 12)!, c = t.getContext();
+    for (let f = 0; f < 2; f++) { const o = f * 22; px(c, o + 2, 10, 18, 2, "rgba(0,0,0,0.2)"); px(c, o + 3, 5, 14, 5, "#6a625a"); px(c, o + 4, 4, 11, 1, "#7a726a"); px(c, o + 4, 9, 12, 1, "#9a928a"); px(c, o + 1, 7, 3, 2, "#5a524a"); px(c, o, 8, 2, 1, "#5a524a");
+      if (f) { px(c, o + 16, 1, 4, 5, "#6a625a"); px(c, o + 18, 2, 1, 1, "#1a1410"); px(c, o + 19, 4, 2, 1, "#4a423a"); } else { px(c, o + 16, 5, 5, 4, "#6a625a"); px(c, o + 19, 6, 1, 1, "#1a1410"); } }
+    t.add(0, 0, 0, 0, 22, 12); t.add(1, 0, 22, 0, 22, 12); t.refresh();
+  }
+  { // Charybdis: the sea drawn down into a pit, ring within ring (three frames, turning)
+    const t = scene.textures.createCanvas("charyb", 104 * 3, 72)!, c = t.getContext();
+    for (let f = 0; f < 3; f++) {
+      const o = f * 104;
+      for (let r = 4; r < 50; r += 3) for (let i = 0; i < r * 3; i++) {
+        const a = (i / (r * 3)) * Math.PI * 2 + f * 0.5 + r * 0.25, x = Math.round(52 + Math.cos(a) * r), y = Math.round(36 + Math.sin(a) * r * 0.66);
+        if ((i + r) % 4 === 0) px(c, o + x, y, 2, 1, r < 14 ? "#0e1e2a" : r < 26 ? "rgba(30,60,80,0.8)" : (i % 3 === 0 ? "rgba(236,244,248,0.85)" : "rgba(20,50,70,0.7)"));
+      }
+      px(c, o + 46, 32, 12, 8, "#06101a"); px(c, o + 48, 31, 8, 10, "#06101a");
+    }
+    for (let f = 0; f < 3; f++) t.add(f, 0, f * 104, 0, 104, 72); t.refresh();
+  }
+  { // Scylla: one long neck from the rock, a head like a hound's and a serpent's both, rows of teeth (closed, open)
+    const t = scene.textures.createCanvas("scylla", 30 * 2, 22)!, c = t.getContext();
+    for (let f = 0; f < 2; f++) { const o = f * 30;
+      px(c, o + 4, 6, 16, 10, "#4a6a5a"); px(c, o + 6, 4, 10, 3, "#5a7a6a"); px(c, o + 7, 3, 2, 2, "#3a5a4a"); px(c, o + 13, 3, 2, 2, "#3a5a4a"); // the skull and its ear-fins
+      px(c, o + 9, 7, 2, 2, "#e8d040"); px(c, o + 10, 7, 1, 1, "#1a1008"); // the eye
+      if (f) { px(c, o + 18, 5, 11, 4, "#4a6a5a"); px(c, o + 18, 13, 11, 4, "#4a6a5a"); px(c, o + 18, 9, 11, 4, "#5a1a1a"); for (let x = 19; x < 29; x += 2) { px(c, o + x, 9, 1, 2, "#f0ece0"); px(c, o + x, 11, 1, 2, "#f0ece0"); } }
+      else { px(c, o + 18, 8, 10, 6, "#4a6a5a"); px(c, o + 18, 11, 10, 1, "#2a3a32"); for (let x = 19; x < 28; x += 2) px(c, o + x, 12, 1, 1, "#f0ece0"); }
+      px(c, o + 4, 15, 16, 1, "#2e4a3e"); }
+    t.add(0, 0, 0, 0, 30, 22); t.add(1, 0, 30, 0, 30, 22); t.refresh();
+  }
+  canvasTex(scene, "scylla_neck", 8, 8, (c) => { px(c, 0, 1, 8, 6, "#4a6a5a"); px(c, 1, 0, 6, 8, "#4a6a5a"); px(c, 2, 2, 3, 2, "#5e8070"); px(c, 1, 6, 6, 1, "#2e4a3e"); });
+  canvasTex(scene, "scylla_rock", 76, 60, (c) => { // the rock on the strait, sheer and smooth, with her cave halfway up
+    px(c, 6, 54, 64, 4, "rgba(0,0,0,0.25)");
+    for (let y = 0; y < 56; y++) { const half = 12 + Math.round((y / 56) * 24 + Math.sin(y * 0.5) * 2); px(c, 38 - half, y, half * 2, 1, y % 7 === 0 ? "#5a5650" : "#6e6a62"); }
+    px(c, 28, 4, 20, 1, "#8a867e"); px(c, 30, 18, 16, 12, "#141210"); px(c, 32, 16, 12, 2, "#141210"); px(c, 31, 29, 14, 2, "#2a2622"); // the cave
+    for (const x of [33, 38, 43]) px(c, x, 30, 1, 2, "#e8e4d8"); // bones at its lip
+    for (let i = 0; i < 14; i++) px(c, 12 + i * 4, 55 - (i % 2), 3, 1, "rgba(240,246,250,0.8)"); // foam at its foot
+  });
   canvasTex(scene, "slingStone", 4, 4, (c) => { px(c, 1, 0, 2, 4, "#8d877b"); px(c, 0, 1, 4, 2, "#8d877b"); px(c, 1, 1, 1, 1, "#b5afa2"); });
   canvasTex(scene, "pl_Tent", 24, 18, (c) => {
     px(c, 1, 16, 22, 2, "rgba(0,0,0,0.25)");
@@ -2714,7 +2813,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 
 export const ITEM_ICON_ORDER = [...UNDER_ICON_IDS, ...THEFT_ICON_IDS, ...CHAMP_ICON_IDS, ...HERD_ICON_IDS, ...FINE_IDS, "Kestos", "HindHair", "EleusisEar", "ErosFletching", "AdonisAnemone", "BearRibbon", "PanReed", "KoreNarcissus", "FirstSeed", "SkyIronRing", "FennelStalk", "BridleRing", "SealWhisker", "HearthEmber", "LooseCord", "VeilPin", "OliveCutting", "SerpentRing", "ChousJug", "CharonObol", "HecateKey", "HeraldRibbon", "TwinStars", "HorsehairCrest", "LaurelLeaf", "AxeBlade", "KtesiosJar", "SmithTongs", "TritonShell", "Pomegranate", "BronzeOwl", "Plectrum", "Kantharos", "SandalStrap", "AresSpearhead", "ZeusFeather", "Tripod", "TortoiseShell", "PeacockFeather", "ShadeRing", "ShadeBones", "DrakonTeeth", "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "GoldCup", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
   "Beehive", "SwarmBasket", "BeeSwarm", "HermesHerm", "Gate", "FeedTrough", "WaterTrough", "HorseBarn", "Hut", "Altar", "Paving", "Bench", "FlowerBed", "Herm", "Granary", "MarketStall", "FountainHouse", "Stoa", "Temple", "Palisade", "StoneWall", "TownGate", "Watchtower", "WeaponRack", "Workbench", "Kiln", "Loom", "Chest", "Strongbox", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "SailBoat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
-  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
+  ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", "Bonito", "Dolphinfish", "Grouper", "Moray", "Swordfish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
   Millet: ["#d9b25e", "#b38f48"], Chickpeas: ["#d8c48e", "#9aa04a"], Melon: ["#7aa04a", "#e8c86a"], Mint: ["#5e9f5a", "#3f7a3f"],
@@ -2885,7 +2984,7 @@ function drawIcon(c: Ctx, o: number, id: string) {
   if (drawEquipIcon(c, o, id)) return;
   if (id === "rod") { for (let i = 0; i < 12; i++) px(c, o + 2 + i, 13 - i, 1, 1, "#8a5a2a"); px(c, o + 13, 1, 1, 9, "rgba(230,230,220,0.7)"); px(c, o + 12, 10, 2, 2, "#d8402a"); return; }
   const FISHC: Record<string, [string, string, number]> = { Chub: ["#8a8a6a", "#c8c8a8", 9], Perch: ["#6a8a3a", "#c8d070", 9], Trout: ["#7a8a7a", "#e0a0a0", 10], Mullet: ["#8a9098", "#d8dce0", 10],
-    Sardine: ["#5a7a9a", "#e0e8f0", 7], Bream: ["#8a9aa8", "#f0d060", 10], RedMullet: ["#c85a50", "#f0b0a0", 9], Tuna: ["#2a3a5a", "#a0b0c8", 12] };
+    Sardine: ["#5a7a9a", "#e0e8f0", 7], Bream: ["#8a9aa8", "#f0d060", 10], RedMullet: ["#c85a50", "#f0b0a0", 9], Tuna: ["#2a3a5a", "#a0b0c8", 12], Bonito: ["#2a4a6a", "#c8d4e0", 11], Dolphinfish: ["#3a8a5a", "#e8c040", 12], Grouper: ["#5a4a3a", "#9a8a6a", 12], Moray: ["#5a5a2a", "#c8c070", 14], Swordfish: ["#2a3448", "#b8c0d0", 14] };
   if (FISHC[id]) { // a fish, nose right
     const [back, belly, len] = FISHC[id], x0 = o + Math.floor((14 - len) / 2);
     px(c, x0 + 2, 6, len - 3, 4, back); px(c, x0 + 2, 9, len - 3, 2, belly); px(c, x0 + 1, 7, 1, 3, back); px(c, x0 - 1, 5, 2, 2, back); px(c, x0 - 1, 10, 2, 2, back);

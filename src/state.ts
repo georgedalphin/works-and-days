@@ -129,7 +129,7 @@ export interface ScreenRec { terrain: number; special: boolean; feature: string;
   lair?: { id: import("./wildfolk").LairId; tx: number; ty: number; seed: number; rel: number; last: number; gift: number; taught?: boolean; met?: boolean; name?: string; folk?: import("./wildfolk").FolkRec[]; /** the day the satyrs had wine, or the centaurs did (wildfolk.ts KIN) */ wineDay?: number } | null;
   /** Roads through this screen (the sides whose gaps carry a track), a crossroads where three or more meet, a graveyard, a shrine. */
   /** The landmark: what has been taken from it this season, and whether its cache has been searched. */
-  lmTook?: Record<number, string>; lmCache?: string; lmSeen?: boolean; boatRolled?: boolean;
+  lmTook?: Record<number, string>; lmCache?: string; lmSeen?: boolean; boatRolled?: boolean; /** (Dec 29) the day you last read the sea here for land (Ourania) */ isleSense?: number; /** (Dec 29) a wreck on this shore: where, searched, rebuilt */ wreck?: { x: number; y: number; searched?: boolean; gone?: boolean }; wreckRolled?: boolean; /** the day Proteus was last looked for here */ proteusDay?: number;
   river?: boolean; ford?: [number, number] | null;
   /** Part of a citadel or an isle (its id in G.data.sites); for a coast reached from the sea, the corner the sea fills. */
   site?: string; corner?: [number, number];
@@ -148,7 +148,7 @@ const slotKey = (i: number) => i === 0 ? SAVE_KEY : `${SAVE_KEY}.${i + 1}`;
 export interface Essence { Earth: number; Water: number; Air: number; Fire: number }
 
 /** Something you made and set down: a station, a chest, a fence, a snare. */
-export interface Placed { id: string; where: string; x: number; y: number; /** a strongbox: the silver kept in it */ silver?: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean; /** (Dec 27) A boat a whale turned over: right it before you can get in. */ capsized?: boolean; /** (Dec 28) A hut built up (the farm village): level 2, as a house or the household's workshop. */ lvl?: number; form?: "house" | "workshop"; /** A temple: the god it is raised to. */ god?: string; /** (Dec 29) A wall's blows left before it breaks (unset: whole). */ hp?: number }
+export interface Placed { id: string; where: string; x: number; y: number; /** (Dec 29) a boat: its hull, 100 sound down to 0 (sunk) */ hull?: number; /** a strongbox: the silver kept in it */ silver?: number; /** a beehive: the day a swarm was hived in it, and its last comb */ hived?: number; combDay?: number; /** its quality (3: excellent furniture, +1 comfort) */ q?: number; store?: (Slot | null)[]; set?: number; caught?: string; /** A campfire burns until this hour (absolute clock hours). */ fuel?: number; /** A consecrated forge, once consecrated to Hephaestus. */ holy?: boolean; /** (Dec 27) A boat a whale turned over: right it before you can get in. */ capsized?: boolean; /** (Dec 28) A hut built up (the farm village): level 2, as a house or the household's workshop. */ lvl?: number; form?: "house" | "workshop"; /** A temple: the god it is raised to. */ god?: string; /** (Dec 29) A wall's blows left before it breaks (unset: whole). */ hp?: number }
 export const CHEST_SIZE = 20;
 /** Plain wooden shelves hold less than a chest. */
 export const SHELF_SIZE = 12;
@@ -447,7 +447,7 @@ export interface SaveData {
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
-  anchors: { delphi?: string; knossos?: string; knossos3?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
+  anchors: { /** (Dec 29) Scylla and Charybdis' strait */ strait?: string; delphi?: string; knossos?: string; knossos3?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec; deep?: { out: [number, number] } }>;
   cave: { key: string; level: number }; // where you are underground
   /** Where you are inside a ruined tower (TowerScene), and what has been done in each tower: urns searched, traps sprung or spotted. */
@@ -471,6 +471,8 @@ export interface SaveData {
   boatCarry?: boolean;
   /** Which boat came with you (Boat or SailBoat). */
   boatKind?: string;
+  /** And her hull (Placed.hull). */
+  boatHull?: number;
   /** Villagers' requests you have taken on, and rumors of lands you've been told of. */
   requests: Request[];
   rumors: Rumor[];

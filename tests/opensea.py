@@ -16,7 +16,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 3, 3); bad = []
-        await pg.evaluate("G.data.weather='clear'; G.data.nextWeather='clear'; G.data.clock=4; 0")
+        await pg.evaluate("G.data.weather='clear'; G.data.nextWeather='clear'; G.data.clock=4; window.CALM_SEA=true; window.VESSEL_SURE=undefined; 0")
         await visit(pg, 9, 9, SEA, "G.data.boatCarry = true;")
         print("boat:", await pg.evaluate(BOARD))
         # ---- dolphins

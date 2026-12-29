@@ -449,6 +449,15 @@ function foretellLair(kind: HintKind): string {
  * none you have landed on or been told of. Sorted nearest first.
  */
 const IS_NEAR = 14;
+/** Which way (x, y) lies from (fx, fy), as a sailor says it: "north", "east-northeast"… */
+function compassTo(fx: number, fy: number, x: number, y: number): string {
+  const a = Math.atan2(-(y - fy), x - fx), k = ((Math.round(a / (Math.PI / 8)) % 16) + 16) % 16;
+  return ["east", "east-northeast", "northeast", "north-northeast", "north", "north-northwest", "northwest", "west-northwest", "west", "west-southwest", "southwest", "south-southwest", "south", "south-southeast", "southeast", "east-southeast"][k];
+}
+/** How far, in a sailor's words. */
+const farWords = (d: number) => (d < 1.6 ? "close by, a stadion or so" : d < 3.5 ? "two or three stadia off" : d < 6 ? "four or five stadia off" : `a long way, maybe ${Math.round(d)} stadia`);
+/** How far you can feel land from the sea: 3 stadia, and one more for each point of Ourania. */
+const senseRange = () => 3 + (G.data.aretai.Ourania ?? 3);
 function islesUntold(fx: number, fy: number): { id: string; x: number; y: number; name: string; named: boolean; d: number }[] {
   const seed = G.data.seed, told = G.data.isleTold ?? {}, out = new Map<string, { id: string; x: number; y: number; name: string; named: boolean; d: number }>();
   const add = (n: { id: string; x0: number; y0: number; w: number; h: number; isle?: string; name?: string }, named: boolean) => {
@@ -1459,8 +1468,30 @@ let stadionTold = false;
 const CURRENT_PULL = 22;
 /** How much of the current tells on a ship under sail, against a rowing boat. */
 const SHIP_CURRENT = 0.5;
+/** (Dec 29, George) A storm at sea: how long it has to run (s), which way it blows, how hard now, and the next sea to break over you. */
+const STORM = { left: 0, ang: 0, gust: 0, hitT: 6 };
+/** Where Scylla and Charybdis keep their strait: a stretch of open sea 8 to 15 stadia out, chosen once by the world's seed. */
+function straitKey(): string | null {
+  const A = G.data.anchors; if (A.strait) return A.strait;
+  if (!G.data.seed) return null;
+  const c: [number, number][] = [];
+  for (const [deep, side, d0, d1] of [[3.2, 2.4, 8, 15], [2.6, 1.6, 7, 20]]) { // (a looser look if the first finds nowhere)
+    for (let y = -d1; y <= d1; y++) for (let x = -d1; x <= d1; x++) {
+      const d = Math.hypot(x, y); if (d < d0 || d > d1) continue;
+      if (seaField(G.seaPlan, x, y) > deep && seaField(G.seaPlan, x - 1, y) > side && seaField(G.seaPlan, x + 1, y) > side && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([u, v]) => !isleAt(G.data.seed, x + u, y + v))) c.push([x, y]);
+    }
+    if (c.length) break;
+  }
+  if (!c.length) return null;
+  const [x, y] = c[(G.data.seed >>> 0) % c.length]; return (A.strait = `${x},${y}`);
+}
 let currentTold = false;
 const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
+/** (Dec 29, George: a boat's condition in three looks, like a tool's wear) 0 sound, 1 battered, 2 badly holed. */
+const hullLook = (h?: number) => (h === undefined || h > 60 ? 0 : h > 25 ? 1 : 2);
+const HULL_WORDS = ["sound", "battered and leaking a little", "badly holed, and low in the water"];
+/** The picture of a boat's part by its condition: pl_Boat, pl_Boat_1, pl_Boat_2… */
+const boatTex = (p: Placed, base: string) => `${base}${["", "_1", "_2"][hullLook(p.hull)]}`;
 /** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
 const sneakMult = () => th("invisible") ? 0.15 : Math.max(0.3, 0.55 - 0.035 * ((G.data.aretai.Metis ?? 3) - 3) - 0.02 * G.ex("silent"));
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
@@ -1915,7 +1946,7 @@ abstract class PlayScene extends Phaser.Scene {
   setupInput() {
     // Scenes are reused when they restart: begin each visit with no arrows in the air.
     this.spots = []; inDark = false;
-    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
+    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.aground = false; this.reefs = []; this.shoals = []; this.shoalIn = false; this.stormFx = undefined; this.vessels = []; this.vesselT = 20; this.strait = undefined; this.seals = []; this.proteus = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
     this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; this.spearChecked = false;
     this.arrows = []; this.pickups = []; this.cooldown = 0; this.aiming = false; this.knock = 0; this.invuln = 0;
     this.aimGfx = this.add.graphics().setDepth(100000);
@@ -2800,7 +2831,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (p.id === "Snare") this.resolveSnare(p);
     const frame = p.id === "Snare" ? (p.caught ? 1 : 0) : f.frames ? Math.abs(p.x * 7 + p.y * 3) % f.frames : undefined;
-    const img = this.add.image(cx, by, p.id === "Hut" && p.form ? (p.form === "house" ? "pl_House" : "pl_Workshop") : `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : footDepth(by));
+    const img = this.add.image(cx, by, p.id === "Hut" && p.form ? (p.form === "house" ? "pl_House" : "pl_Workshop") : isBoat(p.id) ? boatTex(p, `pl_${p.id}`) : `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : footDepth(by));
     const o: { p: Placed; img: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t: Target; glow?: Phaser.GameObjects.Image } = { p, img, t: { x: cx, y: by - 5, label: "", act: () => {} } };
     if (p.id !== "Snare" && !isBoat(p.id) && !f.flat && !f.wall) {
       const body = this.add.zone(cx, by - 4, f.w * TILE - 2, 8); this.physics.add.existing(body, true);
@@ -2843,7 +2874,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
-    else if (isBoat(p.id)) o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? (p.id === "SailBoat" ? "Right the ship (Kratos)" : "Right the boat (Kratos)") : p.id === "SailBoat" ? "Go aboard the ship" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : sc.boardBoat(o)) };
+    else if (isBoat(p.id)) o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? (p.id === "SailBoat" ? "Right the ship (Kratos)" : "Right the boat (Kratos)") : p.id === "SailBoat" ? "Go aboard the ship" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : (p.hull ?? 100) < 100 ? sc.boatMenu(o) : sc.boardBoat(o)) };
     else if (p.id === "Campfire") {
       o.t = { ...o.t, get label() { return campLit(p) ? `The campfire (about ${Math.max(1, Math.round(p.fuel! - G.absHour))} h of fuel)` : "The campfire (cold)"; }, act: () => sc.campfireMenu(p) };
       const glow = this.add.image(cx, by - 6, "focusGlow").setDepth(by - 1).setTint(0xffa040).setAlpha(0.5).setScale(2.2).setBlendMode(Phaser.BlendModes.ADD);
@@ -4822,7 +4853,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- fishing
-  fish?: { tx: number; ty: number; sea: boolean; deep: boolean; bob: Phaser.GameObjects.Image; line: Phaser.GameObjects.Graphics; biteAt: number; biteUntil: number; state: "wait" | "bite" | "reel"; nibbles: number; px: number; py: number };
+  fish?: { tx: number; ty: number; sea: boolean; deep: boolean; open?: boolean; bob: Phaser.GameObjects.Image; line: Phaser.GameObjects.Graphics; biteAt: number; biteUntil: number; state: "wait" | "bite" | "reel"; nibbles: number; px: number; py: number };
   /** Space with the rod: cast into the water ahead, strike when the float dips, or reel in to stop. */
   fishNow() {
     if (performance.now() - ui(this).reelClosedAt < 450) return; // the Space that landed the fish is not a new cast
@@ -4841,14 +4872,14 @@ abstract class PlayScene extends Phaser.Scene {
     const w = this as unknown as { hasSpring?: boolean };
     if (w.hasSpring && Math.hypot(spot[0] - SPRING.x, spot[1] - SPRING.y - 2) < 6) { G.say("This is the Naiad's own pool. You would not dare cast a hook into it."); return; }
     const b = labor(EFFORT.hand, 1, "Metis"); if (b === null) return;
-    const [tx, ty] = spot, deep = waterKind(o.getTileAt(tx, ty)?.index) === 2, sea = [6, 7].includes(this.wildRec?.terrain ?? 0);
+    const [tx, ty] = spot, deep = waterKind(o.getTileAt(tx, ty)?.index) === 2, sea = [6, 7].includes(this.wildRec?.terrain ?? 0), open = !!this.boat && sea && this.openSeaHere();
     const bob = this.add.image(tx * TILE + 8, ty * TILE + 8, "bobber", 0).setDepth(ty * TILE + 9);
     this.tweens.add({ targets: bob, y: bob.y - 1, yoyo: true, repeat: -1, duration: 700 });
     const line = this.add.graphics().setDepth(99990);
-    this.fish = { tx, ty, sea, deep, bob, line, biteAt: this.time.now + this.biteWait(), biteUntil: 0, state: "wait", nibbles: 0, px: this.player.x, py: this.player.y };
+    this.fish = { tx, ty, sea, deep, open, bob, line, biteAt: this.time.now + this.biteWait(), biteUntil: 0, state: "wait", nibbles: 0, px: this.player.x, py: this.player.y };
     this.faceToward(tx * TILE + 8, ty * TILE + 8); this.gesture("act");
     SOUND.sfx("loose");
-    G.say(`You cast into the ${deep ? "deep water" : "shallows"}${sea ? " of the sea" : ""}. Wait for the float to dip, then strike (Space).${b}`);
+    G.say(`You cast into the ${open ? "open sea, over the side" : deep ? "deep water" : "shallows"}${sea && !open ? " of the sea" : ""}. Wait for the float to dip, then strike (Space).${b}`);
   }
   /** How long until a bite (ms): dawn, dusk and rain bring fish up; Poseidon and Metis help. */
   biteWait() {
@@ -4862,7 +4893,8 @@ abstract class PlayScene extends Phaser.Scene {
     // The line: from your hands to the float.
     f.line.clear(); f.line.lineStyle(1, 0xe8e8e0, 0.6).lineBetween(this.player.x + (this.facing === 1 ? -6 : 6), this.player.y - 8, f.bob.x, f.bob.y - 2);
     if (f.state === "reel") return;
-    if (Math.hypot(this.player.x - f.px, this.player.y - f.py) > 6) { this.endFishing("You walk off, and the line goes slack."); return; }
+    if (Math.hypot(this.player.x - f.px, this.player.y - f.py) > (this.boat ? 48 : 6)) { this.endFishing(this.boat ? "The boat drifts off the place, and you haul in your line." : "You walk off, and the line goes slack."); return; }
+    if (this.boat) { f.bob.x += (this.player.x - f.px) * 0.02; f.bob.y += (this.player.y - f.py) * 0.02; } /* (the float drifts with you a little) */
     if (f.state === "wait" && now >= f.biteAt) {
       f.state = "bite"; f.bob.setFrame(1);
       // Metis gives you a moment longer to strike.
@@ -4879,7 +4911,13 @@ abstract class PlayScene extends Phaser.Scene {
   strike() {
     const f = this.fish!; f.state = "reel"; f.bob.setFrame(1);
     const h = G.data.clock, dl = G.daylight;
-    const pool = fishHere(f.sea, f.deep, this.wildRec?.terrain ?? 3, { dawn: h < 1.5, dusk: Math.abs(h - dl) < 1.2, night: !G.isDay, rain: G.data.weather === "rain" });
+    const pool = fishHere(f.sea, f.deep, this.wildRec?.terrain ?? 3, { dawn: h < 1.5, dusk: Math.abs(h - dl) < 1.2, night: !G.isDay, rain: G.data.weather === "rain" }, f.open);
+    // (Dec 29, George) Over the side, out at sea, the line sometimes comes up through a bed of shells, and in one a pearl.
+    if (f.open && Math.random() < ((globalThis as { PEARL_PCT?: number }).PEARL_PCT ?? 0.05)) {
+      this.endFishing(""); const got = Math.random() < 0.6;
+      G.say(got ? `Your line comes up heavy, tangled in a clump of oyster shells off some deep bank. You work them open with your knife, one by one, and in the last one: a pearl. ${give("Pearl", 1)}.` : "Your line comes up through a clump of oyster shells from some deep bank. You open every one. Nothing, this time; but there are beds of them down there.");
+      return;
+    }
     if (Math.random() < 0.04) { // an old thing on the bottom, not a fish at all
       this.endFishing(""); rollFind(f.sea ? "shore" : "glint", 1); G.say("Your hook snags something on the bottom, and you haul it up: not a fish at all."); return;
     }
@@ -7004,6 +7042,7 @@ abstract class PlayScene extends Phaser.Scene {
    * slowly about it; its strength comes and goes. Seafaring, Metis and Poseidon's favor steady a boat against it.
    */
   seaCurrent(): [number, number] {
+    if ((globalThis as { CALM_SEA?: boolean }).CALM_SEA) return [0, 0]; // (tests)
     const [ang, mag] = this.seaFlow(), m = mag * this.steadiness();
     return [Math.cos(ang) * m, Math.sin(ang) * m];
   }
@@ -7063,7 +7102,9 @@ abstract class PlayScene extends Phaser.Scene {
     // (Dec 29, George) The currents tell on a ship too, about half as much as on a rowing boat.
     let cx = 0, cy = 0; if (open) [cx, cy] = this.seaCurrent().map((c) => c * SHIP_CURRENT) as [number, number];
     const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(Math.max(0, Math.min(WW * TILE - 1, x)), Math.max(0, Math.min(WH * TILE - 1, y)))?.index) > 0;
-    let vx = v[0] + cx, vy = v[1] + cy;
+    if (this.aground) { v[0] = 0; v[1] = 0; cx = 0; cy = 0; }
+    const [px0, py0] = this.aground ? [0, 0] : this.seaPush();
+    let vx = v[0] + cx + px0, vy = v[1] + cy + py0;
     if (vx && !wetAt(this.player.x + Math.sign(vx) * 8, this.player.y + 4)) { vx = 0; v[0] = 0; }
     if (vy && !wetAt(this.player.x, this.player.y + 4 + Math.sign(vy) * 8)) { vy = 0; v[1] = 0; }
     this.player.setVelocity(vx, vy);
@@ -7079,6 +7120,402 @@ abstract class PlayScene extends Phaser.Scene {
   deckSpot(i: number): [number, number] {
     const a = this.shipAhead, slots: [number, number][] = [[-16, 0], [9, 0], [15, 0], [-21, 0], [21, 0], [-12, -3], [12, -3], [-18, -3], [18, -3], [5, -3]];
     const [x, y] = slots[i % slots.length]; return [a * (8 + x), y];
+  }
+  // ---------------------------------------------------------------- (Dec 29, George) the sea's hazards and its folk
+  /** Run aground on a shoal (a ship): she won't move till you work her off. */
+  aground = false;
+  /** This screen's reefs (rocks breaking the surface) and shoals (sandbanks), in pixels. */
+  reefs: { x: number; y: number }[] = []; shoals: { x: number; y: number; rx: number; ry: number }[] = []; reefT = 0; shoalIn = false;
+  /** The storm's dark and its rain, on this screen. */
+  stormFx?: { dark: Phaser.GameObjects.Rectangle; rain: Phaser.GameObjects.Graphics; flashT: number };
+  stormRollT = 0;
+  /** Other boats on the open sea about you. */
+  vessels: { kind: "fish" | "merchant" | "pirate"; s: Phaser.GameObjects.Image; vx: number; vy: number; state: "sail" | "held" | "chase" | "gone"; until: number; t: Target }[] = []; vesselT = 20;
+  /** Scylla and Charybdis, on their strait. */
+  strait?: { cx: number; cy: number; img: Phaser.GameObjects.Image; t: number; phase: "draw" | "spew"; hitT: number; told: boolean;
+    mx: number; my: number; head: Phaser.GameObjects.Sprite; neck: Phaser.GameObjects.Graphics; hx: number; hy: number; st: "idle" | "rear" | "strike" | "back"; st_t: number; tx: number; ty: number; cool: number; seen: boolean };
+  /** Seals hauled out on the beach, and Proteus among them. */
+  seals: { s: Phaser.GameObjects.Image; gone: boolean; t: number }[] = [];
+  proteus?: { s: Phaser.GameObjects.Sprite; gone: boolean; woke: boolean; t: Target };
+
+  /** The pushes on a boat beyond your rowing or sailing: a storm's wind and sea, Charybdis drawing everything in. */
+  seaPush(): [number, number] {
+    if (!this.boat) return [0, 0];
+    let x = 0, y = 0;
+    if (STORM.left > 0) { const g = (STORM.gust) * (this.ship ? 0.6 : 1) * this.steadiness(); x += Math.cos(STORM.ang) * g; y += Math.sin(STORM.ang) * g; }
+    const S = this.strait;
+    if (S) {
+      const dx = S.cx - this.player.x, dy = S.cy - this.player.y, d = Math.hypot(dx, dy), R = 175;
+      if (d < R && d > 1) {
+        const k = 1 - d / R, ux = dx / d, uy = dy / d, m = (this.ship ? 0.75 : 1) * (0.6 + 0.4 * this.steadiness());
+        if (S.phase === "draw") { const pull = 72 * Math.pow(k, 0.6) * m, sw = 34 * k * m; x += ux * pull - uy * sw; y += uy * pull + ux * sw; }
+        else { const push = 46 * k * m; x -= ux * push; y -= uy * push; }
+      }
+    }
+    return [x, y];
+  }
+  /** Each frame at sea: storms, reefs and shoals, other boats, the strait, the seals. */
+  seaTick(dt: number) {
+    if (this.paused || this.scene.key !== "Wild") return;
+    const w = this as unknown as WildScene, terr = w.rec?.terrain, seaish = terr === 6 || terr === 7 || w.site?.kind === "isle";
+    if (!seaish) { if (STORM.left > 0) STORM.left = 0; this.stormFx?.dark.destroy(); this.stormFx?.rain.destroy(); this.stormFx = undefined; return; }
+    const open = this.boat ? this.openSea(dt) : false;
+    this.stormTick(dt, open);
+    if (this.boat) this.hazardTick(dt);
+    this.vesselTick(dt, open);
+    if (this.strait) this.straitTick(dt);
+    if (this.seals.length || this.proteus) this.sealTick(dt);
+  }
+  /** A storm at sea: it comes down out of a dark sky on the open water, and lasts a few minutes, wherever you sail. */
+  stormTick(dt: number, open: boolean) {
+    if (STORM.left <= 0) {
+      if (this.stormFx) { this.stormFx.dark.destroy(); this.stormFx.rain.destroy(); this.stormFx = undefined; }
+      if (!open || (this.stormRollT += dt) < 20) return;
+      this.stormRollT = 0;
+      const sure = (globalThis as { STORM_SURE?: boolean }).STORM_SURE, wx = G.data.weather as string;
+      const p = ({ rain: 0.1, wind: 0.07, cloudy: 0.025, mist: 0.02 } as Record<string, number>)[wx] ?? 0.006;
+      if (!sure && Math.random() >= p * (G.grace("Poseidon") >= 4 ? 0.5 : 1)) return;
+      STORM.left = sure ? 150 : 110 + Math.random() * 90; STORM.ang = Math.random() * Math.PI * 2; STORM.hitT = 6;
+      G.say("The sky to windward goes black, and the sea under it white. The wind comes on all at once: a storm is down on you. (Hold on. It will pass. Seafaring and Poseidon's favor see a boat through it.)");
+    }
+    STORM.left -= dt; STORM.ang += (Math.random() - 0.5) * dt * 0.7;
+    const t = this.time.now / 1000; STORM.gust = 26 + 30 * Math.max(0, Math.sin(t / 2.6)) + Math.random() * 8;
+    if (!this.stormFx) this.stormFx = { dark: this.add.rectangle(0, 0, WW * TILE, WH * TILE, 0x141a24, 0.5).setOrigin(0).setDepth(99960), rain: this.add.graphics().setDepth(99961), flashT: 4 };
+    const fx = this.stormFx, v = this.cameras.main.worldView;
+    fx.rain.clear().lineStyle(1, 0xb8c8d8, 0.55);
+    const rx = Math.cos(STORM.ang) * 4, ry = 9;
+    for (let i = 0; i < 70; i++) { const x = v.x + Math.random() * v.width, y = v.y + Math.random() * v.height; fx.rain.lineBetween(x, y, x + rx, y + ry); }
+    if ((fx.flashT -= dt) <= 0) { fx.flashT = 6 + Math.random() * 8; fx.dark.setFillStyle(0xe8eef4, 0.55); this.time.delayedCall(90, () => fx.dark.active && fx.dark.setFillStyle(0x141a24, 0.5)); }
+    if (this.boat && (STORM.hitT -= dt) <= 0) {
+      STORM.hitT = 5 + Math.random() * 4;
+      if (Math.random() < 0.55) this.hurtBoat(this.ship ? 3 + Math.random() * 4 : 4 + Math.random() * 5, pick(["A sea breaks green over the side and the boat staggers under it.", "The wind lays her right over, and something cracks below.", "A wave lifts you and drops you into its trough, and the planks groan.", "Water pours in over the rail faster than you can bail."]));
+    }
+    if (STORM.left <= 0) { STORM.left = 0; G.say("The wind drops as suddenly as it came. The black sky goes over and on, and the sea, still heaving, begins to flatten. The storm is past."); G.practice("seafaring", 3); }
+  }
+  /** Reefs and shoals: a rowing boat strikes the rocks; a ship strikes them and runs aground on the sand too. */
+  hazardTick(dt: number) {
+    const p = this.player; this.reefT -= dt;
+    for (const r of this.reefs) {
+      const ex = this.ship ? 24 : 16, ey = this.ship ? 13 : 11, dx = p.x - r.x, dy = p.y + 4 - r.y, q = Math.hypot(dx / ex, dy / ey);
+      if (q >= 1) continue;
+      const d = Math.hypot(dx, dy) || 1; p.setPosition(r.x + (dx / d) * (ex + 3), r.y - 4 + (dy / d) * (ey + 3));
+      this.sailV = [-this.sailV[0] * 0.3, -this.sailV[1] * 0.3];
+      if (this.reefT <= 0) { this.reefT = 1.2; this.hurtBoat(this.ship ? 14 : 10, `You run onto the rocks of a reef: a crack like a tree coming down, and the ${this.ship ? "ship" : "boat"} shudders all through.`); }
+      return;
+    }
+    const sh = this.shoals.find((s) => Math.hypot((p.x - s.x) / s.rx, (p.y + 4 - s.y) / s.ry) < 1);
+    if (!sh) { this.shoalIn = false; return; }
+    if (this.shoalIn) return; this.shoalIn = true;
+    if (!this.ship) { G.say("The keel grates over sand: a shoal, a hand's depth under you. The little boat slides across it."); return; }
+    if (Math.hypot(this.sailV[0], this.sailV[1]) < 12) return;
+    this.aground = true; this.sailV = [0, 0]; this.player.setVelocity(0, 0);
+    this.hurtBoat(4, "The ship drives onto a shoal and stops dead, her keel deep in the sand. You're aground. (E: work her off, Kratos)");
+    const sc = this, t: Target = { x: p.x, y: p.y + 4, get label() { return sc.aground && sc.boat ? "Work the ship off the shoal (Kratos)" : ""; }, act: () => sc.refloat(sh) };
+    this.targets.push(t);
+  }
+  /** Over the side, shoulder to the hull, everyone aboard heaving with you: Kratos + 2 + a hand from each aboard (up to 3). */
+  refloat(sh: { x: number; y: number; rx: number; ry: number }) {
+    const b = labor(EFFORT.boulder, 2, "Kratos"); if (b === null) return;
+    const crew = Math.min(3, this.deckOrder().length), need = Math.max(1, (G.data.aretai.Kratos ?? 3) + 2 + crew - wk()), roll = d12();
+    if (roll > need && !(globalThis as { REFLOAT_SURE?: boolean }).REFLOAT_SURE) { G.say(`You heave and heave, and she rocks in the sand, and settles again. (Kratos d12 ${roll}, needed 1–${need}${crew ? `, ${crew} heaving with you` : ""})${b}`); return; }
+    const p = this.player, dx = p.x - sh.x, dy = p.y + 4 - sh.y, d = Math.hypot(dx, dy) || 1;
+    p.setPosition(sh.x + (dx / d) * (Math.max(sh.rx, sh.ry) + 14), sh.y - 4 + (dy / d) * (Math.max(sh.rx, sh.ry) + 14));
+    this.aground = false; this.shoalIn = false; G.practice("seafaring", 1);
+    G.say(`Over the side into the shallows, shoulders to her: she shifts, and slides, and floats. You scramble back aboard. (Kratos d12 ${roll}, needed 1–${need})${b}`);
+  }
+  /** Some stretches of sea and coast have reefs and shoals: seeded by the place, the same each visit. Tests: window.REEF_SURE. */
+  layReefs() {
+    this.reefs = []; this.shoals = [];
+    const w = this as unknown as WildScene, rec = w.rec; if (!rec || (rec.terrain !== 6 && rec.terrain !== 7 && w.site?.kind !== "isle")) return;
+    if (w.key === straitKey()) return;
+    let h = (((G.data.seed ?? 1) * 40503) ^ (G.data.wx * 2654435761) ^ (G.data.wy * 97531)) >>> 0;
+    const rnd = () => { h = (Math.imul(h ^ (h >>> 13), 1274126177) + 0x9e3779b9) >>> 0; return h / 4294967296; };
+    const sure = (globalThis as { REEF_SURE?: boolean }).REEF_SURE;
+    const ok = (x: number, y: number, deepOnly: boolean) => x > 60 && y > 60 && x < WW * TILE - 60 && y < WH * TILE - 60 && Math.hypot(x - this.player.x, y - this.player.y) > 90 && this.depthAt(x, y) >= (deepOnly ? 2 : 1);
+    if (sure || rnd() < 0.4) {
+      const n = 2 + Math.floor(rnd() * 4);
+      for (let i = 0, tries = 0; i < n && tries < 60; tries++) {
+        const x = 40 + rnd() * (WW * TILE - 80), y = 40 + rnd() * (WH * TILE - 80); if (!ok(x, y, false)) continue;
+        this.reefs.push({ x, y }); i++;
+        const img = this.add.sprite(x, y + 4, "reef", 0).setDepth(1.4); this.time.addEvent({ delay: 600 + i * 70, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" ? 1 : 0) });
+      }
+    }
+    if (sure || rnd() < 0.3) {
+      const n = 1 + Math.floor(rnd() * 2);
+      for (let i = 0, tries = 0; i < n && tries < 40; tries++) {
+        const x = 50 + rnd() * (WW * TILE - 100), y = 50 + rnd() * (WH * TILE - 100); if (!ok(x, y, true) || this.reefs.some((r) => Math.hypot(r.x - x, r.y - y) < 70)) continue;
+        this.shoals.push({ x, y, rx: 30, ry: 18 }); i++;
+        this.add.image(x, y, "shoal").setDepth(1.25);
+      }
+    }
+  }
+  /** Fishing boats, merchants, and now and then pirates: out on the open sea, crossing your stretch of it. Tests: window.VESSEL_SURE = kind. */
+  vesselTick(dt: number, open: boolean) {
+    const p = this.player, sc = this;
+    if (open && !this.vessels.some((v) => v.state !== "gone") && (this.vesselT -= dt) <= 0) {
+      this.vesselT = 35;
+      const sure = (globalThis as { VESSEL_SURE?: string }).VESSEL_SURE, far = Math.hypot(G.data.wx, G.data.wy);
+      if (sure || Math.random() < 0.3) {
+        const r = Math.random(), pir = Math.min(0.35, 0.12 + 0.012 * far);
+        const kind = (sure as "fish" | "merchant" | "pirate") ?? (r < pir ? "pirate" : r < pir + 0.35 ? "merchant" : "fish");
+        const west = Math.random() < 0.5, y = 70 + Math.random() * (WH * TILE - 140), sp = kind === "fish" ? 28 : kind === "merchant" ? 42 : 50;
+        const s = this.add.image(west ? -30 : WW * TILE + 30, y, kind === "fish" ? "v_fish" : kind === "merchant" ? "v_merchant" : "v_pirate").setOrigin(0.5, 1).setDepth(y).setFlipX(!west);
+        const v = { kind, s, vx: west ? sp : -sp, vy: (Math.random() - 0.5) * 8, state: "sail" as "sail" | "held" | "chase" | "gone", until: 0, t: { x: s.x, y: s.y, label: "", act: () => {} } as Target };
+        Object.defineProperty(v.t, "label", { get: () => (sc.boat && v.state !== "gone" && v.state !== "chase" && v.kind !== "pirate" && Math.hypot(v.s.x - p.x, v.s.y - 8 - p.y) < 70 ? (v.kind === "fish" ? "Hail the fishing boat" : "Hail the merchant ship") : "") });
+        v.t.act = () => { (v as { state: string }).state = "held"; v.until = sc.time.now + 9000; v.kind === "fish" ? sc.hailFishers() : sc.hailMerchant(); };
+        this.vessels.push(v as typeof this.vessels[number]); this.targets.push(v.t);
+        if (kind === "pirate") G.say("A ship under a dark sail, low and fast, with too many men aboard for a merchant. Pirates. (Run for the edge of the sea, or be ready for them.)");
+      }
+    }
+    for (const v of this.vessels) {
+      if (v.state === "gone") continue;
+      const d = Math.hypot(v.s.x - p.x, v.s.y - 10 - p.y);
+      if (v.state === "held") { const L = (v as { onLeave?: () => void }).onLeave; if (L && !ui(this).talkPanel) L(); else if (this.time.now > v.until && !ui(this).talkPanel) v.state = "sail"; }
+      else if (v.kind === "pirate" && this.boat && !(v as { dealt?: boolean }).dealt && (v.state === "chase" || d < 230)) {
+        v.state = "chase"; const sp = 62, ux = (p.x - v.s.x) / (d || 1), uy = (p.y + 10 - v.s.y) / (d || 1);
+        v.s.x += ux * sp * dt; v.s.y += uy * sp * dt; v.s.setFlipX(ux < 0);
+        if (d < 26) { v.state = "held"; v.until = this.time.now + 1e9; this.pirates(v); }
+      } else { v.s.x += v.vx * dt; v.s.y += v.vy * dt; }
+      if (v.kind === "pirate" && v.state === "chase" && !this.boat) v.state = "sail";
+      v.s.setDepth(v.s.y); v.t.x = v.s.x; v.t.y = v.s.y - 8; const b = v.s.getBounds(); v.t.area = [b.x, b.y, b.width, b.height];
+      if (v.s.x < -60 || v.s.x > WW * TILE + 60 || v.s.y < -40 || v.s.y > WH * TILE + 60) { v.state = "gone"; v.s.destroy(); }
+    }
+  }
+  hailFishers() {
+    const u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    const buy = (id: string, price0: number, qty = 1) => { const price = charmBuy(price0); if (G.data.silver >= price) opts.push({ label: `Buy ${qty > 1 ? `${qty} ` : ""}${ITEMS[id].name.toLowerCase()} (${price} silver)`, fn: () => { G.data.silver -= price; u.closeTalk(); G.say(`They hand it across, dripping. ${give(id, qty)}. (−${price} silver)`); } }); };
+    buy("Sardine", 4, 3); buy("Bream", 10); buy("Tuna", 22);
+    opts.push({ label: "Sell them some of your catch", fn: () => u.openTrader("fish", "the fishermen", "a fishing boat out of the islands", `"We'll take fish off you, if they're good. Salt too."`) });
+    opts.push({ label: "Ask them about these waters", fn: () => {
+      const sk = straitKey(), told = G.data.isleTold?.strait;
+      let said = "";
+      if (sk && !told && Math.random() < 0.5) { const [x, y] = sk.split(",").map(Number); said = `"Keep clear of the narrows ${compassTo(G.data.wx, G.data.wy, x, y)} of here," the old one says. "Where the rock is that barks, and the water that drinks ships. Nobody goes through there twice."`; (G.data.isleTold ??= {}).strait = { x, y, name: "the strait of Scylla and Charybdis" }; said += " (It goes on your map.)"; }
+      else { const t = tellIsles(G.data.wx, G.data.wy, 1); said = t ? `"There's land out there you'll not have heard of," they say: "${t}." (It goes on your map.)` : `"You know these waters as well as we do," they say. "Mind the reefs, mind the weather, and give Poseidon the first fish."`; }
+      u.showTalk("The fishermen", "A fishing boat", said, []);
+    } });
+    u.showTalk("The fishermen", "A fishing boat, hauling nets", "Two men in a little boat heaped with net, rising and falling on the swell. They wave. \"Fair weather to you! Fish are running. Want any?\"", opts);
+  }
+  hailMerchant() {
+    const u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    const buy = (id: string, price0: number, qty = 1) => { if (!ITEMS[id]) return; const price = charmBuy(price0); if (G.data.silver >= price) opts.push({ label: `Buy ${qty > 1 ? `${qty} ` : ""}${ITEMS[id].name.toLowerCase()} (${price} silver)`, fn: () => { G.data.silver -= price; u.closeTalk(); G.say(`A sailor passes it down to you over the side. ${give(id, qty)}. (−${price} silver)`); } }); };
+    buy("Wine", 14); buy("Cloth", 12); buy("Murex", 14, 2); buy("Copper", 9, 2); buy("Pearl", 60);
+    opts.push({ label: "Show them what you'd sell", fn: () => u.openTrader("merchant", "the ship's master", "a merchant ship, from Cyprus by way of the islands", `"Show me. Copper, dye, good cloth, anything that will sell in the east."`) });
+    u.showTalk("A merchant ship", "Heavy-laden, from Cyprus by way of the islands", "A broad ship deep in the water, jars lashed along her deck, her master a big man with gold in his ears. He leans on the rail. \"Trading? We've wine, cloth, copper, a pearl or two. And we buy.\"", opts);
+  }
+  /** Pirates alongside: pay them, fight them off, frighten them with the war cry, or, if Dionysus is with you, call on him. */
+  pirates(v: { s: Phaser.GameObjects.Image; state: string; until: number }) {
+    const u = ui(this), crew = Math.min(3, this.deckOrder().length), sc = this;
+    const away = (said: string) => { (v as { onLeave?: () => void; dealt?: boolean }).onLeave = undefined; (v as { dealt?: boolean }).dealt = true; u.closeTalk(); v.state = "sail"; (v as { vx?: number }).vx = (v.s.x < this.player.x ? -60 : 60); v.until = 0; G.say(said); };
+    const opts: { label: string; fn: () => void }[] = [];
+    const cost = Math.max(10, Math.round(G.data.silver * 0.3));
+    const pay = () => {
+      if (G.data.silver >= 10) { G.data.silver -= Math.min(G.data.silver, cost); away(`You throw a purse across. They weigh it, laugh, and haul off. (−${cost} silver)`); return; }
+      const k = G.data.slots.map((s, i) => ({ s, i })).filter(({ s, i }) => s && i >= 10 && ITEMS[s.id]?.kind !== "tool").map(({ i }) => i);
+      if (k.length) { const i = pick(k), s = G.data.slots[i]!; G.data.slots[i] = null; away(`They come over the side and take your ${ITEMS[s.id].name.toLowerCase()}, and go.`); } else away("They come over the side, find nothing worth having, and go off in disgust.");
+    };
+    (v as { onLeave?: () => void }).onLeave = () => { G.say("You do nothing, and they take what they like."); pay(); };
+    opts.push({ label: G.data.silver >= 10 ? `Pay them off (${cost} silver)` : "Pay them off (you have no silver: they'll take goods)", fn: pay });
+    opts.push({ label: `Fight them off (Kratos${crew ? `, ${crew} with you` : ""})`, fn: () => {
+      const need = Math.max(1, (G.data.aretai.Kratos ?? 3) + 1 + crew + (G.songOn("rally") ? 2 : 0) - wk()), roll = d12(); G.practice("seafaring", 1);
+      if (roll <= need || (globalThis as { PIRATE_WIN?: boolean }).PIRATE_WIN) {
+        const loot = 15 + Math.floor(Math.random() * 30); G.data.silver += loot; G.earn("Kleos", 1);
+        this.hurtBoat(6, `They come at you over the rail, and you meet them there. Two go back into the sea; the rest lose heart and cut loose. You take what they left on your deck: ${loot} silver. (Kratos d12 ${roll}, needed 1–${need}; Kleos +1)`);
+        away("The pirate ship pulls off, her oars all anyhow.");
+      } else {
+        const lost = Math.round(G.data.silver * 0.4); G.data.silver -= lost; const hit = landBlow(5); G.heal(-hit.dmg);
+        this.hurtBoat(18, `They swarm over the rail. You fight, and are knocked down${hit.where} (−${hit.dmg} Vitality), and they strip the boat of what they want: ${lost} silver. (Kratos d12 ${roll}, needed 1–${need})`);
+        away("Laughing, they push off and are away under their dark sail.");
+        if (G.data.vitality <= 0) this.struckDown({ kind: "brigand" } as unknown as Animal);
+      }
+    } });
+    if (G.data.songs.includes("alala")) opts.push({ label: "Raise the war cry of Enyalios", fn: () => {
+      const ch = 0.25 + 0.06 * ((G.data.aretai.Thymos ?? 3) - 3) + 0.08 * crew;
+      if (Math.random() < ch) { G.earn("Kleos", 1); away("You give the war cry, and those with you take it up, and it goes over the water like a blow. The pirates look at each other, and haul off. (Kleos +1)"); }
+      else { u.closeTalk(); G.say("You give the war cry. They answer it with one of their own, and come on."); this.pirates(v); }
+    } });
+    if (G.favor("Dionysus") >= 6) opts.push({ label: "Call on Dionysus", fn: () => {
+      G.addFavor("Dionysus", 1);
+      away("You call on the god, and the sea round the pirate ship goes dark red as wine; a vine runs up her mast and over her sail. The men aboard her scream and leap into the sea, and come up dolphins, and swim away. Their ship drifts off, empty, grown over with ivy. (Dionysus +1)");
+      v.s.setTint(0x6a8a4a);
+    } });
+    u.showTalk("Pirates", "Tyrrhenians, by their look", "Their ship comes alongside with a bump, and hooks bite into your rail. A man with a scarred face and a bronze sword grins down at you. \"Your silver, friend, and we're gone. Or we take the boat and sell you in Lemnos.\"", opts);
+    void sc;
+  }
+  /** The strait: Charybdis in the north of the channel, Scylla's rock on its south shore. Laid on the screen when it's made. */
+  setupStrait() {
+    const cx = 20 * TILE + 8, cy = 10 * TILE + 8, mx = 21 * TILE + 8, my = 22 * TILE - 10;
+    const img = this.add.sprite(cx, cy, "charyb", 0).setDepth(1.35);
+    this.time.addEvent({ delay: 140, loop: true, callback: () => { if (img.active) img.setFrame((Number(img.frame.name) + 1) % 3); } });
+    this.add.image(21 * TILE + 8, 25 * TILE + 8, "scylla_rock").setOrigin(0.5, 1).setDepth(25 * TILE + 8);
+    (this as unknown as WildScene).solidAt(21 * TILE + 8, 24 * TILE, 60, 26);
+    const head = this.add.sprite(mx, my, "scylla", 0).setDepth(my + 2), neck = this.add.graphics().setDepth(my + 1);
+    this.strait = { cx, cy, img, t: 0, phase: "draw", hitT: 0, told: false, mx, my, head, neck, hx: mx, hy: my - 6, st: "idle", st_t: 0, tx: 0, ty: 0, cool: 3, seen: false };
+    G.learnTo("charybdis", 1); G.learnTo("scylla", 1);
+  }
+  straitTick(dt: number) {
+    const S = this.strait!, p = this.player;
+    // Charybdis: three times a day she drinks the sea down, and three times she throws it up (here: 26 s and 12 s).
+    S.t += dt;
+    if (S.phase === "draw" && S.t > 26) { S.phase = "spew"; S.t = 0; S.img.setAlpha(0.55).setTint(0xdfe8ee); }
+    else if (S.phase === "spew" && S.t > 12) { S.phase = "draw"; S.t = 0; S.img.setAlpha(1).clearTint(); }
+    const d = Math.hypot(p.x - S.cx, p.y - S.cy);
+    if (!S.told && d < 200) { S.told = true; G.say("Ahead the whole sea is sliding, all one way, down into a hole in it that turns: Charybdis, drinking. Under the far rock something barks, like a puppy. Keep away from both, if you can. You can't, quite."); }
+    S.hitT -= dt;
+    if (S.phase === "draw" && d < 22 && S.hitT <= 0) {
+      S.hitT = 3;
+      if (this.boat) this.hurtBoat(28, "Charybdis has you. The boat spins down the wall of water into the dark, and is flung out again, half full.");
+      else { G.heal(-3); G.addFatigue(8); G.say("Charybdis takes you down, round and round in the dark, and throws you out again. (−3 Vitality, Energy −8)"); }
+      const a = Math.random() * Math.PI * 2; p.setPosition(S.cx + Math.cos(a) * 70, S.cy + Math.sin(a) * 50);
+    }
+    // Scylla: one long neck out of the cave, and a head that comes down on whatever passes in reach.
+    S.cool -= dt; S.st_t += dt; const reach = 135, dm = Math.hypot(p.x - S.mx, p.y - S.my);
+    if (!S.seen && dm < 170) { S.seen = true; G.say("Out of a cave halfway up the smooth rock a neck comes, long as a ship, and a head on it with three rows of teeth, turning, looking for you. Scylla."); }
+    const homeX = S.mx + Math.sin(this.time.now / 700) * 6, homeY = S.my - 18 + Math.cos(this.time.now / 900) * 4;
+    if (S.st === "idle") { S.hx += (homeX - S.hx) * Math.min(1, dt * 3); S.hy += (homeY - S.hy) * Math.min(1, dt * 3); if (dm < reach && S.cool <= 0) { S.st = "rear"; S.st_t = 0; S.head.setFrame(1); } }
+    else if (S.st === "rear") { S.hy += (S.my - 40 - S.hy) * Math.min(1, dt * 6); if (S.st_t > 0.75) { S.st = "strike"; S.st_t = 0; const v = (p.body as Phaser.Physics.Arcade.Body).velocity; S.tx = p.x + v.x * 0.3; S.ty = p.y + v.y * 0.3; } }
+    else if (S.st === "strike") {
+      const k = Math.min(1, S.st_t / 0.3); S.hx += (S.tx - S.hx) * k; S.hy += (S.ty - S.hy) * k;
+      if (S.st_t >= 0.3) {
+        S.st = "back"; S.st_t = 0; S.cool = 3.2;
+        if (Math.hypot(p.x - S.hx, p.y - S.hy) < 22 && this.invuln <= 0) {
+          const hit = landBlow(this.boat ? 4 : 6); G.heal(-hit.dmg); this.invuln = 1; this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
+          if (this.boat) this.hurtBoat(8, `Scylla's head comes down on you, all teeth: it strikes you${hit.where} (−${hit.dmg} Vitality) and tears a plank out of the boat as it goes back up.`);
+          else G.say(`Scylla's head comes down on you in the water: it strikes you${hit.where}. (−${hit.dmg} Vitality)`);
+          if (G.data.vitality <= 0) this.struckDown({ kind: "scylla" } as unknown as Animal);
+        } else SOUND.sfx("grab");
+      }
+    } else if (S.st === "back") { S.hx += (homeX - S.hx) * Math.min(1, dt * 2.5); S.hy += (homeY - S.hy) * Math.min(1, dt * 2.5); if (S.st_t > 1) { S.st = "idle"; S.head.setFrame(0); } }
+    S.head.setPosition(Math.round(S.hx), Math.round(S.hy)).setFlipX(S.hx < S.mx - 4).setDepth(S.hy + 30);
+    // The neck: scales in a curve from the cave mouth to the head, square by square.
+    const g = S.neck.clear(); const bx = S.mx, by = S.my + 4, cxq = (bx + S.hx) / 2 + (S.hx > bx ? -30 : 30), cyq = Math.min(by, S.hy) - 30;
+    for (let i = 0; i <= 18; i++) { const t = i / 18, x = (1 - t) * (1 - t) * bx + 2 * (1 - t) * t * cxq + t * t * S.hx, y = (1 - t) * (1 - t) * by + 2 * (1 - t) * t * cyq + t * t * (S.hy + 6);
+      g.fillStyle(0x2e4a3e, 1).fillRect(Math.round(x) - 4, Math.round(y) - 3, 8, 8); g.fillStyle(0x4a6a5a, 1).fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6); g.fillStyle(0x5e8070, 1).fillRect(Math.round(x) - 2, Math.round(y) - 2, 2, 2); }
+    g.setDepth(S.hy + 29);
+  }
+  /**
+   * (Dec 29, George) Seals hauled out on a beach at midday; and among them, rarely, the Old Man of the Sea, Proteus,
+   * Poseidon's herdsman, asleep. Creep up and seize him, and hold on while he turns into everything he can.
+   * Tests: window.PROTEUS_SURE, window.SEALS_SURE.
+   */
+  laySeals() {
+    this.seals = []; this.proteus = undefined;
+    const w = this as unknown as WildScene, rec = w.rec; if (!rec || (rec.terrain !== 7 && w.site?.kind !== "isle")) return;
+    const H = globalThis as { PROTEUS_SURE?: boolean; SEALS_SURE?: boolean };
+    const noon = G.isDay && G.data.clock >= 3 && G.data.clock <= G.daylight - 3;
+    const seals = H.SEALS_SURE || H.PROTEUS_SURE || (noon && Math.random() < 0.15), prot = H.PROTEUS_SURE || (seals && noon && rec.proteusDay !== G.dayNumber && Math.random() < 0.25);
+    if (!seals) return;
+    if (prot || rec.proteusDay === undefined) rec.proteusDay = G.dayNumber;
+    const o = this.objLayer()!, spots: [number, number][] = [];
+    for (let y = 3; y < WH - 3; y++) for (let x = 3; x < WW - 3; x++) {
+      if ((o.getTileAt(x, y)?.index ?? -1) !== -1) continue;
+      if ([[0, 1], [1, 0], [-1, 0], [0, -1]].some(([dx, dy]) => waterKind(o.getTileAt(x + dx, y + dy)?.index) > 0) && Math.hypot(x * TILE - this.player.x, y * TILE - this.player.y) > 120) spots.push([x, y]);
+    }
+    if (!spots.length) return;
+    const [sx, sy] = spots[Math.floor(Math.random() * spots.length)], n = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = sx * TILE + 8 + Math.cos(a) * (16 + (i % 2) * 8), y = sy * TILE + 8 + Math.sin(a) * 10; this.seals.push({ s: this.add.image(x, y, "seal", 0).setDepth(y).setFlipX(i % 2 === 0), gone: false, t: Math.random() * 4 }); }
+    G.learnTo("seal", 1);
+    if (!prot) return;
+    const look = { tunic: "#7a8a88", hair: "#e0e4e0", skin: "#b89a7a" }, key = folkTexKey("proteus", look, { long: true, beard: true } as FigureExtras);
+    if (!this.textures.exists(key)) makeFigureTexture(this, key, look, { long: true, beard: true } as FigureExtras);
+    const s = this.add.sprite(sx * TILE + 8, sy * TILE + 8, key, 0).setDepth(sy * TILE + 9), sc = this;
+    const t: Target = { x: s.x, y: s.y + 6, get label() { return sc.proteus && !sc.proteus.gone ? "Seize the Old Man of the Sea (Kratos)" : ""; }, act: () => sc.seizeProteus() };
+    this.proteus = { s, gone: false, woke: false, t }; this.targets.push(t);
+  }
+  sealTick(dt: number) {
+    const p = this.player, creeping = SNEAK.on;
+    for (const k of this.seals) {
+      if (k.gone) continue;
+      if ((k.t -= dt) <= 0) { k.t = 2 + Math.random() * 5; k.s.setFrame(k.s.frame.name === "0" ? 1 : 0); }
+      const d = Math.hypot(k.s.x - p.x, k.s.y - p.y);
+      if (d < (creeping ? 10 : 56)) this.scareSeals();
+    }
+  }
+  /** The seals bark and go flopping into the sea; Proteus, if he's there, wakes, and is gone after them. */
+  scareSeals() {
+    if (this.seals.every((k) => k.gone)) return;
+    for (const k of this.seals) { if (k.gone) continue; k.gone = true; k.s.setFrame(1); this.tweens.add({ targets: k.s, alpha: 0, y: k.s.y + 10, duration: 900 + Math.random() * 500, onComplete: () => k.s.destroy() }); }
+    const P = this.proteus;
+    if (P && !P.gone) { P.gone = true; this.tweens.add({ targets: P.s, alpha: 0, duration: 1200, onComplete: () => P.s.destroy() }); G.say("The seals bark and lift their heads, and go humping and flopping down the sand into the sea. The old man among them sits up, sees you, and is gone after them, quicker than an old man should be."); }
+    else G.say("The seals bark, all at once, and go humping and flopping down the sand and into the sea.");
+  }
+  /** Hold the Old Man of the Sea through four of his shapes (Kratos each time); then he'll answer one question. */
+  seizeProteus() {
+    const P = this.proteus; if (!P || P.gone) return;
+    if (Math.hypot(P.s.x - this.player.x, P.s.y - this.player.y) > 34) { G.say("Closer. Creep up on him, or the seals will wake him."); return; }
+    const u = ui(this), sc = this;
+    const shapes: [string, string, string | null][] = [["a bearded lion", "roaring in your face", "lion"], ["a serpent", "coiling and slipping in your hands", "snake"], ["a leopard", "spotted, all claws", null], ["a great boar", "tusks at your belly", "boar"], ["running water", "pouring through your fingers", null], ["a tall tree", "its branches tearing at you", null]];
+    const order = shapes.sort(() => Math.random() - 0.5).slice(0, 4);
+    const base = P.s.texture.key;
+    const step = (i: number) => {
+      if (i >= order.length) { P.s.setTexture(base, 0).clearTint().setAlpha(1); this.proteusAnswers(); return; }
+      const [nm, how, tex] = order[i];
+      if (tex && this.textures.exists(tex)) P.s.setTexture(tex, 0); else P.s.setTexture(base, 0);
+      P.s.setTint(nm === "running water" ? 0x7ab0d8 : nm === "a tall tree" ? 0x6a9a4a : nm === "a leopard" ? 0xe0b060 : 0xffffff).setAlpha(nm === "running water" ? 0.6 : 1);
+      u.showTalk("Proteus", `The Old Man of the Sea · ${i + 1} of 4`, `He turns in your arms into ${nm}, ${how}.`, [{ label: "Hold on (Kratos)", fn: () => {
+        const need = Math.max(2, (G.data.aretai.Kratos ?? 3) + 3 + ((G.data.aretai.Thymos ?? 3) >= 5 ? 1 : 0) - wk()), roll = d12(); G.addFatigue(3);
+        if (roll <= need || (globalThis as { PROTEUS_HOLD?: boolean }).PROTEUS_HOLD) { u.closeTalk(); step(i + 1); return; }
+        P.gone = true; u.closeTalk(); this.tweens.add({ targets: P.s, alpha: 0, duration: 600, onComplete: () => P.s.destroy() }); this.scareSeals();
+        G.say(`Your grip goes, just for an instant, and he is out of your arms and into the sea, and the seals after him. (Kratos d12 ${roll}, needed 1–${need}; Energy −3)`);
+      } }]);
+    };
+    G.say("You throw your arms round the sleeping old man and hold him. He wakes, and fights you, and begins to change."); G.learnTo("proteus", 1);
+    void sc; step(0);
+  }
+  proteusAnswers() {
+    const u = ui(this), P = this.proteus!, done = (said: string) => { P.gone = true; u.showTalk("Proteus", "The Old Man of the Sea", said, []); this.tweens.add({ targets: P.s, alpha: 0, delay: 1200, duration: 1200, onComplete: () => P.s.destroy() }); this.scareSeals(); };
+    G.earn("Kleos", 1); G.learnTo("proteus", 2);
+    const opts: { label: string; fn: () => void }[] = [];
+    const sk = straitKey();
+    if (sk) opts.push({ label: "Ask where Scylla and Charybdis keep their strait", fn: () => { const [x, y] = sk.split(",").map(Number); (G.data.isleTold ??= {}).strait = { x, y, name: "the strait of Scylla and Charybdis" }; done(`"East of the sun's setting and west of its rising," he says, sulky, "${directions(x, y)}. Where the rock is that no one climbs, and the water that drinks. Go round, if you're wise. You won't be." (It goes on your map.)`); } });
+    opts.push({ label: "Ask what islands lie hidden in the sea", fn: () => { const t = tellIsles(G.data.wx, G.data.wy, 3, true); done(t ? `"Islands," he says. "Everyone wants islands. ${t}." (They go on your map.)` : `"You've seen them all," he says. "Or been told. Go and look at them."`); } });
+    opts.push({ label: "Ask what the sea will do tomorrow", fn: () => done(`"Tomorrow," he says, "${tomorrowWords()}. And the day after, something else. Let go of me."`) });
+    opts.push({ label: "Ask about your own life", fn: () => done(pick([`He looks at you a long time with his wet old eyes. "You'll go a long way to find what was at home," he says. "Everyone does."`, `"You'll be remembered," he says, "for the wrong thing. That's better than most get."`, `"Not by water," he says. "Whatever takes you, it won't be the sea. Poseidon has other uses for you."`, `"Your children's children will tell it differently," he says. "Let them."`])) });
+    u.showTalk("Proteus", "The Old Man of the Sea", "And then he is an old man again, wet and grey-bearded and cross, and stops fighting. \"Well,\" he says. \"You held on. Ask, then. One thing, and then let me go.\" (Kleos +1)", opts);
+  }
+  /**
+   * (Dec 29, George) Now and then a ship lies broken on a coast: search her, or rebuild her into a ship of your own, for
+   * much less than a new one. Tests: window.WRECK_SURE.
+   */
+  layWreck() {
+    const w = this as unknown as WildScene, rec = w.rec; if (!rec || rec.terrain !== 7) return;
+    const o = this.objLayer()!;
+    if (!rec.wreckRolled) {
+      rec.wreckRolled = true;
+      if ((globalThis as { WRECK_SURE?: boolean }).WRECK_SURE || Math.random() < 0.08) {
+        const spots: [number, number][] = [];
+        for (let y = 3; y < WH - 3; y++) for (let x = 4; x < WW - 4; x++) if ((o.getTileAt(x, y)?.index ?? -1) === -1 && (o.getTileAt(x + 1, y)?.index ?? -1) === -1 && (o.getTileAt(x - 1, y)?.index ?? -1) === -1 && [[0, 1], [0, -1], [2, 0], [-2, 0]].some(([dx, dy]) => waterKind(o.getTileAt(x + dx, y + dy)?.index) > 0)) spots.push([x, y]);
+        if (spots.length) { const [x, y] = spots[Math.floor(Math.random() * spots.length)]; rec.wreck = { x, y }; }
+      }
+    }
+    const W = rec.wreck; if (!W || W.gone) return;
+    const x = W.x * TILE + 8, y = W.y * TILE + 14, img = this.add.image(x, y, "shipwreck").setOrigin(0.5, 1).setDepth(footDepth(y)), sc = this;
+    w.solidAt(x, y - 5, 56, 10);
+    this.targets.push({ x, y: y + 2, area: [x - 32, y - 34, 64, 38], get label() { return W.gone ? "" : W.searched ? "The wreck" : "Search the wreck"; }, act: () => sc.wreckMenu(W, img) });
+  }
+  wreckMenu(W: { x: number; y: number; searched?: boolean; gone?: boolean }, img: Phaser.GameObjects.Image) {
+    const u = ui(this), need: [string, number][] = [["Wood", 25], ["Cloth", 2], ["Fiber", 6], ["Wax", 2]];
+    const can = need.every(([id, n]) => G.count(id) >= n), list = need.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`).join(", ");
+    if (!W.searched) {
+      W.searched = true; const got = [give("Wood", 6), give("Fiber", 3)];
+      if (Math.random() < 0.5) got.push(give(pick(["Wine", "Copper", "Murex", "Cloth"]), 1));
+      G.say(`A ship, broken on the shore: her back is broken and her ribs are bare, and the sea has been in and out of her for a season. You climb in among the timbers and look. ${got.join(", ")}.`);
+      rollFind("shore", 1);
+      return;
+    }
+    u.showTalk("The wreck", "A ship broken on the shore", `Her keel's sound, and most of her frames. With new planking and a new sail, she'd swim again: less than half the work of a new ship. (${list})`, [
+      { label: `Rebuild her into a ship (${list})${can ? "" : ": you haven't enough"}`, fn: () => {
+        u.closeTalk(); if (!can) { G.say(`To make her sail again you'd need ${list}.`); return; }
+        let at: [number, number] | null = null;
+        for (let r = 1; r <= 8 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) if (!this.boatSpot(W.x + dx, W.y + dy)) at = [W.x + dx, W.y + dy];
+        if (!at) { G.say("There's no water deep enough near her to float her off into."); return; }
+        const b = labor(EFFORT.repair, 8, "Techne"); if (b === null) return;
+        for (const [id, n] of need) G.removeItem(id, n);
+        W.gone = true; img.destroy();
+        const p: Placed = { id: "SailBoat", where: this.placeKey()!, x: at[0], y: at[1], hull: 70 };
+        G.data.placed.push(p); this.spawnPlaced(p); G.practice("seafaring", 3);
+        G.say(`It takes the day. You plank her where she's stove in, step a new mast, bend on a sail, and with rollers and a great deal of swearing float her off into the shallows. She's yours: a little battered still, but she swims.${b}`);
+      } },
+    ]);
   }
   /** Everyone aboard the ship, in their order on its deck. */
   deckOrder(): string[] {
@@ -7097,6 +7534,7 @@ abstract class PlayScene extends Phaser.Scene {
     const wind = G.data.weather === "wind" ? 1.15 : 1; // a wind to row with, and the skill to use it (Aiolos)
     const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * (this.dolphinsWith ? 1.2 : 1) * (G.data.calypso?.stars ? 1.25 : 1) * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master; dolphins alongside
     let vx = dx * speed, vy = dy * speed;
+    { const [px, py] = this.seaPush(); vx += px; vy += py; } /* (a storm; Charybdis) */
     // (Dec 29, George) Out on the open sea the currents take hold of a little boat, rowing or not.
     if (this.openSea(dt)) {
       const [cx, cy] = this.seaCurrent(); vx += cx; vy += cy; this.seaPractice(dt);
@@ -7114,6 +7552,56 @@ abstract class PlayScene extends Phaser.Scene {
     b.img?.setPosition(this.player.x, this.player.y + 12).setDepth(this.player.y + 1).setFlipX(this.facing === 1);
   }
   /** Heave an overturned boat back over, in the water: a Kratos check (or it takes longer and more out of you); then in. */
+  /** (Dec 29) A damaged boat at the shore: what shape she's in; mend her (by how far gone she is), or go out as she is. */
+  boatMenu(o: { p: Placed; img?: Phaser.GameObjects.Image }) {
+    const p = o.p, ship = p.id === "SailBoat", h = p.hull ?? 100, u = ui(this), nm = ship ? "ship" : "boat";
+    const wood = Math.ceil((100 - h) / (ship ? 6 : 12)), wax = Math.ceil((100 - h) / (ship ? 25 : 40)), cloth = ship && hullLook(h) === 2 ? 2 : 0;
+    const need: [string, number][] = [["Wood", wood], ["Wax", wax], ...(cloth ? [["Cloth", cloth] as [string, number]] : [])];
+    const can = need.every(([id, n]) => G.count(id) >= n), list = need.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`).join(", ");
+    u.showTalk(ship ? "Your ship" : "Your boat", `The ${nm} is ${HULL_WORDS[hullLook(h)]}`, hullLook(h) === 0 ? `A few sprung seams and scrapes. She'll do, but she could be tighter.` : hullLook(h) === 1 ? `Planks sprung and patched, water in the bilge. She'll swim, but another hard knock and she'll be in trouble.` : `Holed in two places, the rail stove in${ship ? ", the sail in rags" : ""}. Take her out like this and the sea will finish her.`, [
+      { label: `Mend the ${nm} (${list})${can ? "" : ": you haven't enough"}`, fn: () => {
+        if (!can) { u.closeTalk(); G.say(`To mend her you need ${list}.`); return; }
+        const b = labor(EFFORT.repair, ship ? 4 : 2, "Techne"); if (b === null) { u.closeTalk(); return; }
+        for (const [id, n] of need) G.removeItem(id, n);
+        p.hull = 100; o.img?.setTexture(boatTex(p, `pl_${p.id}`)); G.practice("seafaring", 2); u.closeTalk();
+        G.say(`You haul her up a little, caulk the seams with wax and fiber, and fit new planks where the old ones were stove in${cloth ? ", and patch the sail" : ""}. She's sound again.${b}`);
+      } },
+      { label: ship ? "Go aboard as she is" : "Get in as she is", fn: () => { u.closeTalk(); this.boardBoat(o); } },
+    ]);
+  }
+  /**
+   * (Dec 29, George) The boat takes a knock: rocks, a sea breaking over her, a monster. Seafaring and Poseidon's
+   * favor save her some of it. She shows it in three looks; at nothing she founders.
+   */
+  hurtBoat(n: number, why: string) {
+    const b = this.boat; if (!b) return;
+    const before = hullLook(b.p.hull), resist = Math.max(0.4, 1 - 0.08 * G.ex("seafaring") - (G.grace("Poseidon") >= 4 ? 0.25 : 0));
+    b.p.hull = Math.max(0, (b.p.hull ?? 100) - Math.max(1, Math.round(n * resist)));
+    SOUND.sfx("chop"); this.cameras.main.shake(140, 0.005);
+    if (b.p.hull <= 0) { this.founder(why); return; }
+    this.refreshHull();
+    const after = hullLook(b.p.hull), nm = this.ship ? "ship" : "boat";
+    G.say(after > before ? `${why} ${after === 1 ? `The planks are sprung: the ${nm} is taking water. (Mend her ashore, with wood and wax.)` : `She's badly holed and low in the water. Get her to land, or she'll go down under you.`}` : why);
+  }
+  /** The boat's pictures by her condition, now. */
+  refreshHull() {
+    const b = this.boat; if (!b) return;
+    if (this.ship) { b.img?.setTexture(boatTex(b.p, "sb_hull")); this.rig?.setTexture(boatTex(b.p, "sb_rig")); } else b.img?.setTexture(boatTex(b.p, `pl_${b.p.id}`));
+  }
+  /** She goes down: the boat is lost, and everyone aboard is in the sea with you. */
+  founder(why: string) {
+    const b = this.boat!, ship = this.ship;
+    G.data.placed = G.data.placed.filter((q) => q !== b.p);
+    b.img?.destroy(); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0];
+    const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) this.targets = this.targets.filter((x) => x !== t);
+    this.placedObjs = this.placedObjs.filter((q) => q.p !== b.p);
+    this.boat = undefined; this.player.setCrop(); this.aground = false;
+    for (const h of this.herd.values()) if (h.b.inBoat) { h.b.inBoat = false; h.sprite.setCrop(); }
+    if (G.data.companion) G.data.companion.aboard = false;
+    this.unboardRiders();
+    G.addFatigue(10); SOUND.sfx("hurt"); this.splash(this.player.x, this.player.y + 4);
+    G.say(`${why} It's too much for her: the ${ship ? "ship" : "boat"} fills, rolls over, and goes down under you. You're in the sea, swimming. (Energy −10)`);
+  }
   rightBoat(o: { p: Placed; img?: Phaser.GameObjects.Image }) {
     const b = labor(EFFORT.boulder, 3, "Kratos"); if (b === null) return;
     const need = Math.max(2, Math.min(11, (G.data.aretai.Kratos ?? 3) + 3 + G.ex("swimming") - wk())), roll = d12();
@@ -7130,7 +7618,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.body!.checkCollision.none = false;
     this.sailV = [0, 0];
     if (o.p.id === "SailBoat") {
-      o.img?.setTexture("sb_hull"); this.rig?.destroy(); this.rig = this.add.image(o.img!.x, o.img!.y - 6, "sb_rig").setOrigin(0.5, 1);
+      o.img?.setTexture(boatTex(o.p, "sb_hull")); this.rig?.destroy(); this.rig = this.add.image(o.img!.x, o.img!.y - 6, boatTex(o.p, "sb_rig")).setOrigin(0.5, 1);
       this.player.setX(o.img!.x - 8); this.shipAhead = 1;
       if (!quiet) G.say("You go aboard and take the steering oar. The sail fills. (Move to sail; E to go ashore. Sail off the edge of the map to go on by water.)");
       return;
@@ -7191,7 +7679,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (!land) { G.say(this.ship ? "Sail in to the shore to go ashore." : "Row to the shore to step out."); return; }
     const ship = this.ship;
-    if (ship) { b.img?.setTexture("pl_SailBoat"); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
+    if (ship) { b.img?.setTexture(boatTex(b.p, "pl_SailBoat")); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
     b.p.x = ptx; b.p.y = pty;
     b.img?.setPosition(ptx * TILE + 8, pty * TILE + 15).setDepth(pty * TILE + 15).setFlipX(false);
     if (b.img) { const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) { t.x = ptx * TILE + 8; t.y = pty * TILE + 10; } }
@@ -7221,7 +7709,7 @@ abstract class PlayScene extends Phaser.Scene {
       for (const f of G.data.friends ?? []) f.inBoat = false; for (const b of G.data.beasts) b.inBoat = false; if (G.data.companion) G.data.companion.aboard = false;
       return false;
     }
-    G.data.placed.push({ id: G.data.boatKind ?? "Boat", where: this.placeKey(), x: best[0], y: best[1] });
+    G.data.placed.push({ id: G.data.boatKind ?? "Boat", where: this.placeKey(), x: best[0], y: best[1], ...(G.data.boatHull !== undefined ? { hull: G.data.boatHull } : {}) });
     this.player.setPosition(best[0] * TILE + 8, best[1] * TILE + 3);
     this.arrivedAt = this.time.now; // and a moment's grace before an edge can take you on again
     return true;
@@ -10588,7 +11076,7 @@ abstract class PlayScene extends Phaser.Scene {
       }
     }
     this.dolphinsWith = running && !!this.boat;
-    this.kelpTick(dt); if (this.boat) this.maybeDolphins(dt);
+    this.kelpTick(dt); this.safeTick("the sea", () => this.seaTick(dt)); if (this.boat) this.maybeDolphins(dt);
     if (this.boat || this.whale) this.whaleTick(dt); // (Dec 27: the open sea)
     if (this.boat || this.mer) this.merTick(dt);
   }
@@ -10846,7 +11334,7 @@ abstract class PlayScene extends Phaser.Scene {
    */
   capsize(x: number, y: number, why = "The whale comes down almost on top of you. The sea heaves up, the boat goes over, and you go under with it.") {
     const b = this.boat!, ptx = Math.floor(this.player.x / TILE), pty = Math.floor((this.player.y + 4) / TILE);
-    if (this.ship) { b.img?.setTexture("pl_SailBoat"); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
+    if (this.ship) { b.img?.setTexture(boatTex(b.p, "pl_SailBoat")); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
     b.p.x = ptx; b.p.y = pty; b.p.capsized = true;
     b.img?.setPosition(ptx * TILE + 8, pty * TILE + 15).setDepth(pty * TILE + 15).setFlipY(true).setTint(0x8a9aa8);
     const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) { t.x = ptx * TILE + 8; t.y = pty * TILE + 10; }
@@ -11401,7 +11889,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -14735,6 +15223,7 @@ class WildScene extends PlayScene {
     if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it") && !MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind])) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
     this.setupSite(foundNow);
     const arrivingByBoat = !!G.data.boatCarry && this.landBoat();
+    if (arrivingByBoat && (this.rec.terrain === 6 || this.rec.terrain === 7)) this.time.delayedCall(2200, () => this.senseIsles());
     this.drawPlaced();
     this.resWalk = []; this.hamletDraw(); // (claimed land: huts and their people here too)
     // (Dec 29) Rarely, a baby left in the brush: a foundling.
@@ -14965,6 +15454,14 @@ class WildScene extends PlayScene {
       const n = land ? land(ox + x, oy + y) : 9;
       if (n < 1) { const beach = n > 0.8; ground[y][x] = beach ? T.SAND : G0[type ?? "reef"]; objs[y][x] = beach ? (gen() < 0.05 ? T.STONE : -1) : inner(); }
       else { ground[y][x] = T.SAND; objs[y][x] = !land && x > 2 && y > 2 && x < WW - 3 && y < WH - 3 && gen() < 0.0012 ? T.BOULDER : T.WATER; }
+    }
+    // (Dec 29, George) Scylla and Charybdis' strait: high rock along the north and the south, the channel between.
+    if (!si && this.key === straitKey()) for (let x = 0; x < WW; x++) {
+      const n = 5 + Math.round(Math.sin(x * 0.7) * 1 + Math.sin(x * 0.23) * 1), s = WH - 6 - Math.round(Math.sin(x * 0.5 + 1) * 1 + Math.sin(x * 0.31) * 1);
+      for (let y = 0; y < WH; y++) {
+        if (y <= n || y >= s) { ground[y][x] = T.ROCKY ?? T.SAND; objs[y][x] = y === n || y === s ? T.CLIFF ?? T.BOULDER : gen() < 0.18 ? T.BOULDER : gen() < 0.2 ? T.STONE : -1; if (x === 0 || x === WW - 1 || y === 0 || y === WH - 1) objs[y][x] = T.EDGE; }
+        else if (y === n + 1 || y === s - 1) { objs[y][x] = T.SHALLOW ?? T.WATER; ground[y][x] = T.SAND; }
+      }
     }
     // Knossos, on its screen of Crete.
     this.sanct = undefined;
@@ -15371,6 +15868,31 @@ class WildScene extends PlayScene {
     return `"${hi[0]} holds a hand over you; ${lo[0]} ${lo[1] < 0 ? "remembers a slight" : "has not yet noticed you"}. Honor the one who is cold to you, before you need them."`;
   }
   /** (Dec 29) A great sanctuary's pictures and people on this screen (Delphi, Knossos): drawn, made solid, set going. Returns the temple's depth. */
+  /**
+   * (Dec 29, George: Ourania should tell you of islands nearby, and which way) Out on the water, once a day on each
+   * stretch: d12 at or under Ourania + Seafaring + 1 − weariness reads land in the sky and the sea (clouds piled over it,
+   * birds flying home at evening, a change in the swell). The nearest island you've not landed on within senseRange()
+   * goes on your map; one you already know of is pointed out too.
+   */
+  senseIsles() {
+    const w = this as unknown as WildScene; if (!this.boat || !w.rec || w.rec.isleSense === G.dayNumber) return;
+    w.rec.isleSense = G.dayNumber;
+    const fx = G.data.wx, fy = G.data.wy, R = senseRange(), told = G.data.isleTold ?? {};
+    const near = [...islesUntold(fx, fy).filter((i) => i.d <= R)];
+    const known = Object.entries(told).filter(([id]) => !G.data.sites[id]).map(([id, t]) => ({ id, ...t, d: Math.hypot(t.x - fx, t.y - fy) })).filter((t) => t.d <= R && t.d > 0.5).sort((a, b) => a.d - b.d);
+    if (!near.length && !known.length) return;
+    const need = Math.max(1, (G.data.aretai.Ourania ?? 3) + G.ex("seafaring") + 1 - wk()), roll = d12();
+    if (roll > need && !(globalThis as { SENSE_SURE?: boolean }).SENSE_SURE) return; // (nothing to see: a failure says nothing)
+    const sign = ["a heap of cloud that sits still while the others move", "seabirds all flying one way", "the swell changing, short and steep, as it does near land", "a smell of pine and earth on the wind", "a far grey shape, there and then gone"];
+    const bits: string[] = [];
+    if (near.length) {
+      const i = near[0]; (G.data.isleTold ??= {})[i.id] = { x: i.x, y: i.y, name: i.name };
+      bits.push(`There's land ${compassTo(fx, fy, i.x, i.y)} of you, ${farWords(i.d)}: ${sign[(fx * 7 + fy * 3 + G.dayNumber) % sign.length]}. ${i.named ? `It will be ${i.name}` : `It will be ${i.name}`}. (It goes on your map.)`);
+    }
+    const k = known.find((t) => !near.some((n) => n.id === t.id));
+    if (k) bits.push(`${k.name.charAt(0).toUpperCase() + k.name.slice(1)}, that you were told of, lies ${compassTo(fx, fy, k.x, k.y)}, ${farWords(k.d)}.`);
+    if (bits.length) G.say(`You read the sea and the sky. ${bits.join(" ")} (Ourania d12 ${roll}, needed 1–${need})`);
+  }
   /** (Dec 29) The pictures and people of this screen of a sanctuary, by their key or figure id, for targets to cover. */
   sanctPics: { key: string; o: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite }[] = [];
   /** The picture area of the nearest of these keys (a key ending in * takes any key it begins) to (x, y), joined together, and stretched to take in the point itself. */
@@ -16310,7 +16832,8 @@ class WildScene extends PlayScene {
   /** Draw the landmark's props, lay out what can be found there this season, and its cache and special action. */
   setupLandmark() {
     this.lmInside = false; this.lmGuards = [];
-    this.laykelp();
+    this.laykelp(); this.layReefs(); this.layWreck(); this.laySeals();
+    if (this.isSea && this.key === straitKey()) this.setupStrait();
     // Now and then someone has left a boat where the shallows meet the shore.
     if (!this.rec.boatRolled) {
       this.rec.boatRolled = true;
@@ -22178,7 +22701,7 @@ class WildScene extends PlayScene {
     if (this.boat) {
       // Row on to the next stretch of water: the boat comes with you.
       G.data.placed = G.data.placed.filter((q) => q !== this.boat!.p);
-      G.data.boatCarry = true; G.data.boatKind = this.boat.p.id;
+      G.data.boatCarry = true; G.data.boatKind = this.boat.p.id; G.data.boatHull = this.boat.p.hull;
       // Off the sea side of a shore, or on across the open sea: the next new water is sea.
       const sc0 = this.seaCorner;
       G.data.fromSea = this.isSea || (this.rec.terrain === 7 && !!sc0 && Math.hypot(this.player.x / TILE - sc0[0], (this.player.y / TILE - sc0[1]) * 1.2) < sc0[2] + 3);
