@@ -64,7 +64,7 @@ import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMa
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
 import { kids as kidsOf, living as livingKids, ageOf, stageOf, daysOld, kidName, sonOr, STAGE_WORD, TRAIN_AGE, takeFoundling, tendChild, heir as heirOf, inherit, type ChildRec } from "./children";
-import { ceremonyNeeds, nameIdeas, foundPolis, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
+import { reqOf, REQ_DAYS, ageYears, type Person, ceremonyNeeds, nameIdeas, foundPolis, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -2766,7 +2766,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.placedObjs.push(o);
   }
   // ---------------------------------------------------------------- the farm village (hamlet.ts)
-  resWalk: { r: Resident; w: Walker; t: Target }[] = [];
+  resWalk: { r: Resident; w: Walker; t: Target; key?: string }[] = [];
   hamImgs: Phaser.GameObjects.Image[] = [];
   /** What each household has set about its hut: more and finer as it's content, its trade's things, and a bare yard when it isn't. */
   hamletDraw() {
@@ -2786,15 +2786,26 @@ abstract class PlayScene extends Phaser.Scene {
   residentTick(dt: number) {
     const day = G.isDay && G.data.clock < G.daylight - 0.5, H = hamletRec(G), sc = this;
     for (const r of H.res) {
-      if (!day || this.resWalk.some((e) => e.r === r)) continue;
+      if (!day) continue;
       const hut = hutOf(G, r); if (!hut || hut.where !== this.placeKey()) continue;
-      const [dx, dy] = hutDoor(hut), f: Folk = { id: `res_${r.id}`, name: r.name, age: "adult", female: r.female, look: r.look, extras: r.extras };
-      const w = new Walker(this, f, dx, dy, [dx, dy]); w.wait = 1 + Math.random() * 3;
-      const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: `${r.name} (${RES[r.kind].title})`, act: () => sc.residentTalk(r) };
-      this.targets.push(t); this.resWalk.push({ r, w, t });
+      const [dx, dy] = hutDoor(hut);
+      // The resident, a husband or wife, and children over two (Dec 29); not the ill, who are abed.
+      const who: { key: string; p: { name: string; female: boolean; look: Folk["look"]; extras: Folk["extras"]; sick?: unknown }; child?: boolean; label: string }[] = [
+        { key: "", p: r, label: `${r.name} (${RES[r.kind].title})` },
+        ...(r.partner ? [{ key: "p", p: r.partner, label: `${r.partner.name} (${RES[r.partner.kind].title}, ${poss(r.name)} ${r.partner.female ? "wife" : "husband"})` }] : []),
+        ...(r.young ?? []).filter((y) => ageYears(G, y) >= 2).map((y) => ({ key: `y_${y.name}`, p: y, child: ageYears(G, y) < 14, label: `${y.name} (${poss(r.name)} ${y.female ? "daughter" : "son"}, ${ageYears(G, y)})` })),
+      ];
+      for (const o of who) {
+        if (o.p.sick || this.resWalk.some((e) => e.r === r && (e.key ?? "") === o.key)) continue;
+        const f: Folk = { id: `res_${r.id}${o.key}`, name: o.p.name, age: o.child ? "child" : "adult", female: o.p.female, look: o.p.look, extras: o.p.extras };
+        const w = new Walker(this, f, dx + (o.key ? 10 : 0), dy, [dx, dy]); w.wait = 1 + Math.random() * 3; if (o.child) w.sprite.setScale(0.8);
+        const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: o.label, act: () => sc.residentTalk(r) };
+        this.targets.push(t); this.resWalk.push({ r, w, t, key: o.key });
+      }
     }
     for (const e of [...this.resWalk]) {
-      const hut = hutOf(G, e.r), gone = !H.res.includes(e.r) || !hut;
+      const hut = hutOf(G, e.r), who = !e.key ? e.r : e.key === "p" ? e.r.partner : e.r.young?.find((y) => `y_${y.name}` === e.key);
+      const gone = !H.res.includes(e.r) || !hut || !who || !!(who as { sick?: unknown }).sick || (!e.key && e.r.name !== e.w.folk.name);
       const drop = () => { e.w.sprite.destroy(); this.targets = this.targets.filter((t) => t !== e.t); this.resWalk = this.resWalk.filter((q) => q !== e); };
       if (gone) { drop(); continue; }
       e.w.update(dt, this.paused); if (this.paused) continue;
@@ -2898,7 +2909,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (r) {
       const he = r.female ? "she" : "he", home = this.resWalk.some((e) => e.r === r);
       const upOpts = (p.lvl ?? 1) < 2 ? [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }, { label: `Build it up into ${poss(r.name)} workshop`, fn: () => this.buildUp(p, "workshop") }] : [];
-      u.showTalk(`${poss(r.name)} ${p.form ?? "hut"}`, `${RES[r.kind].title} · ${contentWord(r.content)}`, `${home ? `The door stands open. ${r.name} is about somewhere close.` : "The door is shut; you hear voices inside, and smell the fire."} ${r.kin ? `${r.kin === 1 ? "One other" : "Two others"} in the household eat${r.kin === 1 ? "s" : ""} with ${r.female ? "her" : "him"}.` : `${he[0].toUpperCase() + he.slice(1)} lives alone.`}`, [
+      u.showTalk(`${poss(r.name)} ${p.form ?? "hut"}`, `${RES[r.kind].title} · ${contentWord(r.content)}`, `${home ? `The door stands open. ${r.name} is about somewhere close.` : "The door is shut; you hear voices inside, and smell the fire."} ${r.partner ? `${r.name} lives here with ${r.female ? "her husband" : "his wife"}, ${r.partner.name} the ${RES[r.partner.kind].title}.` : ""}${r.young?.length ? ` ${r.young.length === 1 ? "A child" : `${r.young.length} children`} at home: ${r.young.map((y) => y.name).join(", ")}.` : ""}${r.kin ? ` ${r.kin === 1 ? "One other" : r.kin === 2 ? "Two others" : `${r.kin} others`} in the household eat with them.` : !r.partner && !r.young?.length ? ` ${he[0].toUpperCase() + he.slice(1)} lives alone.` : ""}`, [
         { label: home ? `Talk to ${r.name}` : `Knock and talk to ${r.name}`, fn: () => this.residentTalk(r) },
         ...upOpts, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
       return;
@@ -2943,6 +2954,16 @@ abstract class PlayScene extends Phaser.Scene {
     const wish = ITEMS[r.wish].name.toLowerCase(), c = r.content, d = daysOfStores(G);
     const greet = r.short ? `"There was little in the storehouse this morning. We can't go on long like this."` : c >= 9 ? `"Good morning to you! Fine weather for it, whatever it is."` : c >= 7 ? `"Morning. All's well with us."` : c >= 5 ? `"Morning. Getting by, getting by."` : c >= 3 ? `"Morning." ${he[0].toUpperCase() + he.slice(1)} doesn't smile much.` : `${r.name} barely looks up.`;
     const opts: { label: string; fn: () => void }[] = [];
+    // (Dec 29) What they've asked you to build; the sick of the household.
+    const q = reqOf(r);
+    if (q && r.req) opts.push({ label: "About what you asked", fn: () => again(`"I asked you for ${q.ask(G, r)}. ${today - r.req!.since > 10 ? "It's been a while now." : "Whenever you can."}"\n\n(Build it and they'll find it at dawn. They let a request go after ${REQ_DAYS} days.)`) });
+    for (const p of [r, ...(r.partner ? [r.partner] : [])] as (Resident | Person)[]) {
+      if (!p.sick) continue;
+      const sk = p.sick, ph = p.female ? "her" : "him";
+      if (sk.tended !== today) opts.push({ label: `Sit with ${p === r ? "them" : p.name} a while (Kardia)`, fn: () => { const cst = labor(EFFORT.mock, 6, "Kardia"); if (cst === null) return; sk.tended = today; again(`You sit with ${p.name}, bring water, and make ${ph} eat a little broth. ${p.female ? "She" : "He"} sleeps easier.${cst}`); } });
+      const salve = G.data.slots.find((s) => s && /^pharm_healing/.test(s.id));
+      if (salve) opts.push({ label: `Give ${p.name} a healing salve`, fn: () => { G.removeItem(salve.id, 1); p.sick = undefined; r.content = Math.min(10, r.content + 1); again(`You give ${p.name} the salve. By evening ${p.female ? "she" : "he"} is sitting up and asking for bread. "The gods keep you."`); } });
+    }
     opts.push({ label: "How are you keeping?", fn: () => {
       r.wishKnown = true;
       const met = r.wishDay !== undefined && today - r.wishDay <= 5;
@@ -2973,7 +2994,9 @@ abstract class PlayScene extends Phaser.Scene {
       G.say(`${r.name} nods, and doesn't argue. By evening ${his} household has packed what it owns and gone down the road. The hut stands empty.`);
     }) });
     opts.push({ label: "Leave it", fn: () => u.closeTalk() });
-    u.showTalk(r.name, `${RES[r.kind].title} (${RES[r.kind].greek}) · ${contentWord(c)}`, said ?? `${greet}\n\n${r.name}${r.from ? `, ${r.from},` : ""} ${RES[r.kind].does}${r.kind === "priestess" ? ` (for ${r.god})` : ""}.`, opts);
+    const ill = [r, r.partner].filter((p) => p?.sick).map((p) => `${p!.name} is laid up with ${p!.sick!.what}${p!.sick!.sev >= 3 ? ", and very ill" : ""}.`).join(" ");
+    const ask = q ? ` ${he[0].toUpperCase() + he.slice(1)} has asked you for ${q.ask(G, r).split(":")[0]}.` : "";
+    u.showTalk(r.name, `${RES[r.kind].title} (${RES[r.kind].greek}), ${ageYears(G, r)} · ${contentWord(c)}`, said ?? `${r.sick ? `${r.name} is abed, pale, and can't work.` : greet}\n\n${r.name}${r.from ? `, ${r.from},` : ""} ${RES[r.kind].does}${r.kind === "priestess" ? ` (for ${r.god})` : ""}.${r.partner ? ` ${r.female ? "Her husband" : "His wife"} ${r.partner.name} ${RES[r.partner.kind].does}.` : ""}${ill ? `\n\n${ill}` : ""}${ask}`, opts);
   }
 
   /** (Milestone 4) Your trader's routes: open one to a citadel or village you've been to, or close one. */

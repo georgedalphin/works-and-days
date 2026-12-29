@@ -50,7 +50,7 @@ async def main():
         print("ledger head:", led.split("\n\n")[1][:200] if "\n\n" in led else led[:200])
         await pg.evaluate(f"{U}.closeTalk()")
         # a spouse's kin
-        await pg.evaluate(f"(()=>{{ (G.data.friends??=[]).push({{id:'sp1',name:'Melantho',female:true,age:'adult',{LOOK},from:'village',trade:'weaver',title:'your wife',role:'spouse',since:1}}); window.HAMLET_KIN=true; G.data.placed.push({{id:'Hut',where:'farm',x:6,y:22}}); }})()")
+        await pg.evaluate(f"(()=>{{ (G.data.friends??=[]).push({{id:'sp1',name:'Melantho',female:true,age:'adult',{LOOK},from:'village',trade:'weaver',title:'your wife',role:'spouse',since:1}}); window.HAMLET_KIN=true; G.data.renown=0; G.data.placed.push({{id:'Hut',where:'farm',x:6,y:22}}); }})()")
         kn = await pg.evaluate("G.sleep(false,false).notes.filter(n=>/Family/.test(n))"); print("kin:", kn)
         if not kn: bad.append("no kin came")
         await pg.evaluate("window.HAMLET_KIN=false")

@@ -111,7 +111,7 @@ export function childDawn(g: GameState, atHome: boolean): string[] {
     } else {
       const aion = !!(g as unknown as { slightCap?: unknown }).slightCap; // (a month at home by the sundial: you're there to tend them)
       const sk = k.sick, tended = aion || sk.tended === today - 1 || sk.tended === today;
-      if (Math.random() < (tended ? MEND.tended : MEND.left)) { notes.push(`${kidName(k)} is well again: the ${sk.what.replace(/^a |^the /, "")} has passed.`); k.sick = undefined; continue; }
+      if (!(globalThis as { KID_WORSE?: boolean }).KID_WORSE && Math.random() < (tended ? MEND.tended : MEND.left)) { notes.push(`${kidName(k)} is well again: the ${sk.what.replace(/^a |^the /, "")} has passed.`); k.sick = undefined; continue; }
       if (Math.random() < (tended ? WORSEN.tended : WORSEN.left) || (globalThis as { KID_WORSE?: boolean }).KID_WORSE) {
         sk.sev++;
         if (sk.sev >= 5 || (sk.sev >= 4 && !tended)) {
