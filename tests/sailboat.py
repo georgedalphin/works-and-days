@@ -78,6 +78,12 @@ async def main():
         dx, dy = await run("d", 2)
         print(f"ship open sea: open={await pg.evaluate(f'{Wd}.seaOpen')} {dx/2:.0f} px/s east, drift {dy/2:.1f}")
         shipv = dx / 2
+        await pg.wait_for_timeout(4000)  # (the way falls off)
+        rat = []
+        for i in range(4):
+            rat.append(await pg.evaluate(f"(()=>{{const s={Wd}, v=s.player.body.velocity, c=s.seaCurrent(); return Math.round(Math.hypot(v.x,v.y)/Math.hypot(c[0],c[1])*100)/100; }})()")); await pg.wait_for_timeout(700)
+        print("ship drift at rest / a rowing boat's current:", rat)
+        if not all(0.4 < r < 0.6 for r in rat): bad.append("ship drift not about half")
         await pg.evaluate(f"(()=>{{const s={Wd}; s.cameras.main.setZoom(4);}})()"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=SHOT + "sailboat_sea.png")
         await pg.evaluate(f"(()=>{{const s={Wd}; s.cameras.main.setZoom(3);}})()")
@@ -93,14 +99,14 @@ async def main():
         await pg.wait_for_timeout(800)
         dx, dy = await run("d", 3)
         print(f"rowboat open sea: {dx/3:.0f} px/s east, {dy/3:.1f} sideways (ship {shipv:.0f})", "|", await pg.evaluate("window._log.join(' / ')"))
-        if shipv < 1.5 * abs(dx/3): bad.append("ship not much faster")
+        if shipv < 1.3 * abs(dx/3): bad.append("ship not much faster")  # (the current can run with the rowing boat)
         drift = []
         for i in range(3):
             a = await pg.evaluate(f"[{Wd}.player.x,{Wd}.player.y]"); await pg.wait_for_timeout(1500); c = await pg.evaluate(f"[{Wd}.player.x,{Wd}.player.y]")
             drift.append(round(math.hypot(c[0]-a[0], c[1]-a[1]) / 1.5, 1))
         print("drift at rest, px/s:", drift)
         if max(drift) < 5: bad.append("no current")
-        st = await pg.evaluate(f"(()=>{{const s={Wd}; const a=s.steadiness(); G.data.ex=G.data.ex||{{lv:{{}},pts:{{}},day:{{}},capSaid:{{}}}}; G.data.ex.lv.seafaring=3; G.data.aretai.Aiolos=5; G.data.aretai.Metis=5; const b=s.steadiness(); return [a,b, G.ex('seafaring')]; }})()")
+        st = await pg.evaluate(f"(()=>{{const s={Wd}; const a=s.steadiness(); G.data.ex=G.data.ex||{{lv:{{}},pts:{{}},day:{{}},capSaid:{{}}}}; G.data.ex.lv.seafaring=3; G.data.aretai.Metis=5; const b=s.steadiness(); return [a,b, G.ex('seafaring')]; }})()")
         print("steadiness plain / seafaring 3 + Metis 5:", st)
         if not st[1] < st[0]: bad.append("skill doesn't steady")
         drift2 = []

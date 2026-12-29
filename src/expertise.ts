@@ -54,6 +54,7 @@ export const EXPERTISES: ExpDef[] = [
   E("mercantile", "Mercantile", "Metis", "Better prices, buying and selling.", "trading"),
   E("ambush", "Ambush", "Metis", "A blow at something that hasn't seen you strikes truer and harder.", "striking the unaware"),
   E("sleight", "Sleight of Hand", "Metis", "Lifting a purse or a ware unseen comes easier.", "stealing"),
+  E("seafaring", "Seafaring", "Metis", "Reading the sea: the currents pull your boat about less, and a sail runs faster for you.", "rowing and sailing on the open sea"),
   E("locks", "Lockcraft", "Metis", "Bolts lift and strongboxes open quietly for you.", "breaking in"),
   // Gnosis
   E("herbalism", "Herbalism", "Gnosis", "Studying plants; brewing remedies at the mortar.", "studying plants and brewing"),
@@ -72,7 +73,6 @@ export const EXPERTISES: ExpDef[] = [
   E("divination", "Divination", "Ourania", "Scrying, reading signs and omens, gazing into sacred places.", "scrying and studying signs"),
   E("soulsense", "Soul Sense", "Pneuma", "Facing the dead and the night-walkers; speaking with shades.", "meeting the dead"),
   // Aiolos
-  E("seafaring", "Seafaring", "Aiolos", "Reading the sea: the currents pull your boat about less, and a sail runs faster for you.", "rowing and sailing on the open sea"),
   E("sprint", "Sprint", "Aiolos", "Dashing is faster and cheaper; races.", "dashing"),
   E("throw", "Throw", "Ourania", "Spears and javelins fly truer.", "throwing spears and javelins"),
   E("dance", "Dance", "Aiolos", "Revels, carouses and festival dances.", "dancing"),

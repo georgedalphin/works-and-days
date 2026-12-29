@@ -1442,6 +1442,8 @@ const stadionCost = () => th("endurance") || G.blessed("nymph_oread") ? 0 : Math
 let stadionTold = false;
 /** (Dec 29, George) The open sea's currents: how hard they pull a rowing boat, at most (px/s, before anything steadies it). */
 const CURRENT_PULL = 22;
+/** How much of the current tells on a ship under sail, against a rowing boat. */
+const SHIP_CURRENT = 0.5;
 let currentTold = false;
 const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
 /** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
@@ -7043,10 +7045,13 @@ abstract class PlayScene extends Phaser.Scene {
     const k = 1 - Math.exp(-dt * (open ? 1.1 : 1.6)), v = this.sailV;
     v[0] += (dx * top - v[0]) * k; v[1] += (dy * top - v[1]) * k;
     if (Math.abs(v[0]) < 0.5 && !dx) v[0] = 0; if (Math.abs(v[1]) < 0.5 && !dy) v[1] = 0;
+    // (Dec 29, George) The currents tell on a ship too, about half as much as on a rowing boat.
+    let cx = 0, cy = 0; if (open) [cx, cy] = this.seaCurrent().map((c) => c * SHIP_CURRENT) as [number, number];
     const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(Math.max(0, Math.min(WW * TILE - 1, x)), Math.max(0, Math.min(WH * TILE - 1, y)))?.index) > 0;
-    if (v[0] && !wetAt(this.player.x + Math.sign(v[0]) * 8, this.player.y + 4)) v[0] = 0;
-    if (v[1] && !wetAt(this.player.x, this.player.y + 4 + Math.sign(v[1]) * 8)) v[1] = 0;
-    this.player.setVelocity(v[0], v[1]);
+    let vx = v[0] + cx, vy = v[1] + cy;
+    if (vx && !wetAt(this.player.x + Math.sign(vx) * 8, this.player.y + 4)) { vx = 0; v[0] = 0; }
+    if (vy && !wetAt(this.player.x, this.player.y + 4 + Math.sign(vy) * 8)) { vy = 0; v[1] = 0; }
+    this.player.setVelocity(vx, vy);
     if (open) this.seaPractice(dt);
     if (dx || dy) { if (Math.abs(dx) > Math.abs(dy)) this.facing = dx < 0 ? 1 : 2; else this.facing = dy < 0 ? 3 : 0; }
     if (this.facing === 1) this.shipAhead = -1; else if (this.facing === 2) this.shipAhead = 1;
@@ -7080,7 +7085,7 @@ abstract class PlayScene extends Phaser.Scene {
     // (Dec 29, George) Out on the open sea the currents take hold of a little boat, rowing or not.
     if (this.openSea(dt)) {
       const [cx, cy] = this.seaCurrent(); vx += cx; vy += cy; this.seaPractice(dt);
-      if (!currentTold) { currentTold = true; G.say("Out here the sea runs in currents, and they pull the little boat about. (Seafaring, Metis and Poseidon's favor steady it; a ship under sail rides over them.)"); }
+      if (!currentTold) { currentTold = true; G.say("Out here the sea runs in currents, and they pull the little boat about. (Seafaring, Metis and Poseidon's favor steady it; a ship under sail feels them about half as much.)"); }
     }
     // (Dec 27) Past the map's edge there is no tile: judge by the edge tile itself, or the look ahead stops the boat a
     // pixel short of the line that takes you on, and only a lucky surge ever got you across.
