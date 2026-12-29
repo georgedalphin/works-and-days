@@ -544,6 +544,8 @@ export interface UniqueLayout {
   treasuries: [string, [number, number]][];
   /** (Dec 29) Pictures set on the ground, and people standing about. */
   deco?: Deco[]; figs?: Fig[];
+  /** (Dec 29) Where people walk about, n of them within spread tiles of p (Knossos). */
+  folk?: { p: [number, number]; n: number; spread: [number, number] }[];
 }
 
 /** (Dec 29) A picture set on a sanctuary's ground: its key, where its foot stands (site tiles), and how it sits. */
@@ -560,7 +562,7 @@ export interface Deco {
   anim?: { frames: number; ms: number };
 }
 /** (Dec 29) Someone who stands in a sanctuary: a priest, a pilgrim, the Sibyl. */
-export interface Fig { p: [number, number]; id: string; female: boolean; tunic: string; veil?: string; old?: boolean; dy?: number }
+export interface Fig { p: [number, number]; id: string; female: boolean; tunic: string; veil?: string; old?: boolean; dy?: number; minoan?: boolean }
 
 /** Delphi's size, in screens a side (Dec 29: three by three, like a citadel; it was two by two). */
 export const DELPHI_SIZE = 3;
@@ -836,25 +838,28 @@ export function knossosLayout3(T: Tiles): UniqueLayout {
   for (const [x, y] of [[53, 40], [66, 40], [53, 49], [66, 49]] as [number, number][]) deco.push({ key: "kn_labrys", p: [x, y], dy: 8, block: [14, 6] });
   figs.push({ p: [57, 43], id: "ariadne", female: true, tunic: "#c0392b" }, { p: [63, 47], id: "kncourtier2", female: true, tunic: "#e8c040", veil: "#3a5a8a" }, { p: [61, 41], id: "kncourtier3", female: false, tunic: "#3a5a8a" });
 
-  // ---- W: the West Court, the storerooms, the grain pits
-  fill(21, 32, 39, 56, { o: -1, g: T.FLAGS });
-  way([[22, 44], [41, 44]], GY, 2); way([[30, 33], [30, 56]], GY, 2); // raised walkways of gypsum across the court
-  for (const y of [36, 47]) deco.push({ key: "kn_kouloura", p: [25, y], dy: 8, block: [52, 26] }, { key: "kn_kouloura", p: [35, y], dy: 8, block: [52, 26] });
-  room(3, 32, 19, 57, KW, GY, [[19, 44], [19, 45]]);
-  for (let y = 33; y <= 56; y++) set(17, y, { o: -1, g: GY }); for (let y = 33; y <= 56; y++) set(18, y, { o: -1, g: GY }); // the corridor in front of the magazines
-  for (let k = 0; k < 8; k++) { const y0 = 33 + k * 3; if (y0 + 1 > 56) break; for (let x = 4; x <= 16; x++) set(x, y0 + 2, { o: KW }); set(16, y0 + 2, { o: KW }); for (let x = 4; x <= 15; x += 3) pithoi.push([x, y0 + 1]); }
-  for (let y = 33; y <= 56; y++) if (get(16, y)?.o !== KW) set(16, y, { o: -1, g: GY });
-  way([[0, 44], [3, 44]]);
-  for (const [x, y] of [[23, 30], [37, 30], [22, 58], [38, 58]] as [number, number][]) set(x, y, { o: CYP });
-  figs.push({ p: [27, 41], id: "knsteward", female: false, tunic: "#e8dcc4" });
+  // ---- W: the West Court in front of the palace, the storerooms just inside its west wall, the grain pits in the court
+  fill(2, 32, 20, 56, { o: -1, g: T.FLAGS });
+  way([[0, 44], [22, 44]], GY, 2); way([[11, 33], [11, 56]], GY, 2); // raised walkways of gypsum across the court
+  for (const [x, y] of [[6, 37], [16, 37], [6, 50], [16, 50]] as [number, number][]) deco.push({ key: "kn_kouloura", p: [x, y], dy: 8, block: [52, 26] });
+  room(22, 32, 39, 57, KW, GY, [[22, 44], [22, 45], [39, 44], [39, 45]]); // the magazines' block: in from the court, through to the palace
+  for (const y of [35, 38, 41, 42, 43, 46, 49, 52, 55]) for (let x = 23; x <= 36; x++) set(x, y, { o: KW }); // long narrow storerooms opening on the corridor
+  for (const y of [44, 45]) for (let x = 23; x <= 38; x++) set(x, y, { o: -1, g: GY }); // the passage through
+  for (const y0 of [33, 36, 39, 47, 50, 53, 56]) for (let x = 24; x <= 33; x += 3) pithoi.push([x, y0]);
+  way([[40, 44], [42, 44]], GY, 2);
+  for (const [x, y] of [[3, 30], [19, 30], [3, 58], [19, 58]] as [number, number][]) set(x, y, { o: CYP });
+  figs.push({ p: [9, 41], id: "knsteward", female: false, tunic: "#e8dcc4" }, { p: [37, 50], id: "knstorer", female: false, tunic: "#a8382a" });
 
-  // ---- NW: the theatral steps and the dancing floor
-  deco.push({ key: "kn_steps", p: [20, 9], dx: -8, dy: 8, block: [176, 56] }); // (blocked: seats to look down from, from the floor)
-  deco.push({ key: "kn_dance", p: [20, 19], dx: -8, dy: 16, depth: 0.5 });
-  for (let y = 12; y <= 26; y++) for (let x = 9; x <= 31; x++) if (Math.hypot((x + 0.5 - 20) / 11, (y + 0.5 - 19) / 8) < 1) set(x, y, { o: -1, g: T.LIMESTONE });
-  figs.push({ p: [15, 18], id: "kndancer1", female: true, tunic: "#e8c040" }, { p: [25, 18], id: "kndancer2", female: false, tunic: "#3a5a8a" }, { p: [20, 22], id: "kndancer3", female: true, tunic: "#a8382a" }, { p: [20, 15], id: "kndancer4", female: false, tunic: "#e8dcc4" });
-  way([[20, 27], [20, 28], [40, 28], [59, 28]]);
-  for (const [x, y] of [[4, 6], [36, 6], [4, 26], [36, 26], [8, 3], [32, 3]] as [number, number][]) set(x, y, { o: CYP });
+  // ---- NW: the theatral area, up against the palace's corner; the Royal Road running west from it; the dancing floor beside the road
+  fill(26, 13, 38, 27, { o: -1, g: T.FLAGS });
+  deco.push({ key: "kn_steps", p: [32, 13], dx: -8, dy: 8, block: [176, 40] }); // (seats to watch from)
+  way([[26, 22], [0, 22]], T.FLAGS, 2); // the Royal Road, paved
+  deco.push({ key: "kn_dance", p: [12, 12], dx: -8, dy: 16, depth: 0.5 });
+  for (let y = 5; y <= 19; y++) for (let x = 1; x <= 23; x++) if (Math.hypot((x + 0.5 - 12) / 11, (y + 0.5 - 12) / 8) < 1) set(x, y, { o: -1, g: T.LIMESTONE });
+  way([[12, 18], [12, 22]]);
+  figs.push({ p: [7, 11], id: "kndancer1", female: true, tunic: "#e8c040" }, { p: [17, 11], id: "kndancer2", female: false, tunic: "#3a5a8a" }, { p: [12, 15], id: "kndancer3", female: true, tunic: "#a8382a" }, { p: [12, 8], id: "kndancer4", female: false, tunic: "#e8dcc4" });
+  way([[33, 27], [33, 28], [59, 28]]);
+  for (const [x, y] of [[2, 26], [22, 26], [2, 3], [22, 3], [24, 10], [24, 16]] as [number, number][]) set(x, y, { o: CYP });
 
   // ---- N: the town
   way([[59, 0], [59, 30]], T.PATH, 2); way([[42, 14], [78, 14]]); way([[42, 22], [78, 22]]);
@@ -874,12 +879,12 @@ export function knossosLayout3(T: Tiles): UniqueLayout {
   scatter(80, 0, 119, 29, T.OLIVE, 0.03);
 
   // ---- E: the bull court
-  for (let x = 86; x <= 114; x++) for (const y of [34, 54]) set(x, y, { o: FENCE, g: T.DIRT });
-  for (let y = 34; y <= 54; y++) for (const x of [86, 114]) set(x, y, { o: FENCE, g: T.DIRT });
-  fill(87, 35, 113, 53, { o: -1, g: T.DIRT });
-  for (const y of [44, 45]) set(86, y, { o: -1, g: T.PATH });
-  deco.push({ key: "kn_steps", p: [100, 32], dx: -8, dy: 8, block: [176, 40] });
-  way([[78, 44], [86, 44]]); way([[115, 44], [119, 44]]);
+  for (let x = 86; x <= 110; x++) for (const y of [34, 54]) set(x, y, { o: FENCE, g: T.DIRT });
+  for (let y = 34; y <= 54; y++) for (const x of [86, 110]) set(x, y, { o: FENCE, g: T.DIRT });
+  fill(87, 35, 109, 53, { o: -1, g: T.DIRT });
+  for (const y of [44, 45]) { set(86, y, { o: -1, g: T.PATH }); set(110, y, { o: -1, g: T.PATH }); }
+  deco.push({ key: "kn_steps", p: [98, 32], dx: -8, dy: 8, block: [176, 40] });
+  way([[78, 44], [86, 44]]); way([[110, 44], [119, 44]]); // (on east, over the Kairatos)
   figs.push({ p: [90, 37], id: "knleaper1", female: true, tunic: "#e8c040" }, { p: [93, 37], id: "knleaper2", female: false, tunic: "#e8dcc4" }, { p: [108, 50], id: "knherd", female: false, tunic: "#8a6a44" });
 
   // ---- SW: olives, and the snake goddess' shrine
@@ -887,28 +892,48 @@ export function knossosLayout3(T: Tiles): UniqueLayout {
   deco.push({ key: "kn_shrine", p: [20, 72], dy: 8, block: [40, 14] });
   for (let y = 66; y <= 76; y++) for (let x = 13; x <= 27; x++) if (get(x, y)?.o === T.OLIVE) set(x, y, { o: -1 });
   way([[20, 73], [20, 80], [40, 80], [58, 80]]);
-  figs.push({ p: [23, 74], id: "knpriestess", female: true, tunic: "#e8c040", veil: "#a8382a" });
+  figs.push({ p: [23, 74], id: "knpriestess", female: true, tunic: "#e8c040", veil: "#a8382a" }, { p: [33, 83], id: "knherdsman", female: false, tunic: "#8a6a44" });
+  for (let y = 79; y <= 88; y++) for (let x = 12; x <= 36; x++) if (get(x, y)?.o === T.OLIVE && r() < 0.6) set(x, y, { o: -1 }); // (grazing, among the olives)
 
   // ---- S: the road south, the stream and its bridge, the travellers' house
   way([[59, 59], [59, 89]], T.PATH, 2);
-  for (let x = 40; x < 80; x++) { const y = 76 + Math.round(Math.sin(x / 7) * 1.5); for (const dy of [0, 1]) set(x, y + dy, { o: -1, g: SHALLOW }); }
-  for (let y = 73; y <= 79; y++) for (const x of [58, 59, 60, 61]) if (get(x, y)?.g === SHALLOW) set(x, y, { o: -1, g: T.PLANK ?? T.FLAGS });
   house(66, 63, 9, 5); way([[61, 66], [70, 66], [70, 68]]);
   figs.push({ p: [63, 70], id: "kntraveller", female: false, tunic: "#7a6a4a" });
   scatter(40, 60, 79, 89, T.OLIVE, 0.04);
 
   // ---- SE: the Labyrinth's gate in the hill
-  for (let y = 60; y <= 74; y++) for (let x = 84; x <= 118; x++) { const d = Math.hypot((x - 101) / 18, (y - 66) / 9); if (d < 1) set(x, y, { o: T.CLIFF ?? T.BOULDER, g: T.LIMESTONE }); }
+  for (let y = 60; y <= 74; y++) for (let x = 84; x <= 118; x++) { const d = Math.hypot((x - 101) / 13.5, (y - 66) / 9); if (d < 1) set(x, y, { o: T.CLIFF ?? T.BOULDER, g: T.LIMESTONE }); }
   deco.push({ key: "kn_hill", p: [101, 75], dx: -8, dy: 8, depth: 2 }, { key: "kn_labgate", p: [101, 75], dx: -8, dy: 8, block: [140, 30] });
   way([[101, 77], [101, 82], [62, 82]]);
   figs.push({ p: [96, 77], id: "knguard1", female: false, tunic: "#a8382a" }, { p: [106, 77], id: "knguard2", female: false, tunic: "#a8382a" });
   scatter(80, 76, 119, 89, T.OLIVE, 0.03); scatter(80, 76, 119, 89, T.STONE, 0.02);
 
+  // ---- the rivers (Dec 29, George: the land as a whole): the Kairatos down the east side in its ravine, the Vlychia
+  // across the south to meet it; a footbridge wherever a road or path crosses.
+  const wet = (x: number, y: number) => { const c = get(x, y); if (!c) return; if (c.g === T.PATH || c.g === T.FLAGS || c.g === GY) set(x, y, { o: -1, g: T.PLANK ?? T.FLAGS }); else set(x, y, { o: -1, g: SHALLOW }); };
+  for (let y = 0; y < H; y++) { const x = 115 + Math.round(Math.sin(y / 9) * 1.2); wet(x, y); wet(x + 1, y); }
+  for (let x = 0; x <= 116; x++) { const y = x < 78 ? 76 + Math.round(Math.sin(x / 7) * 1.5) : Math.min(86, 76 + Math.round((x - 78) * 1.25)) + (x > 88 ? Math.round(Math.sin(x / 6)) : 0); wet(x, y); wet(x, y + 1); }
+  for (let y = 0; y < H; y++) for (const x of [113, 118]) if (get(x, y)?.o === -1 && get(x, y)?.g !== T.PATH && r() < 0.25) set(x, y, { o: T.PLANE ?? T.TREE }); // planes along the Kairatos
+
+  // ---- the people of Knossos, about their day (walking: Minoans, dressed as Cretans dress)
+  const folk: { p: [number, number]; n: number; spread: [number, number] }[] = [
+    { p: [59, 44], n: 6, spread: [6, 4] }, { p: [47, 52], n: 1, spread: [2, 2] }, { p: [72, 52], n: 1, spread: [2, 2] }, // the court, the wings
+    { p: [60, 11], n: 6, spread: [14, 2] }, { p: [60, 21], n: 4, spread: [14, 1] }, // the town's lanes
+    { p: [11, 44], n: 3, spread: [6, 8] }, { p: [37, 50], n: 1, spread: [0, 5] }, // the West Court, the storerooms' corridor
+    { p: [32, 22], n: 3, spread: [5, 3] }, { p: [10, 23], n: 2, spread: [8, 0] }, // the theatral area, the Royal Road
+    { p: [98, 39], n: 3, spread: [8, 2] }, { p: [100, 20], n: 2, spread: [6, 2] }, // the bull court's watchers, the workshop yard
+    { p: [59, 68], n: 2, spread: [0, 6] }, { p: [16, 83], n: 3, spread: [12, 4] }, { p: [70, 82], n: 2, spread: [10, 0] }, // the road, the olive groves, the gate road
+  ];
+  for (const f of figs) if (f.id !== "daedalus" && f.id !== "icarus") f.minoan = true;
+  // Hearth smoke from the town's roofs; jars and sacks at doors.
+  for (const [x, y] of [[46, 3], [54, 2], [66, 3], [74, 2], [46, 16], [53, 16], [74, 16], [67, 24]] as [number, number][]) deco.push({ key: "smoke", p: [x, y] });
+  for (const [k, x, y] of [["v_amphorae", 45, 8], ["v_sacks", 54, 8], ["v_amphorae", 66, 8], ["kn_pithos", 74, 8], ["v_sacks", 47, 21], ["kn_pithos", 67, 21], ["v_amphorae", 74, 21]] as [string, number, number][]) deco.push({ key: k, p: [x, y], dy: 8, block: [14, 6] });
+
   // Flowers and tufts on the open ground.
   scatter(0, 0, W - 1, H - 1, T.FLOWERS, 0.008);
   if (T.TUFT !== undefined) scatter(0, 0, W - 1, H - 1, T.TUFT, 0.03);
-  return { cells, pithoi, treasuries: [], deco, figs,
-    at: { throne: [47, 42], minos: [47, 42], ariadne: [57, 44], stair: [101, 76], gate: [101, 76], court: [59, 44], dance: [20, 24], daedalus: [103, 14], cow: [92, 19], shrine: [20, 73], bulls: [100, 44], horns: [60, 31] } };
+  return { cells, pithoi, treasuries: [], deco, figs, folk,
+    at: { throne: [47, 42], minos: [47, 42], ariadne: [57, 44], stair: [101, 76], gate: [101, 76], court: [59, 44], dance: [12, 18], daedalus: [103, 14], cow: [92, 19], shrine: [20, 73], bulls: [98, 44], herd: [24, 84], horns: [60, 31] } };
 }
 
 /**

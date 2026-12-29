@@ -18,6 +18,8 @@ export interface Friend {
   role: "follow" | "home" | "spouse";
   /** For followers: with you now (true), or resting at your farm. */
   with?: boolean;
+  /** (Dec 29) Sitting in your boat with you (two can, people or your hound). */
+  inBoat?: boolean;
   chore?: Chore;
   since: number;
   /** People of the road follow you only a while: the day they'll go back to the road (gone if they settle with you). */

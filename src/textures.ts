@@ -3166,7 +3166,8 @@ export interface FigureExtras { beard?: boolean; long?: boolean; veil?: string;
   /** What they wear (gear.ts): drawn over the figure. */ gear?: Worn;
   /** A crown of leaves (Wreaths and Crowns): its colors, leaf first, then any flowers. */ crown?: string[];
   /** Clothes dyed at the dye vat: item id → color. */ dyed?: Record<string, string>;
-  /** The build of their age (Life Stage): an adult's broad shoulders; a youth a head shorter in the body; a child shorter still; an elder grey and stooped. Unset: the plain figure. */ stage?: StageLook }
+  /** The build of their age (Life Stage): an adult's broad shoulders; a youth a head shorter in the body; a child shorter still; an elder grey and stooped. Unset: the plain figure. */ stage?: StageLook;
+  /** (Dec 29) Dressed as the Cretans dress: a man bare-chested in a short kilt, a gold belt pulled tight at a narrow waist, long locks; a woman in a tiered, flounced skirt and a short-sleeved bodice, a gold fillet in her curls. */ minoan?: "m" | "f" }
 /** Any walking person: the player, villagers, the folk of the wild huts. Same 28 frames as the player. */
 /**
  * How people's eyes are drawn (Dec 17, George to choose): 0 the old two dark pixels side by side under the hair; 1 two
@@ -3233,11 +3234,25 @@ export function makeFigureTexture(scene: Phaser.Scene, key: string, look: { tuni
         if (ak === "armor" && a2 !== "#b0412f" && !side) p(f === 3 ? 6 : 9, 6, 1, 3, a2); // the jerkin's lacing
       }
       p(5, 9, 6, 1, gArmor?.look.kind === "bronze" ? gArmor.look.col2! : belt);
+      if (ex.minoan) { // (Dec 29) the Cretan dress, over the plain body
+        const clr = (x: number, y: number, w: number, h: number) => c.clearRect(o + (mir ? 16 - x - w : x), y, w, h);
+        clr(5, 6, 6, 7);
+        if (ex.minoan === "m") {
+          p(5, 6, 6, 3, look.skin); p(6, 9, 4, 1, "#e8c040"); // bare chest, broad above a narrow gold-belted waist
+          p(5, 10, 6, 3, look.tunic); if (!side && f !== 3) p(7, 10, 2, 3, "#f0e8d8"); else if (side) p(8, 10, 2, 2, "#f0e8d8"); // the kilt and its front flap
+          p(5, 12, 6, 1, "rgba(0,0,0,0.2)");
+        } else {
+          p(5, 6, 6, 3, look.tunic); if (!side && f !== 3) p(7, 6, 2, 2, look.skin); p(6, 9, 4, 1, "#e8c040"); // the bodice, open at the throat; the belt
+          const fl = ["#f0e8d8", look.tunic, "#3a5a8a", look.tunic];
+          for (let k = 0; k < 4; k++) { const w = 6 + Math.min(2, k), x = 8 - Math.ceil(w / 2); p(x, 10 + k, w, 1, fl[k]); } // the flounces, widening down
+        }
+      }
       p(6, 1, 4, 5, look.skin); p(6, 1, 4, EYE_STYLE === 2 && f !== 3 ? 1 : 2, look.hair);
       if (EYE_STYLE === 2 && side) p(6, 2, 2, 1, look.hair); // in profile, the hair falls behind; the forehead's bare
       if (f === 3) p(6, 1, 4, 4, look.hair);
       if (ex.long) { if (f === 3) p(5, 1, 6, 6, look.hair); else if (side) p(5, 1, 1, 6, look.hair); else { p(5, 2, 1, 5, look.hair); p(10, 2, 1, 5, look.hair); } }
       if (ex.beard && f !== 3) { if (side) p(8, 5, 2, 1, look.hair); else p(6, 5, 4, 1, look.hair); }
+      if (ex.minoan) { p(8, 0, 1, 1, look.hair); if (f !== 3 && !side) { p(5, 2, 1, 6, look.hair); p(10, 2, 1, 6, look.hair); } else if (side) p(5, 1, 1, 7, look.hair); else p(5, 1, 6, 7, look.hair); if (ex.minoan === "f") p(6, 1, 4, 1, "#e8c040"); } // long locks to the waist, a lock on the crown; her gold fillet
       if (ex.veil) { if (f === 3) p(5, 0, 6, 7, ex.veil); else if (side) { p(5, 0, 5, 2, ex.veil); p(5, 2, 1, 6, ex.veil); } else { p(5, 0, 6, 2, ex.veil); p(5, 2, 1, 6, ex.veil); p(10, 2, 1, 6, ex.veil); } }
       // Eyes, which wander when looking around.
       const ES = EYE_STYLE, ey = ES === 3 ? 4 : 3, eh = ES === 5 ? 2 : 1, lip = "#a0604e";

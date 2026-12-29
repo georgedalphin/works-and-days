@@ -130,15 +130,15 @@ export function makeKnossosTextures(scene: Phaser.Scene) {
     px(c, 58, 10, 28, 4, "#e8dcc0"); px(c, 58, 2, 5, 8, "#e8dcc0"); px(c, 81, 2, 5, 8, "#e8dcc0"); px(c, 63, 8, 18, 2, "#e8dcc0"); // horns of consecration above
   });
   // The hill the Labyrinth is cut into: a long rocky mound, scrub and thyme on it, outcrops of grey stone.
-  canvasTex(scene, "kn_hill", 576, 256, (c) => {
+  canvasTex(scene, "kn_hill", 448, 256, (c) => {
     const r = rnd(0x4111);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 576; x += 2) {
-      const d = Math.hypot((x - 288) / 288, (y - 128) / 128) + Math.sin(x / 23) * 0.03 + Math.sin(y / 11 + x / 40) * 0.02;
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 448; x += 2) {
+      const d = Math.hypot((x - 224) / 224, (y - 128) / 128) + Math.sin(x / 23) * 0.03 + Math.sin(y / 11 + x / 40) * 0.02;
       if (d >= 1) continue;
-      const shade = y < 128 - 70 * Math.sqrt(Math.max(0, 1 - ((x - 288) / 288) ** 2)) + 14 ? "#b8ac8a" : d > 0.92 ? "#8e8266" : y > 200 ? "#9a8e70" : "#a89c7c";
+      const shade = y < 128 - 70 * Math.sqrt(Math.max(0, 1 - ((x - 224) / 224) ** 2)) + 14 ? "#b8ac8a" : d > 0.92 ? "#8e8266" : y > 200 ? "#9a8e70" : "#a89c7c";
       px(c, x, y, 2, 1, shade);
     }
-    for (let k = 0; k < 140; k++) { const x = 20 + Math.floor(r() * 536), y = 10 + Math.floor(r() * 236); if (Math.hypot((x - 288) / 280, (y - 128) / 122) >= 1) continue; const n = r(); if (n < 0.45) { px(c, x, y, 6, 4, "#7a8a48"); px(c, x + 1, y - 1, 4, 1, "#8a9a54"); } else if (n < 0.75) { px(c, x, y, 8, 5, "#8a8474"); px(c, x, y, 8, 1, "#a8a292"); px(c, x, y + 5, 8, 1, "#5e5a50"); } else px(c, x, y, 3, 2, "#c8a0c8"); } // scrub, stones, thyme in flower
+    for (let k = 0; k < 110; k++) { const x = 16 + Math.floor(r() * 416), y = 10 + Math.floor(r() * 236); if (Math.hypot((x - 224) / 216, (y - 128) / 122) >= 1) continue; const n = r(); if (n < 0.45) { px(c, x, y, 6, 4, "#7a8a48"); px(c, x + 1, y - 1, 4, 1, "#8a9a54"); } else if (n < 0.75) { px(c, x, y, 8, 5, "#8a8474"); px(c, x, y, 8, 1, "#a8a292"); px(c, x, y + 5, 8, 1, "#5e5a50"); } else px(c, x, y, 3, 2, "#c8a0c8"); } // scrub, stones, thyme in flower
   });
   // ---------------------------------------------------------------- the Labyrinth's own
   canvasTex(scene, "lab_torch", 10, 16, (c) => { px(c, 3, 6, 4, 2, "#5a4a3a"); px(c, 4, 8, 2, 6, "#4a3a2a"); px(c, 3, 2, 4, 4, "#2a2018"); px(c, 4, 1, 2, 1, "#3a3026"); }); // a cold torch in its bracket

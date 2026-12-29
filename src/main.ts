@@ -17,7 +17,7 @@ import { realm, edgeOpen, hisCell, crowdCell, asphodels, dirWord, TERRAIN_NAME, 
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, GRANARY_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
-import { setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
+import { type FigureExtras, setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { makeDelphiTextures } from "./delphiArt";
 import { makeKnossosTextures } from "./knossosArt";
 import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout3, KNOSSOS_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
@@ -1518,6 +1518,8 @@ const DELPHI_PARTS = [
 /** (Dec 29, George) People, not beasts: a death among them, seen, moves you a quarter of the way to a Pathos. */
 const HUMAN_KINDS = new Set(["brigand", "hoplite"]);
 const HUMAN_DEATH_PATHOS = 0.25;
+/** (Dec 29, George) How many can sit in your boat with you: companions, or your hound. */
+const BOAT_SEATS = 2;
 /** (Dec 29) Seconds a mauled traveller can lie untended before the wounds decide it (half die of them). */
 const MAUL_BLEED = 75;
 /** (Dec 29) The nine screens of Knossos, by row (north to south) and column (west to east). */
@@ -1526,6 +1528,21 @@ const KNOSSOS_PARTS = [
   ["the West Court and the storerooms", "the palace of Minos and its central court", "the bull court"],
   ["the olive groves and the snake goddess' shrine", "the road south and the bridge", "the gate of the Labyrinth"],
 ];
+/** (Dec 29) Ariadne and Daedalus, as people to court: what they love, what they talk of, what they say when they come. */
+interface KnLover { id: string; name: string; female: boolean; trade: string; title: string; look: { tunic: string; hair: string; skin: string }; extras: FigureExtras; loves: string[]; loved: string; talk: string[]; cant: string; goes: string }
+const KN_COME_REL = 7;
+const KN_LOVERS: Record<"ariadne" | "daedalus", KnLover> = {
+  ariadne: { id: "kn_ariadne", name: "Ariadne", female: true, trade: "princess", title: "a daughter of Minos", look: { tunic: "#c0392b", hair: "#1a1410", skin: "#ecd2b4" }, extras: { minoan: "f", long: true },
+    loves: ["Wine", "Garland", "Amber", "Honey", "Clew", "Pearl"], loved: "Her face lights up, and she turns it over and over in her hands. \"For me? You remember things about people.\"",
+    talk: ["She tells you about dancing on the floor Daedalus made her, and how her feet learned the labyrinth before her head did.", "She talks about her brother below, and stops, and talks about the sea instead.", "She asks you about the mainland, and listens to everything as if it were a story.", "She says her father keeps her like a jar in the storerooms: precious, sealed, counted."],
+    cant: "\"Leave? With my brother still down there in the dark, and my father counting the days to the next tribute?\" She shakes her head. \"Not yet. Not while it's alive. Or not until I'm surer of you than that.\"",
+    goes: "Ariadne ties up her hair, takes nothing but her thread, and walks out of her father's house beside you without looking back." },
+  daedalus: { id: "kn_daedalus", name: "Daedalus", female: false, trade: "craftsman", title: "the Athenian craftsman", look: { tunic: "#6a5a48", hair: "#d0ccc4", skin: "#b07850" }, extras: { beard: true },
+    loves: ["Wine", "Wax", "Feather", "Copper"], loved: "He holds it up to the light and grunts, which from him is high praise. \"Now that is useful.\"",
+    talk: ["He shows you how a saw's teeth are set, and why, and takes no notice when the hour goes by.", "He talks about Athens, and his nephew Talos, and stops talking.", "He sketches a bird's wing in the sawdust with a finger, and rubs it out.", "He tells you Minos will never let him leave Crete: a man who knows the way through the Labyrinth is a man who must stay."],
+    cant: "He glances at the door. \"Minos watches every ship in every harbour on this island. Come back when you have a boat of your own, and we'll go by night.\"",
+    goes: "Daedalus wraps his tools in a cloth, kisses his son on the head, tells him to keep out of trouble, and goes with you down to the boat in the dark." },
+};
 const SIBYL_LINES = [
   "\"A swan comes down to a queen by the Eurotas, and out of the egg comes a girl. For that girl the ships will outnumber the waves, and Asia and Europe will both weep.\"",
   "\"The Trojan queen dreams she has given birth to a torch. Let her dream it. The torch will burn her city.\"",
@@ -6999,9 +7016,18 @@ abstract class PlayScene extends Phaser.Scene {
   leaveForBoat() {
     if (this.riding) this.dismountBeast(true);
     const left: string[] = [];
+    // (Dec 29, George) Room in the boat for two besides you: your companions first, then your hound.
+    let seats = BOAT_SEATS; const aboard: string[] = [], home: string[] = [];
+    for (const f of G.data.friends ?? []) {
+      if (f.role !== "follow" || !f.with || f.nymph || f.wildkin) continue;
+      if (seats > 0) { f.inBoat = true; seats--; aboard.push(f.name); } else { f.with = false; home.push(f.name); }
+    }
+    for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = true;
+    if (aboard.length) G.say(`${aboard.join(" and ")} ${aboard.length > 1 ? "climb" : "climbs"} into the boat with you.`);
+    if (home.length) { const fem = G.data.friends!.find((f) => f.name === home[0])?.female; G.say(`There's no room for ${home.join(" and ")}: ${home.length > 1 ? "they'll make their" : fem ? "she'll make her" : "he'll make his"} own way home, and wait at your farm.`); }
     for (const h of this.herd.values()) {
       const b = h.b; if (!b.follow || b.wait) continue;
-      if (b.kind === "hound") { b.inBoat = true; G.say(`${b.name} leaps into the boat after you and sits up in the bow.`); }
+      if (b.kind === "hound" && seats > 0) { seats--; b.inBoat = true; G.say(`${b.name} leaps into the boat after you and sits up in the bow.`); }
       else { this.leaveBeast(b, h.sprite.x, h.sprite.y); left.push(b.name); }
     }
     const c = G.data.companion, p = this.pet;
@@ -7030,6 +7056,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.boat = undefined; this.player.setCrop();
     this.player.setPosition(land[0] * TILE + 8, land[1] * TILE + 8); this.player.setVelocity(0, 0);
     G.say("You step ashore and pull the boat up into the shallows.");
+    this.unboardRiders();
   }
   /** When you last came in by boat (scene time): the map's edges don't take you on for a moment after. */
   arrivedAt = -1e9;
@@ -8239,7 +8266,28 @@ abstract class PlayScene extends Phaser.Scene {
     }
     for (const m of this.mates.filter((q) => q.off && Math.hypot(q.s.x - q.tx, q.s.y - q.ty) < 6)) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); this.mates = this.mates.filter((q) => q !== m); }
   }
+  /** (Dec 29) Your companions in the boat: sitting up behind you, the gunwale to their waists. */
+  riders = new Map<string, Phaser.GameObjects.Sprite>();
+  boatRidersTick() {
+    const on = (G.data.friends ?? []).filter((f) => f.inBoat && f.role === "follow" && f.with);
+    if (!this.boat || !this.player) { if (this.riders.size) { for (const s of this.riders.values()) s.destroy(); this.riders.clear(); } return; }
+    const hound = [...this.herd.values()].some((h) => h.b.inBoat);
+    on.forEach((f, i) => {
+      let s = this.riders.get(f.id);
+      if (!s || !s.active) { const key = `friend_${f.id}_f`; if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras); s = this.add.sprite(0, 0, key, 0); this.riders.set(f.id, s); }
+      const ahead = this.facing === 1 ? 1 : -1, slot = i === 0 ? -ahead : hound ? -ahead * 2 : ahead; // (the first behind you; the second in the bow, unless your hound has it)
+      s.setPosition(this.player.x + slot * 9, this.player.y + 1).setDepth(this.player.y + 1.4).setFrame(this.facing * POSES).setCrop(0, 0, 16, 11);
+    });
+    for (const [id, s] of this.riders) if (!on.some((f) => f.id === id)) { s.destroy(); this.riders.delete(id); }
+  }
+  /** Out of the boat: your companions step out with you and walk on as before. */
+  unboardRiders() {
+    let any = false; for (const f of G.data.friends ?? []) if (f.inBoat) { f.inBoat = false; any = true; }
+    for (const s of this.riders.values()) s.destroy(); this.riders.clear();
+    if (any) this.matesDone = false;
+  }
   mateTick(dt: number) {
+    this.boatRidersTick();
     if (!this.matesDone && this.player) { if (G.data.friends?.length) this.spawnMates(); else this.matesDone = true; }
     this.commuteTick(dt);
     if (this.paused || !this.mates.length) return;
@@ -10643,6 +10691,7 @@ abstract class PlayScene extends Phaser.Scene {
     const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) { t.x = ptx * TILE + 8; t.y = pty * TILE + 10; }
     this.boat = undefined; this.player.setCrop();
     for (const h of this.herd.values()) if (h.b.inBoat) h.b.inBoat = false; // (your hound swims for it too)
+    this.unboardRiders(); // (and your companions)
     const ang = Math.atan2(this.player.y - y, this.player.x - x), nx = this.player.x + Math.cos(ang) * 14, ny = this.player.y + Math.sin(ang) * 14;
     this.player.setPosition(nx, ny).setVelocity(0, 0);
     G.addFatigue(8); SOUND.sfx("hurt"); this.splash(nx, ny + 4);
@@ -15052,15 +15101,27 @@ class WildScene extends PlayScene {
     // (Dec 29) Knossos, three by three: its pictures and people, then what you can do here.
     if (s.kind === "knossos" && L.deco) {
       this.sanctDeco(L, here, at);
+      // (Dec 29, George: lived-in, and Minoan) People about their day: Cretans, dressed as Cretans dress.
+      { const used = new Set<string>(), rr = rng((s.seed ^ (ox * 31 + oy * 17) ^ 0x6b0) >>> 0), TUN = ["#e8c040", "#3a5a8a", "#a8382a", "#f0e8d8", "#6a3a6a", "#c87a3a"];
+        (L.folk ?? []).forEach((z, i) => { if (!here(z.p)) return; for (let k = 0; k < z.n; k++) {
+          const female = rr() < 0.5, f = makeFolk(rng((s.seed ^ (i * 131 + k * 7 + 0x6b)) >>> 0), `kn${i}_${k}`, rr() < 0.12 ? "elder" : rr() < 0.18 ? "child" : "adult", female, used);
+          f.look = { tunic: TUN[Math.floor(rr() * TUN.length)], hair: rr() < 0.8 ? "#1a1410" : "#3a2418", skin: female ? "#ecd2b4" : "#a8582a" };
+          f.extras = { minoan: female ? "f" : "m", long: true, ...(f.age === "elder" ? { stage: "elder" as const } : f.age === "child" ? { stage: "child" as const } : {}), ...(!female && rr() < 0.25 ? { pack: "#b8683a" } : {}) };
+          const [cx, cy] = at(z.p), spot: [number, number] = [cx + (rr() - 0.5) * z.spread[0] * 32, cy + (rr() - 0.5) * z.spread[1] * 32];
+          const w = new Walker(this, f, spot[0], spot[1], spot); this.cityFolk.push({ w, door: spot, spot });
+          this.passerTarget(w, { kind: "townsfolk", place: "Knossos", king: "Minos", god: "Poseidon" });
+        } }); }
       const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act }); };
       T2(L.at.minos, "Stand before Minos", () => sc.knMinos());
-      T2(L.at.ariadne, "Speak with Ariadne", () => sc.ariadne());
-      T2(L.at.daedalus, "Speak with Daedalus", () => sc.knDaedalus());
+      const gone = (id: string) => (G.data.friends ?? []).some((fr) => fr.id === id);
+      if (!gone("kn_ariadne")) T2(L.at.ariadne, "Speak with Ariadne", () => sc.ariadne());
+      if (!gone("kn_daedalus")) T2(L.at.daedalus, "Speak with Daedalus", () => sc.knDaedalus());
       T2(L.at.cow, "The wooden cow", () => sc.knCow());
       T2(L.at.dance, "Ariadne's dancing floor", () => sc.knDance());
       T2(L.at.shrine, "The goddess with the snakes", () => sc.knShrine());
       T2(L.at.gate, "Go into the Labyrinth", () => sc.knGate(), 10);
       if (L.at.bulls && here(L.at.bulls)) this.knBullCourt(at(L.at.bulls));
+      if (L.at.herd && here(L.at.herd)) { const [hx, hy] = at(L.at.herd); for (let k = 0; k < 4; k++) { const a = this.makeCreatureAt("bull", hx + (k % 2 ? 40 : -40) + k * 6, hy + (k < 2 ? -16 : 16)); if (a) { a.appeased = true; a.rolled = true; a.hungerT = 1e9; a.home = new Phaser.Geom.Rectangle(hx - 150, hy - 60, 300, 110); } } } // (a herd grazing among the olives)
       L.pithoi.forEach((p) => {
         if (!here(p)) return;
         const key = `${p[0]},${p[1]}`, [x, y] = at(p), img = this.add.image(x, y + 8, "kn_pithos").setOrigin(0.5, 1).setDepth(footDepth(y + 8)); this.solidAt(x, y + 4, 12, 6);
@@ -15147,6 +15208,7 @@ class WildScene extends PlayScene {
     for (const d of L.deco ?? []) {
       if (!here(d.p)) continue;
       const [x, y] = at(d.p), bx = x + (d.dx ?? 0), by = y + (d.dy ?? 0);
+      if (d.key === "smoke") { this.delphiSmoke(bx, by - 6, by + 400, 700); continue; } // (a hearth's smoke from a roof: no picture of its own)
       const img = this.add.image(bx, by, d.key, d.anim ? 0 : undefined).setOrigin(0.5, 1).setDepth(d.depth ?? footDepth(by)).setFlipX(!!d.flip);
       if (d.key === "dl_temple") templeDepth = img.depth;
       if ((d.key === "tripod" || d.key === "dl_fire") && templeDepth && d.key === "tripod") img.setDepth(templeDepth + 1); // (the Pythia's tripod stands in the temple's porch)
@@ -15158,7 +15220,8 @@ class WildScene extends PlayScene {
     }
     for (const f of L.figs ?? []) {
       if (!here(f.p)) continue;
-      const look = { tunic: f.tunic, hair: f.old ? "#d0ccc4" : "#2a1a12", skin: f.female ? "#d8a47a" : "#b07850" }, ex = { veil: f.veil, long: f.female }, key = folkTexKey(f.id, look, ex);
+      if ((G.data.friends ?? []).some((fr) => fr.id === `kn_${f.id}`)) continue; // (Ariadne or Daedalus has gone with you)
+      const look = { tunic: f.tunic, hair: f.old ? "#d0ccc4" : "#2a1a12", skin: f.minoan ? (f.female ? "#ecd2b4" : "#a8582a") : f.female ? "#d8a47a" : "#b07850" }, ex: FigureExtras = { veil: f.minoan ? undefined : f.veil, long: f.female, ...(f.minoan ? { minoan: f.female ? "f" as const : "m" as const } : {}) }, key = folkTexKey(f.id, look, ex);
       if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
       const [x, y] = at(f.p), fig = this.add.sprite(x, y + (f.dy ?? 0), key, 0).setDepth(f.id === "pythia" && templeDepth ? templeDepth + 2 : f.id === "sibyl" ? y + 60 : y + 8);
       if (f.id !== "pythia" && f.id !== "sibyl") this.solidAt(x, y + 4, 10, 6);
@@ -15292,7 +15355,39 @@ class WildScene extends PlayScene {
       this.knDaedalus(`He puts the plane down and looks at the door, and lowers his voice. "Minos would have my head. Listen: I marked it, for myself, the way to the middle, in chalk, low on the floor at every turning where it matters. No one looks at floors. Follow the marks and you'll come to the hall; follow them back the other way and you'll come out. And take the girl's thread anyway." (Phoenix d12 ${roll}, needed 1–${need}) (In the Labyrinth, chalk arrows now show you the way to its middle.)`);
     } });
     if (!said && s.marks!.daedalus) opts.push({ label: "Ask him about the wooden cow", fn: () => this.knCow() });
+    this.knCourt(KN_LOVERS.daedalus, opts, (t) => this.knDaedalus(t));
     u.showTalk("Daedalus", "Knossos · the Athenian craftsman", said ?? `An old man with burned, clever hands, his beard full of sawdust, a boy fetching and carrying for him: Daedalus of Athens, who made the dancing floor and the cow and the Labyrinth, and who can't go home. "Mind the shavings."${s.marks!.daedalus ? " He winks: the chalk." : ""}`, opts);
+  }
+  /**
+   * (Dec 29, George: Ariadne and Daedalus can be charmed, and married) Talk with them, bring them what they love, and
+   * in time ask them to come away from Crete with you; then, as with any companion, beloved and with a garland, marry.
+   * Ariadne will leave her father's island once the Minotaur is dead, or once she loves you; Daedalus once you have a
+   * boat to slip past Minos' ships in.
+   */
+  knCourt(L: KnLover, opts: { label: string; fn: () => void }[], again: (said: string) => void) {
+    if ((G.data.friends ?? []).some((f) => f.id === L.id)) return;
+    const s = this.site!, u = ui(this), rec = G.npcRec(L.id), today = G.dayNumber, he = L.female ? "she" : "he", him = L.female ? "her" : "him", His = L.female ? "Her" : "His";
+    const held = G.selectedItem;
+    if (rec.talked !== today) opts.push({ label: "Talk a while", fn: () => {
+      rec.talked = today; const cw = chatWarmth(this.warmth()), g = cw.gain; G.addRel(L.id, g);
+      const said = `You talk a while. ${pick(L.talk)} ${g ? `(+${g}: ${relLabel(G.rel(L.id))})${cw.note}` : cw.note}`;
+      if (!u.flirtTurn({ id: L.id, name: L.name, female: L.female, age: "adult", rel: G.rel(L.id) }, said, again)) again(said);
+    } });
+    if (held && ITEMS[held.id].kind !== "tool" && rec.gifted !== today) opts.push({ label: `Give ${L.name} your ${ITEMS[held.id].name.toLowerCase()}`, fn: () => {
+      rec.gifted = today; G.removeItem(held.id, 1); const love = L.loves.includes(held.id), g = love ? 3 : 1; G.addRel(L.id, g);
+      again(`${love ? L.loved : `${L.name} thanks you for it.`} (+${g}: ${relLabel(G.rel(L.id))})`);
+    } });
+    const rel = G.rel(L.id), can = L.id === "kn_ariadne" ? s.minotaur === "slain" || rel >= 9 : G.data.placed.some((p) => p.id === "Boat");
+    if (rel >= KN_COME_REL) opts.push({ label: `Ask ${L.name} to come away from Crete with you`, fn: () => {
+      if (!can) { again(L.cant); return; }
+      const fr: Friend = { id: L.id, name: L.name, female: L.female, age: "adult", look: { ...L.look }, extras: { ...L.extras }, from: "road", trade: L.trade, title: L.title, role: "follow", since: today };
+      this.askToJoin(fr, () => {
+        fr.until = undefined; // (they won't go back to Crete)
+        if (L.id === "kn_ariadne") { const v = G.addFavor("Dionysus", -1); G.say(`Somewhere, a god who had his eye on her lets her go, and doesn't like it. (Dionysus ${v >= 0 ? "+" : ""}${v})`); }
+        G.say(L.goes);
+      }, () => again(`"When you're ready, then."`));
+    } });
+    else if (rel >= 4) opts.push({ label: `(${His} heart is warming to you: ${relLabel(rel)})`, fn: () => again(`${L.name} smiles at you. ${he[0].toUpperCase() + he.slice(1)} would need to know you better before ${he} would leave Crete for you. (Friendship ${KN_COME_REL} needed; talk, and bring ${him} what ${he} loves.)`) });
   }
   knCow() {
     ui(this).showTalk("The wooden cow", "Knossos · Daedalus' door", "A hollow cow of wood on little wheels, a real cowhide stretched over it, a door in its flank. Daedalus made it for the queen, Pasiphae, when Poseidon cursed her with love for the white bull; she hid in it, and the bull came. The Minotaur was born of that. He has never broken it up. He says it is the best thing he ever made, and the worst.", []);
@@ -15320,7 +15415,11 @@ class WildScene extends PlayScene {
   /** (Dec 29) The bull court: two bulls in the ring, and now and then a leaper goes over one, hands on its horns. */
   knBullCourt([cx, cy]: [number, number]) {
     const bulls: Animal[] = [];
-    for (const [dx, dy] of [[-40, 0], [50, 30]]) { const a = this.makeCreatureAt("bull", cx + dx, cy + dy); if (!a) continue; a.appeased = true; a.rolled = true; a.hungerT = 1e9; (a as Animal & { home?: Phaser.Geom.Rectangle }).home = new Phaser.Geom.Rectangle(cx - 190, cy - 130, 380, 260); bulls.push(a); }
+    // (Dec 29, George: bulls where they belong) Four of Minos' bulls in the ring, and apart from them the white one
+    // Poseidon sent up out of the sea, that Minos would not sacrifice.
+    for (const [dx, dy] of [[-60, -10], [50, 30], [-20, 50], [80, -40], [0, -60]]) { const a = this.makeCreatureAt("bull", cx + dx, cy + dy); if (!a) continue; a.appeased = true; a.rolled = true; a.hungerT = 1e9; a.home = new Phaser.Geom.Rectangle(cx - 170, cy - 130, 340, 260); bulls.push(a); }
+    const white = bulls[bulls.length - 1]; if (white) { white.sprite.setTexture(this.whiteCoat("bull"), 0); (white as Animal & { white?: boolean }).white = true;
+      const sc = this; this.targets.push({ get x() { return white.sprite.x; }, get y() { return white.sprite.y + 6; }, get label() { return white.sprite.active && Math.hypot(white.sprite.x - sc.player.x, white.sprite.y - sc.player.y) < 30 ? "Poseidon's white bull" : ""; }, act: () => ui(sc).showTalk("The white bull", "Knossos · the bull court", "White as sea-foam, broad as a cart, with horns like a lyre's arms: the bull Poseidon sent up out of the waves for Minos to sacrifice to him, and that Minos kept, because it was too fine to kill. Everything since came of that. It watches you with one calm dark eye and goes on grazing.", []) }); }
     const look = { tunic: "#e8c040", hair: "#2a1a12", skin: "#b07850" }, key = folkTexKey("knleaper", look, {});
     if (!this.textures.exists(key)) makeFigureTexture(this, key, look, {});
     this.time.addEvent({ delay: 9000, loop: true, callback: () => {
@@ -15342,6 +15441,7 @@ class WildScene extends PlayScene {
       s.marks!.ariadne = G.dayNumber; const v = G.addFavor("Dionysus", 2, 8);
       this.ariadne(`She closes her eyes. "Then it's over." When she opens them she is almost smiling. "Take this: wine from my own vines, and my thanks. A god has asked me to be his bride, and I think I will say yes." ${give("Wine", 2)}. (Dionysus ${v >= 0 ? "+" : ""}${v})`);
     } });
+    this.knCourt(KN_LOVERS.ariadne, opts, (t) => this.ariadne(t));
     const greet = s.minotaur === "slain" ? `Ariadne, daughter of Minos. "The palace is quieter now."` : `A young woman in a flounced red skirt, with gold in her hair: Ariadne, daughter of Minos. "You have the look of someone who has come about the Labyrinth."`;
     u.showTalk("Ariadne", "Knossos · daughter of Minos", said ?? greet, opts);
   }
