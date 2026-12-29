@@ -1,0 +1,248 @@
+/**
+ * The farm village (George, Dec 28): huts you build on the farm, and the households who come to live in them.
+ * Milestone 1, the hamlet. The chests at home are the storehouse: each dawn every household takes its basket from
+ * them (food and firewood), and each one's work puts something back. A household is content as its needs and its
+ * own wish are met and as its ground is made pleasant; shortages bring a plain warning first, and only after days of
+ * real want does the least content household go, one at a time. You alone build; how many households will settle
+ * grows with your name. (See the doc "Works & Days: the farm village".)
+ */
+import { ITEMS, CROPS, FLEECE_WOOL, milkNow, shearNow } from "./data";
+import { INGREDIENTS } from "./cooking";
+import { makeFolk, type Folk } from "./folk";
+import { STORAGE, type GameState, type Placed } from "./state";
+import { renownTier, RENOWN } from "./renown";
+
+export type ResKind = "laborer" | "shepherd" | "potter";
+export interface Resident {
+  id: string; name: string; female: boolean; kind: ResKind;
+  /** Their hut: "x,y" of the placed Hut on the farm. */
+  hut: string;
+  /** The day they came. */
+  came: number;
+  /** 0 (unhappy) to 10 (thriving). */
+  content: number;
+  /** Mornings in a row their basket wasn't met. */
+  short: number;
+  /** What they wish for, beyond the basket (an item id); whether you've learned it; the day it was last met. */
+  wish: string; wishKnown?: boolean; wishDay?: number;
+  /** The last day you asked them for something. */
+  asked?: number;
+  /** Others in the household who eat (a child, an old parent). */
+  kin: number;
+  look: Folk["look"]; extras: Folk["extras"];
+}
+export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number }
+
+export const hamlet = (g: GameState): HamletRec => (g.data.hamlet ??= { res: [], gone: [], next: 1 });
+
+export const RES: Record<ResKind, { title: string; greek: string; does: string; works: string; wishes: string[] }> = {
+  laborer: { title: "laborer", greek: "thes", does: "waters the planted beds each morning", works: "watered", wishes: ["Figs", "Olives", "Wine", "Grapes"] },
+  shepherd: { title: "shepherd", greek: "poimen", does: "keeps the flock: the manger, the trough, the milking and the shearing", works: "kept the flock", wishes: ["Honey", "Wine", "Figs", "Dates"] },
+  potter: { title: "potter", greek: "kerameus", does: "throws an amphora from the clay in the stores", works: "threw", wishes: ["OliveOil", "Wine", "Honey", "Figs"] },
+};
+export const RES_KINDS: ResKind[] = ["laborer", "shepherd", "potter"];
+
+/** How many households will settle, by your renown tier (George: available from the start, but only gradually functional). */
+export const HAMLET_CAP = [1, 2, 3, 4, 6, 8];
+/** Clear tiles between one hut and the next (George: well more than a few, room to grow and to decorate). */
+export const HUT_GAP = 5;
+/** Beds a laborer waters in a morning. */
+export const LABOR_BEDS = 12;
+/** Mornings of want, and how low a household's spirits, before it goes. */
+export const LEAVE_SHORT = 3, LEAVE_CONTENT = 2;
+/** Days between one ask and the next. */
+export const ASK_DAYS = 5;
+/** The chance a household comes to an empty hut on a morning, when one would. */
+export const ARRIVE_CHANCE = 0.5;
+
+// ---------------------------------------------------------------- the storehouse: the chests at home
+const chests = (g: GameState) => g.data.placed.filter((p) => STORAGE.has(p.id) && (p.where === "house" || p.where === "farm") && p.store);
+export function storeCount(g: GameState, id: string) { return chests(g).reduce((n, p) => n + p.store!.reduce((m, s) => m + (s && s.id === id ? s.qty : 0), 0), 0); }
+export function storeTake(g: GameState, id: string, n: number): number {
+  let got = 0;
+  for (const p of chests(g)) p.store!.forEach((s, i) => { if (got < n && s && s.id === id) { const k = Math.min(n - got, s.qty); s.qty -= k; got += k; if (!s.qty) p.store![i] = null; } });
+  return got;
+}
+/** Into the chests; what won't fit is left by the hut door (or yours). Returns true if any had to be left out. */
+export function storePut(g: GameState, id: string, n: number, at?: [number, number]): boolean {
+  let left = n;
+  for (const p of chests(g)) {
+    const st = p.store!;
+    for (let i = 0; i < st.length && left; i++) { const s = st[i]; if (s && s.id === id && (s.q ?? 1) === 1) { s.qty += left; left = 0; } }
+    for (let i = 0; i < st.length && left; i++) if (!st[i]) { st[i] = { id, qty: left }; left = 0; }
+    if (!left) return false;
+  }
+  const [x, y] = at ?? [23 * 16 + 8, 12 * 16];
+  ((g.data.dropped ??= {}).farm ??= []).push({ id, qty: left, q: 1, x: x + Math.floor(Math.random() * 20) - 10, y: y + Math.floor(Math.random() * 8) });
+  return true;
+}
+const poss = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
+const FOOD_KINDS = new Set(["meat", "grain", "veg", "fruit", "dairy"]);
+/** Something a household eats: a crop, a dish, or plain fare (not herbs, not seed). */
+export function isFood(id: string) { const d = ITEMS[id]; if (!d) return false; if (d.kind === "meal" || d.kind === "crop") return true; const ing = INGREDIENTS[id]; return !!ing && FOOD_KINDS.has(ing.kind); }
+export function storeFood(g: GameState) { const m = new Map<string, number>(); for (const p of chests(g)) for (const s of p.store!) if (s && isFood(s.id)) m.set(s.id, (m.get(s.id) ?? 0) + s.qty); return m; }
+const foodTotal = (g: GameState) => [...storeFood(g).values()].reduce((a, b) => a + b, 0);
+/** Take n food, the plainest first. */
+function takeFood(g: GameState, n: number): number {
+  const have = [...storeFood(g).entries()].sort((a, b) => (ITEMS[a[0]].value ?? 1) - (ITEMS[b[0]].value ?? 1));
+  let got = 0; for (const [id] of have) { if (got >= n) break; got += storeTake(g, id, n - got); }
+  return got;
+}
+
+// ---------------------------------------------------------------- huts and households
+export const huts = (g: GameState) => g.data.placed.filter((p) => p.id === "Hut" && p.where === "farm");
+export const hutKey = (p: Placed) => `${p.x},${p.y}`;
+export const residentOf = (g: GameState, p: Placed) => hamlet(g).res.find((r) => r.hut === hutKey(p));
+export const hutOf = (g: GameState, r: Resident) => huts(g).find((p) => hutKey(p) === r.hut);
+export const emptyHuts = (g: GameState) => huts(g).filter((p) => !residentOf(g, p));
+/** The hut's door, in pixels (just below its middle). */
+export const hutDoor = (p: Placed): [number, number] => [(p.x - 1 + 2) * 16, (p.y + 1) * 16 + 6];
+export const hamletCap = (g: GameState) => HAMLET_CAP[renownTier(g)] ?? 8;
+/** Food a household eats in a day; firewood it burns. */
+export const foodNeed = (r: Resident) => 1 + r.kin;
+export const woodNeed = (g: GameState, r: Resident) => (r.kind === "potter" ? 2 : 1) + (g.month.season === "Winter" ? 1 : 0);
+
+const growing = (g: GameState) => Object.values(g.data.crops).filter((c) => !c.withered).length;
+const kilnAtHome = (g: GameState) => g.data.placed.some((p) => p.id === "Kiln" && (p.where === "farm" || p.where === "house"));
+/** Whether this kind of household would come now, and what it waits for. */
+export function wouldCome(g: GameState, k: ResKind): { ok: boolean; want: string } {
+  if (k === "laborer") { const n = growing(g); return { ok: n >= 8, want: `8 or more plantings in the ground (${n} now)` }; }
+  if (k === "shepherd") { const n = (g.data.goats ?? []).length; return { ok: n >= 4, want: `a flock of 4 or more goats or sheep (${n} now)` }; }
+  const k2 = kilnAtHome(g), c = storeCount(g, "Clay");
+  return { ok: k2 && c >= 6, want: `a kiln at home and 6 or more clay in the chests (${k2 ? "kiln built" : "no kiln yet"}, ${c} clay)` };
+}
+
+export function contentWord(n: number) { return n <= 2 ? "unhappy" : n <= 4 ? "making do" : n <= 6 ? "content" : n <= 8 ? "glad" : "thriving"; }
+const wishMet = (g: GameState, r: Resident) => r.wishDay !== undefined && g.dayNumber - r.wishDay <= 5;
+/** Placed things that make a hut's ground pleasant (within six tiles of it). */
+const BEAUTY = new Set(["HermesHerm", "Beehive", "Sundial", "MarbleHerm", "Campfire"]);
+export function beautyNear(g: GameState, r: Resident): number {
+  const h = hutOf(g, r); if (!h) return 0;
+  return g.data.placed.filter((p) => p.where === "farm" && BEAUTY.has(p.id) && Math.abs(p.x - h.x) <= 7 && Math.abs(p.y - h.y) <= 6).length;
+}
+/** What a household's spirits move toward. */
+export function contentAim(g: GameState, r: Resident): number {
+  const days = daysOfStores(g);
+  return Math.max(0, Math.min(10, 4 + (wishMet(g, r) ? 2 : 0) + Math.min(2, beautyNear(g, r)) + (renownTier(g) >= 2 ? 1 : 0) + (days.food >= 7 && days.wood >= 7 ? 1 : 0) - 3 * Math.min(2, r.short)));
+}
+/** How many days the stores would keep everyone, food and wood. */
+export function daysOfStores(g: GameState) {
+  const rs = hamlet(g).res, f = rs.reduce((n, r) => n + foodNeed(r), 0), w = rs.reduce((n, r) => n + woodNeed(g, r), 0);
+  return { food: f ? Math.floor(foodTotal(g) / f) : 99, wood: w ? Math.floor(storeCount(g, "Wood") / w) : 99 };
+}
+
+function newResident(g: GameState, kind: ResKind, hut: Placed): Resident {
+  const h = hamlet(g), seed = (g.data.seed ^ (h.next * 7919) ^ (g.dayNumber * 31)) >>> 0;
+  let s = seed || 1; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const female = r() < (kind === "potter" ? 0.4 : kind === "shepherd" ? 0.35 : 0.3);
+  const used = new Set([...h.res.map((x) => x.name), ...(g.data.friends ?? []).map((f) => f.name)]);
+  const f = makeFolk(r, `res${h.next}`, "adult", female, used), wishes = RES[kind].wishes;
+  const extras = { ...f.extras, ...(kind === "shepherd" ? { pole: "staff" } : {}) } as Folk["extras"];
+  return { id: `res${h.next++}`, name: f.name, female, kind, hut: hutKey(hut), came: g.dayNumber, content: 6, short: 0, wish: wishes[Math.floor(r() * wishes.length)], kin: Math.floor(r() * 3), look: f.look, extras };
+}
+
+/** Someone leaves (gone for good from this hut; they may come back to another later as someone new). */
+export function leave(g: GameState, r: Resident, why: string) {
+  const h = hamlet(g); h.res = h.res.filter((x) => x !== r);
+  h.gone.push({ name: r.name, kind: r.kind, day: g.dayNumber, why }); if (h.gone.length > 20) h.gone.shift();
+}
+
+// ---------------------------------------------------------------- the morning
+/** The households' morning: newcomers, the baskets, the day's work, spirits, and anyone who has had enough. */
+export function hamletDawn(g: GameState): string[] {
+  const h = g.data.hamlet; const notes: string[] = [];
+  if (!h && !huts(g).length) return notes;
+  const H = hamlet(g), today = g.dayNumber;
+  // Anyone whose hut was taken down has gone.
+  for (const r of [...H.res]) if (!hutOf(g, r)) leave(g, r, "their hut was gone");
+  // The baskets, household by household in the order they came.
+  const short: string[] = [];
+  for (const r of H.res) {
+    const fn = foodNeed(r), wn = woodNeed(g, r);
+    const food = takeFood(g, fn), wood = storeTake(g, "Wood", wn);
+    if (food < fn || wood < wn) {
+      r.short++;
+      short.push(`${poss(r.name)} household went without ${food < fn && wood < wn ? "enough food or firewood" : food < fn ? "enough food" : "enough firewood"}`);
+    } else r.short = 0;
+    // Their own wish: a little of it every few days, if it's in the stores.
+    if ((r.wishDay === undefined || today - r.wishDay >= 3) && storeCount(g, r.wish) > 0) { storeTake(g, r.wish, 1); r.wishDay = today; }
+  }
+  if (short.length) notes.push(`The storehouse ran short this morning: ${short.join("; ")}. (Fill the chests at home with food and wood. Talk to your people, or look in at a hut, to see the stores.)`);
+  // Spirits move a step toward what their life warrants.
+  for (const r of H.res) { const aim = contentAim(g, r); r.content = Math.max(0, Math.min(10, r.content + Math.sign(aim - r.content) * Math.min(1, Math.abs(aim - r.content)))); }
+  // Anyone who has had enough goes: one household a morning, the least content.
+  const fed_up = H.res.filter((r) => r.short >= LEAVE_SHORT && r.content <= LEAVE_CONTENT).sort((a, b) => a.content - b.content)[0];
+  if (fed_up) { leave(g, fed_up, "days of want"); notes.push(`${fed_up.name} the ${RES[fed_up.kind].title} has gone, ${fed_up.female ? "her" : "his"} household with ${fed_up.female ? "her" : "him"}: too many mornings with too little in the storehouse. The hut stands empty. (Someone may come to it again, when the chests are full.)`); }
+  // The day's work, from those who ate.
+  const did: string[] = [];
+  for (const r of H.res) {
+    if (r.short) continue;
+    const hard = r.content >= 4 ? 1 : 0.5, hut = hutOf(g, r)!, at = hutDoor(hut);
+    if (r.kind === "laborer") {
+      let n = 0; const cap = Math.round(LABOR_BEDS * hard);
+      for (const [k, c] of Object.entries(g.data.crops)) {
+        if (n >= cap) break;
+        if (c.withered || g.data.ground[k] !== "tilled") continue;
+        const d = CROPS[c.id], ripeAt = c.picks > 0 && d.regrow ? d.regrow : d.days; if (c.growth >= ripeAt) continue;
+        g.data.ground[k] = "wet"; n++;
+      }
+      if (n) did.push(`${r.name} watered ${n} bed${n > 1 ? "s" : ""}`);
+    } else if (r.kind === "shepherd") {
+      const flock = g.data.goats ?? []; if (!flock.length) continue;
+      if (g.data.manger < g.mangerMax) { const k = storeTake(g, "Fiber", g.mangerMax - g.data.manger); g.data.manger += k; }
+      g.data.trough = g.troughMax;
+      let milk = 0, wool = 0;
+      for (const a of flock) {
+        const mk = milkNow(a, today, g.month.season); if (mk === "young") continue;
+        if (a.sheep && shearNow(a, today, g.data.month) === "ready") { a.shornDay = today; wool += FLEECE_WOOL; }
+        else if (mk !== "dry" && a.fed && a.milkedDay !== today) { a.milkedDay = today; milk += 1; }
+      }
+      milk = Math.round(milk * hard);
+      if (milk) storePut(g, "Milk", milk, at); if (wool) storePut(g, "Wool", wool, at);
+      did.push(`${r.name} kept the flock${milk || wool ? ` (${[milk ? `${milk} milk` : "", wool ? `${wool} wool` : ""].filter(Boolean).join(", ")} into the chests)` : ""}`);
+    } else if (r.kind === "potter") {
+      if (hard < 1 && today % 2) continue; // (half-hearted: every other day)
+      if (storeCount(g, "Clay") >= 2 && storeTake(g, "Wood", 1)) { storeTake(g, "Clay", 2); storePut(g, "Amphora", 1, at); did.push(`${r.name} threw an amphora`); }
+    }
+  }
+  // Newcomers: to an empty hut, if your name would draw another household, and one of the kinds would come.
+  const empty = emptyHuts(g);
+  if (empty.length && H.res.length < hamletCap(g)) {
+    const sure = (globalThis as { HAMLET_SURE?: string }).HAMLET_SURE as ResKind | undefined;
+    const kinds = RES_KINDS.filter((k) => wouldCome(g, k).ok), fresh = kinds.filter((k) => !H.res.some((r) => r.kind === k));
+    const kind = sure && wouldCome(g, sure).ok ? sure : (fresh.length ? fresh : kinds)[Math.floor(Math.random() * (fresh.length || kinds.length))];
+    if (kind && (sure || Math.random() < ARRIVE_CHANCE)) {
+      const r = newResident(g, kind, empty[0]); H.res.push(r);
+      notes.push(`Someone has moved into your empty hut: ${r.name}, a ${RES[kind].title} (${RES[kind].greek}), ${r.kin ? `with ${r.kin === 1 ? "one other" : "two others"} to feed` : "alone"}. ${r.female ? "She" : "He"} ${RES[kind].does}, and eats from the chests at home. Go and say good morning.`);
+    }
+  }
+  if (did.length) notes.push(`Your people: ${did.join("; ")}.`);
+  return notes;
+}
+
+// ---------------------------------------------------------------- the ledger
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+/** Who might come next, and what each kind waits for. */
+export function mightCome(g: GameState): string[] {
+  return RES_KINDS.map((k) => { const w = wouldCome(g, k); return `${w.ok ? "• ready:" : "•"} a ${RES[k].title}, once there's ${w.want}`; });
+}
+/** "Your people": the households, the stores, and who might come. */
+export function peopleLedger(g: GameState): string {
+  const H = hamlet(g), cap = hamletCap(g), hs = huts(g), d = daysOfStores(g), lines: string[] = [];
+  const next = RENOWN[renownTier(g) + 1];
+  lines.push(`${plural(H.res.length, "household")}, ${plural(hs.length, "hut")}. Your name draws up to ${cap}${next ? ` (more once you're ${next.name})` : ""}.`);
+  if (H.res.length) {
+    lines.push("");
+    for (const r of H.res) lines.push(`${r.name}, ${RES[r.kind].title}${r.kin ? ` (+${r.kin})` : ""}: ${contentWord(r.content)} (${Math.round(r.content)}/10). Wishes for ${r.wishKnown ? `${ITEMS[r.wish].name.toLowerCase()}${wishMet(g, r) ? " (had some lately)" : ""}` : "something: ask"}.${r.short ? ` Short ${plural(r.short, "morning")}!` : ""}`);
+    const food = H.res.reduce((n, r) => n + foodNeed(r), 0), wood = H.res.reduce((n, r) => n + woodNeed(g, r), 0);
+    lines.push("", `The storehouse (the chests at home), each day: ${food} food, ${wood} wood.`);
+    lines.push(`Food ${foodTotal(g)} (${d.food >= 99 ? "plenty" : `${plural(d.food, "day")}`}), wood ${storeCount(g, "Wood")} (${d.wood >= 99 ? "plenty" : `${plural(d.wood, "day")}`})${H.res.some((r) => r.kind === "potter") ? `, clay ${storeCount(g, "Clay")}` : ""}${H.res.some((r) => r.kind === "shepherd") ? `, fiber ${storeCount(g, "Fiber")}` : ""}.`);
+    if (d.food < 3 || d.wood < 3) lines.push("Running low: fill the chests soon.");
+  }
+  if (H.res.length < cap) {
+    lines.push("", emptyHuts(g).length ? "Who might come to an empty hut:" : "Build a hut at the workbench to make room. Who might come:", ...mightCome(g));
+  }
+  const gone = H.gone.filter((x) => g.dayNumber - x.day <= 30);
+  if (gone.length) lines.push("", `Gone lately: ${gone.map((x) => `${x.name} (${x.why})`).join(", ")}.`);
+  return lines.join("\n");
+}
