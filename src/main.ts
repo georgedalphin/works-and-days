@@ -16,7 +16,7 @@ import { makeUnderTextures, screenGrid, paintScreen } from "./underart";
 import { realm, edgeOpen, hisCell, crowdCell, asphodels, dirWord, TERRAIN_NAME, UW_W, UW_H, type UCell, type UTerrain } from "./underrealm";
 import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep, champRec, champTitles, type ChampStep } from "./champions";
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
-import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
+import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, GRANARY_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
@@ -63,7 +63,7 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
-import { hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
+import { polisTier, BUILD_UP, marketRun, MARKET_DAYS, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -1198,7 +1198,7 @@ function charmDiscount(relId?: string) {
   return Math.min(0.3, ph + fame + (G.count("ZeusFeather") ? 0.05 : 0) + 0.02 * G.ex("mercantile") + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0)); // Mercantile: 2% a level
 }
 /** A price when you buy, and what you're paid when you sell, after charm. */
-const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)) * (th("mercantile") ? 0.85 : 1))); // every shop asks a little over the odds
+const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)) * (th("mercantile") ? 0.85 : 1) * (G && polisTier(G).tier >= 2 ? 0.95 : 1))); // (Dec 28: the head of a village household gets a better price) // every shop asks a little over the odds
 /** The tools a life starts with: each can be bought again (Lykos; the potter for the jar) or made again (forge; kiln), so losing one never leaves you stuck. Prices in silver before charmBuy. */
 const KIT: Record<string, number> = { hoe: 6, sickle: 5, axe: 10, mattock: 10, spear: 12, jar: 4 };
 /** Do you still have this anywhere: your pack, the pack on your back, a chest or jar you placed, a beast's panniers? */
@@ -1208,7 +1208,7 @@ function ownedAnywhere(id: string): boolean {
 }
 /** A replacement for a tool you no longer have is a plain one: any old reworking (G.data.tools) went with the lost one. */
 function freshKit(id: string) { if (id in KIT && !ownedAnywhere(id)) delete G.data.tools[id]; }
-const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 + charmDiscount(relId) / 2)));
+const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 + charmDiscount(relId) / 2) * (G && polisTier(G).tier >= 2 ? 1.05 : 1)));
 
 /**
  * Learning something in talk: one Logos check for the whole conversation (d12 at or under Logos, adjusted by the
@@ -2710,7 +2710,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (p.id === "Snare") this.resolveSnare(p);
     const frame = p.id === "Snare" ? (p.caught ? 1 : 0) : f.frames ? Math.abs(p.x * 7 + p.y * 3) % f.frames : undefined;
-    const img = this.add.image(cx, by, `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : footDepth(by));
+    const img = this.add.image(cx, by, p.id === "Hut" && p.form ? (p.form === "house" ? "pl_House" : "pl_Workshop") : `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : footDepth(by));
     const o: { p: Placed; img: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t: Target; glow?: Phaser.GameObjects.Image } = { p, img, t: { x: cx, y: by - 5, label: "", act: () => {} } };
     if (p.id !== "Snare" && p.id !== "Boat" && !f.flat && !f.wall) {
       const body = this.add.zone(cx, by - 4, f.w * TILE - 2, 8); this.physics.add.existing(body, true);
@@ -2721,7 +2721,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (p.id === "HolyForge") o.t = { ...o.t, get label() { return p.holy ? "Work at the consecrated forge" : "Consecrate the forge to Hephaestus"; }, act: () => (p.holy ? sc.forgeChoice(true) : sc.consecrateForge(p)) };
     else if (station[p.id]) o.t = { ...o.t, label: `Work at the ${ITEMS[p.id].name.toLowerCase()}`, act: () => (p.id === "Forge" ? sc.forgeChoice(false) : ui(sc).openCraft(station[p.id])) };
     else if (p.id === "Strongbox") o.t = { ...o.t, get label() { return `Open the strongbox (${money(p.silver ?? 0)})`; }, act: () => ui(sc).strongbox(p) };
-    else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : "The chest") };
+    else if (STORAGE.has(p.id)) o.t = { ...o.t, label: p.id === "Shelves" ? "Look over the shelves" : p.id === "Granary" ? "Open the granary" : "Open the chest", act: () => ui(sc).openChest(p, p.id === "Shelves" ? "The shelves" : p.id === "Granary" ? "The granary" : "The chest") };
     else if (p.id === "Gate") { // you pass; the flock doesn't
       if (o.body) { o.body.destroy(); o.body = undefined; }
       const z = this.add.zone(cx, by - 8, 16, 14); this.physics.add.existing(z, true); this.gateBodies.add(z); o.body = z;
@@ -2893,7 +2893,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   pickUp(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
     const p = o.p;
-    if (p.store?.some((s) => s)) { G.say(`Empty the ${p.id === "Shelves" ? "shelves" : "chest"} before you move ${p.id === "Shelves" ? "them" : "it"}.`); return; }
+    if (p.store?.some((s) => s)) { G.say(`Empty the ${p.id === "Shelves" ? "shelves" : p.id === "Granary" ? "granary" : "chest"} before you move ${p.id === "Shelves" ? "them" : "it"}.`); return; }
     if ((p.silver ?? 0) > 0) { G.say("Take the silver out of the strongbox before you move it."); return; }
     if (p.id === "Hut" && residentOf(G, p)) { G.say(`${poss(residentOf(G, p)!.name)} household lives there. You can't pull a roof down over people: ask them to leave first.`); return; }
     if (G.addItem(p.id, 1, p.q) > 0) { G.say("Your pack is full."); return; }
@@ -2917,7 +2917,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (held.id === "Snare" && G.data.placed.filter((p) => p.id === "Snare" && p.where === key).length >= 3) { G.say("Three snares on one stretch of ground is plenty."); return; }
     const hq = held.q; held.qty -= 1; if (held.qty <= 0) G.data.slots[G.data.selected] = null; // (from the slot in hand, quality and all)
     const p: Placed = { id: held.id, where: key, x: tx, y: ty, ...(hq ? { q: hq } : {}) };
-    if (STORAGE.has(held.id)) p.store = Array(held.id === "Shelves" ? SHELF_SIZE : CHEST_SIZE).fill(null);
+    if (STORAGE.has(held.id)) p.store = Array(held.id === "Shelves" ? SHELF_SIZE : held.id === "Granary" ? GRANARY_SIZE : CHEST_SIZE).fill(null);
     if (held.id === "Snare") p.set = G.dayNumber;
     if (held.id === "Campfire") p.fuel = G.absHour + CAMP_HOURS_PER_FIBER; // lit with one fiber's worth
     G.data.placed.push(p); this.spawnPlaced(p); G.note(`place:${held.id}`); this.placedChanged(p.id, [p.x, p.y]);
@@ -11834,12 +11834,12 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
   reserved = new Set<string>();
   placeKey() { return "farm"; }
   onRoad() { const tx = Math.floor(this.player.x / TILE), ty = Math.floor((this.player.y + 4) / TILE); return this.baseGround?.[ty]?.[tx] === T.PATH; }
-  placeBlocked(tx: number, ty: number) {
+  placeBlocked(tx: number, ty: number, id?: string) {
     const k = `${tx},${ty}`;
     if (tx < 2 || ty < 2 || tx >= MW - 2 || ty >= MH - 2) return "Not at the very edge of your land.";
     if (inPen(tx, ty)) return "Not inside the goat pen.";
     if (tx === PEN.x1 + 1 && Math.abs(ty - PEN.gateY) <= 0) return "Keep the pen's gate clear: the flock goes in and out there."; // (Dec 17)
-    if (this.baseGround[ty][tx] === T.PATH) return "Leave the path clear.";
+    if (this.baseGround[ty][tx] === T.PATH && id !== "Paving") return "Leave the path clear."; // (paving stones may go over it)
     if ((this.objects.getTileAt(tx, ty)?.index ?? -1) !== -1) return "Clear the ground there first.";
     if (G.data.ground[k] || G.data.crops[k] || G.data.vines[k]) return "Not on worked soil.";
     if (this.reserved.has(k)) return "There's no room there.";
@@ -12115,6 +12115,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.placedObjs = this.placedObjs.filter((x) => x !== o); G.data.placed = G.data.placed.filter((x) => x !== p); this.hutHits.delete(p);
     this.time.delayedCall(0, () => this.placedChanged(p.id, [p.x, p.y]));
     const rubble: [string, number][] = [["Wood", 15], ["Fiber", 8], ["Clay", 4], ["Stone", 3]];
+    if (p.form) for (const [id, n] of BUILD_UP[p.form]) { const e = rubble.find((q) => q[0] === id); if (e) e[1] += Math.floor(n / 2); else rubble.push([id, Math.floor(n / 2)]); }
     rubble.forEach(([id, n], i) => this.leaveOnGround(id, n, undefined, dx - 24 + i * 16, dy - 18 + (i % 2) * 8));
     let after = "";
     if (r) {
@@ -12161,18 +12162,44 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     const u = ui(this), r = residentOf(G, p), close = { label: "Leave it", fn: () => u.closeTalk() };
     if (r) {
       const he = r.female ? "she" : "he", home = this.resWalk.some((e) => e.r === r);
-      u.showTalk(`${poss(r.name)} hut`, `${RES[r.kind].title} · ${contentWord(r.content)}`, `${home ? `The door stands open. ${r.name} is about somewhere close.` : "The door is shut; you hear voices inside, and smell the fire."} ${r.kin ? `${r.kin === 1 ? "One other" : "Two others"} in the household eat${r.kin === 1 ? "s" : ""} with ${r.female ? "her" : "him"}.` : `${he[0].toUpperCase() + he.slice(1)} lives alone.`}`, [
+      const upOpts = (p.lvl ?? 1) < 2 ? [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }, { label: `Build it up into ${poss(r.name)} workshop`, fn: () => this.buildUp(p, "workshop") }] : [];
+      u.showTalk(`${poss(r.name)} ${p.form ?? "hut"}`, `${RES[r.kind].title} · ${contentWord(r.content)}`, `${home ? `The door stands open. ${r.name} is about somewhere close.` : "The door is shut; you hear voices inside, and smell the fire."} ${r.kin ? `${r.kin === 1 ? "One other" : "Two others"} in the household eat${r.kin === 1 ? "s" : ""} with ${r.female ? "her" : "him"}.` : `${he[0].toUpperCase() + he.slice(1)} lives alone.`}`, [
         { label: home ? `Talk to ${r.name}` : `Knock and talk to ${r.name}`, fn: () => this.residentTalk(r) },
-        { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
+        ...upOpts, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
       return;
     }
     const full = hamletRec(G).res.length >= hamletCap(G);
-    u.showTalk("An empty hut", "kalybe", `Swept, roofed and waiting.${full ? ` Your name draws ${hamletCap(G)} household${hamletCap(G) > 1 ? "s" : ""} for now: more will come as it grows.` : " Someone may come to live in it, some morning, when the farm has work for them:"}${full ? "" : `\n${mightCome(G).join("\n")}`}`, [
-      { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
+    const up = p.form ? [] : [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }];
+    u.showTalk(p.form === "house" ? "An empty house" : p.form === "workshop" ? "An empty workshop" : "An empty hut", p.form ?? "kalybe", `Swept, roofed and waiting.${full ? ` Your name draws ${hamletCap(G)} household${hamletCap(G) > 1 ? "s" : ""} for now: more will come as it grows.` : " Someone may come to live in it, some morning, when the farm has work for them:"}${full ? "" : `\n${mightCome(G).join("\n")}`}`, [
+      ...up, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
   }
-  peoplePanel(back?: () => void) {
-    const u = ui(this);
-    u.showTalk("Your people", "the farm village", peopleLedger(G), [...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
+  peoplePanel(back?: () => void, said?: string) {
+    const u = ui(this), H = hamletRec(G), opts: { label: string; fn: () => void }[] = [];
+    // (A village's) send someone down to market with the stores' surplus: it goes in the miller's cart at dawn.
+    if (polisTier(G).tier >= 2 && (H.marketDay === undefined || G.dayNumber - H.marketDay >= MARKET_DAYS)) opts.push({ label: "Send someone to market with the surplus", fn: () => {
+      const went = marketRun(G), who = H.res.find((r) => r.kind === "laborer") ?? H.res[0];
+      this.peoplePanel(back, went.length ? `${who?.name ?? "One of your people"} loads a donkey with ${went.join(", ")}, and takes it down to the miller's cart: it sells at dawn, and the silver comes back in the pithos.` : "There's nothing in the stores worth the walk: more than two of anything to sell (amphorae, cloth, cheese, wool, milk, honey, wax, oil, wine).");
+    } });
+    u.showTalk("Your people", "the farm village", `${said ? said + "\n\n" : ""}${peopleLedger(G)}`, [...opts, ...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
+  }
+  /** (Dec 28, George) A hut built up: into a house (the household content, a place to grow) or their workshop (the day's work doubled). */
+  buildUp(p: Placed, form: "house" | "workshop", said?: string) {
+    const u = ui(this), r = residentOf(G, p), needs = BUILD_UP[form], hours = 4;
+    const ok = needs.every(([id, n]) => this.homeStock(id) >= n), need = needs.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()} (you have ${this.homeStock(id)})`).join(", ");
+    const does = form === "house" ? `Stone walls, whitewashed, a red dado, shutters and a deep new thatch: a house for the household${r ? ` of ${r.name}` : ""}. Those who live in a house are happier in it.` : `A stone shop with an open front and a chimney, fitted out for ${r ? `${poss(r.name)} trade as a ${RES[r.kind].title}` : "a trade"}: the day's work there is doubled.`;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (ok) opts.push({ label: `Build it (${hours} hours of hard work)`, fn: () => {
+      if (!G.isDay || G.data.clock + hours > G.daylight + 0.5) { this.buildUp(p, form, "Not enough daylight left for it. Begin in the morning."); return; }
+      const cost = labor(EFFORT.station, 30, "Kratos"); if (cost === null) { u.closeTalk(); return; }
+      for (const [id, n] of needs) this.takeHome(id, n);
+      G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + hours);
+      p.lvl = 2; p.form = form; G.note("build"); SOUND.sfx("find");
+      const o = this.placedObjs.find((q) => q.p === p); o?.img?.setTexture(form === "house" ? "pl_House" : "pl_Workshop");
+      this.hamletDraw();
+      u.showTalk(form === "house" ? "A house" : "A workshop", "built up from a hut", `${hours} hours of hauling stone and mixing daub, and it's done.${r ? ` ${r.name} walks all round it, touching the walls.` : ""}${cost}`, [{ label: "Good", fn: () => u.closeTalk() }]);
+    } });
+    opts.push({ label: "Not now", fn: () => u.closeTalk() });
+    u.showTalk(form === "house" ? "Build it up into a house" : "Build it up into a workshop", "level 2", `${said ? said + "\n\n" : ""}${does}\n\nIt takes ${need}, from your pack and the chests at home, and ${hours} hours of work by daylight.${ok ? "" : "\n\nYou haven't enough yet."}`, opts);
   }
   /** Talking with one of your people. */
   residentTalk(r: Resident, said?: string) {
