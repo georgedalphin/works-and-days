@@ -8,6 +8,7 @@
 import type { GameState } from "./state";
 import type { Chore } from "./friends";
 import { renownTier } from "./renown";
+import { polisTier } from "./hamlet";
 
 export type RetainerKind = "fieldhand" | "herder" | "housekeeper" | "hunter" | "spearman" | "bard";
 export interface RetainerDef { title: string; chore?: Chore; role: "home" | "follow"; wage: number; tier: number; does: string; ask: string; pole?: "spear" | "bow" | "club" | "staff" }
@@ -29,7 +30,7 @@ export const RETAINER_KINDS = Object.keys(RETAINERS) as RetainerKind[];
 /** How many will serve you: your renown (none till you're known in the country), and how many your house can sleep. */
 export function retinueCap(G: GameState): number {
   const byName = [0, 0, 1, 2, 3, 4][renownTier(G)], byHouse = [1, 2, 4][G.data.homeLevel ?? 1] ?? 4;
-  return Math.min(byName, byHouse);
+  return Math.min(byName, byHouse) + (polisTier(G).tier >= 3 ? 1 : 0); // (Dec 28: a town can find you a guard among your own people)
 }
 export const retinue = (G: GameState) => (G.data.friends ?? []).filter((f) => f.from === "hire");
 /** Loyalty: 0 to 10; a new retainer starts at 5. */

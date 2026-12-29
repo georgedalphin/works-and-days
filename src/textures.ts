@@ -592,6 +592,38 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 21, 19, 7, 6, "#2a1e14"); px(c, 20, 18, 9, 1, "#6a4a2a");
     for (const x of [22, 27]) px(c, x, 25, 1, 10, "#7a5a33"); for (const y of [27, 30, 33]) px(c, 22, y, 6, 1, "#7a5a33");
   });
+  // (Dec 28, milestone 4) The town's buildings.
+  canvasTex(scene, "pl_MarketStall", 32, 30, (c) => { // a trestle under a striped awning, wares on it
+    px(c, 1, 27, 30, 3, "rgba(0,0,0,0.2)"); px(c, 2, 8, 2, 20, "#6a4a2a"); px(c, 28, 8, 2, 20, "#6a4a2a");
+    px(c, 0, 2, 32, 7, "#b0412f"); for (let x = 0; x < 32; x += 8) px(c, x, 2, 4, 7, "#ece4d2"); px(c, 0, 8, 32, 1, "#7a2a1e"); for (let x = 1; x < 32; x += 4) px(c, x, 9, 2, 2, x % 8 < 4 ? "#ece4d2" : "#b0412f");
+    px(c, 1, 18, 30, 3, "#9a7444"); px(c, 1, 18, 30, 1, "#b88c58"); px(c, 3, 21, 2, 6, "#7a5a33"); px(c, 27, 21, 2, 6, "#7a5a33");
+    px(c, 4, 14, 4, 4, "#b8683e"); px(c, 5, 12, 2, 2, "#a85a32"); px(c, 10, 15, 6, 3, "#e8c050"); px(c, 11, 14, 4, 1, "#f2d878"); px(c, 18, 14, 5, 4, "#ece4d2"); px(c, 18, 16, 5, 1, "#3a6a7a"); px(c, 25, 15, 3, 3, "#7a3a6a");
+  });
+  canvasTex(scene, "pl_FountainHouse", 48, 42, (c) => { // a roofed fountain: pediment, two columns, spouts, a basin
+    px(c, 1, 39, 46, 3, "rgba(0,0,0,0.25)");
+    for (const [y, x, w] of [[2, 18, 12], [5, 12, 24], [8, 6, 36]] as [number, number, number][]) px(c, x, y, w, 3, "#c8604a"); px(c, 4, 11, 40, 3, "#ece6d6"); px(c, 4, 13, 40, 1, "#bdb5a3");
+    px(c, 6, 14, 36, 18, "#5a6a6a"); px(c, 6, 14, 36, 2, "#4a5656");
+    for (const x of [7, 37]) { px(c, x, 14, 4, 20, "#f4f0e6"); px(c, x, 14, 1, 20, "#fffcf4"); px(c, x - 1, 14, 6, 1, "#d8d0bc"); }
+    for (const x of [16, 23, 30]) { px(c, x, 18, 3, 2, "#c8a050"); px(c, x + 1, 20, 1, 9, "#aed8ec"); }
+    px(c, 5, 32, 38, 7, "#bdb5a3"); px(c, 5, 32, 38, 1, "#d8d0bc"); px(c, 7, 33, 34, 3, "#3e6e8a"); px(c, 9, 33, 8, 1, "#7aaecc"); px(c, 5, 38, 38, 1, "#8a8478");
+  });
+  canvasTex(scene, "pl_Stoa", 96, 44, (c) => { // a long colonnade: tiled roof, architrave, columns before a painted back wall
+    px(c, 1, 41, 94, 3, "rgba(0,0,0,0.25)");
+    px(c, 0, 4, 96, 6, "#b0503a"); for (let x = 2; x < 96; x += 6) px(c, x, 4, 2, 6, "#c8604a"); px(c, 0, 10, 96, 1, "#7a3a2a");
+    px(c, 2, 11, 92, 4, "#ece6d6"); for (let x = 4; x < 92; x += 8) px(c, x, 12, 4, 2, "#3a6a7a"); px(c, 2, 14, 92, 1, "#bdb5a3");
+    px(c, 4, 15, 88, 22, "#a8442e"); px(c, 4, 15, 88, 2, "#8a3424"); px(c, 4, 30, 88, 7, "#c8a46a");
+    for (let x = 6; x < 92; x += 11) { px(c, x, 15, 5, 22, "#f4f0e6"); px(c, x, 15, 1, 22, "#fffcf4"); px(c, x + 4, 15, 1, 22, "#d8d0bc"); px(c, x - 1, 15, 7, 1, "#d8d0bc"); }
+    px(c, 0, 37, 96, 4, "#bdb5a3"); px(c, 0, 37, 96, 1, "#d8d0bc"); px(c, 0, 40, 96, 1, "#8a8478");
+  });
+  canvasTex(scene, "pl_Temple", 64, 62, (c) => { // a god's house: stepped base, six columns, a painted pediment
+    px(c, 1, 59, 62, 3, "rgba(0,0,0,0.25)");
+    for (const [y, x, w] of [[0, 28, 8], [3, 22, 20], [6, 16, 32], [9, 10, 44], [12, 4, 56]] as [number, number, number][]) px(c, x, y, w, 3, "#ece6d6"); px(c, 20, 8, 24, 5, "#3a6a7a"); px(c, 28, 9, 8, 3, "#c8a050");
+    px(c, 2, 15, 60, 4, "#f4f0e6"); px(c, 2, 17, 60, 1, "#c8604a"); px(c, 2, 19, 60, 1, "#bdb5a3");
+    px(c, 8, 20, 48, 30, "#5a4a3a"); px(c, 26, 32, 12, 18, "#2a1e14"); px(c, 30, 35, 4, 8, "#c8a050");
+    for (const x of [4, 13, 22, 37, 46, 55]) { px(c, x, 20, 5, 30, "#f4f0e6"); px(c, x, 20, 1, 30, "#fffcf4"); px(c, x + 4, 20, 1, 30, "#d8d0bc"); px(c, x - 1, 20, 7, 1, "#d8d0bc"); }
+    for (const [y, x, w] of [[50, 2, 60], [53, 0, 64], [56, 0, 64]] as [number, number, number][]) { px(c, x, y, w, 3, "#d8d0bc"); px(c, x, y, w, 1, "#ece6d6"); }
+  });
+  canvasTex(scene, "hd_bales", 14, 10, (c) => { px(c, 0, 9, 14, 1, "rgba(0,0,0,0.2)"); px(c, 0, 3, 8, 6, "#c8b080"); px(c, 0, 5, 8, 1, "#8a6a3a"); px(c, 6, 1, 8, 8, "#a87c48"); px(c, 9, 1, 1, 8, "#6a4a2a"); px(c, 6, 4, 8, 1, "#6a4a2a"); });
   canvasTex(scene, "hd_broken", 10, 5, (c) => { px(c, 0, 3, 3, 2, "#b0603a"); px(c, 4, 2, 3, 3, "#9a5030"); px(c, 4, 2, 3, 1, "#b0603a"); px(c, 8, 3, 2, 2, "#b0603a"); });
   // The herm of Hermes (Dec 17): white marble, the bearded head on a square pillar, a garland at the neck.
   canvasTex(scene, "pl_HermesHerm", 14, 32, (c) => {
@@ -2592,7 +2624,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...UNDER_ICON_IDS, ...THEFT_ICON_IDS, ...CHAMP_ICON_IDS, ...HERD_ICON_IDS, ...FINE_IDS, "Kestos", "HindHair", "EleusisEar", "ErosFletching", "AdonisAnemone", "BearRibbon", "PanReed", "KoreNarcissus", "FirstSeed", "SkyIronRing", "FennelStalk", "BridleRing", "SealWhisker", "HearthEmber", "LooseCord", "VeilPin", "OliveCutting", "SerpentRing", "ChousJug", "CharonObol", "HecateKey", "HeraldRibbon", "TwinStars", "HorsehairCrest", "LaurelLeaf", "AxeBlade", "KtesiosJar", "SmithTongs", "TritonShell", "Pomegranate", "BronzeOwl", "Plectrum", "Kantharos", "SandalStrap", "AresSpearhead", "ZeusFeather", "Tripod", "TortoiseShell", "PeacockFeather", "ShadeRing", "ShadeBones", "DrakonTeeth", "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "GoldCup", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
-  "Beehive", "SwarmBasket", "BeeSwarm", "HermesHerm", "Gate", "FeedTrough", "WaterTrough", "HorseBarn", "Hut", "Altar", "Paving", "Bench", "FlowerBed", "Herm", "Granary", "Workbench", "Kiln", "Loom", "Chest", "Strongbox", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Beehive", "SwarmBasket", "BeeSwarm", "HermesHerm", "Gate", "FeedTrough", "WaterTrough", "HorseBarn", "Hut", "Altar", "Paving", "Bench", "FlowerBed", "Herm", "Granary", "MarketStall", "FountainHouse", "Stoa", "Temple", "Workbench", "Kiln", "Loom", "Chest", "Strongbox", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -2939,6 +2971,10 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "Gate": px(c, o + 2, 3, 2, 11, "#6a4a2a"); px(c, o + 12, 3, 2, 11, "#6a4a2a"); for (const y of [5, 8, 11]) px(c, o + 4, y, 8, 2, "#9a7444"); break;
     case "FeedTrough": px(c, o + 2, 7, 12, 5, "#8a6436"); px(c, o + 3, 5, 10, 3, "#c8b060"); px(c, o + 3, 12, 2, 2, "#5a3e22"); px(c, o + 11, 12, 2, 2, "#5a3e22"); break;
     case "WaterTrough": px(c, o + 2, 6, 12, 6, "#9a948a"); px(c, o + 3, 7, 10, 2, "#3e6e8a"); px(c, o + 4, 7, 4, 1, "#7aaecc"); break;
+    case "MarketStall": px(c, o + 1, 3, 14, 4, "#b0412f"); for (let x = 1; x < 15; x += 4) px(c, o + x, 3, 2, 4, "#ece4d2"); px(c, o + 2, 7, 1, 7, "#6a4a2a"); px(c, o + 13, 7, 1, 7, "#6a4a2a"); px(c, o + 2, 10, 12, 2, "#9a7444"); px(c, o + 4, 8, 3, 2, "#b8683e"); px(c, o + 9, 8, 3, 2, "#e8c050"); break;
+    case "FountainHouse": px(c, o + 1, 3, 14, 2, "#c8604a"); px(c, o + 2, 5, 12, 7, "#d8d0bc"); px(c, o + 3, 6, 2, 6, "#ece6d6"); px(c, o + 11, 6, 2, 6, "#ece6d6"); px(c, o + 6, 7, 4, 4, "#3e6e8a"); px(c, o + 7, 7, 1, 3, "#aed8ec"); px(c, o + 1, 12, 14, 2, "#9a948a"); break;
+    case "Stoa": px(c, o, 3, 16, 2, "#c8604a"); px(c, o, 5, 16, 1, "#ece6d6"); for (let x = 1; x < 16; x += 3) px(c, o + x, 6, 2, 7, "#ece6d6"); px(c, o, 13, 16, 2, "#bdb5a3"); break;
+    case "Temple": px(c, o + 2, 3, 12, 1, "#ece6d6"); px(c, o + 4, 2, 8, 1, "#ece6d6"); px(c, o + 6, 1, 4, 1, "#ece6d6"); px(c, o + 1, 4, 14, 2, "#d8d0bc"); for (let x = 2; x < 15; x += 3) px(c, o + x, 6, 2, 7, "#f4f0e6"); px(c, o + 1, 13, 14, 2, "#bdb5a3"); break;
     case "Paving": for (const [x, y, w, h] of [[1, 2, 6, 5], [8, 1, 7, 6], [1, 8, 4, 6], [6, 8, 9, 6]] as [number, number, number, number][]) { px(c, o + x, y, w, h, "#9a948a"); px(c, o + x, y, w, 1, "#bdb5a3"); } break;
     case "Bench": px(c, o + 1, 6, 14, 2, "#9a7444"); px(c, o + 1, 6, 14, 1, "#b88c58"); px(c, o + 2, 8, 2, 5, "#8a8478"); px(c, o + 12, 8, 2, 5, "#8a8478"); break;
     case "FlowerBed": px(c, o + 1, 8, 14, 5, "#6a4a2a"); px(c, o + 1, 12, 14, 1, "#8a8478"); for (const [x, col] of [[2, "#e85f7a"], [5, "#f2c14e"], [8, "#ece8de"], [11, "#d83a3a"], [13, "#e8a0c0"]] as [number, string][]) { px(c, o + x, 5, 1, 4, "#4a8a3a"); px(c, o + x, 4, 2, 2, col); } break;

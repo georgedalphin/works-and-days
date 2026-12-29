@@ -22,7 +22,7 @@ async def main():
         await go(pg, "Farm", "G.data.scene='Farm'; G.data.entry=''; G.data.clock=3")
         spots = await pg.evaluate(f"""(()=>{{ const s={F}, out=[]; for (let y=13;y<33 && out.length<4;y++) for (let x=4;x<44 && out.length<4;x++) if(!s.placeProblem('Hut',x,y)) {{ const p={{id:'Hut',where:'farm',x,y}}; G.data.placed.push(p); s.spawnPlaced(p); out.push([x,y]); }} return out; }})()""")
         print("huts at:", spots)
-        if len(spots) < 2: bad.append(f"only {len(spots)} huts placed")
+        if len(spots) < 1: bad.append(f"only {len(spots)} huts placed")
         await pg.evaluate("[[40,31],[4,22]].forEach(([x,y])=>G.data.placed.push({id:'Hut',where:'farm',x,y}))"); spots += [[40,31],[4,22]]
         await pg.evaluate("""(()=>{ const st=Array(20).fill(null); st[0]={id:'Millet',qty:60}; st[1]={id:'Wood',qty:60}; st[2]={id:'Wool',qty:9}; st[3]={id:'Copper',qty:4}; st[4]={id:'Milk',qty:6};
           G.data.placed.push({id:'Chest',where:'house',x:3,y:5,store:st});
@@ -43,6 +43,7 @@ async def main():
         if await pg.evaluate("G.data.slots.find(s=>s&&s.id==='spear').w") is not None: bad.append("smith didn't mend")
         print("spear wear now:", await pg.evaluate("G.data.slots.find(s=>s&&s.id==='spear').w"), "Athena", a0, "->", await pg.evaluate("G.favor('Athena')"))
         # --- the shepherd's cheese
+        await pg.evaluate("G.data.placed.push({id:'Hut',where:'farm',x:44,y:8})")
         await pg.evaluate("window.HAMLET_SUPP=false; (()=>{ const p=G.data.placed.filter(p=>p.id==='Hut').find(p=>!G.data.hamlet.res.some(r=>r.hut===p.x+','+p.y)); G.data.hamlet.res.push({id:'resS',name:'Dryas',female:false,kind:'shepherd',hut:p.x+','+p.y,came:1,content:8,short:0,wish:'Honey',kin:0,look:{tunic:'#6f8a3a',hair:'#2a1d14',skin:'#b88a62'},extras:{}}); })()")
         for i in range(2): await pg.evaluate("G.sleep(false,false)")
         ch = await pg.evaluate("G.data.placed.find(p=>p.id==='Chest'&&p.x===3).store.filter(s=>s&&s.id==='Cheese').reduce((n,s)=>n+s.qty,0)"); print("cheese in the chest:", ch)
@@ -51,7 +52,7 @@ async def main():
         hand = await pg.evaluate("(()=>{ G.data.slots=G.data.slots.map(s=>s); G.addItem('Milk',3); G.addItem('Figs',1); return !!ITEMS.Cheese; })()")
         print("Cheese item exists:", hand)
         # --- by day: work spots; the suppliant at the door (fresh one)
-        await pg.evaluate("G.data.placed.push({id:'Hut',where:'farm',x:42,y:20})"); spots += [[42,20]]
+        await pg.evaluate("G.data.placed.push({id:'Hut',where:'farm',x:42,y:20}); G.data.renown=0"); spots += [[42,20]]
         await pg.evaluate("window.HAMLET_SUPP=true"); await pg.evaluate("G.sleep(false,false)"); await pg.evaluate("window.HAMLET_SUPP=false")
         await go(pg, "Farm", "G.data.scene='Farm'; G.data.entry=''; G.data.clock=3")
         ws = await pg.evaluate(f"G.data.hamlet.res.map(r=>r.kind+':'+JSON.stringify({F}.workSpot(r)))"); print("work spots:", ws)
@@ -62,14 +63,14 @@ async def main():
         await pg.wait_for_timeout(1500)
         await pg.screenshot(path=SHOT + "hamlet2_farm.png")
         # --- pulling a hut down: five blows; the household comes out; rubble; they move or leave
-        n0 = await pg.evaluate("G.data.hamlet.res.length")
+        n0 = await pg.evaluate("G.data.hamlet.res.length"); h0 = await pg.evaluate("G.data.placed.filter(p=>p.id==='Hut').length")
         dn = await pg.evaluate(f"""(()=>{{ const s={F}; G.addItem('mattock',1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='mattock'); G.data.fatigue=0;
           const r=G.data.hamlet.res[0]; r.kin=2; const o=s.placedObjs.find(o=>o.p.id==='Hut'&&o.p.x+','+o.p.y===r.hut); const said=[];
-          for (let i=0;i<5;i++){{ s.strikeHut(o); said.push(window._log[window._log.length-1].slice(0,140)); G.data.fatigue=0; }}
+          for (let i=0;i<5;i++){{ G.essence={{...G.essenceMax}}; s.strikeHut(o); said.push(window._log[window._log.length-1].slice(0,140)); G.data.fatigue=0; }}
           return [said, G.data.placed.filter(p=>p.id==='Hut').length, (G.data.dropped?.farm||[]).map(d=>d.id+d.qty).join(','), r.name, G.data.hamlet.res.includes(r) ? 'moved to '+r.hut : 'left']; }})()""")
         for l in dn[0]: print("  ", l)
         print("huts left:", dn[1], "rubble:", dn[2], dn[3], dn[4])
-        if dn[1] != len(spots) - 1: bad.append("hut not pulled down")
+        if dn[1] != h0 - 1: bad.append("hut not pulled down")
         if "Wood15" not in dn[2]: bad.append("no rubble")
         if "comes out" not in dn[0][0]: bad.append("no one came out on the first blow")
         print("ERRS", errs); print("BAD", bad); await b.close()

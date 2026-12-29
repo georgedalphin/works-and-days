@@ -63,7 +63,7 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
-import { polisTier, BUILD_UP, marketRun, MARKET_DAYS, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
+import { storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -2574,7 +2574,10 @@ abstract class PlayScene extends Phaser.Scene {
     if (!key) return `There's nowhere to set the ${name} down here.`;
     const anywhere = id === "Snare" || id === "Campfire" || id === "Boat" || id === "Tent";
     if (key === "house" && !f.indoor) return `The ${name} belongs outside, on your land.`;
-    if (key !== "farm" && key !== "house" && !anywhere) return `The ${name} belongs on your own homestead.`;
+    // (Dec 28, milestone 4) Land claimed for the village counts as your homestead; a stone herm set at the edge of a bordering stadion claims it.
+    const claiming = key.startsWith("w:") && id === "Herm" && !outGround(G, key) && !claimable(G, G.data.wx, G.data.wy);
+    if (key !== "farm" && key !== "house" && !anywhere && !outGround(G, key) && !claiming) return key.startsWith("w:") && id === "Herm" ? `You can't claim this land: ${claimable(G, G.data.wx, G.data.wy)}.` : `The ${name} belongs on your own homestead.`;
+    if (key.startsWith("w:") && f.indoor && outGround(G, key)) return `The ${name} belongs indoors.`;
     if (key !== "house" && f.wall) return `Hang the ${name} on a wall of your house.`;
     if (id === "Boat") return this.boatSpot(tx, ty);
     const layer = (q: string) => (furn(q).flat ? 0 : furn(q).wall ? 2 : 1), mine = layer(id), [ptx, pty] = this.playerTile();
@@ -2588,10 +2591,10 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /** (Dec 28, George) Huts stand well apart: room for each household's own ground, and for the hut to grow. */
   hutSpacing(tx: number, ty: number): string | null {
-    const a = [tx - 1, ty - 2, tx + 2, ty] as const;
+    const a = [tx - 1, ty - 2, tx + 2, ty] as const, key = this.placeKey();
     const gap = (b: readonly [number, number, number, number]) => Math.max(Math.max(b[0] - a[2], a[0] - b[2]) - 1, Math.max(b[1] - a[3], a[1] - b[3]) - 1);
-    if (gap([HUT.tx, HUT.ty, HUT.tx + 3, HUT.ty + 3]) < 3) return "Too close to your own house: leave at least 3 clear squares.";
-    for (const p of huts(G)) if (gap([p.x - 1, p.y - 2, p.x + 2, p.y]) < HUT_GAP) return `Too close to another hut: leave at least ${HUT_GAP} clear squares between huts, for each household's own ground.`;
+    if (key === "farm" && gap([HUT.tx, HUT.ty, HUT.tx + 3, HUT.ty + 3]) < 3) return "Too close to your own house: leave at least 3 clear squares.";
+    for (const p of huts(G)) if (p.where === key && gap([p.x - 1, p.y - 2, p.x + 2, p.y]) < HUT_GAP) return `Too close to another hut: leave at least ${HUT_GAP} clear squares between huts, for each household's own ground.`;
     return null;
   }
   sundials: Phaser.GameObjects.Image[] = []; sundialT = 0;
@@ -2730,11 +2733,15 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "FeedTrough") o.t = { ...o.t, get label() { return `Fill the feed trough with fodder (${G.data.manger}/${G.mangerMax})`; }, act: () => sc.fillFodder() };
     else if (p.id === "WaterTrough") o.t = { ...o.t, get label() { return `Fill the water trough from your jar (${G.data.trough}/${G.troughMax})`; }, act: () => sc.fillWater() };
     else if (p.id === "HorseBarn") o.t = { ...o.t, y: by - 6, label: "The horse barn", act: () => sc.barnMenu() };
-    else if (p.id === "Altar") o.t = { ...o.t, label: "The altar", act: () => (sc as unknown as FarmScene).altarMenu?.() };
+    else if (p.id === "Altar") o.t = { ...o.t, label: "The altar", act: () => sc.altarMenu() };
+    else if (p.id === "MarketStall") o.t = { ...o.t, y: by - 2, label: "The market stall", act: () => sc.stallMenu(p) };
+    else if (p.id === "FountainHouse") o.t = { ...o.t, y: by - 2, get label() { return G.count("jar") && G.data.jarWater < jarCap() ? "Fill your jar at the fountain house" : "The fountain house"; }, act: () => sc.fountainMenu() };
+    else if (p.id === "Stoa") o.t = { ...o.t, y: by - 2, label: "The stoa", act: () => { const u = ui(sc); u.showTalk("The stoa", "a colonnade", `Cool shade between the columns, a painted wall behind, a bench along it.${hamletRec(G).res.length ? " Your people come here to talk in the heat of the day, and are glad of it." : ""}`, [{ label: "Leave it", fn: () => u.closeTalk() }]); } };
+    else if (p.id === "Temple") o.t = { ...o.t, y: by - 2, get label() { return p.god ? `The temple of ${p.god}` : "The temple (not yet dedicated)"; }, act: () => sc.templeMenu(p) };
     else if (p.id === "Hut") { // (Dec 28) a household's hut: the walls block you, the door is in front
       o.body?.destroy();
       const z = this.add.zone(cx, by - 12, f.w * TILE - 4, 22); this.physics.add.existing(z, true); this.physics.add.collider(this.player, z); o.body = z;
-      o.t = { ...o.t, y: by - 2, get label() { const r = residentOf(G, p); return r ? `${poss(r.name)} hut` : "An empty hut"; }, act: () => (sc as unknown as FarmScene).hutMenu(p) };
+      o.t = { ...o.t, y: by - 2, get label() { const r = residentOf(G, p); return r ? `${poss(r.name)} ${p.form ?? "hut"}` : `An empty ${p.form ?? "hut"}`; }, act: () => (sc as unknown as FarmScene).hutMenu(p) };
     }
     else if (p.id === "HermesHerm") o.t = { ...o.t, label: "The herm of Hermes", act: () => sc.hermMenu() };
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
@@ -2756,6 +2763,267 @@ abstract class PlayScene extends Phaser.Scene {
     if (f.light) o.glow = this.add.image(cx + 3, by - 26, "focusGlow").setDepth(99901).setTint(0xffb050).setAlpha(0).setScale(1.2).setBlendMode(Phaser.BlendModes.ADD);
     this.targets.push(o.t);
     this.placedObjs.push(o);
+  }
+  // ---------------------------------------------------------------- the farm village (hamlet.ts)
+  resWalk: { r: Resident; w: Walker; t: Target }[] = [];
+  hamImgs: Phaser.GameObjects.Image[] = [];
+  /** What each household has set about its hut: more and finer as it's content, its trade's things, and a bare yard when it isn't. */
+  hamletDraw() {
+    for (const i of this.hamImgs) if (i.active) i.destroy();
+    this.hamImgs = [];
+    for (const p of huts(G).filter((q) => q.where === this.placeKey())) {
+      const r = residentOf(G, p); if (!r) continue;
+      const [cx, by] = footAnchor("Hut", p.x, p.y), rr = rng(hashStr(r.id));
+      const slots: [number, number][] = [[cx - 42, by - 2], [cx + 42, by - 2], [cx - 22, by + 14], [cx + 24, by + 14], [cx - 42, by - 20], [cx + 42, by - 20]];
+      for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+      const c = Math.round(r.content), trade = ({ laborer: "hd_tools", shepherd: "hd_fleece", potter: "hd_amph", weaver: "hd_yarn", smith: "hd_anvil", priestess: "hd_censer", trader: "hd_bales" } as Record<string, string>)[r.kind];
+      const list = c <= 2 ? ["hd_broken"] : [trade, ...(c >= 5 ? ["hd_pot"] : []), ...(c >= 7 ? ["hd_bench"] : []), ...(c >= 8 ? ["hd_vine"] : []), ...(c >= 9 ? ["hd_bed", "hd_pot"] : [])];
+      list.forEach((k, i) => { const [x, y] = slots[i]; this.hamImgs.push(this.add.image(Math.round(x), Math.round(y), k).setOrigin(0.5, 1).setDepth(footDepth(y))); });
+    }
+  }
+  /** Your people about their huts by day, indoors by night. */
+  residentTick(dt: number) {
+    const day = G.isDay && G.data.clock < G.daylight - 0.5, H = hamletRec(G), sc = this;
+    for (const r of H.res) {
+      if (!day || this.resWalk.some((e) => e.r === r)) continue;
+      const hut = hutOf(G, r); if (!hut || hut.where !== this.placeKey()) continue;
+      const [dx, dy] = hutDoor(hut), f: Folk = { id: `res_${r.id}`, name: r.name, age: "adult", female: r.female, look: r.look, extras: r.extras };
+      const w = new Walker(this, f, dx, dy, [dx, dy]); w.wait = 1 + Math.random() * 3;
+      const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: `${r.name} (${RES[r.kind].title})`, act: () => sc.residentTalk(r) };
+      this.targets.push(t); this.resWalk.push({ r, w, t });
+    }
+    for (const e of [...this.resWalk]) {
+      const hut = hutOf(G, e.r), gone = !H.res.includes(e.r) || !hut;
+      const drop = () => { e.w.sprite.destroy(); this.targets = this.targets.filter((t) => t !== e.t); this.resWalk = this.resWalk.filter((q) => q !== e); };
+      if (gone) { drop(); continue; }
+      e.w.update(dt, this.paused); if (this.paused) continue;
+      const [dx, dy] = hutDoor(hut!);
+      if (!day) {
+        if (e.w.doing !== "home") { e.w.goTo(dx, dy); e.w.doing = "home"; }
+        else if (Math.hypot(e.w.sprite.x - dx, e.w.sprite.y - dy) < 6 || e.w.wait <= 0) drop(); // (in at the door for the night)
+      } else if (e.w.doing === "idle" && e.w.wait <= 0) {
+        // (Dec 28) Simple days: at their work from the first hour till late afternoon, about the hut before and after.
+        const at = G.data.clock >= 1 && G.data.clock < G.daylight - 1.5 ? this.workSpot(e.r) : null;
+        if (at) e.w.goTo(Phaser.Math.Clamp(at[0] + (Math.random() - 0.5) * 40, 3 * TILE, ((this.scene.key === "Farm" ? MW : WW) - 3) * TILE), Phaser.Math.Clamp(at[1] + (Math.random() - 0.5) * 24, 3 * TILE, ((this.scene.key === "Farm" ? MH : WH) - 3) * TILE));
+        else e.w.goTo(Phaser.Math.Clamp(dx + (Math.random() - 0.5) * 100, 3 * TILE, ((this.scene.key === "Farm" ? MW : WW) - 3) * TILE), Phaser.Math.Clamp(dy + 6 + Math.random() * 40, 3 * TILE, ((this.scene.key === "Farm" ? MH : WH) - 3) * TILE));
+      }
+    }
+  }
+  /** Where each kind works by day (pixels), or null to stay about the hut. */
+  workSpot(r: Resident): [number, number] | null {
+    const placed = (...ids: string[]) => { const p = G.data.placed.find((q) => q.where === this.placeKey() && ids.includes(q.id)); if (!p) return null; const [x, y] = footAnchor(p.id, p.x, p.y); return [x, y + 10] as [number, number]; };
+    if (r.kind === "laborer") { const ks = Object.keys(G.data.crops); if (!ks.length) return null; const [x, y] = ks[hashStr(r.id + G.dayNumber) % ks.length].split(",").map(Number); return [x * TILE + 8, y * TILE + 10]; }
+    if (r.kind === "shepherd") return [((PEN.x0 + PEN.x1) / 2) * TILE, (PEN.y1 + 1.6) * TILE];
+    if (r.kind === "potter") return placed("Kiln");
+    if (r.kind === "weaver") return placed("Loom");
+    if (r.kind === "smith") return placed("Forge", "HolyForge");
+    if (r.kind === "trader") return placed("MarketStall");
+    return placed("Temple") ?? placed("Altar");
+  }
+  /** (Dec 28, George) Pulling a hut down: five blows of the mattock. At each, someone inside comes out to see; no one is in it when it falls. Half of what built it is left as rubble. */
+  hutHits = new Map<Placed, { n: number; out: number; kin: Walker[] }>();
+  strikeHut(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
+    if (G.selectedItem?.id !== "mattock") { G.say("An axe won't bring down daub walls. Take a mattock to it."); return; }
+    const p = o.p, r = residentOf(G, p), [dx, dy] = hutDoor(p);
+    const b = labor(EFFORT.till, 1.5, "Kratos"); if (b === null) return;
+    this.gesture("act"); SOUND.sfx("chop");
+    if (o.img) { const x0 = o.img.x; this.tweens.add({ targets: o.img, x: x0 + 1, yoyo: true, repeat: 2, duration: 40, onComplete: () => o.img?.active && o.img.setX(x0) }); }
+    const h = this.hutHits.get(p) ?? { n: 0, out: 0, kin: [] }; this.hutHits.set(p, h); h.n++;
+    let said = "";
+    if (r && h.out < 1 + r.kin) {
+      if (h.out === 0) {
+        if (!this.resWalk.some((e) => e.r === r)) { const f: Folk = { id: `res_${r.id}`, name: r.name, age: "adult", female: r.female, look: r.look, extras: r.extras }; const w = new Walker(this, f, dx, dy, [dx, dy]); w.wait = 30; const sc = this; const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: `${r.name} (${RES[r.kind].title})`, act: () => sc.residentTalk(r) }; this.targets.push(t); this.resWalk.push({ r, w, t }); }
+        const e = this.resWalk.find((q) => q.r === r)!; e.w.sprite.setPosition(dx, dy); e.w.goTo(dx + 26, dy + 14); e.w.wait = 30;
+        said = ` ${r.name} comes out of the hut at a run. "What are you doing? That's our home!"`;
+      } else {
+        const kid = makeFolk(rng(hashStr(r.id) + h.out), `reskin_${r.id}_${h.out}`, h.out === r.kin && r.kin > 1 ? "elder" : "child", Math.random() < 0.5, new Set());
+        const w = new Walker(this, kid, dx, dy, [dx, dy]); w.goTo(dx - 24 - 14 * h.out, dy + 16); w.wait = 30; h.kin.push(w);
+        said = kid.age === "child" ? ` A child ducks out after ${r.name}, wide-eyed, and stands holding on to ${r.female ? "her" : "his"} tunic.` : ` An old ${kid.female ? "woman" : "man"} comes out last, leaning on the doorpost, shaking ${kid.female ? "her" : "his"} head.`;
+      }
+      h.out++;
+    } else if (r) said = ` ${r.name} and the household stand watching, saying nothing now.`;
+    if (h.n < 5) { G.say(`Your mattock bites into the daub; the wall shudders. (${h.n} of 5)${said}${b}`); return; }
+    // Down it comes.
+    this.cameras.main.shake(160, 0.004);
+    o.img?.destroy(); o.body?.destroy(); if (o.t) this.targets = this.targets.filter((t) => t !== o.t);
+    this.placedObjs = this.placedObjs.filter((x) => x !== o); G.data.placed = G.data.placed.filter((x) => x !== p); this.hutHits.delete(p);
+    this.time.delayedCall(0, () => this.placedChanged(p.id, [p.x, p.y]));
+    const rubble: [string, number][] = [["Wood", 15], ["Fiber", 8], ["Clay", 4], ["Stone", 3]];
+    if (p.form) for (const [id, n] of BUILD_UP[p.form]) { const e = rubble.find((q) => q[0] === id); if (e) e[1] += Math.floor(n / 2); else rubble.push([id, Math.floor(n / 2)]); }
+    rubble.forEach(([id, n], i) => this.leaveOnGround(id, n, undefined, dx - 24 + i * 16, dy - 18 + (i % 2) * 8));
+    let after = "";
+    if (r) {
+      const other = emptyHuts(G)[0];
+      if (other) { r.hut = `${other.x},${other.y}`; r.content = Math.max(0, r.content - 3); after = ` ${r.name} gathers up the household and what could be saved, and carries it across to the empty hut, not looking at you.`; }
+      else { hamletLeave(G, r, "you pulled down their hut"); after = ` ${r.name} gathers up the household and what could be saved, and goes down the road without a word.${G.slight("Zeus", "hutdown", "a household turned out of its home", 1)}`; }
+      for (const w of h.kin) { w.goTo(24 * TILE + 8, (MH - 1) * TILE); this.time.delayedCall(9000, () => w.sprite.active && w.sprite.destroy()); }
+    }
+    SOUND.sfx("find");
+    G.say(`The last blow brings it down: the roof slumps, the walls fold in, and the hut is a heap of daub, thatch and timber. Half of what built it can be picked out of the rubble.${after}`);
+    this.hamletDraw();
+  }
+  /** The altar on the farm. */
+  altarMenu() {
+    const u = ui(this), pr = hamletRec(G).res.find((r) => r.kind === "priestess");
+    u.showTalk("The altar", "bomos", pr ? `Ash and the smell of burnt barley. ${pr.name} keeps it for ${pr.god}, with an offering every third day.` : "A dressed stone altar under the open sky. No one keeps it yet: with a god at +4 favor, a priestess may come to live in an empty hut and tend it.", [{ label: "Leave it", fn: () => u.closeTalk() }]);
+  }
+  /** Someone at your door with the suppliant's bough (hamlet.ts makes the morning's). */
+  suppliantTick() {
+    const s = hamletRec(G).supp; if (!s || s.day !== G.dayNumber || s.done || !G.isDay) return;
+    const r = rng(s.seed), female = r() < 0.4, f = makeFolk(r, `supp${s.seed % 100000}`, "adult", female, new Set());
+    f.extras = { ...f.extras, pole: "staff" };
+    const key = folkTexKey(f.id, f.look, f.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras);
+    const x = DOOR_X - 30, y = (DOOR.ty + 2) * TILE + 8, spr = this.add.sprite(x, y, key, 0).setDepth(y), sc = this;
+    const t: Target = { x, y: y + 2, get label() { return spr.active ? `Talk to the suppliant (${f.name})` : ""; }, act: () => sc.suppliantTalk(s, f, spr) };
+    this.targets.push(t);
+  }
+  suppliantTalk(s: NonNullable<ReturnType<typeof hamletRec>["supp"]>, f: Folk, spr: Phaser.GameObjects.Sprite) {
+    const u = ui(this), he = f.female ? "she" : "he", him = f.female ? "her" : "him", He = he[0].toUpperCase() + he.slice(1), hut = emptyHuts(G)[0];
+    const done = (k: "taken" | "turned" | "sent", text: string) => { s.done = k; u.showTalk(f.name, "a suppliant", text, [{ label: "Leave it", fn: () => u.closeTalk() }]); this.time.delayedCall(400, () => { if (k === "taken") { spr.destroy(); this.residentTick(0); } else this.tweens.add({ targets: spr, y: (MH + 1) * TILE, duration: 9000, onComplete: () => spr.destroy() }); }); };
+    const food = G.data.slots.find((q) => q && hamletFood(q.id))?.id;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (hut) opts.push({ label: `Take ${him} in: the empty hut is ${f.female ? "hers" : "his"}`, fn: () => {
+      const r = hamletSettle(G, s.kind, hut, f, "a suppliant who came to your door"); const v = G.addFavor("Zeus", 1);
+      done("taken", `${He} weeps a little, and lays the bough on your threshold. "The gods see this. I'll work for my bread: I know ${RES[r.kind].title === "laborer" ? "the fields" : `the ${RES[r.kind].title}'s trade`}."\n\n${f.name} has a home in your empty hut, and ${RES[r.kind].does}. (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`);
+      this.hamletDraw();
+    } });
+    if (food) opts.push({ label: `Feed ${him} and send ${him} on with your blessing (1 ${ITEMS[food].name.toLowerCase()})`, fn: () => { G.removeItem(food, 1); const v = G.addFavor("Zeus", 1, 5); done("sent", `${He} eats sitting on your doorstep, and goes on down the road stronger for it. (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`); } });
+    opts.push({ label: `Turn ${him} away`, fn: () => done("turned", `${He} gets up slowly, takes the bough, and goes.${G.slight("Zeus", "suppliant", "a suppliant turned from your door", 1)}`) });
+    u.showTalk(f.name, "a suppliant", `${He} holds out a branch of olive wound with wool. "Stranger, by Zeus who watches over suppliants: I have no roof, and nothing. Let me stay, and I'll work."${hut ? "" : "\n\n(You have no empty hut. Build one at the workbench to take someone in.)"}`, opts);
+  }
+  /** A hut: whose it is, or who might come to it. */
+  hutMenu(p: Placed) {
+    const u = ui(this), r = residentOf(G, p), close = { label: "Leave it", fn: () => u.closeTalk() };
+    if (r) {
+      const he = r.female ? "she" : "he", home = this.resWalk.some((e) => e.r === r);
+      const upOpts = (p.lvl ?? 1) < 2 ? [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }, { label: `Build it up into ${poss(r.name)} workshop`, fn: () => this.buildUp(p, "workshop") }] : [];
+      u.showTalk(`${poss(r.name)} ${p.form ?? "hut"}`, `${RES[r.kind].title} · ${contentWord(r.content)}`, `${home ? `The door stands open. ${r.name} is about somewhere close.` : "The door is shut; you hear voices inside, and smell the fire."} ${r.kin ? `${r.kin === 1 ? "One other" : "Two others"} in the household eat${r.kin === 1 ? "s" : ""} with ${r.female ? "her" : "him"}.` : `${he[0].toUpperCase() + he.slice(1)} lives alone.`}`, [
+        { label: home ? `Talk to ${r.name}` : `Knock and talk to ${r.name}`, fn: () => this.residentTalk(r) },
+        ...upOpts, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
+      return;
+    }
+    const full = hamletRec(G).res.length >= hamletCap(G);
+    const up = p.form ? [] : [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }];
+    u.showTalk(p.form === "house" ? "An empty house" : p.form === "workshop" ? "An empty workshop" : "An empty hut", p.form ?? "kalybe", `Swept, roofed and waiting.${full ? ` Your name draws ${hamletCap(G)} household${hamletCap(G) > 1 ? "s" : ""} for now: more will come as it grows.` : " Someone may come to live in it, some morning, when the farm has work for them:"}${full ? "" : `\n${mightCome(G).join("\n")}`}`, [
+      ...up, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
+  }
+  peoplePanel(back?: () => void, said?: string) {
+    const u = ui(this), H = hamletRec(G), opts: { label: string; fn: () => void }[] = [];
+    // (A village's) send someone down to market with the stores' surplus: it goes in the miller's cart at dawn.
+    if (polisTier(G).tier >= 2 && (H.marketDay === undefined || G.dayNumber - H.marketDay >= MARKET_DAYS)) opts.push({ label: "Send someone to market with the surplus", fn: () => {
+      const went = marketRun(G), who = H.res.find((r) => r.kind === "laborer") ?? H.res[0];
+      this.peoplePanel(back, went.length ? `${who?.name ?? "One of your people"} loads a donkey with ${went.join(", ")}, and takes it down to the miller's cart: it sells at dawn, and the silver comes back in the pithos.` : "There's nothing in the stores worth the walk: more than two of anything to sell (amphorae, cloth, cheese, wool, milk, honey, wax, oil, wine).");
+    } });
+    u.showTalk("Your people", "the farm village", `${said ? said + "\n\n" : ""}${peopleLedger(G)}`, [...opts, ...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
+  }
+  /** (Dec 28, George) A hut built up: into a house (the household content, a place to grow) or their workshop (the day's work doubled). */
+  buildUp(p: Placed, form: "house" | "workshop", said?: string) {
+    const u = ui(this), r = residentOf(G, p), needs = BUILD_UP[form], hours = 4;
+    const ok = needs.every(([id, n]) => homeStock(id) >= n), need = needs.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()} (you have ${homeStock(id)})`).join(", ");
+    const does = form === "house" ? `Stone walls, whitewashed, a red dado, shutters and a deep new thatch: a house for the household${r ? ` of ${r.name}` : ""}. Those who live in a house are happier in it.` : `A stone shop with an open front and a chimney, fitted out for ${r ? `${poss(r.name)} trade as a ${RES[r.kind].title}` : "a trade"}: the day's work there is doubled.`;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (ok) opts.push({ label: `Build it (${hours} hours of hard work)`, fn: () => {
+      if (!G.isDay || G.data.clock + hours > G.daylight + 0.5) { this.buildUp(p, form, "Not enough daylight left for it. Begin in the morning."); return; }
+      const cost = labor(EFFORT.station, 30, "Kratos"); if (cost === null) { u.closeTalk(); return; }
+      for (const [id, n] of needs) takeHome(id, n);
+      G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + hours);
+      p.lvl = 2; p.form = form; G.note("build"); SOUND.sfx("find");
+      const o = this.placedObjs.find((q) => q.p === p); o?.img?.setTexture(form === "house" ? "pl_House" : "pl_Workshop");
+      this.hamletDraw();
+      u.showTalk(form === "house" ? "A house" : "A workshop", "built up from a hut", `${hours} hours of hauling stone and mixing daub, and it's done.${r ? ` ${r.name} walks all round it, touching the walls.` : ""}${cost}`, [{ label: "Good", fn: () => u.closeTalk() }]);
+    } });
+    opts.push({ label: "Not now", fn: () => u.closeTalk() });
+    u.showTalk(form === "house" ? "Build it up into a house" : "Build it up into a workshop", "level 2", `${said ? said + "\n\n" : ""}${does}\n\nIt takes ${need}, from your pack and the chests at home, and ${hours} hours of work by daylight.${ok ? "" : "\n\nYou haven't enough yet."}`, opts);
+  }
+  /** Talking with one of your people. */
+  residentTalk(r: Resident, said?: string) {
+    const u = ui(this), today = G.dayNumber, he = r.female ? "she" : "he", him = r.female ? "her" : "him", his = r.female ? "her" : "his", again = (t: string) => this.residentTalk(r, t);
+    const wish = ITEMS[r.wish].name.toLowerCase(), c = r.content, d = daysOfStores(G);
+    const greet = r.short ? `"There was little in the storehouse this morning. We can't go on long like this."` : c >= 9 ? `"Good morning to you! Fine weather for it, whatever it is."` : c >= 7 ? `"Morning. All's well with us."` : c >= 5 ? `"Morning. Getting by, getting by."` : c >= 3 ? `"Morning." ${he[0].toUpperCase() + he.slice(1)} doesn't smile much.` : `${r.name} barely looks up.`;
+    const opts: { label: string; fn: () => void }[] = [];
+    opts.push({ label: "How are you keeping?", fn: () => {
+      r.wishKnown = true;
+      const met = r.wishDay !== undefined && today - r.wishDay <= 5;
+      const lines = [
+        r.short ? `"The chests at your house were short this morning. We need ${d.food < 1 ? "food" : "firewood"}, and soon, or we'll have to look for a roof elsewhere."` : d.food < 4 || d.wood < 4 ? `"We're fed. But the stores are getting low: ${d.food < 4 ? "food" : "firewood"} for a few days only."` : `"We eat well enough from your stores, thank you."`,
+        met ? `"And there was ${wish} in the stores. You don't know what that does for a household."` : `"If there were some ${wish} in the stores now and then, it would make all the difference to us."`,
+        beautyNear(G, r) === 0 && c < 9 ? `"It's a bare bit of ground around the hut. Something nearby to look at would be nice: a beehive humming, a herm, a sundial."` : "",
+      ].filter(Boolean);
+      again(lines.join("\n\n"));
+    } });
+    if (r.asked === undefined || today - r.asked >= ASK_DAYS) opts.push({ label: "Ask for something", fn: () => {
+      if (c < 4) { again(`"Ask us again when we've enough ourselves."`); return; }
+      r.asked = today;
+      const He = he[0].toUpperCase() + he.slice(1);
+      if (r.kind === "priestess") { G.addFatigue(-15); again(`"Kneel, then." ${He} burns a pinch of something sweet and says the god's name over you. You stand up lighter. (Energy +15)`); return; }
+      const [got, how] = r.kind === "laborer" ? [`${give("Fiber", 4)}, ${give("Purslane", 2)}`, `${He} brings you a bundle cut from the field edges`] : r.kind === "shepherd" ? [give("Milk", 2), `${He} pours you milk from the morning's pail`]
+        : r.kind === "weaver" ? [give("Cloth", 1), `${He} folds you a length of cloth from the loom`] : r.kind === "smith" ? [give("Arrow", 3), `${He} hands you arrows, the heads still warm from the forge`] : [give("Amphora", 1), `${He} hands you a jar still smelling of the kiln`];
+      again(`"Of course." ${how}: ${got}.`);
+    } });
+    if (r.kind === "trader") opts.push({ label: "Trade routes", fn: () => this.routesMenu(r) });
+    if (r.kind === "priestess") opts.push({ label: "Ask her to keep the altar for another god", fn: () => {
+      const gods = Object.keys(G.data.favor).filter((g) => g !== r.god && TWELVE.includes(g)).sort((a, b) => G.favor(b) - G.favor(a)).slice(0, 5);
+      u.showTalk(r.name, "priestess", `"The altar is ${r.god}'s now. Whose should it be?"`, [...gods.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => { r.god = g; again(`"${g}, then. I'll wash the stone and begin again."`); } })), { label: "Leave it as it is", fn: () => again(`"As you like."`) }]);
+    } });
+    opts.push({ label: "Your people", fn: () => this.peoplePanel(() => this.residentTalk(r)) });
+    opts.push({ label: `Ask ${him} to leave`, fn: () => u.choose(`Ask ${r.name} and ${his} household to leave the hut?\n\n${he[0].toUpperCase() + he.slice(1)} will go today, and the hut will stand empty.`, () => {
+      hamletLeave(G, r, "you asked them to go"); this.hamletDraw(); u.closeTalk();
+      G.say(`${r.name} nods, and doesn't argue. By evening ${his} household has packed what it owns and gone down the road. The hut stands empty.`);
+    }) });
+    opts.push({ label: "Leave it", fn: () => u.closeTalk() });
+    u.showTalk(r.name, `${RES[r.kind].title} (${RES[r.kind].greek}) · ${contentWord(c)}`, said ?? `${greet}\n\n${r.name}${r.from ? `, ${r.from},` : ""} ${RES[r.kind].does}${r.kind === "priestess" ? ` (for ${r.god})` : ""}.`, opts);
+  }
+
+  /** (Milestone 4) Your trader's routes: open one to a citadel or village you've been to, or close one. */
+  routesMenu(r: Resident, said?: string) {
+    const u = ui(this), H = hamletRec(G), routes = (H.routes ??= []), back = () => this.residentTalk(r);
+    if (polisTier(G).tier < 3) { u.showTalk(r.name, "trader", `"Other places trade with a town, not a farm with huts. Give us an agora that works, a fountain house and a sanctuary, and six households, and I'll take the donkey anywhere you like."`, [{ label: "Back", fn: back }]); return; }
+    const opts: { label: string; fn: () => void }[] = [];
+    for (const rt of routes) opts.push({ label: `Close the route to ${rt.name}`, fn: () => { H.routes = routes.filter((x) => x !== rt); this.routesMenu(r, `"Done. I'll tell them at ${rt.name} not to look for me."`); } });
+    if (routes.length < 3) {
+      const dests: { to: string; name: string; kind: "citadel" | "village"; d: number }[] = [];
+      for (const s of Object.values(G.data.sites)) if (s.kind === "fortress") dests.push({ to: `c:${s.x0},${s.y0}`, name: s.name, kind: "citadel", d: Math.hypot(s.x0, s.y0) });
+      for (const k of Object.keys(G.data.screens)) { const [x, y] = k.split(",").map(Number), hm = hamletAt(G.data.seed, x, y); if (hm) dests.push({ to: `v:${k}`, name: hm.name, kind: "village", d: Math.hypot(x, y) }); }
+      for (const d of dests.filter((x) => !routes.some((rt) => rt.to === x.to)).sort((a, b) => a.d - b.d).slice(0, 5)) {
+        const every = 3 + Math.round(d.d / 4);
+        opts.push({ label: `Open a route to ${d.name} (a ${d.kind}, every ${every} days)`, fn: () => {
+          const outs = ["Amphora", "Cloth", "Cheese", "Wool", "OliveOil", "Wine", "Honey", "Millet", "Barley"].filter((id) => ITEMS[id]);
+          const backs = d.kind === "citadel" ? ["Copper", "Wine", "OliveOil", "Frankincense"] : ["Barley", "Figs", "Olives", "Wool"];
+          u.showTalk(r.name, `the road to ${d.name}`, `"What do I carry out? Four at a time, from the stores."`, [...outs.map((o) => ({ label: `${ITEMS[o].name} (${storeCount(G, o)} in the stores)`, fn: () => {
+            u.showTalk(r.name, `the road to ${d.name}`, `"And what do I bring back from ${d.name}?"`, [...backs.filter((b) => b !== o && ITEMS[b]).map((b) => ({ label: ITEMS[b].name, fn: () => {
+              const rt: Route = { to: d.to, name: d.name, kind: d.kind, out: o, back: b, every, next: G.dayNumber + 1, trips: 0, lost: 0 }; routes.push(rt);
+              this.routesMenu(r, `"${ITEMS[o].name} out, ${ITEMS[b].name.toLowerCase()} back, every ${every} days. I'll leave tomorrow at first light." (Hermes watches over the roads; his favor keeps raiders off them.)`);
+            } })), { label: "Back", fn: () => this.routesMenu(r) }]);
+          } })), { label: "Back", fn: () => this.routesMenu(r) }]);
+        } });
+      }
+      if (!dests.length) opts.push({ label: "(You haven't been to any citadel or village to trade with.)", fn: () => this.routesMenu(r) });
+    }
+    opts.push({ label: "Back", fn: back });
+    u.showTalk(r.name, "trader · routes", `${said ? said + "\n\n" : ""}${routes.length ? routes.map((rt) => `${rt.name}: ${ITEMS[rt.out].name.toLowerCase()} out, ${ITEMS[rt.back].name.toLowerCase()} back, every ${rt.every} days (${rt.trips} trip${rt.trips === 1 ? "" : "s"}${rt.lost ? `, ${rt.lost} lost to raiders` : ""}; next in ${Math.max(0, rt.next - G.dayNumber)} days)`).join("\n") : "No routes yet."}`, opts);
+  }
+  /** The market stall: whether the agora works, and the visiting trader on its market days. */
+  stallMenu(p: Placed) {
+    const u = ui(this), a = agora(G), day = G.dayNumber % 4 === 0, here = a.where === p.where;
+    if (!a.ok || !here) { u.showTalk("The market stall", "skene", `A trestle under an awning, waiting for an agora. It needs ${AGORA_PAVING} paving stones laid on this ground (${G.data.placed.filter((q) => q.id === "Paving" && q.where === p.where).length} so far).`, [{ label: "Leave it", fn: () => u.closeTalk() }]); return; }
+    const opts: { label: string; fn: () => void }[] = [];
+    if (day) opts.push({ label: "Trade with the visiting trader", fn: () => u.openTrader("merchant", "a trader", "come for your agora's market day", `"A fine square you have here. Let's see what you've got, and what I've brought."`) });
+    opts.push({ label: "Leave it", fn: () => u.closeTalk() });
+    u.showTalk("Your agora", "the market stall", day ? "Market day: a trader has come up the road with a laden donkey, and set out his goods beside your stall." : `Your agora: ${a.paving} paving stones and ${a.stalls} stall${a.stalls > 1 ? "s" : ""}. A trader calls every fourth day (${4 - (G.dayNumber % 4)} more).`, opts);
+  }
+  fountainMenu() {
+    const u = ui(this);
+    if (G.count("jar") && G.data.jarWater < jarCap()) { G.data.jarWater = jarCap(); SOUND.sfx("pickup"); G.say("You fill your jar from a bronze spout. The water is cold and sweet."); return; }
+    u.showTalk("The fountain house", "krene", "Water runs from three bronze spouts into a stone basin, under a roof on two columns. Your people fill their jars here, and are glad of it.", [{ label: "Leave it", fn: () => u.closeTalk() }]);
+  }
+  templeMenu(p: Placed) {
+    const u = ui(this), pr = hamletRec(G).res.find((r) => r.kind === "priestess");
+    if (!p.god) {
+      const gods = [...TWELVE].sort((a, b) => G.favor(b) - G.favor(a)).slice(0, 6);
+      u.showTalk("The temple", "naos", "Dressed stone and marble, the doors still bare. To which god will you raise it?", [...gods.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => { p.god = g; if (pr) pr.god = g; const v = G.addFavor(g, 2); u.showTalk(`The temple of ${g}`, "dedicated", `You pour wine on the threshold and speak the god's name. The temple is ${g}'s.${pr ? ` ${pr.name} will keep it, with an offering every day.` : " A priestess may come to keep it."} (${g} ${v >= 0 ? "+" : ""}${v})`, [{ label: "Good", fn: () => u.closeTalk() }]); } })), { label: "Not yet", fn: () => u.closeTalk() }]);
+      return;
+    }
+    u.showTalk(`The temple of ${p.god}`, "naos", `${pr && pr.god === p.god ? `${pr.name} keeps it, with an offering every day; ${p.god}'s favor can rise as high as +10 here.` : "No one keeps it. A priestess of this god would make the offering every day."}`, [{ label: "Leave it", fn: () => u.closeTalk() }]);
   }
   /** Sitting (or lying back) on a seat you made: you rest faster there, until you move off it. */
   seat?: { o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone }; mult: number };
@@ -2921,6 +3189,11 @@ abstract class PlayScene extends Phaser.Scene {
     if (held.id === "Snare") p.set = G.dayNumber;
     if (held.id === "Campfire") p.fuel = G.absHour + CAMP_HOURS_PER_FIBER; // lit with one fiber's worth
     G.data.placed.push(p); this.spawnPlaced(p); G.note(`place:${held.id}`); this.placedChanged(p.id, [p.x, p.y]);
+    if (held.id === "Herm" && key.startsWith("w:") && !outGround(G, key) && !claimable(G, G.data.wx, G.data.wy)) {
+      claimLand(G, G.data.wx, G.data.wy); SOUND.sfx("find");
+      ui(this).showTalk("This land is yours", "claimed for the village", "You set the herm at the edge of the land, and pour a little wine at its foot. From here to the far side, this stadion belongs to your village now: build on it as on the farm, and your people will work what it gives.", [{ label: "Good", fn: () => ui(this).closeTalk() }]);
+      return;
+    }
     SOUND.sfx("pickup");
     const fd = furn(held.id);
     G.say(held.id === "Boat" ? "You push the boat into the shallows. Get in with E." : held.id === "Snare" ? "You set the snare along a run in the grass. Check it after a night." : held.id === "Tent" ? "You pitch the tent and lay the bedroll inside. Sleep in it (E) when night comes. (Strike it with the axe or mattock to strike camp.)" : held.id === "Fence" ? "You drive in a length of fence." : fd.wall ? `You hang the ${name} on the wall. (Strike it with the axe or mattock to take it down.)` : fd.flat ? `You lay the ${name} on the floor. (Strike it with the axe or mattock to roll it up again.)` : `You set down the ${name}.${fd.seat ? " Sit in it (E) to rest." : ""} (Strike it with the axe or mattock to move it again.)`);
@@ -12031,214 +12304,6 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.cameras.main.fadeIn(250);
   }
 
-  // ---------------------------------------------------------------- the farm village (hamlet.ts)
-  resWalk: { r: Resident; w: Walker; t: Target }[] = [];
-  hamImgs: Phaser.GameObjects.Image[] = [];
-  /** What each household has set about its hut: more and finer as it's content, its trade's things, and a bare yard when it isn't. */
-  hamletDraw() {
-    for (const i of this.hamImgs) if (i.active) i.destroy();
-    this.hamImgs = [];
-    for (const p of huts(G)) {
-      const r = residentOf(G, p); if (!r) continue;
-      const [cx, by] = footAnchor("Hut", p.x, p.y), rr = rng(hashStr(r.id));
-      const slots: [number, number][] = [[cx - 42, by - 2], [cx + 42, by - 2], [cx - 22, by + 14], [cx + 24, by + 14], [cx - 42, by - 20], [cx + 42, by - 20]];
-      for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-      const c = Math.round(r.content), trade = ({ laborer: "hd_tools", shepherd: "hd_fleece", potter: "hd_amph", weaver: "hd_yarn", smith: "hd_anvil", priestess: "hd_censer" } as Record<string, string>)[r.kind];
-      const list = c <= 2 ? ["hd_broken"] : [trade, ...(c >= 5 ? ["hd_pot"] : []), ...(c >= 7 ? ["hd_bench"] : []), ...(c >= 8 ? ["hd_vine"] : []), ...(c >= 9 ? ["hd_bed", "hd_pot"] : [])];
-      list.forEach((k, i) => { const [x, y] = slots[i]; this.hamImgs.push(this.add.image(Math.round(x), Math.round(y), k).setOrigin(0.5, 1).setDepth(footDepth(y))); });
-    }
-  }
-  /** Your people about their huts by day, indoors by night. */
-  residentTick(dt: number) {
-    const day = G.isDay && G.data.clock < G.daylight - 0.5, H = hamletRec(G), sc = this;
-    for (const r of H.res) {
-      if (!day || this.resWalk.some((e) => e.r === r)) continue;
-      const hut = hutOf(G, r); if (!hut) continue;
-      const [dx, dy] = hutDoor(hut), f: Folk = { id: `res_${r.id}`, name: r.name, age: "adult", female: r.female, look: r.look, extras: r.extras };
-      const w = new Walker(this, f, dx, dy, [dx, dy]); w.wait = 1 + Math.random() * 3;
-      const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: `${r.name} (${RES[r.kind].title})`, act: () => sc.residentTalk(r) };
-      this.targets.push(t); this.resWalk.push({ r, w, t });
-    }
-    for (const e of [...this.resWalk]) {
-      const hut = hutOf(G, e.r), gone = !H.res.includes(e.r) || !hut;
-      const drop = () => { e.w.sprite.destroy(); this.targets = this.targets.filter((t) => t !== e.t); this.resWalk = this.resWalk.filter((q) => q !== e); };
-      if (gone) { drop(); continue; }
-      e.w.update(dt, this.paused); if (this.paused) continue;
-      const [dx, dy] = hutDoor(hut!);
-      if (!day) {
-        if (e.w.doing !== "home") { e.w.goTo(dx, dy); e.w.doing = "home"; }
-        else if (Math.hypot(e.w.sprite.x - dx, e.w.sprite.y - dy) < 6 || e.w.wait <= 0) drop(); // (in at the door for the night)
-      } else if (e.w.doing === "idle" && e.w.wait <= 0) {
-        // (Dec 28) Simple days: at their work from the first hour till late afternoon, about the hut before and after.
-        const at = G.data.clock >= 1 && G.data.clock < G.daylight - 1.5 ? this.workSpot(e.r) : null;
-        if (at) e.w.goTo(Phaser.Math.Clamp(at[0] + (Math.random() - 0.5) * 40, 3 * TILE, (MW - 3) * TILE), Phaser.Math.Clamp(at[1] + (Math.random() - 0.5) * 24, 3 * TILE, (MH - 3) * TILE));
-        else e.w.goTo(Phaser.Math.Clamp(dx + (Math.random() - 0.5) * 100, 3 * TILE, (MW - 3) * TILE), Phaser.Math.Clamp(dy + 6 + Math.random() * 40, 3 * TILE, (MH - 3) * TILE));
-      }
-    }
-  }
-  /** Where each kind works by day (pixels), or null to stay about the hut. */
-  workSpot(r: Resident): [number, number] | null {
-    const placed = (...ids: string[]) => { const p = G.data.placed.find((q) => q.where === "farm" && ids.includes(q.id)); if (!p) return null; const [x, y] = footAnchor(p.id, p.x, p.y); return [x, y + 10] as [number, number]; };
-    if (r.kind === "laborer") { const ks = Object.keys(G.data.crops); if (!ks.length) return null; const [x, y] = ks[hashStr(r.id + G.dayNumber) % ks.length].split(",").map(Number); return [x * TILE + 8, y * TILE + 10]; }
-    if (r.kind === "shepherd") return [((PEN.x0 + PEN.x1) / 2) * TILE, (PEN.y1 + 1.6) * TILE];
-    if (r.kind === "potter") return placed("Kiln");
-    if (r.kind === "weaver") return placed("Loom");
-    if (r.kind === "smith") return placed("Forge", "HolyForge");
-    return placed("Altar");
-  }
-  /** (Dec 28, George) Pulling a hut down: five blows of the mattock. At each, someone inside comes out to see; no one is in it when it falls. Half of what built it is left as rubble. */
-  hutHits = new Map<Placed, { n: number; out: number; kin: Walker[] }>();
-  strikeHut(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
-    if (G.selectedItem?.id !== "mattock") { G.say("An axe won't bring down daub walls. Take a mattock to it."); return; }
-    const p = o.p, r = residentOf(G, p), [dx, dy] = hutDoor(p);
-    const b = labor(EFFORT.till, 1.5, "Kratos"); if (b === null) return;
-    this.gesture("act"); SOUND.sfx("chop");
-    if (o.img) { const x0 = o.img.x; this.tweens.add({ targets: o.img, x: x0 + 1, yoyo: true, repeat: 2, duration: 40, onComplete: () => o.img?.active && o.img.setX(x0) }); }
-    const h = this.hutHits.get(p) ?? { n: 0, out: 0, kin: [] }; this.hutHits.set(p, h); h.n++;
-    let said = "";
-    if (r && h.out < 1 + r.kin) {
-      if (h.out === 0) {
-        if (!this.resWalk.some((e) => e.r === r)) { const f: Folk = { id: `res_${r.id}`, name: r.name, age: "adult", female: r.female, look: r.look, extras: r.extras }; const w = new Walker(this, f, dx, dy, [dx, dy]); w.wait = 30; const sc = this; const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: `${r.name} (${RES[r.kind].title})`, act: () => sc.residentTalk(r) }; this.targets.push(t); this.resWalk.push({ r, w, t }); }
-        const e = this.resWalk.find((q) => q.r === r)!; e.w.sprite.setPosition(dx, dy); e.w.goTo(dx + 26, dy + 14); e.w.wait = 30;
-        said = ` ${r.name} comes out of the hut at a run. "What are you doing? That's our home!"`;
-      } else {
-        const kid = makeFolk(rng(hashStr(r.id) + h.out), `reskin_${r.id}_${h.out}`, h.out === r.kin && r.kin > 1 ? "elder" : "child", Math.random() < 0.5, new Set());
-        const w = new Walker(this, kid, dx, dy, [dx, dy]); w.goTo(dx - 24 - 14 * h.out, dy + 16); w.wait = 30; h.kin.push(w);
-        said = kid.age === "child" ? ` A child ducks out after ${r.name}, wide-eyed, and stands holding on to ${r.female ? "her" : "his"} tunic.` : ` An old ${kid.female ? "woman" : "man"} comes out last, leaning on the doorpost, shaking ${kid.female ? "her" : "his"} head.`;
-      }
-      h.out++;
-    } else if (r) said = ` ${r.name} and the household stand watching, saying nothing now.`;
-    if (h.n < 5) { G.say(`Your mattock bites into the daub; the wall shudders. (${h.n} of 5)${said}${b}`); return; }
-    // Down it comes.
-    this.cameras.main.shake(160, 0.004);
-    o.img?.destroy(); o.body?.destroy(); if (o.t) this.targets = this.targets.filter((t) => t !== o.t);
-    this.placedObjs = this.placedObjs.filter((x) => x !== o); G.data.placed = G.data.placed.filter((x) => x !== p); this.hutHits.delete(p);
-    this.time.delayedCall(0, () => this.placedChanged(p.id, [p.x, p.y]));
-    const rubble: [string, number][] = [["Wood", 15], ["Fiber", 8], ["Clay", 4], ["Stone", 3]];
-    if (p.form) for (const [id, n] of BUILD_UP[p.form]) { const e = rubble.find((q) => q[0] === id); if (e) e[1] += Math.floor(n / 2); else rubble.push([id, Math.floor(n / 2)]); }
-    rubble.forEach(([id, n], i) => this.leaveOnGround(id, n, undefined, dx - 24 + i * 16, dy - 18 + (i % 2) * 8));
-    let after = "";
-    if (r) {
-      const other = emptyHuts(G)[0];
-      if (other) { r.hut = `${other.x},${other.y}`; r.content = Math.max(0, r.content - 3); after = ` ${r.name} gathers up the household and what could be saved, and carries it across to the empty hut, not looking at you.`; }
-      else { hamletLeave(G, r, "you pulled down their hut"); after = ` ${r.name} gathers up the household and what could be saved, and goes down the road without a word.${G.slight("Zeus", "hutdown", "a household turned out of its home", 1)}`; }
-      for (const w of h.kin) { w.goTo(24 * TILE + 8, (MH - 1) * TILE); this.time.delayedCall(9000, () => w.sprite.active && w.sprite.destroy()); }
-    }
-    SOUND.sfx("find");
-    G.say(`The last blow brings it down: the roof slumps, the walls fold in, and the hut is a heap of daub, thatch and timber. Half of what built it can be picked out of the rubble.${after}`);
-    this.hamletDraw();
-  }
-  /** The altar on the farm. */
-  altarMenu() {
-    const u = ui(this), pr = hamletRec(G).res.find((r) => r.kind === "priestess");
-    u.showTalk("The altar", "bomos", pr ? `Ash and the smell of burnt barley. ${pr.name} keeps it for ${pr.god}, with an offering every third day.` : "A dressed stone altar under the open sky. No one keeps it yet: with a god at +4 favor, a priestess may come to live in an empty hut and tend it.", [{ label: "Leave it", fn: () => u.closeTalk() }]);
-  }
-  /** Someone at your door with the suppliant's bough (hamlet.ts makes the morning's). */
-  suppliantTick() {
-    const s = hamletRec(G).supp; if (!s || s.day !== G.dayNumber || s.done || !G.isDay) return;
-    const r = rng(s.seed), female = r() < 0.4, f = makeFolk(r, `supp${s.seed % 100000}`, "adult", female, new Set());
-    f.extras = { ...f.extras, pole: "staff" };
-    const key = folkTexKey(f.id, f.look, f.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras);
-    const x = DOOR_X - 30, y = (DOOR.ty + 2) * TILE + 8, spr = this.add.sprite(x, y, key, 0).setDepth(y), sc = this;
-    const t: Target = { x, y: y + 2, get label() { return spr.active ? `Talk to the suppliant (${f.name})` : ""; }, act: () => sc.suppliantTalk(s, f, spr) };
-    this.targets.push(t);
-  }
-  suppliantTalk(s: NonNullable<ReturnType<typeof hamletRec>["supp"]>, f: Folk, spr: Phaser.GameObjects.Sprite) {
-    const u = ui(this), he = f.female ? "she" : "he", him = f.female ? "her" : "him", He = he[0].toUpperCase() + he.slice(1), hut = emptyHuts(G)[0];
-    const done = (k: "taken" | "turned" | "sent", text: string) => { s.done = k; u.showTalk(f.name, "a suppliant", text, [{ label: "Leave it", fn: () => u.closeTalk() }]); this.time.delayedCall(400, () => { if (k === "taken") { spr.destroy(); this.residentTick(0); } else this.tweens.add({ targets: spr, y: (MH + 1) * TILE, duration: 9000, onComplete: () => spr.destroy() }); }); };
-    const food = G.data.slots.find((q) => q && hamletFood(q.id))?.id;
-    const opts: { label: string; fn: () => void }[] = [];
-    if (hut) opts.push({ label: `Take ${him} in: the empty hut is ${f.female ? "hers" : "his"}`, fn: () => {
-      const r = hamletSettle(G, s.kind, hut, f, "a suppliant who came to your door"); const v = G.addFavor("Zeus", 1);
-      done("taken", `${He} weeps a little, and lays the bough on your threshold. "The gods see this. I'll work for my bread: I know ${RES[r.kind].title === "laborer" ? "the fields" : `the ${RES[r.kind].title}'s trade`}."\n\n${f.name} has a home in your empty hut, and ${RES[r.kind].does}. (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`);
-      this.hamletDraw();
-    } });
-    if (food) opts.push({ label: `Feed ${him} and send ${him} on with your blessing (1 ${ITEMS[food].name.toLowerCase()})`, fn: () => { G.removeItem(food, 1); const v = G.addFavor("Zeus", 1, 5); done("sent", `${He} eats sitting on your doorstep, and goes on down the road stronger for it. (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`); } });
-    opts.push({ label: `Turn ${him} away`, fn: () => done("turned", `${He} gets up slowly, takes the bough, and goes.${G.slight("Zeus", "suppliant", "a suppliant turned from your door", 1)}`) });
-    u.showTalk(f.name, "a suppliant", `${He} holds out a branch of olive wound with wool. "Stranger, by Zeus who watches over suppliants: I have no roof, and nothing. Let me stay, and I'll work."${hut ? "" : "\n\n(You have no empty hut. Build one at the workbench to take someone in.)"}`, opts);
-  }
-  /** A hut: whose it is, or who might come to it. */
-  hutMenu(p: Placed) {
-    const u = ui(this), r = residentOf(G, p), close = { label: "Leave it", fn: () => u.closeTalk() };
-    if (r) {
-      const he = r.female ? "she" : "he", home = this.resWalk.some((e) => e.r === r);
-      const upOpts = (p.lvl ?? 1) < 2 ? [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }, { label: `Build it up into ${poss(r.name)} workshop`, fn: () => this.buildUp(p, "workshop") }] : [];
-      u.showTalk(`${poss(r.name)} ${p.form ?? "hut"}`, `${RES[r.kind].title} · ${contentWord(r.content)}`, `${home ? `The door stands open. ${r.name} is about somewhere close.` : "The door is shut; you hear voices inside, and smell the fire."} ${r.kin ? `${r.kin === 1 ? "One other" : "Two others"} in the household eat${r.kin === 1 ? "s" : ""} with ${r.female ? "her" : "him"}.` : `${he[0].toUpperCase() + he.slice(1)} lives alone.`}`, [
-        { label: home ? `Talk to ${r.name}` : `Knock and talk to ${r.name}`, fn: () => this.residentTalk(r) },
-        ...upOpts, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
-      return;
-    }
-    const full = hamletRec(G).res.length >= hamletCap(G);
-    const up = p.form ? [] : [{ label: "Build it up into a house", fn: () => this.buildUp(p, "house") }];
-    u.showTalk(p.form === "house" ? "An empty house" : p.form === "workshop" ? "An empty workshop" : "An empty hut", p.form ?? "kalybe", `Swept, roofed and waiting.${full ? ` Your name draws ${hamletCap(G)} household${hamletCap(G) > 1 ? "s" : ""} for now: more will come as it grows.` : " Someone may come to live in it, some morning, when the farm has work for them:"}${full ? "" : `\n${mightCome(G).join("\n")}`}`, [
-      ...up, { label: "Your people", fn: () => this.peoplePanel(() => this.hutMenu(p)) }, close]);
-  }
-  peoplePanel(back?: () => void, said?: string) {
-    const u = ui(this), H = hamletRec(G), opts: { label: string; fn: () => void }[] = [];
-    // (A village's) send someone down to market with the stores' surplus: it goes in the miller's cart at dawn.
-    if (polisTier(G).tier >= 2 && (H.marketDay === undefined || G.dayNumber - H.marketDay >= MARKET_DAYS)) opts.push({ label: "Send someone to market with the surplus", fn: () => {
-      const went = marketRun(G), who = H.res.find((r) => r.kind === "laborer") ?? H.res[0];
-      this.peoplePanel(back, went.length ? `${who?.name ?? "One of your people"} loads a donkey with ${went.join(", ")}, and takes it down to the miller's cart: it sells at dawn, and the silver comes back in the pithos.` : "There's nothing in the stores worth the walk: more than two of anything to sell (amphorae, cloth, cheese, wool, milk, honey, wax, oil, wine).");
-    } });
-    u.showTalk("Your people", "the farm village", `${said ? said + "\n\n" : ""}${peopleLedger(G)}`, [...opts, ...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
-  }
-  /** (Dec 28, George) A hut built up: into a house (the household content, a place to grow) or their workshop (the day's work doubled). */
-  buildUp(p: Placed, form: "house" | "workshop", said?: string) {
-    const u = ui(this), r = residentOf(G, p), needs = BUILD_UP[form], hours = 4;
-    const ok = needs.every(([id, n]) => this.homeStock(id) >= n), need = needs.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()} (you have ${this.homeStock(id)})`).join(", ");
-    const does = form === "house" ? `Stone walls, whitewashed, a red dado, shutters and a deep new thatch: a house for the household${r ? ` of ${r.name}` : ""}. Those who live in a house are happier in it.` : `A stone shop with an open front and a chimney, fitted out for ${r ? `${poss(r.name)} trade as a ${RES[r.kind].title}` : "a trade"}: the day's work there is doubled.`;
-    const opts: { label: string; fn: () => void }[] = [];
-    if (ok) opts.push({ label: `Build it (${hours} hours of hard work)`, fn: () => {
-      if (!G.isDay || G.data.clock + hours > G.daylight + 0.5) { this.buildUp(p, form, "Not enough daylight left for it. Begin in the morning."); return; }
-      const cost = labor(EFFORT.station, 30, "Kratos"); if (cost === null) { u.closeTalk(); return; }
-      for (const [id, n] of needs) this.takeHome(id, n);
-      G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + hours);
-      p.lvl = 2; p.form = form; G.note("build"); SOUND.sfx("find");
-      const o = this.placedObjs.find((q) => q.p === p); o?.img?.setTexture(form === "house" ? "pl_House" : "pl_Workshop");
-      this.hamletDraw();
-      u.showTalk(form === "house" ? "A house" : "A workshop", "built up from a hut", `${hours} hours of hauling stone and mixing daub, and it's done.${r ? ` ${r.name} walks all round it, touching the walls.` : ""}${cost}`, [{ label: "Good", fn: () => u.closeTalk() }]);
-    } });
-    opts.push({ label: "Not now", fn: () => u.closeTalk() });
-    u.showTalk(form === "house" ? "Build it up into a house" : "Build it up into a workshop", "level 2", `${said ? said + "\n\n" : ""}${does}\n\nIt takes ${need}, from your pack and the chests at home, and ${hours} hours of work by daylight.${ok ? "" : "\n\nYou haven't enough yet."}`, opts);
-  }
-  /** Talking with one of your people. */
-  residentTalk(r: Resident, said?: string) {
-    const u = ui(this), today = G.dayNumber, he = r.female ? "she" : "he", him = r.female ? "her" : "him", his = r.female ? "her" : "his", again = (t: string) => this.residentTalk(r, t);
-    const wish = ITEMS[r.wish].name.toLowerCase(), c = r.content, d = daysOfStores(G);
-    const greet = r.short ? `"There was little in the storehouse this morning. We can't go on long like this."` : c >= 9 ? `"Good morning to you! Fine weather for it, whatever it is."` : c >= 7 ? `"Morning. All's well with us."` : c >= 5 ? `"Morning. Getting by, getting by."` : c >= 3 ? `"Morning." ${he[0].toUpperCase() + he.slice(1)} doesn't smile much.` : `${r.name} barely looks up.`;
-    const opts: { label: string; fn: () => void }[] = [];
-    opts.push({ label: "How are you keeping?", fn: () => {
-      r.wishKnown = true;
-      const met = r.wishDay !== undefined && today - r.wishDay <= 5;
-      const lines = [
-        r.short ? `"The chests at your house were short this morning. We need ${d.food < 1 ? "food" : "firewood"}, and soon, or we'll have to look for a roof elsewhere."` : d.food < 4 || d.wood < 4 ? `"We're fed. But the stores are getting low: ${d.food < 4 ? "food" : "firewood"} for a few days only."` : `"We eat well enough from your stores, thank you."`,
-        met ? `"And there was ${wish} in the stores. You don't know what that does for a household."` : `"If there were some ${wish} in the stores now and then, it would make all the difference to us."`,
-        beautyNear(G, r) === 0 && c < 9 ? `"It's a bare bit of ground around the hut. Something nearby to look at would be nice: a beehive humming, a herm, a sundial."` : "",
-      ].filter(Boolean);
-      again(lines.join("\n\n"));
-    } });
-    if (r.asked === undefined || today - r.asked >= ASK_DAYS) opts.push({ label: "Ask for something", fn: () => {
-      if (c < 4) { again(`"Ask us again when we've enough ourselves."`); return; }
-      r.asked = today;
-      const He = he[0].toUpperCase() + he.slice(1);
-      if (r.kind === "priestess") { G.addFatigue(-15); again(`"Kneel, then." ${He} burns a pinch of something sweet and says the god's name over you. You stand up lighter. (Energy +15)`); return; }
-      const [got, how] = r.kind === "laborer" ? [`${give("Fiber", 4)}, ${give("Purslane", 2)}`, `${He} brings you a bundle cut from the field edges`] : r.kind === "shepherd" ? [give("Milk", 2), `${He} pours you milk from the morning's pail`]
-        : r.kind === "weaver" ? [give("Cloth", 1), `${He} folds you a length of cloth from the loom`] : r.kind === "smith" ? [give("Arrow", 3), `${He} hands you arrows, the heads still warm from the forge`] : [give("Amphora", 1), `${He} hands you a jar still smelling of the kiln`];
-      again(`"Of course." ${how}: ${got}.`);
-    } });
-    if (r.kind === "priestess") opts.push({ label: "Ask her to keep the altar for another god", fn: () => {
-      const gods = Object.keys(G.data.favor).filter((g) => g !== r.god && TWELVE.includes(g)).sort((a, b) => G.favor(b) - G.favor(a)).slice(0, 5);
-      u.showTalk(r.name, "priestess", `"The altar is ${r.god}'s now. Whose should it be?"`, [...gods.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => { r.god = g; again(`"${g}, then. I'll wash the stone and begin again."`); } })), { label: "Leave it as it is", fn: () => again(`"As you like."`) }]);
-    } });
-    opts.push({ label: "Your people", fn: () => this.peoplePanel(() => this.residentTalk(r)) });
-    opts.push({ label: `Ask ${him} to leave`, fn: () => u.choose(`Ask ${r.name} and ${his} household to leave the hut?\n\n${he[0].toUpperCase() + he.slice(1)} will go today, and the hut will stand empty.`, () => {
-      hamletLeave(G, r, "you asked them to go"); this.hamletDraw(); u.closeTalk();
-      G.say(`${r.name} nods, and doesn't argue. By evening ${his} household has packed what it owns and gone down the road. The hut stands empty.`);
-    }) });
-    opts.push({ label: "Leave it", fn: () => u.closeTalk() });
-    u.showTalk(r.name, `${RES[r.kind].title} (${RES[r.kind].greek}) · ${contentWord(c)}`, said ?? `${greet}\n\n${r.name}${r.from ? `, ${r.from},` : ""} ${RES[r.kind].does}${r.kind === "priestess" ? ` (for ${r.god})` : ""}.`, opts);
-  }
-
   // ---------------------------------------------------------------- Tiresias
   tir!: { s: Phaser.Physics.Arcade.Sprite; goal: number | null; via: boolean; walkT: number; nodT: number; moveIn: number; callAt: number; facing: number };
   setupTiresias(_solids: Phaser.Physics.Arcade.StaticGroup) {
@@ -13450,7 +13515,7 @@ const FEAR_CRY: Record<string, string[]> = {
   dead: ["The dead! The dead walk!", "Run!"],
 };
 /** (Dec 28) Who on the road might settle in a hut of yours, and what they'd do there (laborer if that work isn't ready). */
-const ROAD_KIND: Record<string, ResKind> = { traveler: "laborer", peddler: "potter", rhapsode: "laborer", woodcutter: "laborer", herbwoman: "priestess", fisher: "laborer", pilgrim: "priestess", runner: "laborer" };
+const ROAD_KIND: Record<string, ResKind> = { traveler: "laborer", peddler: "trader", rhapsode: "laborer", woodcutter: "laborer", herbwoman: "priestess", fisher: "laborer", pilgrim: "priestess", runner: "laborer" };
 /** Something a stranger would be glad to eat. */
 const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || ITEMS[id].kind === "meal" || ITEMS[id].kind === "crop" || ["Milk", "Honey", "Plum", "Cornel", "WildGrapes", "Grapes", "Wine"].includes(id));
 
@@ -13936,6 +14001,7 @@ class WildScene extends PlayScene {
     this.setupSite(foundNow);
     const arrivingByBoat = !!G.data.boatCarry && this.landBoat();
     this.drawPlaced();
+    this.resWalk = []; this.hamletDraw(); // (claimed land: huts and their people here too)
     if (arrivingByBoat) { const o = this.placedObjs.find((q) => q.p.id === "Boat" && q.p.x === Math.floor(this.player.x / TILE) && q.p.y === Math.floor((this.player.y + 12) / TILE)) ?? this.placedObjs.filter((q) => q.p.id === "Boat").pop(); if (o) { this.boat = undefined; this.boardBoat(o, true); } }
     this.cameras.main.fadeIn(250);
 
@@ -20975,6 +21041,7 @@ class WildScene extends PlayScene {
     this.melinoeTick();
     this.landmarkTick();
     if (!this.common(dt)) return;
+    if (this.resWalk.length || hamletRec(G).claimed?.includes(`w:${this.key}`)) this.residentTick(dt);
     this.maybeWolves();
     this.monsterTick(dt);
     this.mythTick(dt);

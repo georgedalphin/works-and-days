@@ -59,7 +59,7 @@ async def main():
         await pg.evaluate(f"(()=>{{ const s={F}; s.player.setPosition(34*16, 25*16); s.cameras.main.centerOn(s.player.x,s.player.y); }})()")
         await pg.wait_for_timeout(1200); await pg.screenshot(path=SHOT + "hamlet3_village.png")
         # pull down the house: more rubble
-        dn = await pg.evaluate(f"""(()=>{{ const s={F}; G.addItem('mattock',1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='mattock'); const o=s.placedObjs.find(o=>o.p.form==='house'); for (let i=0;i<5;i++){{ G.data.fatigue=0; s.strikeHut(o); }} return (G.data.dropped?.farm||[]).map(d=>d.id+d.qty).join(','); }})()""")
+        dn = await pg.evaluate(f"""(()=>{{ const s={F}; G.addItem('mattock',1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='mattock'); const o=s.placedObjs.find(o=>o.p.form==='house'); if(!o) return 'NO HOUSE OBJ'; for (let i=0;i<5;i++){{ G.data.fatigue=0; G.essence={{...G.essenceMax}}; s.strikeHut(o); }} return (G.data.dropped?.farm||[]).map(d=>d.id+d.qty).join(',') + ' | ' + window._log.slice(-2).join(' / ').slice(0,300); }})()""")
         print("house rubble:", dn)
         if "Stone18" not in dn: bad.append("house rubble missing the build-up half")
         print("ERRS", errs); print("BAD", bad); await b.close()

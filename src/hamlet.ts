@@ -15,7 +15,7 @@ import { mendOf, ROUGH } from "./wear";
 import { TWELVE } from "./gods";
 import { VILLAGERS } from "./village";
 
-export type ResKind = "laborer" | "shepherd" | "potter" | "weaver" | "smith" | "priestess";
+export type ResKind = "laborer" | "shepherd" | "potter" | "weaver" | "smith" | "priestess" | "trader";
 export interface Resident {
   id: string; name: string; female: boolean; kind: ResKind;
   /** Their hut: "x,y" of the placed Hut on the farm. */
@@ -38,9 +38,11 @@ export interface Resident {
   /** A priestess: the god whose altar she keeps, and the last day she made the offering. */
   god?: string; riteDay?: number;
 }
+/** (Milestone 4) A trade route your trader runs: out with a good from the stores, back with another; every so many days. */
+export interface Route { to: string; name: string; kind: "citadel" | "village"; out: string; back: string; every: number; next: number; trips: number; lost: number }
 /** Someone at your door asking for shelter, this morning (taken in, turned away, or sent on). */
 export interface Suppliant { day: number; seed: number; kind: ResKind; done?: "taken" | "turned" | "sent" }
-export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant; /** The tier last told of; your spouse's kin has come; the last market run. */ tier?: number; kinCame?: boolean; marketDay?: number }
+export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant; /** The tier last told of; your spouse's kin has come; the last market run. */ tier?: number; kinCame?: boolean; marketDay?: number; /** Wild screens claimed for the village ("w:x,y"). */ claimed?: string[]; routes?: Route[] }
 
 export const hamlet = (g: GameState): HamletRec => (g.data.hamlet ??= { res: [], gone: [], next: 1 });
 
@@ -50,9 +52,10 @@ export const RES: Record<ResKind, { title: string; greek: string; does: string; 
   potter: { title: "potter", greek: "kerameus", does: "throws an amphora from the clay in the stores", works: "threw", wishes: ["OliveOil", "Wine", "Honey", "Figs"] },
   weaver: { title: "weaver", greek: "hyphantes", does: "weaves a bolt of woolen cloth from the wool in the stores", works: "wove", wishes: ["Honey", "Figs", "Wine", "Flowers"] },
   smith: { title: "smith", greek: "chalkeus", does: "mends the worn bronze in your pack, with copper from the stores", works: "mended", wishes: ["Wine", "Meat", "Honey"] },
+  trader: { title: "trader", greek: "emporos", does: "runs your trade routes with a donkey, out with a surplus and back with something better", works: "came back", wishes: ["Wine", "Honey", "Figs"] },
   priestess: { title: "priestess", greek: "hiereia", does: "keeps the altar on the farm, with an offering every third day", works: "kept the altar", wishes: ["Honey", "OliveOil", "Frankincense", "Flowers"] },
 };
-export const RES_KINDS: ResKind[] = ["laborer", "shepherd", "potter", "weaver", "smith", "priestess"];
+export const RES_KINDS: ResKind[] = ["laborer", "shepherd", "potter", "weaver", "smith", "priestess", "trader"];
 /** A suppliant at the door: the chance on a morning (once you have a hut). */
 export const SUPPLIANT_CHANCE = 0.05;
 
@@ -70,7 +73,11 @@ export const ASK_DAYS = 5;
 export const ARRIVE_CHANCE = 0.5;
 
 // ---------------------------------------------------------------- the storehouse: the chests at home
-const chests = (g: GameState) => g.data.placed.filter((p) => STORAGE.has(p.id) && (p.where === "house" || p.where === "farm") && p.store);
+/** Your home grounds: the farm, the house, and any land claimed for the village (Dec 28, milestone 4). */
+export const homeGround = (g: GameState, where: string) => where === "farm" || where === "house" || !!g.data.hamlet?.claimed?.includes(where);
+/** Out of doors on your grounds (the farm and claimed land). */
+export const outGround = (g: GameState, where: string) => where === "farm" || !!g.data.hamlet?.claimed?.includes(where);
+const chests = (g: GameState) => g.data.placed.filter((p) => STORAGE.has(p.id) && homeGround(g, p.where) && p.store);
 export function storeCount(g: GameState, id: string) { return chests(g).reduce((n, p) => n + p.store!.reduce((m, s) => m + (s && s.id === id ? s.qty : 0), 0), 0); }
 export function storeTake(g: GameState, id: string, n: number): number {
   let got = 0;
@@ -104,7 +111,7 @@ function takeFood(g: GameState, n: number): number {
 }
 
 // ---------------------------------------------------------------- huts and households
-export const huts = (g: GameState) => g.data.placed.filter((p) => p.id === "Hut" && p.where === "farm");
+export const huts = (g: GameState) => g.data.placed.filter((p) => p.id === "Hut" && outGround(g, p.where));
 export const hutKey = (p: Placed) => `${p.x},${p.y}`;
 export const residentOf = (g: GameState, p: Placed) => hamlet(g).res.find((r) => r.hut === hutKey(p));
 export const hutOf = (g: GameState, r: Resident) => huts(g).find((p) => hutKey(p) === r.hut);
@@ -117,7 +124,7 @@ export const foodNeed = (r: Resident) => 1 + r.kin;
 export const woodNeed = (g: GameState, r: Resident) => (r.kind === "potter" || r.kind === "smith" ? 2 : 1) + (g.month.season === "Winter" ? 1 : 0);
 
 const growing = (g: GameState) => Object.values(g.data.crops).filter((c) => !c.withered).length;
-const atHome = (g: GameState, ...ids: string[]) => g.data.placed.some((p) => ids.includes(p.id) && (p.where === "farm" || p.where === "house"));
+export const atHome = (g: GameState, ...ids: string[]) => g.data.placed.some((p) => ids.includes(p.id) && homeGround(g, p.where));
 const kilnAtHome = (g: GameState) => atHome(g, "Kiln");
 /** The god you stand best with (for a new priestess). */
 export const bestGod = (g: GameState) => [...TWELVE].sort((a, b) => g.favor(b) - g.favor(a))[0];
@@ -127,7 +134,8 @@ export function wouldCome(g: GameState, k: ResKind): { ok: boolean; want: string
   if (k === "shepherd") { const n = (g.data.goats ?? []).length; return { ok: n >= 4, want: `a flock of 4 or more goats or sheep (${n} now)` }; }
   if (k === "weaver") { const l = atHome(g, "Loom"), w = storeCount(g, "Wool"); return { ok: l && w >= 3, want: `a loom at home and 3 or more wool in the chests (${l ? "loom built" : "no loom yet"}, ${w} wool)` }; }
   if (k === "smith") { const f = atHome(g, "Forge", "HolyForge"), c = storeCount(g, "Copper"); return { ok: f && c >= 2, want: `a forge at home and 2 or more copper in the chests (${f ? "forge built" : "no forge yet"}, ${c} copper)` }; }
-  if (k === "priestess") { const a = g.data.placed.some((p) => p.id === "Altar" && p.where === "farm"), best = bestGod(g), f = g.favor(best); return { ok: a && f >= 4, want: `an altar on the farm and a god at +4 favor (${a ? "altar built" : "no altar yet"}; best now ${best} ${f >= 0 ? "+" : ""}${f})` }; }
+  if (k === "trader") { const a = agora(g); return { ok: a.ok, want: `a working agora (${a.paving} of ${AGORA_PAVING} paving stones laid in one place, ${a.stalls ? "a stall" : "no stall yet"})` }; }
+  if (k === "priestess") { const a = atHome(g, "Altar", "Temple"), best = bestGod(g), f = g.favor(best); return { ok: a && f >= 4, want: `an altar on the farm and a god at +4 favor (${a ? "altar built" : "no altar yet"}; best now ${best} ${f >= 0 ? "+" : ""}${f})` }; }
   const k2 = kilnAtHome(g), c = storeCount(g, "Clay");
   return { ok: k2 && c >= 6, want: `a kiln at home and 6 or more clay in the chests (${k2 ? "kiln built" : "no kiln yet"}, ${c} clay)` };
 }
@@ -138,14 +146,14 @@ const wishMet = (g: GameState, r: Resident) => r.wishDay !== undefined && g.dayN
 const BEAUTY = new Set(["HermesHerm", "Beehive", "Sundial", "MarbleHerm", "Campfire", "Altar", "Bench", "FlowerBed", "Herm"]);
 export function beautyNear(g: GameState, r: Resident): number {
   const h = hutOf(g, r); if (!h) return 0;
-  const near = (p: Placed) => p.where === "farm" && Math.abs(p.x - h.x) <= 7 && Math.abs(p.y - h.y) <= 6;
+  const near = (p: Placed) => p.where === h.where && Math.abs(p.x - h.x) <= 7 && Math.abs(p.y - h.y) <= 6;
   const paved = g.data.placed.filter((p) => p.id === "Paving" && near(p)).length;
   return g.data.placed.filter((p) => BEAUTY.has(p.id) && near(p)).length + (paved >= 6 ? 1 : 0); // (a paved yard of six or more counts once)
 }
 /** What a household's spirits move toward. */
 export function contentAim(g: GameState, r: Resident): number {
   const days = daysOfStores(g);
-  return Math.max(0, Math.min(10, 4 + (wishMet(g, r) ? 2 : 0) + Math.min(2, beautyNear(g, r)) + (hutOf(g, r)?.form === "house" ? 1 : 0) + (renownTier(g) >= 2 ? 1 : 0) + (days.food >= 7 && days.wood >= 7 ? 1 : 0) - 3 * Math.min(2, r.short)));
+  return Math.max(0, Math.min(10, 4 + (wishMet(g, r) ? 2 : 0) + Math.min(2, beautyNear(g, r)) + (hutOf(g, r)?.form === "house" ? 1 : 0) + (atHome(g, "FountainHouse") ? 1 : 0) + (atHome(g, "Stoa") ? 1 : 0) + (renownTier(g) >= 2 ? 1 : 0) + (days.food >= 7 && days.wood >= 7 ? 1 : 0) - 3 * Math.min(2, r.short)));
 }
 /** How many days the stores would keep everyone, food and wood. */
 export function daysOfStores(g: GameState) {
@@ -247,8 +255,9 @@ export function hamletDawn(g: GameState): string[] {
       }
     } else if (r.kind === "priestess") {
       const god = (r.god ??= bestGod(g));
-      if (!g.data.placed.some((p) => p.id === "Altar" && p.where === "farm")) continue;
-      if (r.riteDay === undefined || today - r.riteDay >= (shop > 1 ? 2 : 3)) { r.riteDay = today; const v = g.addFavor(god, 1, 8); did.push(`${r.name} made the offering to ${god} at the altar${v > 0 ? ` (${god} +${v})` : ""}`); }
+      if (!atHome(g, "Altar", "Temple")) continue;
+      const temple = g.data.placed.some((p) => p.id === "Temple" && homeGround(g, p.where) && (p.god ?? god) === god);
+      if (r.riteDay === undefined || today - r.riteDay >= (temple ? 1 : shop > 1 ? 2 : 3)) { r.riteDay = today; const v = g.addFavor(god, 1, temple ? 10 : 8); did.push(`${r.name} made the offering to ${god} at the altar${v > 0 ? ` (${god} +${v})` : ""}`); }
     }
   }
   // Newcomers: to an empty hut, if your name would draw another household, and one of the kinds would come.
@@ -277,20 +286,78 @@ export function hamletDawn(g: GameState): string[] {
     const r = newResident(g, kind, empty2[0]); r.from = `${sp.female ? "your wife" : "your husband"} ${sp.name}${sp.name.endsWith("s") ? "'" : "'s"} ${r.female ? "sister" : "brother"}`; H.res.push(r); H.kinCame = true;
     notes.push(`Family has come: ${r.name}, ${r.from}, has moved into your empty hut, ${r.kin ? `with ${r.kin === 1 ? "one other" : "two others"}` : "alone"}. ${r.female ? "She" : "He"} ${RES[kind].does}.`);
   }
+  // Trade routes: the trader goes when a route is due (one at a time).
+  const trader = H.res.find((r) => r.kind === "trader" && !r.short);
+  for (const rt of H.routes ?? []) {
+    if (!trader || today < rt.next) continue;
+    rt.next = today + rt.every;
+    const n = storeTake(g, rt.out, 4);
+    if (!n) { notes.push(`${trader.name} had nothing to carry to ${rt.name}: no ${ITEMS[rt.out].name.toLowerCase()} in the stores.`); continue; }
+    const risk = Math.max(0.03, 0.14 - 0.02 * Math.max(0, g.favor("Hermes")) + (rt.kind === "citadel" ? 0.03 : 0));
+    if (((globalThis as { ROUTE_RAID?: boolean }).ROUTE_RAID ?? Math.random() < risk)) { rt.lost++; notes.push(`${trader.name} came back from the road to ${rt.name} bruised and empty-handed: raiders took the ${n} ${ITEMS[rt.out].name.toLowerCase()}. Ares' men are out. (Hermes' favor keeps the roads safer.)`); continue; }
+    const back = Math.max(1, Math.round((n * (ITEMS[rt.out].value ?? 2) * 1.25) / (ITEMS[rt.back].value ?? 2)));
+    storePut(g, rt.back, back, hutDoor(hutOf(g, trader)!)); rt.trips++;
+    notes.push(`${trader.name} is back from ${rt.name}: ${n} ${ITEMS[rt.out].name.toLowerCase()} out, ${back} ${ITEMS[rt.back].name.toLowerCase()} home, into the chests.${rt.trips === 3 ? ` (They know your village's name in ${rt.name} now.)` : ""}`);
+  }
+  // Claimed land: your people work it (woods for timber, hills for stone, reeds, the shore).
+  if (H.res.length) {
+    const got: string[] = [];
+    for (const key of H.claimed ?? []) {
+      const sc = g.data.screens[key.slice(2)], t = sc?.terrain ?? 3, y = CLAIM_YIELD[t]; if (!y) continue;
+      storePut(g, y[0], y[1]); got.push(`${y[1]} ${ITEMS[y[0]].name.toLowerCase()}`);
+    }
+    if (got.length) did.push(`from the claimed land, ${got.join(", ")}`);
+  }
   if (did.length) notes.push(`Your people: ${did.join("; ")}.`);
   const t = polisTier(g);
+  if (t.tier > (H.tier ?? 0) && t.tier === 3) { notes.push(`Your village is a town now: an agora, a fountain house, a sanctuary, and ${H.res.length} households. Heralds will carry your name, your trader can open routes to other places, and you can claim more of the land around. One day, with a route to a citadel, it could be named a polis.`); H.tier = 3; }
   if (t.tier > (H.tier ?? 0)) { if (t.tier >= 2) notes.push(`Your farm is a village now: a kome, with ${H.res.length} households. Hosts on the road will greet you as the head of one, and your people can take the stores' surplus to market.`); H.tier = t.tier; }
   else if (t.tier < (H.tier ?? 0)) H.tier = t.tier;
   return notes;
 }
 
 // ---------------------------------------------------------------- tiers
-export const TIERS = ["a homestead", "a hamlet", "a village (kome)"];
+export const TIERS = ["a homestead", "a hamlet", "a village (kome)", "a town (the makings of a polis)"];
+/** Paving stones laid on one ground for an agora (with a market stall on it). */
+export const AGORA_PAVING = 24;
+/** A working agora: on some ground of yours, enough paving and a market stall. */
+export function agora(g: GameState): { ok: boolean; paving: number; stalls: number; where?: string } {
+  let best = { ok: false, paving: 0, stalls: 0 } as { ok: boolean; paving: number; stalls: number; where?: string };
+  for (const where of ["farm", ...(g.data.hamlet?.claimed ?? [])]) {
+    const paving = g.data.placed.filter((p) => p.id === "Paving" && p.where === where).length, stalls = g.data.placed.filter((p) => p.id === "MarketStall" && p.where === where).length;
+    const ok = paving >= AGORA_PAVING && stalls > 0;
+    if (ok || paving + stalls * 10 > best.paving + best.stalls * 10) best = { ok, paving, stalls, where };
+    if (ok) break;
+  }
+  return best;
+}
+/** What claimed land gives each morning, by its terrain. */
+export const CLAIM_YIELD: Record<number, [string, number]> = { 1: ["Flowers", 3], 2: ["Wood", 4], 4: ["Stone", 3], 5: ["Fiber", 4], 7: ["Sardine", 2], 8: ["Stone", 1], 9: ["Stone", 2], 10: ["Fiber", 3], 11: ["Stone", 2], 12: ["Stone", 2] };
+/** How many neighboring stadia the village may claim, by tier. */
+export const CLAIM_MAX = [0, 0, 1, 3, 6];
+/** Whether the wild screen (wx, wy) can be claimed now (and why not). */
+export function claimable(g: GameState, wx: number, wy: number): string | null {
+  const H = hamlet(g), key = `w:${wx},${wy}`, t = polisTier(g).tier, claimed = H.claimed ?? [];
+  if (claimed.includes(key)) return "already yours";
+  if (t < 2) return "the farm must be a village first";
+  if ((wx === 0 && wy === 1) || (wx === 1 && wy === 1) || (wx === 0 && wy === 0)) return "not this land";
+  if (g.data.screens[`${wx},${wy}`]?.terrain === 6) return "not the open sea";
+  const next = [[0, 0], ...claimed.map((k) => k.slice(2).split(",").map(Number))].some(([x, y]) => Math.abs(x - wx) + Math.abs(y - wy) === 1);
+  if (!next) return "it doesn't border your land";
+  if (claimed.length >= (CLAIM_MAX[t] ?? 6)) return `${t >= 3 ? "a town" : "a village"} can hold ${CLAIM_MAX[t]} stadi${CLAIM_MAX[t] === 1 ? "on" : "a"} beyond the farm`;
+  return null;
+}
+export function claim(g: GameState, wx: number, wy: number) { (hamlet(g).claimed ??= []).push(`w:${wx},${wy}`); }
 /** How far the farm has grown: 0 a homestead, 1 a hamlet (a household), 2 a village (4 households, 2 built-up huts, a granary). */
 export function polisTier(g: GameState): { tier: number; name: string; need: string[] } {
-  const n = hamlet(g).res.length, up = huts(g).filter((p) => (p.lvl ?? 1) >= 2).length, granary = g.data.placed.some((p) => p.id === "Granary" && p.where === "farm");
+  const n = hamlet(g).res.length, up = huts(g).filter((p) => (p.lvl ?? 1) >= 2).length, granary = atHome(g, "Granary");
   const need = [n >= 4 ? "" : `4 households (${n} now)`, up >= 2 ? "" : `2 huts built up into houses or workshops (${up} now)`, granary ? "" : "a granary on the farm"].filter(Boolean);
-  const tier = n < 1 ? 0 : need.length ? 1 : 2;
+  let tier = n < 1 ? 0 : need.length ? 1 : 2;
+  if (tier === 2) {
+    const a = agora(g), sanct = atHome(g, "Altar", "Temple"), fount = atHome(g, "FountainHouse");
+    const need3 = [n >= 6 ? "" : `6 households (${n} now)`, a.ok ? "" : `a working agora (${a.paving} of ${AGORA_PAVING} paving stones in one place${a.stalls ? "" : ", and a market stall"})`, fount ? "" : "a fountain house", sanct ? "" : "an altar or a temple"].filter(Boolean);
+    if (!need3.length) tier = 3; else return { tier, name: TIERS[tier], need: need3 };
+  }
   return { tier, name: TIERS[tier], need };
 }
 /** What a hut costs to build up, into a house or the household's workshop. */
@@ -320,7 +387,9 @@ export function peopleLedger(g: GameState): string {
   const H = hamlet(g), cap = hamletCap(g), hs = huts(g), d = daysOfStores(g), lines: string[] = [];
   const next = RENOWN[renownTier(g) + 1];
   const t = polisTier(g);
-  lines.push(`Your farm is ${t.name}.${t.tier === 1 ? ` To be a village: ${t.need.join(", ")}.` : ""}`);
+  lines.push(`Your farm is ${t.name}.${t.tier === 1 ? ` To be a village: ${t.need.join(", ")}.` : t.tier === 2 ? ` To be a town: ${t.need.join(", ")}.` : ""}`);
+  if (H.claimed?.length) lines.push(`Claimed land: ${H.claimed.map((k) => { const sc = g.data.screens[k.slice(2)]; return `${k.slice(2)} (${sc ? ["", "valley", "forest", "farmland", "hills", "marsh", "sea", "coast", "desert", "mountain", "plain", "badlands", "heights"][sc.terrain] : "land"})`; }).join(", ")}.`);
+  if (H.routes?.length) lines.push(`Trade routes: ${H.routes.map((r) => `${r.name} (${ITEMS[r.out].name.toLowerCase()} for ${ITEMS[r.back].name.toLowerCase()}, every ${r.every} days; ${r.trips} trip${r.trips === 1 ? "" : "s"}${r.lost ? `, ${r.lost} lost` : ""})`).join("; ")}.`);
   lines.push(`${plural(H.res.length, "household")}, ${plural(hs.length, "hut")}${hs.some((p) => (p.lvl ?? 1) >= 2) ? ` (${hs.filter((p) => p.form === "house").length} built up into houses, ${hs.filter((p) => p.form === "workshop").length} into workshops)` : ""}. Your name draws up to ${cap}${next ? ` (more once you're ${next.name})` : ""}.`);
   if (H.res.length) {
     lines.push("");
