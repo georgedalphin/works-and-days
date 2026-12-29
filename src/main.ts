@@ -1491,6 +1491,10 @@ function labor(effort: number, fatigue: number, aretai: string): string | null {
 const SING = { on: false, mode: 0, wheel: 0, wheelAt: 0, turnAt: 0, buf: [] as { n: number; t: number; mode: number }[], pending: null as null | { id: string; until: number }, hintAt: -1e9, lit: {} as Record<number, number>, heard: {} as Record<string, number> };
 /** What you are making music with: the instrument in your hand, or your voice. */
 /** A melody's name in a sentence: "the Paean", "the nightingale's song", "Tiresias' bird-call". */
+/** (Dec 29, war songs) Shaken by the war cry: it strikes weaker, and is easier to hurt, until then. */
+const cowed = (a: Animal) => ((a as unknown as { cowed?: number }).cowed ?? -1) > G.absHour;
+/** The marching song on you: your side strikes harder. */
+const rallyMul = () => (G.songOn("rally") ? 1.5 : 1);
 const songName = (m: { name: string }) => m.name.startsWith("The ") ? `the ${m.name.slice(4)}` : m.name.startsWith("Tiresias") ? m.name : `the ${m.name}`;
 const curInstrument = () => INSTRUMENTS[G.selectedItem?.id ?? ""] ?? INSTRUMENTS.voice;
 
@@ -4705,7 +4709,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.data.vitality <= 0) this.struckDown(a);
       return;
     }
-    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (a.kind === "brigand" && (a as FigureFoe).folk?.extras?.pole === "sword" ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse
+    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (a.kind === "brigand" && (a as FigureFoe).folk?.extras?.pole === "sword" ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0) - (cowed(a) ? 1 : 0) - (G.songOn("rally") ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse; shaken by the war cry, or you steadied by the marching song, it lands softer
     let dmg = armorWard(harmOf(a.kind), hit.dmg); // warding, divine protection
     if (dmg > 0) { const pole = a.kind === "brigand" ? (a as FigureFoe).folk?.extras?.pole : undefined; dmg += astheneiaExtra(pole === "spear" ? "spear" : a.kind === "brigand" || a.kind === "skeleton" ? "blade" : a.kind === "centaur" ? "spear" : "sky"); }
     if (!a.appeased && !TAME.has(a.kind)) flawHurtBy(a.kind);
@@ -4881,6 +4885,43 @@ abstract class PlayScene extends Phaser.Scene {
         let favor = "";
         if (!G.isDay) { const w = this.wildRec; const graves = w?.graveyard && Math.hypot(w.graveyard[0] * TILE + 24 - this.player.x, w.graveyard[1] * TILE + 30 - this.player.y) < 140; const after = G.addFavor("Hades", graves || strong ? 2 : 1, 6); favor = ` Below, the lord of the dead hears it${graves ? ", here among his own" : ""}. (Hades ${after >= 0 ? "+" : ""}${after})`; }
         return `${shades.length ? "The restless dead fall quiet and drift away. " : "The night listens. "}${favor}`.trim();
+      }
+      case "embaterion": { // (Dec 29) the marching song: your side strikes harder and stands firmer
+        const h = strong ? 2 : 1; buff.rally = until(h); G.addFatigue(strong ? -12 : -6);
+        const R = this.scene.key === "Farm" ? (this as unknown as { raid?: { defs: { hp: number }[] } }).raid : undefined, folk = R ? R.defs.filter((d) => d.hp > 0).length : 0;
+        const side = [folk && `${folk === 1 ? "your one defender takes" : `your ${folk} people take`} it up`, this.mates?.length && "your companions join in", [...this.herd.values()].some((x) => x.b.kind === "hound") && "the hound bays along"].filter(Boolean) as string[];
+        return `The old marching song, steady as a heartbeat${side.length ? `, and ${side.join(", and ")}` : ""}. For ${h === 1 ? "an hour" : "two hours"} you${side.length ? " and all on your side" : ""} strike harder and stand firmer. (Energy +${strong ? 12 : 6})`;
+      }
+      case "alala": { // (Dec 29) the war cry: foes may break and run; those that stay are shaken
+        const R = this.scene.key === "Farm" ? (this as unknown as { raid?: { foes: { a: Animal; leaving: boolean }[] } }).raid : undefined; /* (on the Wild map `raid` is a method: a band raiding a herd) */
+        const ways = (this as unknown as { ways?: WayGroup[] }).ways ?? [];
+        const raidOf = (a: Animal) => R?.foes.find((f) => f.a === a);
+        const foes = this.near(strong ? 300 : 210, (a) => !ghost(a) && !TAME.has(a.kind) && !a.appeased && !(a as FigureFoe).routed
+          && (a.state === "charge" || a.state === "recoil" || a.state === "stalk" || (!!raidOf(a) && !raidOf(a)!.leaving) || (a.kind === "brigand" && ways.some((g) => g.foes.includes(a as FigureFoe)))));
+        if (!foes.length) return null;
+        this.cameras.main.shake(140, 0.004); SOUND.sfx("growl");
+        const big = new Set(["lion", "bear", "bull", "boar", "centaur"]), thy = (G.data.aretai.Thymos ?? 3) - 3;
+        let ran = 0, shook = 0, flinched = 0;
+        const forced = (globalThis as { ALALA_BREAK?: boolean }).ALALA_BREAK;
+        for (const a of foes) {
+          const mon = isMonster(a.kind);
+          if (mon) { if (strong) { (a as unknown as { cowed?: number }).cowed = G.absHour + 1; a.stagger?.(1.2, "missed"); flinched++; } continue; }
+          const p = (strong ? 0.55 : 0.3) + 0.04 * thy - (big.has(a.kind) ? 0.2 : 0);
+          if (forced ?? Math.random() < p) {
+            ran++;
+            const rf = raidOf(a);
+            if (rf) { rf.leaving = true; continue; }
+            const g = a.kind === "brigand" ? ways.find((w) => w.foes.includes(a as FigureFoe)) : undefined;
+            const sc = this as unknown as { rout?: (g: WayGroup, a: FigureFoe) => void };
+            if (g && sc.rout) { sc.rout(g, a as FigureFoe); continue; }
+            a.appeased = true; a.bolt(this.player); continue;
+          }
+          (a as unknown as { cowed?: number }).cowed = G.absHour + (strong ? 2 : 1); shook++;
+          a.sprite.setTint(0xb0b0d0); this.time.delayedCall(400, () => a.sprite.active && a.state !== "dead" && a.sprite.clearTint());
+        }
+        if (!ran && !shook && !flinched) return null;
+        const parts = [ran && `${ran === 1 ? "one breaks and runs" : `${ran} break and run`}`, shook && `${shook === 1 ? "one hangs back, shaken" : `${shook} hang back, shaken`}`, flinched && `${flinched === 1 ? "the monster flinches" : `${flinched} monsters flinch`}`].filter(Boolean).join("; ");
+        return `The cry of Enyalios goes up out of you, high and terrible, the sound of a whole battle line. Of what was coming at you, ${parts}.${shook || flinched ? ` (Shaken for ${strong ? "two hours" : "an hour"}: their blows land softer, yours harder.)` : ""}`;
       }
       case "augury": buff.augury = until(24); return "Birds gather on the branches and fall silent, as if listening. The next omen will come to you clearly, and you will read it aright.";
       case "naiad": {
@@ -5443,6 +5484,7 @@ abstract class PlayScene extends Phaser.Scene {
     const crit = !glance && !pw ? this.metisCrit(a) : null;
     if (crit === "kill") { a.hp = 0; SOUND.sfx("hit"); this.hitFx(a, true); G.say(`From the crouch you find the place, and the ${name} drops without a sound. (A deadly strike: Metis)`); this.slay(a); return; }
     if (G.songOn("aresHelm")) dmg *= 1.5; // Ares' helmet on your head today
+    if (G.songOn("rally")) dmg *= 1.25; /* the marching song */ if (cowed(a)) dmg *= 1.25; // a shaken foe
     if (strong && !pw) dmg *= 2; else if (glance) dmg *= 0.5;
     dmg = this.foeSoak(a, dmg);
     a.hp -= Math.max(0.5, Math.round(dmg * UNIT * 2) / 2);
@@ -7798,7 +7840,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** A hound's bite. */
   beastBite(a: Animal, from: Phaser.GameObjects.Sprite, dmg: number) {
     const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q?.hp ?? 2;
-    a.hp -= dmg * UNIT; SOUND.sfx("hit"); this.showHp(a);
+    a.hp -= dmg * rallyMul() * UNIT; SOUND.sfx("hit"); this.showHp(a);
     a.sprite.setTint(0xff8080); this.time.delayedCall(220, () => a.sprite.active && a.sprite.clearTint());
     if (a.hp <= 0) { this.slay(a); return; }
     const ang = Math.atan2(a.sprite.y - from.y, a.sprite.x - from.x);
@@ -8185,7 +8227,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** A blow from a companion (a follower's spear, a beast's teeth): it hurts the creature and knocks it back. */
   blowFrom(a: Animal, dmg: number, sx: number, sy: number) {
     const q = QUARRY[a.kind]; if (a.hp < 0) a.hp = q?.hp ?? 2;
-    a.hp -= dmg * UNIT; SOUND.sfx("hit"); this.showHp(a);
+    a.hp -= dmg * rallyMul() * UNIT; SOUND.sfx("hit"); this.showHp(a);
     a.sprite.setTint(0xff8080); this.time.delayedCall(220, () => a.sprite.active && a.sprite.clearTint());
     if (a.hp <= 0) { this.slay(a); return; }
     const ang = Math.atan2(a.sprite.y - sy, a.sprite.x - sx);
@@ -12623,7 +12665,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       const near = liveDefs.filter((d) => !d.archer).map((d) => ({ d, k: Math.hypot(d.w.sprite.x - x, d.w.sprite.y - y) })).sort((p, q) => p.k - q.k)[0];
       if (near && near.k < 64) {
         if (near.k > 14) { a.sprite.setVelocity(((near.d.w.sprite.x - x) / near.k) * 70, ((near.d.w.sprite.y - y) / near.k) * 70); }
-        else { a.sprite.setVelocity(0, 0); if ((f.hitT -= dt) <= 0) { f.hitT = 1.2; const dmg = (a.def.damage ?? 8) / 5 * (1 - Math.min(0.6, near.d.d.def * 0.12)); near.d.hp -= dmg; near.d.w.sprite.setTint(0xff8080); this.time.delayedCall(180, () => near.d.w.sprite.active && near.d.w.sprite.clearTint()); if (near.d.hp <= 0) this.raidFall(near.d); } }
+        else { a.sprite.setVelocity(0, 0); if ((f.hitT -= dt) <= 0) { f.hitT = 1.2; const dmg = (a.def.damage ?? 8) / 5 * (1 - Math.min(0.6, near.d.d.def * 0.12)) * (cowed(a) ? 0.6 : 1) * (G.songOn("rally") ? 0.75 : 1); near.d.hp -= dmg; near.d.w.sprite.setTint(0xff8080); this.time.delayedCall(180, () => near.d.w.sprite.active && near.d.w.sprite.clearTint()); if (near.d.hp <= 0) this.raidFall(near.d); } }
         continue;
       }
       // There: the goal.
@@ -12672,11 +12714,11 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       const foe = R.foes.filter((f) => alive(f.a) && !f.leaving).map((f) => ({ f, k: Math.hypot(f.a.sprite.x - d.w.sprite.x, f.a.sprite.y - d.w.sprite.y) })).sort((p, q) => p.k - q.k)[0];
       if (!foe) continue;
       if (d.archer) {
-        if (foe.k < 200 && (d.hitT -= dt) <= 0) { d.hitT = 1.8; this.raidArrow(d.w.sprite.x, d.w.sprite.y, foe.f.a); this.raidHurt(foe.f.a, d.d.dmg + 0.5); }
+        if (foe.k < 200 && (d.hitT -= dt) <= 0) { d.hitT = 1.8; this.raidArrow(d.w.sprite.x, d.w.sprite.y, foe.f.a); this.raidHurt(foe.f.a, (d.d.dmg + 0.5) * rallyMul()); }
         continue;
       }
       if (foe.k > 16) { if (foe.k < 260 && (d.hitT -= dt) <= 0) { d.hitT = 0.4; d.w.goTo(foe.f.a.sprite.x, foe.f.a.sprite.y); } }
-      else if ((d.hitT -= dt) <= 0) { d.hitT = 1.1; d.w.doing = "idle"; d.w.wait = 999; SOUND.sfx("hit"); this.raidHurt(foe.f.a, d.d.dmg); }
+      else if ((d.hitT -= dt) <= 0) { d.hitT = 1.1; d.w.doing = "idle"; d.w.wait = 999; SOUND.sfx("hit"); this.raidHurt(foe.f.a, d.d.dmg * rallyMul() * (cowed(foe.f.a) ? 1.25 : 1)); }
     }
     // Over: every raider dead or gone.
     if (R.foes.every((f) => !alive(f.a))) this.raidEnd();
@@ -21361,7 +21403,10 @@ class WildScene extends PlayScene {
         break;
       case "soldiers":
         if (g.done.news === undefined) opts.push({ label: "Ask them for news", fn: () => { g.done.news = today; again(pick(["\"Brigands on the far roads, three of them, one with a bow. If you meet them, run, or pay. Don't be a hero.\"", "\"Wolves came down off the mountain last winter and took half a village's sheep. Keep your goats in at night.\"", "\"Nothing. Marching, mostly. Our captain's lost, but don't tell him we said so.\""])); } });
-        if (held === "Wine") opts.push({ label: "Offer them a drink of your wine", fn: () => { G.removeItem("Wine", 1); const v = G.addFavor("Ares", 1, 4); again(`They pass it round and it's gone in a breath. "A good farmer. Ares keep your fields." (Ares ${v >= 0 ? "+" : ""}${v})`); } });
+        // (Dec 29, George) War songs: the marching song for the asking; the war cry once they've drunk with you.
+        if (!G.data.songs.includes("embaterion")) opts.push({ label: "Ask them what they sing on the march", fn: () => again(`They grin at each other, and the one at the front starts it, and the rest come in on the second line, stamping it out on the road: a slow, hard song about standing in the line and not looking back.\n\n${u.learnSong(melody("embaterion"))}`) });
+        else if (!G.data.songs.includes("alala") && g.done.wine !== undefined) opts.push({ label: "Ask them for the war cry", fn: () => again(`"The alala? Not here, they'll hear it in the next valley." But they look round, and shrug, and throw back their heads, and the cry goes up: wild, high, terrible, a sound to empty your bowels. Then they laugh. "Like that. Mean it, and it'll do half your fighting for you."\n\n${u.learnSong(melody("alala"))}`) });
+        if (held === "Wine") opts.push({ label: "Offer them a drink of your wine", fn: () => { G.removeItem("Wine", 1); g.done.wine = today; const v = G.addFavor("Ares", 1, 4); again(`They pass it round and it's gone in a breath. "A good farmer. Ares keep your fields." (Ares ${v >= 0 ? "+" : ""}${v})`); } });
         break;
     }
     // Someone of the road may throw in their lot with you, if you win them over here and now.
