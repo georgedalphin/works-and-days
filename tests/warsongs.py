@@ -41,6 +41,8 @@ async def main():
         await pg.evaluate(f"(()=>{{ const s={Wd}; {U}.closeTalk?.(); G.say(s.songEffect('embaterion', true)); }})()"); await pg.wait_for_timeout(300)
         await pg.evaluate(f"(()=>{{ const s={Wd}; G.say(window._log.filter(l=>/Enyalios/.test(l)).pop() ?? ''); }})()")
         await pg.screenshot(path="/home/claude/test/warsongs.png")
+        fb = await pg.evaluate(f"(()=>{{ const s={Wd}, g=s.ways[0]; for (const a of g.foes) a.state='charge'; const r=s.warFumble('alala'); return [r, g.foes.map(a=>((a.bold??-1)>G.absHour)).join(','), g.foes.map(a=>((a.cowed??-1)>G.absHour)).join(',')]; }})()"); print("fumble:", fb)
+        if "harder" not in fb[0] or "false" in fb[1] or "true" in fb[2]: bad.append("fumble didn't embolden")
         r2 = await pg.evaluate(f"(()=>{{ window.ALALA_BREAK=true; const s={Wd}, g=s.ways[0]; for (const a of g.foes) a.state='charge'; const r=s.songEffect('alala', true); return [r, g.foes.map(a=>!!a.routed).join(',')]; }})()"); print("cry, routed:", r2)
         if not r2[0] or "false" in r2[1]: bad.append("war cry didn't rout")
         await pg.evaluate("window.ALALA_BREAK=undefined")

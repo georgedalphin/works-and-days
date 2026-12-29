@@ -1493,6 +1493,8 @@ const SING = { on: false, mode: 0, wheel: 0, wheelAt: 0, turnAt: 0, buf: [] as {
 /** A melody's name in a sentence: "the Paean", "the nightingale's song", "Tiresias' bird-call". */
 /** (Dec 29, war songs) Shaken by the war cry: it strikes weaker, and is easier to hurt, until then. */
 const cowed = (a: Animal) => ((a as unknown as { cowed?: number }).cowed ?? -1) > G.absHour;
+/** Emboldened by a war song that failed: it strikes harder, and is harder to break, until then. */
+const bold = (a: Animal) => ((a as unknown as { bold?: number }).bold ?? -1) > G.absHour;
 /** The marching song on you: your side strikes harder. */
 const rallyMul = () => (G.songOn("rally") ? 1.5 : 1);
 const songName = (m: { name: string }) => m.name.startsWith("The ") ? `the ${m.name.slice(4)}` : m.name.startsWith("Tiresias") ? m.name : `the ${m.name}`;
@@ -4709,7 +4711,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.data.vitality <= 0) this.struckDown(a);
       return;
     }
-    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (a.kind === "brigand" && (a as FigureFoe).folk?.extras?.pole === "sword" ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0) - (cowed(a) ? 1 : 0) - (G.songOn("rally") ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse; shaken by the war cry, or you steadied by the marching song, it lands softer
+    const hit = landBlow(creatureBlow(a.kind) + (cutthroat ? 1 : 0) + (a.kind === "brigand" && (a as FigureFoe).folk?.extras?.pole === "sword" ? 1 : 0) + (G.exhausted ? 1 : 0) + (G.selectedItem?.id === "Kopis" ? 1 : 0) - (cowed(a) ? 1 : 0) + (bold(a) ? 1 : 0) - (G.songOn("rally") ? 1 : 0)); // armor where it lands turns it; worn out (or swinging a kopis), you take it worse; shaken by the war cry, or you steadied by the marching song, it lands softer
     let dmg = armorWard(harmOf(a.kind), hit.dmg); // warding, divine protection
     if (dmg > 0) { const pole = a.kind === "brigand" ? (a as FigureFoe).folk?.extras?.pole : undefined; dmg += astheneiaExtra(pole === "spear" ? "spear" : a.kind === "brigand" || a.kind === "skeleton" ? "blade" : a.kind === "centaur" ? "spear" : "sky"); }
     if (!a.appeased && !TAME.has(a.kind)) flawHurtBy(a.kind);
@@ -4834,6 +4836,24 @@ abstract class PlayScene extends Phaser.Scene {
   /** Creatures within reach that a calming song can reach. */
   near(r: number, which: (a: Animal) => boolean) { return this.animals.filter((a) => a.state !== "dead" && a.state !== "gone" && which(a) && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < r); }
   quiet(a: Animal) { a.appeased = true; a.state = "idle"; a.sprite.setVelocity(0, 0); a.rolled = true; a.rerollT = 999; }
+  /** (Dec 29) What a war song works on: what's coming at you within r px (charging, recoiling, stalking; a live raider on the farm; a road brigand). */
+  warFoes(r: number) {
+    const ghost = (a: Animal) => a.kind === "eidolon" || a.kind === "lampad";
+    const R = this.scene.key === "Farm" ? (this as unknown as { raid?: { foes: { a: Animal; leaving: boolean }[] } }).raid : undefined; /* (on the Wild map `raid` is a method: a band raiding a herd) */
+    const ways = (this as unknown as { ways?: WayGroup[] }).ways ?? [];
+    const raidOf = (a: Animal) => R?.foes.find((f) => f.a === a);
+    const foes = this.near(r, (a) => !ghost(a) && !TAME.has(a.kind) && !a.appeased && !(a as FigureFoe).routed
+      && (a.state === "charge" || a.state === "recoil" || a.state === "stalk" || (!!raidOf(a) && !raidOf(a)!.leaving) || (a.kind === "brigand" && ways.some((g) => g.foes.includes(a as FigureFoe)))));
+    return { foes, raidOf, ways };
+  }
+  /** (Dec 29, George) A war song that fails in front of the enemy emboldens them: for an hour they strike harder, and are harder to break. */
+  warFumble(id: string): string {
+    const { foes } = this.warFoes(240); if (!foes.length) return "";
+    for (const a of foes) { (a as unknown as { bold?: number }).bold = G.absHour + 1; (a as unknown as { cowed?: number }).cowed = -1; }
+    const they = foes.length === 1 ? (foes[0].kind === "brigand" ? "he" : "it") : "they";
+    return id === "alala" ? ` The cry cracks in your throat and comes out thin, and ${they} hear${foes.length === 1 ? "s" : ""} it. ${foes.length === 1 ? (foes[0].kind === "brigand" ? "He laughs, and comes on harder" : "It comes on harder") : "They laugh, or howl back, and come on harder"}. (Emboldened for an hour: their blows land harder.)`
+      : ` The song falters and dies, and ${foes.length === 1 ? "your enemy takes" : "your enemies take"} heart from it. (Emboldened for an hour: their blows land harder.)`;
+  }
   /** What a melody does, performed well (strong: performed beautifully). Returns null if there is nothing here for it to do. */
   songEffect(id: string, strong: boolean): string | null {
     const until = (h: number) => G.absHour + h, buff = G.data.songBuff;
@@ -4893,11 +4913,7 @@ abstract class PlayScene extends Phaser.Scene {
         return `The old marching song, steady as a heartbeat${side.length ? `, and ${side.join(", and ")}` : ""}. For ${h === 1 ? "an hour" : "two hours"} you${side.length ? " and all on your side" : ""} strike harder and stand firmer. (Energy +${strong ? 12 : 6})`;
       }
       case "alala": { // (Dec 29) the war cry: foes may break and run; those that stay are shaken
-        const R = this.scene.key === "Farm" ? (this as unknown as { raid?: { foes: { a: Animal; leaving: boolean }[] } }).raid : undefined; /* (on the Wild map `raid` is a method: a band raiding a herd) */
-        const ways = (this as unknown as { ways?: WayGroup[] }).ways ?? [];
-        const raidOf = (a: Animal) => R?.foes.find((f) => f.a === a);
-        const foes = this.near(strong ? 300 : 210, (a) => !ghost(a) && !TAME.has(a.kind) && !a.appeased && !(a as FigureFoe).routed
-          && (a.state === "charge" || a.state === "recoil" || a.state === "stalk" || (!!raidOf(a) && !raidOf(a)!.leaving) || (a.kind === "brigand" && ways.some((g) => g.foes.includes(a as FigureFoe)))));
+        const { foes, raidOf, ways } = this.warFoes(strong ? 300 : 210);
         if (!foes.length) return null;
         this.cameras.main.shake(140, 0.004); SOUND.sfx("growl");
         const big = new Set(["lion", "bear", "bull", "boar", "centaur"]), thy = (G.data.aretai.Thymos ?? 3) - 3;
@@ -4906,7 +4922,8 @@ abstract class PlayScene extends Phaser.Scene {
         for (const a of foes) {
           const mon = isMonster(a.kind);
           if (mon) { if (strong) { (a as unknown as { cowed?: number }).cowed = G.absHour + 1; a.stagger?.(1.2, "missed"); flinched++; } continue; }
-          const p = (strong ? 0.55 : 0.3) + 0.04 * thy - (big.has(a.kind) ? 0.2 : 0);
+          // (Dec 29, George) 25%, 50% sung well; Thymos counts for a lot: +6% a point over 3, −6% a point under; −20% for great beasts, −15% for the emboldened.
+          const p = (strong ? 0.5 : 0.25) + 0.06 * thy - (big.has(a.kind) ? 0.2 : 0) - (bold(a) ? 0.15 : 0);
           if (forced ?? Math.random() < p) {
             ran++;
             const rf = raidOf(a);
@@ -4916,7 +4933,7 @@ abstract class PlayScene extends Phaser.Scene {
             if (g && sc.rout) { sc.rout(g, a as FigureFoe); continue; }
             a.appeased = true; a.bolt(this.player); continue;
           }
-          (a as unknown as { cowed?: number }).cowed = G.absHour + (strong ? 2 : 1); shook++;
+          (a as unknown as { cowed?: number }).cowed = G.absHour + (strong ? 2 : 1); (a as unknown as { bold?: number }).bold = -1; shook++;
           a.sprite.setTint(0xb0b0d0); this.time.delayedCall(400, () => a.sprite.active && a.state !== "dead" && a.sprite.clearTint());
         }
         if (!ran && !shook && !flinched) return null;
@@ -12665,7 +12682,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       const near = liveDefs.filter((d) => !d.archer).map((d) => ({ d, k: Math.hypot(d.w.sprite.x - x, d.w.sprite.y - y) })).sort((p, q) => p.k - q.k)[0];
       if (near && near.k < 64) {
         if (near.k > 14) { a.sprite.setVelocity(((near.d.w.sprite.x - x) / near.k) * 70, ((near.d.w.sprite.y - y) / near.k) * 70); }
-        else { a.sprite.setVelocity(0, 0); if ((f.hitT -= dt) <= 0) { f.hitT = 1.2; const dmg = (a.def.damage ?? 8) / 5 * (1 - Math.min(0.6, near.d.d.def * 0.12)) * (cowed(a) ? 0.6 : 1) * (G.songOn("rally") ? 0.75 : 1); near.d.hp -= dmg; near.d.w.sprite.setTint(0xff8080); this.time.delayedCall(180, () => near.d.w.sprite.active && near.d.w.sprite.clearTint()); if (near.d.hp <= 0) this.raidFall(near.d); } }
+        else { a.sprite.setVelocity(0, 0); if ((f.hitT -= dt) <= 0) { f.hitT = 1.2; const dmg = (a.def.damage ?? 8) / 5 * (1 - Math.min(0.6, near.d.d.def * 0.12)) * (cowed(a) ? 0.6 : 1) * (bold(a) ? 1.25 : 1) * (G.songOn("rally") ? 0.75 : 1); near.d.hp -= dmg; near.d.w.sprite.setTint(0xff8080); this.time.delayedCall(180, () => near.d.w.sprite.active && near.d.w.sprite.clearTint()); if (near.d.hp <= 0) this.raidFall(near.d); } }
         continue;
       }
       // There: the goal.
@@ -25724,7 +25741,7 @@ class UIScene extends Phaser.Scene {
     const b = labor(EFFORT.hand, 1, "Pneuma"); if (b === null) return;
     const skill = UIScene.songSkill(m, inst); G.practice("music", 1);
     const roll = G.songOn("lyre") ? 1 : d12(); // Apollo's lyre: every song rings true today
-    if (roll > skill) { G.say(`You ${verb} ${songName(m)}, but it doesn't quite come together (Pneuma d12 ${roll}, needed 1–${skill}). Try again.${b}`); return; }
+    if (roll > skill) { const fum = m.id === "embaterion" || m.id === "alala" ? this.play()?.warFumble(m.id) ?? "" : ""; G.say(`You ${verb} ${songName(m)}, but it doesn't quite come together (Pneuma d12 ${roll}, needed 1–${skill}). ${fum ? fum.trim() : "Try again."}${b}`); return; }
     const strong = roll <= Math.ceil(skill / 2);
     const out = this.play()?.songEffect(m.id, strong) ?? null;
     if (out === null) { G.say(`You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
