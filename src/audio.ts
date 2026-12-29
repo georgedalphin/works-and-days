@@ -496,32 +496,64 @@ export class SoundScape {
    * are pooled and only the weightiest plays; talk and effort stand down when a bigger sound has just played, and
    * nothing plays while hush is set (a night's sleep, a month by the gnomon).
    */
-  hush = 0; private bigAt = -1e9; private flourishPend?: { kind: FlourishKind; ok: boolean; pri: number }; private flourishAt = -1e9;
-  flourish(kind: FlourishKind, ok: boolean) {
+  hush = 0; private bigAt = -1e9; private flourishPend?: { kind: FlourishKind; ok: boolean; pri: number; tag?: string }; private flourishAt = -1e9; private effortAt = -1e9;
+  /** (Dec 29, George: slightly too many, and too alike) How loud they all are, against the first version. */
+  static FLOURISH_VOL = 0.6;
+  /** And the least time between two effort sounds (ms): a run of small checks says it once. */
+  static EFFORT_GAP = 5000;
+  flourish(kind: FlourishKind, ok: boolean, tag?: string) {
     if (this.hush > 0 || !this.ctx || this.ctx.state !== "running") return;
     const pri = { quest: 4, favor: 3, talk: 2, effort: 1 }[kind] + (ok ? 0 : 0.5);
-    if (this.flourishPend) { if (pri > this.flourishPend.pri) this.flourishPend = { kind, ok, pri }; return; }
-    this.flourishPend = { kind, ok, pri };
+    if (this.flourishPend) { if (pri > this.flourishPend.pri) this.flourishPend = { kind, ok, pri, tag }; return; }
+    this.flourishPend = { kind, ok, pri, tag };
     setTimeout(() => {
       const p = this.flourishPend; this.flourishPend = undefined; if (!p || !this.ctx) return;
       const now = performance.now(), sinceBig = now - this.bigAt;
       if (now - this.flourishAt < 350 && p.kind !== "quest") return;
       if (sinceBig < 900 && (p.kind === "talk" || p.kind === "effort")) return; // a bigger sound already said it
+      if (p.kind === "effort") { if (now - this.effortAt < SoundScape.EFFORT_GAP) return; this.effortAt = now; }
       const wait = sinceBig < 900 ? (900 - sinceBig) / 1000 : 0;
-      this.flourishAt = now; this.playFlourish(p.kind, p.ok, wait);
+      this.flourishAt = now; this.playFlourish(p.kind, p.ok, wait, p.tag);
     }, 40);
   }
-  private playFlourish(kind: FlourishKind, ok: boolean, wait: number) {
-    const t = this.ctx!.currentTime + 0.01 + wait, fx = this.fx!;
-    const run = (notes: [number, number, number, number][]) => { for (const [m, d, v, len] of notes) this.pluck(midi(m), t + d, v, fx, len); };
+  /**
+   * (Dec 29, George: a good query shouldn't sound like tending a wild herb or spotting a hare's tracks) An effort
+   * sounds like the Aretai it called on: Kratos a low wooden knock, Thymos a bright bronze tick, Aiolos a breath of
+   * air, Ourania a high far twinkle, Pneuma a soft held tone, Logos a neat fifth, Gnosis a slow low pair, Metis a
+   * quick sly turn, Techne a tap on wood, Oikos an earthy low note, Kardia a warm slow third, Phoenix a bright third.
+   * Failing, the same voice falls, quieter. Returns false for a check that names no Aretai (the plain figure plays).
+   */
+  private effortVoice(tag: string | undefined, ok: boolean, t: number, run: (n: [number, number, number, number][]) => void): boolean {
+    const fx = this.fx!, V = SoundScape.FLOURISH_VOL;
+    const two = (a: number, b: number, v: number, gap = 0.09, len = 0.8) => run(ok ? [[a, 0, v, len], [b, gap, v, len]] : [[b, 0, v * 0.8, len * 0.7], [a - (b - a > 4 ? 2 : 1), gap, v * 0.7, len * 0.8]]);
+    switch (tag) {
+      case "Kratos": this.noiseHit(t, 320, 0.12, 0.04 * V, fx, "lowpass", 1); run(ok ? [[50, 0.02, 0.03, 0.8], [57, 0.1, 0.025, 1]] : [[50, 0.02, 0.025, 0.6]]); return true;
+      case "Thymos": this.noiseHit(t, 3200, 0.05, 0.02 * V, fx, "bandpass", 6); two(76, 83, 0.02, 0.06, 0.6); return true;
+      case "Aiolos": this.noiseHit(t, ok ? 5200 : 2200, 0.35, 0.012 * V, fx, "bandpass", 1.5); if (ok) run([[81, 0.12, 0.016, 0.7]]); return true;
+      case "Ourania": run(ok ? [[88, 0, 0.012, 1.2], [93, 0.16, 0.01, 1.4]] : [[88, 0, 0.01, 0.8]]); return true;
+      case "Pneuma": this.call(t, midi(ok ? 79 : 77), midi(ok ? 81 : 74), 1.1, 0.0035 * V, "sine", 0.002, 4, 3000); return true;
+      case "Logos": two(72, 79, 0.02, 0.1, 0.9); return true;
+      case "Gnosis": two(60, 67, 0.022, 0.22, 1.4); return true;
+      case "Metis": run(ok ? [[71, 0, 0.018, 0.5], [69, 0.06, 0.018, 0.5], [74, 0.12, 0.02, 0.8]] : [[71, 0, 0.016, 0.5], [68, 0.08, 0.014, 0.7]]); return true;
+      case "Techne": this.noiseHit(t, 1800, 0.04, 0.025 * V, fx, "bandpass", 4); if (ok) run([[67, 0.07, 0.018, 0.6]]); return true;
+      case "Oikos": two(62, 69, 0.02, 0.14, 1.1); return true;
+      case "Kardia": two(65, 69, 0.02, 0.18, 1.2); return true;
+      case "Phoenix": two(74, 78, 0.018, 0.1, 0.9); return true;
+    }
+    return false;
+  }
+  private playFlourish(kind: FlourishKind, ok: boolean, wait: number, tag?: string) {
+    const t = this.ctx!.currentTime + 0.01 + wait, fx = this.fx!, V = SoundScape.FLOURISH_VOL;
+    const run = (notes: [number, number, number, number][]) => { for (const [m, d, v, len] of notes) this.pluck(midi(m), t + d, v * V, fx, len); };
+    if (kind === "effort" && this.effortVoice(tag, ok, t, run)) return;
     if (ok) switch (kind) {
-      case "quest": run([[67, 0, 0.05, 1.6], [72, 0.12, 0.05, 1.6], [76, 0.24, 0.05, 1.8], [79, 0.42, 0.045, 2.4]]); this.call(t + 0.42, midi(72), midi(72), 1.8, 0.006, "sine", 0.003, 4, 2400); break; // a rising major arpeggio, held
-      case "favor": run([[74, 0, 0.045, 2.2], [81, 0.2, 0.04, 2.4], [86, 0.4, 0.025, 2.6]]); this.noiseHit(t + 0.4, 7500, 0.9, 0.005, fx, "highpass", 0.5); break; // open fifths going up, a faint shimmer
+      case "quest": run([[67, 0, 0.05, 1.6], [72, 0.12, 0.05, 1.6], [76, 0.24, 0.05, 1.8], [79, 0.42, 0.045, 2.4]]); this.call(t + 0.42, midi(72), midi(72), 1.8, 0.006 * V, "sine", 0.003, 4, 2400); break; // a rising major arpeggio, held
+      case "favor": run([[74, 0, 0.045, 2.2], [81, 0.2, 0.04, 2.4], [86, 0.4, 0.025, 2.6]]); this.noiseHit(t + 0.4, 7500, 0.9, 0.005 * V, fx, "highpass", 0.5); break; // open fifths going up, a faint shimmer
       case "talk": run([[72, 0, 0.035, 0.9], [76, 0.1, 0.035, 1.1]]); break; // a warm rising third
       case "effort": run([[69, 0, 0.03, 0.7], [74, 0.08, 0.03, 0.9]]); break; // a quick rising fourth
     } else switch (kind) {
       case "quest": run([[69, 0, 0.045, 1.4], [65, 0.18, 0.045, 1.4], [62, 0.36, 0.04, 2.2]]); break; // a slow falling minor triad
-      case "favor": run([[62, 0, 0.04, 1.8], [55, 0.24, 0.04, 2.4]]); this.call(t, midi(43), midi(42), 1.6, 0.007, "sine", 0.003, 3, 600); break; // a falling fifth over a low hum
+      case "favor": run([[62, 0, 0.04, 1.8], [55, 0.24, 0.04, 2.4]]); this.call(t, midi(43), midi(42), 1.6, 0.007 * V, "sine", 0.003, 3, 600); break; // a falling fifth over a low hum
       case "talk": run([[70, 0, 0.03, 0.7], [69, 0.12, 0.03, 0.9]]); break; // a falling semitone
       case "effort": run([[67, 0, 0.028, 0.6], [63, 0.1, 0.028, 0.8]]); break; // a quick falling third, dull
     }
@@ -530,11 +562,11 @@ export class SoundScape {
   private checkSeen = "";
   checkFlourish(text: string) {
     if (!text || text === this.checkSeen) return;
-    const re = /d12 (\d+)(?:, \d+)*, needed (?:1[–-])?(\d+)/g; let m: RegExpExecArray | null, last: RegExpExecArray | null = null;
+    const re = /(?:([A-Z][a-z]+):? )?d12 (\d+)(?:, \d+)*, needed (?:1[–-])?(\d+)/g; let m: RegExpExecArray | null, last: RegExpExecArray | null = null;
     while ((m = re.exec(text))) last = m;
     if (!last) return;
     this.checkSeen = text;
-    this.flourish("effort", Number(last[1]) <= Number(last[2]));
+    this.flourish("effort", Number(last[2]) <= Number(last[3]), last[1]);
   }
 
   sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "flutter" | "hubris") {
