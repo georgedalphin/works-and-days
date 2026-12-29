@@ -208,7 +208,7 @@ export interface SaveData {
   wreath?: { mats: string[]; until: number } | null;
   weaveTaught?: boolean;
   sprigs?: Record<string, number>;
-  companion?: { kind: string; name: string; since: number; riding?: boolean; stay?: { scene: string; wx: number; wy: number; x: number; y: number } } | null;
+  companion?: { kind: string; name: string; since: number; riding?: boolean; aboard?: boolean; stay?: { scene: string; wx: number; wy: number; x: number; y: number } } | null;
   cleared: string[]; // "x,y" tiles cleared on the homestead
   ground: Record<string, "tilled" | "wet">; // worked soil on the homestead ("wet": watered or rained on since dawn)
   /** Nights each bed stays moist (MOIST_NIGHTS from its last watering or rain): a crop grows on every one. */
@@ -469,6 +469,8 @@ export interface SaveData {
   spearHotbar?: boolean;
   /** Rowing from one screen to the next: the boat comes too. */
   boatCarry?: boolean;
+  /** Which boat came with you (Boat or SailBoat). */
+  boatKind?: string;
   /** Villagers' requests you have taken on, and rumors of lands you've been told of. */
   requests: Request[];
   rumors: Rumor[];

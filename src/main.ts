@@ -1440,6 +1440,10 @@ const aiolosDash = () => 0.6 + 0.05 * ((G.data.aretai.Aiolos ?? 3) - 1) + 0.02 *
 /** Energy a stadion walked costs (each new stretch of the wild on foot): 3 at Aiolos 3, nothing by Aiolos 10. */
 const stadionCost = () => th("endurance") || G.blessed("nymph_oread") ? 0 : Math.max(0, 3 - 0.43 * ((G.data.aretai.Aiolos ?? 3) - 3)) * Math.max(0.5, 1 - 0.1 * G.ex("running")) * (G.count("SandalStrap") ? 0.8 : 1); // Distance Running: a tenth less a level
 let stadionTold = false;
+/** (Dec 29, George) The open sea's currents: how hard they pull a rowing boat, at most (px/s, before anything steadies it). */
+const CURRENT_PULL = 22;
+let currentTold = false;
+const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
 /** How much later creatures notice you while you creep: Metis 3 about 0.55 of the usual distance, better with skill. */
 const sneakMult = () => th("invisible") ? 0.15 : Math.max(0.3, 0.55 - 0.035 * ((G.data.aretai.Metis ?? 3) - 3) - 0.02 * G.ex("silent"));
 function laborCost(effort: number, aretai: string): [keyof typeof G.essence, number] {
@@ -1894,7 +1898,7 @@ abstract class PlayScene extends Phaser.Scene {
   setupInput() {
     // Scenes are reused when they restart: begin each visit with no arrows in the air.
     this.spots = []; inDark = false;
-    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
+    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
     this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; this.spearChecked = false;
     this.arrows = []; this.pickups = []; this.cooldown = 0; this.aiming = false; this.knock = 0; this.invuln = 0;
     this.aimGfx = this.add.graphics().setDepth(100000);
@@ -2638,14 +2642,14 @@ abstract class PlayScene extends Phaser.Scene {
   placeProblem(id: string, tx: number, ty: number): string | null {
     const key = this.placeKey(), name = ITEMS[id].name.toLowerCase(), f = furn(id);
     if (!key) return `There's nowhere to set the ${name} down here.`;
-    const anywhere = id === "Snare" || id === "Campfire" || id === "Boat" || id === "Tent";
+    const anywhere = id === "Snare" || id === "Campfire" || isBoat(id) || id === "Tent";
     if (key === "house" && !f.indoor) return `The ${name} belongs outside, on your land.`;
     // (Dec 28, milestone 4) Land claimed for the village counts as your homestead; a stone herm set at the edge of a bordering stadion claims it.
     const claiming = key.startsWith("w:") && id === "Herm" && !outGround(G, key) && !claimable(G, G.data.wx, G.data.wy);
     if (key !== "farm" && key !== "house" && !anywhere && !outGround(G, key) && !claiming) return key.startsWith("w:") && id === "Herm" ? `You can't claim this land: ${claimable(G, G.data.wx, G.data.wy)}.` : `The ${name} belongs on your own homestead.`;
     if (key.startsWith("w:") && f.indoor && outGround(G, key)) return `The ${name} belongs indoors.`;
     if (key !== "house" && f.wall) return `Hang the ${name} on a wall of your house.`;
-    if (id === "Boat") return this.boatSpot(tx, ty);
+    if (isBoat(id)) return this.boatSpot(tx, ty);
     const layer = (q: string) => (furn(q).flat ? 0 : furn(q).wall ? 2 : 1), mine = layer(id), [ptx, pty] = this.playerTile();
     for (const [x, y] of footprint(id, tx, ty)) {
       const why = this.placeBlocked(x, y, id); if (why) return why;
@@ -2781,7 +2785,7 @@ abstract class PlayScene extends Phaser.Scene {
     const frame = p.id === "Snare" ? (p.caught ? 1 : 0) : f.frames ? Math.abs(p.x * 7 + p.y * 3) % f.frames : undefined;
     const img = this.add.image(cx, by, p.id === "Hut" && p.form ? (p.form === "house" ? "pl_House" : "pl_Workshop") : `pl_${p.id}`, frame).setOrigin(0.5, 1).setDepth(f.flat ? 2 + by / 1000 : f.wall ? 3 : footDepth(by));
     const o: { p: Placed; img: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t: Target; glow?: Phaser.GameObjects.Image } = { p, img, t: { x: cx, y: by - 5, label: "", act: () => {} } };
-    if (p.id !== "Snare" && p.id !== "Boat" && !f.flat && !f.wall) {
+    if (p.id !== "Snare" && !isBoat(p.id) && !f.flat && !f.wall) {
       const body = this.add.zone(cx, by - 4, f.w * TILE - 2, 8); this.physics.add.existing(body, true);
       this.physics.add.collider(this.player, body); o.body = body;
     }
@@ -2822,7 +2826,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
-    else if (p.id === "Boat") o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? "Right the boat (Kratos)" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : sc.boardBoat(o)) };
+    else if (isBoat(p.id)) o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? (p.id === "SailBoat" ? "Right the ship (Kratos)" : "Right the boat (Kratos)") : p.id === "SailBoat" ? "Go aboard the ship" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : sc.boardBoat(o)) };
     else if (p.id === "Campfire") {
       o.t = { ...o.t, get label() { return campLit(p) ? `The campfire (about ${Math.max(1, Math.round(p.fuel! - G.absHour))} h of fuel)` : "The campfire (cold)"; }, act: () => sc.campfireMenu(p) };
       const glow = this.add.image(cx, by - 6, "focusGlow").setDepth(by - 1).setTint(0xffa040).setAlpha(0.5).setScale(2.2).setBlendMode(Phaser.BlendModes.ADD);
@@ -3430,7 +3434,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     SOUND.sfx("pickup");
     const fd = furn(held.id);
-    G.say(held.id === "Boat" ? "You push the boat into the shallows. Get in with E." : held.id === "Snare" ? "You set the snare along a run in the grass. Check it after a night." : held.id === "Tent" ? "You pitch the tent and lay the bedroll inside. Sleep in it (E) when night comes. (Strike it with the axe or mattock to strike camp.)" : held.id === "Fence" ? "You drive in a length of fence." : fd.wall ? `You hang the ${name} on the wall. (Strike it with the axe or mattock to take it down.)` : fd.flat ? `You lay the ${name} on the floor. (Strike it with the axe or mattock to roll it up again.)` : `You set down the ${name}.${fd.seat ? " Sit in it (E) to rest." : ""} (Strike it with the axe or mattock to move it again.)`);
+    G.say(held.id === "SailBoat" ? "You run the ship down into the shallows and step the mast. Go aboard with E." : held.id === "Boat" ? "You push the boat into the shallows. Get in with E." : held.id === "Snare" ? "You set the snare along a run in the grass. Check it after a night." : held.id === "Tent" ? "You pitch the tent and lay the bedroll inside. Sleep in it (E) when night comes. (Strike it with the axe or mattock to strike camp.)" : held.id === "Fence" ? "You drive in a length of fence." : fd.wall ? `You hang the ${name} on the wall. (Strike it with the axe or mattock to take it down.)` : fd.flat ? `You lay the ${name} on the floor. (Strike it with the axe or mattock to roll it up again.)` : `You set down the ${name}.${fd.seat ? " Sit in it (E) to rest." : ""} (Strike it with the axe or mattock to move it again.)`);
   }
   /** The ghost of what you're about to set down. */
   updateGhost() {
@@ -6972,15 +6976,112 @@ abstract class PlayScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- boats
   boat?: { p: Placed; img?: Phaser.GameObjects.Image };
+  /** (Dec 29, George) Aboard the sailing ship: its mast and sail (stood behind those aboard), its way through the water, which way the bow points. */
+  rig?: Phaser.GameObjects.Image; sailV: [number, number] = [0, 0]; shipAhead = 1;
+  /** Whether this is the open sea (looked at twice a second), and the time toward a day's Seafaring practice. */
+  seaOpenT = 0; seaOpen = false; seaPracT = 0;
+  get ship() { return this.boat?.p.id === "SailBoat"; }
+  openSea(dt: number) { if ((this.seaOpenT -= dt) <= 0) { this.seaOpenT = 0.5; this.seaOpen = this.openSeaHere(); } return this.seaOpen; }
+  /**
+   * The open sea's current where you are now, as a pull on the boat (px/s): its set is the stretch's own, swinging
+   * slowly about it; its strength comes and goes. Seafaring, Metis and Poseidon's favor steady a boat against it.
+   */
+  seaCurrent(): [number, number] {
+    const [ang, mag] = this.seaFlow(), m = mag * this.steadiness();
+    return [Math.cos(ang) * m, Math.sin(ang) * m];
+  }
+  /** The current itself, here and now: its set (radians) and its strength (px/s). The kelp streams along it. */
+  seaFlow(): [number, number] {
+    const s = (((G.data.wx * 73856093) ^ (G.data.wy * 19349663)) >>> 0) % 1000 / 1000, t = this.time.now / 1000;
+    const ang = s * Math.PI * 2 + 0.9 * Math.sin(t / 7 + s * 9) + 0.35 * Math.sin(t / 2.3 + s * 4);
+    return [ang, CURRENT_PULL * (0.55 + 0.45 * Math.max(0, Math.sin(t / 4.1 + s * 13)) + 0.12 * Math.sin(t / 1.7))];
+  }
+  /** (Dec 29, George) Kelp beds on the sea, streaming the way the current sets: [image, its own sway offset]. */
+  kelp: [Phaser.GameObjects.Image, number][] = []; kelpT = 0;
+  /** Some stretches of sea and coast have a bed or two of kelp, out in the deep water. Tests: window.KELP_SURE. */
+  laykelp() {
+    this.kelp = [];
+    const rec = (this as unknown as { rec?: { terrain: number } }).rec;
+    if (!rec || (rec.terrain !== 6 && rec.terrain !== 7)) return;
+    let h = (((G.data.seed ?? 1) * 2654435761) ^ (G.data.wx * 73856093) ^ (G.data.wy * 19349663)) >>> 0;
+    const rnd = () => { h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x6d2b79f5) >>> 0; return h / 4294967296; };
+    if (!(globalThis as { KELP_SURE?: boolean }).KELP_SURE && rnd() >= 0.45) return;
+    const beds = 1 + Math.floor(rnd() * 3);
+    for (let k = 0; k < beds; k++) {
+      let c: [number, number] | null = null;
+      for (let i = 0; i < 40 && !c; i++) { const x = 3 + Math.floor(rnd() * (WW - 6)), y = 3 + Math.floor(rnd() * (WH - 6)); if (this.depthAt(x * TILE + 8, y * TILE + 8) === 2) c = [x, y]; }
+      if (!c) continue;
+      const n = 4 + Math.floor(rnd() * 6);
+      for (let i = 0; i < n; i++) {
+        const x = c[0] * TILE + 8 + Math.round((rnd() - 0.5) * 70), y = c[1] * TILE + 8 + Math.round((rnd() - 0.5) * 56);
+        if (this.depthAt(x, y) < 2) continue;
+        this.kelp.push([this.add.image(x, y, "kelp", 0).setDepth(1.3).setAlpha(0.9), rnd() * 6]);
+      }
+    }
+  }
+  /** The kelp streams with the current, and sways. */
+  kelpTick(dt: number) {
+    if (!this.kelp.length || (this.kelpT -= dt) > 0) return;
+    this.kelpT = 0.25;
+    const [ang] = this.seaFlow(), dir = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, t = this.time.now / 1000;
+    for (const [img, o] of this.kelp) if (img.active) img.setFrame(dir * 2 + (Math.sin(t * 1.6 + o) > 0 ? 1 : 0));
+  }
+  /** How much of the current still tells on you (1: all of it). */
+  steadiness() {
+    const steady = 0.12 * G.ex("seafaring") + 0.07 * ((G.data.aretai.Metis ?? 3) - 3) + 0.06 * G.boon("Poseidon") + (G.grace("Poseidon") >= 4 ? 0.25 : 0);
+    return Math.max(0.15, Math.min(1.3, 1 - steady));
+  }
+  /** Out on the open sea, either boat: practice at Seafaring. */
+  seaPractice(dt: number) { if ((this.seaPracT += dt) >= 8) { this.seaPracT = 0; G.practice("seafaring", 1); } }
+  /**
+   * Under sail: no strokes, no Energy, the ship gathering way and losing it slowly (it answers the helm smoothly),
+   * quick on rivers and lakes and quickest on the open sea, where the currents can't take hold of it.
+   */
+  sail(dt: number, dx: number, dy: number) {
+    const o = this.objLayer()!, open = this.openSea(dt);
+    const top = (open ? 76 : 46) * (1 + 0.04 * G.ex("seafaring")) * (G.data.weather === "wind" ? 1.3 : 1) * (G.grace("Poseidon") >= 7 ? 1.2 : 1) * (this.dolphinsWith ? 1.1 : 1) * (G.data.calypso?.stars ? 1.15 : 1);
+    const k = 1 - Math.exp(-dt * (open ? 1.1 : 1.6)), v = this.sailV;
+    v[0] += (dx * top - v[0]) * k; v[1] += (dy * top - v[1]) * k;
+    if (Math.abs(v[0]) < 0.5 && !dx) v[0] = 0; if (Math.abs(v[1]) < 0.5 && !dy) v[1] = 0;
+    const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(Math.max(0, Math.min(WW * TILE - 1, x)), Math.max(0, Math.min(WH * TILE - 1, y)))?.index) > 0;
+    if (v[0] && !wetAt(this.player.x + Math.sign(v[0]) * 8, this.player.y + 4)) v[0] = 0;
+    if (v[1] && !wetAt(this.player.x, this.player.y + 4 + Math.sign(v[1]) * 8)) v[1] = 0;
+    this.player.setVelocity(v[0], v[1]);
+    if (open) this.seaPractice(dt);
+    if (dx || dy) { if (Math.abs(dx) > Math.abs(dy)) this.facing = dx < 0 ? 1 : 2; else this.facing = dy < 0 ? 3 : 0; }
+    if (this.facing === 1) this.shipAhead = -1; else if (this.facing === 2) this.shipAhead = 1;
+    this.player.setCrop(new Phaser.Geom.Rectangle(0, 0, 16, 11));
+    const hx = this.player.x + this.shipAhead * 8, b = this.boat!;
+    b.img?.setPosition(hx, this.player.y + 12).setDepth(this.player.y + 1.6).setFlipX(this.shipAhead < 0);
+    this.rig?.setPosition(hx, this.player.y + 6).setDepth(this.player.y - 0.5).setFlipX(this.shipAhead < 0);
+  }
+  /** Where the i-th one aboard sits (companions, then your animals, then your tamed creature): on the ship, about its deck; [dx, dy] from you. */
+  deckSpot(i: number): [number, number] {
+    const a = this.shipAhead, slots: [number, number][] = [[-16, 0], [9, 0], [15, 0], [-21, 0], [21, 0], [-12, -3], [12, -3], [-18, -3], [18, -3], [5, -3]];
+    const [x, y] = slots[i % slots.length]; return [a * (8 + x), y];
+  }
+  /** Everyone aboard the ship, in their order on its deck. */
+  deckOrder(): string[] {
+    const out = (G.data.friends ?? []).filter((f) => f.inBoat && f.role === "follow" && f.with).map((f) => "f" + f.id);
+    for (const h of this.herd.values()) if (h.b.inBoat) out.push("b" + h.b.id);
+    if (this.pet && G.data.companion?.aboard) out.push("pet");
+    return out;
+  }
   strokeT = 0;
   /** In a boat: rowing comes in strokes, a surge and a glide, about two-thirds of walking pace; only on water. */
   row(dt: number, dx: number, dy: number) {
+    if (this.ship) { this.sail(dt, dx, dy); return; }
     const b = this.boat!; const o = this.objLayer()!;
     if (dx || dy) { this.strokeT = (this.strokeT + dt) % 0.8; if (this.strokeT < dt) SOUND.sfx("loose"); } else this.strokeT = 0;
     const surge = this.strokeT < 0.3 ? 1.45 : 0.5; // average ≈ 0.85 of 70 × 2/3
     const wind = G.data.weather === "wind" ? 1.15 : 1; // a wind to row with, and the skill to use it (Aiolos)
     const speed = 70 * (2 / 3) * surge * (G.exhausted ? 0.6 : 1) * (G.songOn("row") ? 1.35 : 1) * (G.grace("Poseidon") >= 7 ? 1.33 : 1) * wind * (this.dolphinsWith ? 1.2 : 1) * (G.data.calypso?.stars ? 1.25 : 1) * Math.max(0.9, Math.min(1.3, 1 + 0.04 * ((G.data.aretai.Aiolos ?? 3) - 3))); // the rowers' chant; the Wave-Master; dolphins alongside
     let vx = dx * speed, vy = dy * speed;
+    // (Dec 29, George) Out on the open sea the currents take hold of a little boat, rowing or not.
+    if (this.openSea(dt)) {
+      const [cx, cy] = this.seaCurrent(); vx += cx; vy += cy; this.seaPractice(dt);
+      if (!currentTold) { currentTold = true; G.say("Out here the sea runs in currents, and they pull the little boat about. (Seafaring, Metis and Poseidon's favor steady it; a ship under sail rides over them.)"); }
+    }
     // (Dec 27) Past the map's edge there is no tile: judge by the edge tile itself, or the look ahead stops the boat a
     // pixel short of the line that takes you on, and only a lucky surge ever got you across.
     const wetAt = (x: number, y: number) => waterKind(o.getTileAtWorldXY(Math.max(0, Math.min(WW * TILE - 1, x)), Math.max(0, Math.min(WH * TILE - 1, y)))?.index) > 0;
@@ -7003,28 +7104,47 @@ abstract class PlayScene extends Phaser.Scene {
   }
   boardBoat(o: { p: Placed; img?: Phaser.GameObjects.Image }, quiet = false) {
     if (this.boat) return;
-    if (!quiet) this.leaveForBoat();
+    if (!quiet) this.leaveForBoat(o.p.id === "SailBoat");
     this.boat = o;
     this.player.setPosition(o.img!.x, o.img!.y - 12); this.player.setVelocity(0, 0);
     this.player.body!.checkCollision.none = false;
+    this.sailV = [0, 0];
+    if (o.p.id === "SailBoat") {
+      o.img?.setTexture("sb_hull"); this.rig?.destroy(); this.rig = this.add.image(o.img!.x, o.img!.y - 6, "sb_rig").setOrigin(0.5, 1);
+      this.player.setX(o.img!.x - 8); this.shipAhead = 1;
+      if (!quiet) G.say("You go aboard and take the steering oar. The sail fills. (Move to sail; E to go ashore. Sail off the edge of the map to go on by water.)");
+      return;
+    }
     if (!quiet) G.say("You step down into the boat and take up the oars. (Move to row; E to step ashore. Row off the edge of the map to go on by water.)");
   }
   /**
    * Taking to the water: your hound jumps in with you; the rest of your animals (a donkey, an ox, the horse, a tamed
    * creature) are left on the shore where they stand, and wait there, ambling about, till you come back for them.
    */
-  leaveForBoat() {
+  leaveForBoat(ship = false) {
     if (this.riding) this.dismountBeast(true);
     const left: string[] = [];
-    // (Dec 29, George) Room in the boat for two besides you: your companions first, then your hound.
-    let seats = BOAT_SEATS; const aboard: string[] = [], home: string[] = [];
+    // (Dec 29, George) Room in the boat for two besides you: your companions first, then your hound. A ship has room for everyone.
+    let seats = ship ? 99 : BOAT_SEATS; const aboard: string[] = [], home: string[] = [];
     for (const f of G.data.friends ?? []) {
       if (f.role !== "follow" || !f.with || f.nymph || f.wildkin) continue;
       if (seats > 0) { f.inBoat = true; seats--; aboard.push(f.name); } else { f.with = false; home.push(f.name); }
     }
     for (const m of this.mates) { m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); } this.mates = []; this.matesDone = true;
-    if (aboard.length) G.say(`${aboard.join(" and ")} ${aboard.length > 1 ? "climb" : "climbs"} into the boat with you.`);
+    if (aboard.length) G.say(`${aboard.join(" and ")} ${aboard.length > 1 ? "climb" : "climbs"} ${ship ? "aboard" : "into the boat"} with you.`);
     if (home.length) { const fem = G.data.friends!.find((f) => f.name === home[0])?.female; G.say(`There's no room for ${home.join(" and ")}: ${home.length > 1 ? "they'll make their" : fem ? "she'll make her" : "he'll make his"} own way home, and wait at your farm.`); }
+    if (ship) {
+      // The ship takes them all: the animals following you, and any you left waiting on this shore.
+      const here = this.petPlaceKey(), up: string[] = [];
+      for (const h of this.herd.values()) {
+        const b = h.b; if (!b.follow || (b.wait && b.wait.place !== here)) continue;
+        b.wait = undefined; b.inBoat = true; up.push(b.name);
+      }
+      const c = G.data.companion, p = this.pet;
+      if (c && p && (!c.stay || c.stay.scene === here)) { if (p.riding) this.dismount(true); c.stay = undefined; c.aboard = true; up.push(c.name); }
+      if (up.length) G.say(`${up.join(" and ")} ${up.length > 1 ? "are" : "is"} led up the plank and aboard.`);
+      return;
+    }
     for (const h of this.herd.values()) {
       const b = h.b; if (!b.follow || b.wait) continue;
       if (b.kind === "hound" && seats > 0) { seats--; b.inBoat = true; G.say(`${b.name} leaps into the boat after you and sits up in the bow.`); }
@@ -7049,13 +7169,15 @@ abstract class PlayScene extends Phaser.Scene {
       const t = o.getTileAt(ptx + dx, pty + dy)?.index ?? -1;
       if (t === -1 || t === T.FLOWERS) { land = [ptx + dx, pty + dy]; break; }
     }
-    if (!land) { G.say("Row to the shore to step out."); return; }
+    if (!land) { G.say(this.ship ? "Sail in to the shore to go ashore." : "Row to the shore to step out."); return; }
+    const ship = this.ship;
+    if (ship) { b.img?.setTexture("pl_SailBoat"); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
     b.p.x = ptx; b.p.y = pty;
     b.img?.setPosition(ptx * TILE + 8, pty * TILE + 15).setDepth(pty * TILE + 15).setFlipX(false);
     if (b.img) { const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) { t.x = ptx * TILE + 8; t.y = pty * TILE + 10; } }
     this.boat = undefined; this.player.setCrop();
     this.player.setPosition(land[0] * TILE + 8, land[1] * TILE + 8); this.player.setVelocity(0, 0);
-    G.say("You step ashore and pull the boat up into the shallows.");
+    G.say(ship ? "You go ashore and make the ship fast in the shallows. Everyone aboard comes down after you." : "You step ashore and pull the boat up into the shallows.");
     this.unboardRiders();
   }
   /** When you last came in by boat (scene time): the map's edges don't take you on for a moment after. */
@@ -7073,11 +7195,13 @@ abstract class PlayScene extends Phaser.Scene {
       const d = Math.hypot(x - ptx, y - pty); if (d < bd) { bd = d; best = [x, y]; }
     }
     if (!best) {
-      if (G.addItem("Boat", 1) > 0) G.say("The water runs out here, and your pack is full: you leave the boat behind.");
-      else G.say("The water runs out here. You haul the boat out and carry it on your back.");
+      const kind = G.data.boatKind ?? "Boat", ship = kind === "SailBoat";
+      if (G.addItem(kind, 1) > 0) G.say(`The water runs out here, and your pack is full: you leave the ${ship ? "ship" : "boat"} behind.`);
+      else G.say(ship ? "The water runs out here. You beach the ship, unstep the mast, and somehow get the whole of it onto your back." : "The water runs out here. You haul the boat out and carry it on your back.");
+      for (const f of G.data.friends ?? []) f.inBoat = false; for (const b of G.data.beasts) b.inBoat = false; if (G.data.companion) G.data.companion.aboard = false;
       return false;
     }
-    G.data.placed.push({ id: "Boat", where: this.placeKey(), x: best[0], y: best[1] });
+    G.data.placed.push({ id: G.data.boatKind ?? "Boat", where: this.placeKey(), x: best[0], y: best[1] });
     this.player.setPosition(best[0] * TILE + 8, best[1] * TILE + 3);
     this.arrivedAt = this.time.now; // and a moment's grace before an edge can take you on again
     return true;
@@ -7444,11 +7568,21 @@ abstract class PlayScene extends Phaser.Scene {
     if (!this.petAllowed()) { if (c.riding) c.riding = false; return; }
     if (!this.pet) {
       if (c.stay && c.stay.scene !== this.petPlaceKey()) return; // waiting elsewhere
-      if (this.boat || this.underfoot()) return;
+      if ((this.boat && !(c.aboard && this.ship)) || this.underfoot()) return;
       if (c.stay) this.spawnPet(c.stay.x, c.stay.y); else this.spawnPet(this.player.x + (Math.random() < 0.5 ? -14 : 14), this.player.y + 6);
       return;
     }
     const p = this.pet, s = p.sprite, def = SPECIES[c.kind as Species], tm = TAMABLE[c.kind];
+    if (c.aboard) {
+      // (Dec 29, George) Aboard the ship with you: on its deck, and ashore with you after.
+      if (this.boat && this.ship) {
+        const [ox, oy] = this.deckSpot(Math.max(0, this.deckOrder().indexOf("pet")));
+        (s.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+        s.setPosition(this.player.x + ox, this.player.y + 6 + oy).setDepth(this.player.y + 1.2 + oy * 0.01).setFlipX(this.shipAhead < 0).setCrop(0, 0, s.frame.width, Math.max(8, s.frame.height - 4));
+        return;
+      }
+      c.aboard = false; s.setCrop(); s.setPosition(this.player.x + (this.facing === 1 ? 14 : -14), this.player.y + 4);
+    }
     if (this.paused) return;
     let vx = 0, vy = 0;
     if (p.riding) {
@@ -7682,6 +7816,11 @@ abstract class PlayScene extends Phaser.Scene {
       }
       if (b.inBoat) {
         // Sitting up in the boat behind you; out on the shore with you when you step out.
+        if (this.boat && this.ship) {
+          const [ox, oy] = this.deckSpot(Math.max(0, this.deckOrder().indexOf("b" + b.id)));
+          s.setPosition(this.player.x + ox, this.player.y + 6 + oy).setDepth(this.player.y + 1.2 + oy * 0.01).setFlipX(this.shipAhead < 0).setFrame(0).setCrop(0, 0, s.frame.width, Math.max(8, s.frame.height - 4));
+          continue;
+        }
         if (this.boat) {
           const bx = this.player.x + (this.facing === 1 ? 9 : -9);
           s.setPosition(bx, this.player.y + 6).setDepth(this.player.y + 1.5).setFlipX(this.facing === 1).setFrame(0).setCrop(0, 0, 16, 12);
@@ -8275,6 +8414,7 @@ abstract class PlayScene extends Phaser.Scene {
     on.forEach((f, i) => {
       let s = this.riders.get(f.id);
       if (!s || !s.active) { const key = `friend_${f.id}_f`; if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras); s = this.add.sprite(0, 0, key, 0); this.riders.set(f.id, s); }
+      if (this.ship) { const [ox, oy] = this.deckSpot(i); s.setPosition(this.player.x + ox, this.player.y + 1 + oy).setDepth(this.player.y + 1.3 + oy * 0.01).setFrame((this.shipAhead < 0 ? 1 : 2) * POSES).setCrop(0, 0, 16, 11); return; }
       const ahead = this.facing === 1 ? 1 : -1, slot = i === 0 ? -ahead : hound ? -ahead * 2 : ahead; // (the first behind you; the second in the bow, unless your hound has it)
       s.setPosition(this.player.x + slot * 9, this.player.y + 1).setDepth(this.player.y + 1.4).setFrame(this.facing * POSES).setCrop(0, 0, 16, 11);
     });
@@ -10428,7 +10568,7 @@ abstract class PlayScene extends Phaser.Scene {
       }
     }
     this.dolphinsWith = running && !!this.boat;
-    if (this.boat) this.maybeDolphins(dt);
+    this.kelpTick(dt); if (this.boat) this.maybeDolphins(dt);
     if (this.boat || this.whale) this.whaleTick(dt); // (Dec 27: the open sea)
     if (this.boat || this.mer) this.merTick(dt);
   }
@@ -10686,6 +10826,7 @@ abstract class PlayScene extends Phaser.Scene {
    */
   capsize(x: number, y: number, why = "The whale comes down almost on top of you. The sea heaves up, the boat goes over, and you go under with it.") {
     const b = this.boat!, ptx = Math.floor(this.player.x / TILE), pty = Math.floor((this.player.y + 4) / TILE);
+    if (this.ship) { b.img?.setTexture("pl_SailBoat"); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
     b.p.x = ptx; b.p.y = pty; b.p.capsized = true;
     b.img?.setPosition(ptx * TILE + 8, pty * TILE + 15).setDepth(pty * TILE + 15).setFlipY(true).setTint(0x8a9aa8);
     const t = this.placedObjs.find((q) => q.p === b.p)?.t; if (t) { t.x = ptx * TILE + 8; t.y = pty * TILE + 10; }
@@ -14581,7 +14722,7 @@ class WildScene extends PlayScene {
       G.data.divine.day.foundling = G.dayNumber;
       for (let i = 0; i < 40; i++) { const tx = 8 + Math.floor(Math.random() * (WW - 16)), ty = 6 + Math.floor(Math.random() * (WH - 12)); if (!this.placeBlocked(tx, ty) && this.depthAt(tx * TILE + 8, ty * TILE + 8) < 1) { this.foundlingAt(tx * TILE + 8, ty * TILE + 14); break; } }
     }
-    if (arrivingByBoat) { const o = this.placedObjs.find((q) => q.p.id === "Boat" && q.p.x === Math.floor(this.player.x / TILE) && q.p.y === Math.floor((this.player.y + 12) / TILE)) ?? this.placedObjs.filter((q) => q.p.id === "Boat").pop(); if (o) { this.boat = undefined; this.boardBoat(o, true); } }
+    if (arrivingByBoat) { const k = G.data.boatKind ?? "Boat", o = this.placedObjs.find((q) => q.p.id === k && q.p.x === Math.floor(this.player.x / TILE) && q.p.y === Math.floor((this.player.y + 12) / TILE)) ?? this.placedObjs.filter((q) => q.p.id === k).pop(); if (o) { this.boat = undefined; this.boardBoat(o, true); } }
     this.cameras.main.fadeIn(250);
 
     const t = terrain(this.rec.terrain);
@@ -15377,7 +15518,7 @@ class WildScene extends PlayScene {
       rec.gifted = today; G.removeItem(held.id, 1); const love = L.loves.includes(held.id), g = love ? 3 : 1; G.addRel(L.id, g);
       again(`${love ? L.loved : `${L.name} thanks you for it.`} (+${g}: ${relLabel(G.rel(L.id))})`);
     } });
-    const rel = G.rel(L.id), can = L.id === "kn_ariadne" ? s.minotaur === "slain" || rel >= 9 : G.data.placed.some((p) => p.id === "Boat");
+    const rel = G.rel(L.id), can = L.id === "kn_ariadne" ? s.minotaur === "slain" || rel >= 9 : G.data.placed.some((p) => isBoat(p.id));
     if (rel >= KN_COME_REL) opts.push({ label: `Ask ${L.name} to come away from Crete with you`, fn: () => {
       if (!can) { again(L.cant); return; }
       const fr: Friend = { id: L.id, name: L.name, female: L.female, age: "adult", look: { ...L.look }, extras: { ...L.extras }, from: "road", trade: L.trade, title: L.title, role: "follow", since: today };
@@ -16108,6 +16249,7 @@ class WildScene extends PlayScene {
   /** Draw the landmark's props, lay out what can be found there this season, and its cache and special action. */
   setupLandmark() {
     this.lmInside = false; this.lmGuards = [];
+    this.laykelp();
     // Now and then someone has left a boat where the shallows meet the shore.
     if (!this.rec.boatRolled) {
       this.rec.boatRolled = true;
@@ -21975,12 +22117,12 @@ class WildScene extends PlayScene {
     if (this.boat) {
       // Row on to the next stretch of water: the boat comes with you.
       G.data.placed = G.data.placed.filter((q) => q !== this.boat!.p);
-      G.data.boatCarry = true;
+      G.data.boatCarry = true; G.data.boatKind = this.boat.p.id;
       // Off the sea side of a shore, or on across the open sea: the next new water is sea.
       const sc0 = this.seaCorner;
       G.data.fromSea = this.isSea || (this.rec.terrain === 7 && !!sc0 && Math.hypot(this.player.x / TILE - sc0[0], (this.player.y / TILE - sc0[1]) * 1.2) < sc0[2] + 3);
       const nx0 = G.data.wx + dx, ny0 = G.data.wy + dy;
-      if (nx0 === 0 && (ny0 === 0 || ny0 === 1)) { G.data.boatCarry = false; G.addItem("Boat", 1); G.say("You haul the boat out and carry it home on your back."); }
+      if (nx0 === 0 && (ny0 === 0 || ny0 === 1)) { G.data.boatCarry = false; G.addItem(this.boat.p.id, 1); G.say(this.boat.p.id === "SailBoat" ? "You beach the ship, unstep the mast, and bring the whole of it home." : "You haul the boat out and carry it home on your back."); for (const f of G.data.friends ?? []) f.inBoat = false; for (const b of G.data.beasts) b.inBoat = false; if (G.data.companion) G.data.companion.aboard = false; }
     }
     const nx = G.data.wx + dx, ny = G.data.wy + dy;
     // The road wears on you: a stadion walked costs a little Energy, less to a seasoned traveler (Aiolos).

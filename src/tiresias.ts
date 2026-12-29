@@ -179,7 +179,7 @@ export const TIRESIAS: TirStep[] = [
   {
     title: "Across the water",
     ask: `"I crossed many rivers in my years and never once learned to swim. Row a boat from one land into the next, and tell me if it is easier than walking."`,
-    how: "Boats are rare where the shallows meet the shore; or build one at your workbench and set it in the water. Get in (E), row in strokes with the move keys, and row off the edge along a river or coast to carry it with you.",
+    how: "Boats are rare where the shallows meet the shore; or build one at your workbench and set it in the water. Get in (E), row in strokes with the move keys, and row off the edge along a river or coast to carry it with you. (A sailing ship, built at the workbench too, carries everyone and runs fast on the open sea.)",
     check: (c) => times(c, "boatmap", 1, "lands crossed by boat"),
     thanks: `"Easier, until it isn't. Poseidon gives and he takes. But a river is a road that carries you, and that is something."`,
     reward: (G) => `${favor(G, "Poseidon", 1)}, ${silver(G, 15)}`,

@@ -72,6 +72,7 @@ export const EXPERTISES: ExpDef[] = [
   E("divination", "Divination", "Ourania", "Scrying, reading signs and omens, gazing into sacred places.", "scrying and studying signs"),
   E("soulsense", "Soul Sense", "Pneuma", "Facing the dead and the night-walkers; speaking with shades.", "meeting the dead"),
   // Aiolos
+  E("seafaring", "Seafaring", "Aiolos", "Reading the sea: the currents pull your boat about less, and a sail runs faster for you.", "rowing and sailing on the open sea"),
   E("sprint", "Sprint", "Aiolos", "Dashing is faster and cheaper; races.", "dashing"),
   E("throw", "Throw", "Ourania", "Spears and javelins fly truer.", "throwing spears and javelins"),
   E("dance", "Dance", "Aiolos", "Revels, carouses and festival dances.", "dancing"),

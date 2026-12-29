@@ -179,6 +179,7 @@ export const ITEMS: Record<string, ItemDef> = {
   // Rare finds (omens.ts says where they turn up).
   // Made things (crafting.ts says how).
   Boat: { id: "Boat", value: 40, name: "Boat", greek: "akatos", kind: "place", desc: "A little boat of planks and hide. Set it down in the shallows by a shore, get in (E), and row (half again slower than walking, in strokes)." },
+  SailBoat: { id: "SailBoat", value: 140, name: "Sailing ship", greek: "naus", kind: "place", desc: "A black-pitched ship with a mast and a linen sail, twice the length of a rowing boat: room aboard for all your companions and all your animals. Smooth and quick under sail, and quickest of all out on the open sea, where the currents don't trouble it." },
   Campfire: { id: "Campfire", value: 4, name: "Campfire", greek: "pyra", kind: "place", desc: "A ring of stones and a bundle of kindling. Set it down anywhere and sleep beside it (half the rest of a bed, but you wake where you lay)." },
   Workbench: { id: "Workbench", value: 20, name: "Workbench", greek: "ergasterion", kind: "place", desc: "A stout bench for joinery. Place it on your homestead and use it to make larger things." },
   Beehive: { id: "Beehive", value: 30, name: "Beehive", greek: "simblos", kind: "place", desc: "A woven skep daubed with clay, on a flat stone. Set it on your land, then hive a swarm in it. Swarms are caught only in spring: at a bee tree in the wild, when your own bees swarm, or bought from a beekeeper. Bring a basket, and smoke." },
@@ -588,6 +589,7 @@ export const RECIPES: { out: string; qty: number; needs: [string, number][]; des
   { out: "Shelves", qty: 1, needs: [["Wood", 6]], desc: "Plain shelves: less room than a chest (12 places), but only wood.", at: "workbench" },
   { out: "Fence", qty: 4, needs: [["Wood", 2]], desc: "Wattle fencing, for fields and pens.", at: "workbench" },
   { out: "Boat", qty: 1, needs: [["Wood", 20], ["Fiber", 8], ["Hide", 3], ["Wax", 1]], desc: "Planks, pitch and hide: for the shallows and the deep.", at: "workbench" },
+  { out: "SailBoat", qty: 1, needs: [["Wood", 60], ["Cloth", 4], ["Fiber", 14], ["Hide", 4], ["Wax", 3]], desc: "A ship with a mast and a linen sail: carries everyone, and flies on the open sea.", at: "workbench" },
   { out: "Kiln", qty: 1, needs: [["Clay", 14], ["Stone", 8]], desc: "For firing clay: amphorae, lamps, figurines.", at: "workbench" },
   { out: "Loom", qty: 1, needs: [["Wood", 12], ["Fiber", 6], ["Stone", 2]], desc: "For weaving linen and wool.", at: "workbench" },
   { out: "Press", qty: 1, needs: [["Wood", 14], ["Stone", 10], ["Fiber", 2]], desc: "For olive oil, and must without treading.", at: "workbench" },

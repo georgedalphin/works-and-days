@@ -878,6 +878,49 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, 3, 3, 24, 8, "#7a5a33"); px(c, 1, 2, 28, 2, "#9c7445"); px(c, 1, 2, 28, 1, "#b88d58"); px(c, 5, 4, 20, 5, "#4a3220");
     px(c, 2, 10, 26, 2, "#5e4026"); px(c, 13, 4, 4, 5, "#7a5a33"); px(c, 0, 8, 6, 1, "#c4a070"); px(c, 24, 8, 6, 1, "#c4a070");
   });
+  // (Dec 29, George) The sailing ship: a long black hull with the bow raised and an eye painted on it, a mast amidships
+  // and a square linen sail on its yard. Drawn as hull and rig apart too, so the rig can stand behind those aboard.
+  const sbHull = (c: Ctx, oy: number) => {
+    px(c, 2, oy + 8, 52, 3, "rgba(0,0,0,0.22)");
+    px(c, 6, oy + 3, 44, 6, "#2e2620"); px(c, 4, oy + 2, 48, 2, "#5a4630"); px(c, 4, oy + 2, 48, 1, "#7a6040"); // the pitched hull and its rail
+    px(c, 8, oy + 4, 40, 2, "#4a3a2a"); for (let x = 10; x < 47; x += 6) px(c, x, oy + 4, 1, 2, "#6b5238"); // the deck, the thwarts
+    px(c, 3, oy + 3, 3, 4, "#2e2620"); px(c, 2, oy + 1, 2, 3, "#2e2620"); px(c, 1, oy, 2, 2, "#3a3028"); // the stern, curling up
+    px(c, 50, oy + 3, 3, 5, "#2e2620"); px(c, 52, oy - 2, 2, 6, "#2e2620"); px(c, 53, oy - 4, 2, 3, "#3a3028"); // the bow post
+    px(c, 48, oy + 5, 3, 2, "#e8e0d0"); px(c, 49, oy + 5, 1, 2, "#1a1410"); // the painted eye
+    px(c, 7, oy + 9, 42, 1, "#1e1814"); px(c, 50, oy + 8, 4, 1, "#3a3028"); // keel and ram
+  };
+  const sbRig = (c: Ctx, oy: number) => {
+    px(c, 27, oy, 2, 25, "#8a6038"); px(c, 27, oy, 1, 25, "#a07448"); // the mast
+    px(c, 12, oy + 2, 32, 2, "#6b4a2b"); // the yard
+    px(c, 13, oy + 4, 30, 17, "#e8dcc0"); px(c, 13, oy + 4, 30, 1, "#f4ecd8");
+    for (const x of [18, 23, 33, 38]) px(c, x, oy + 4, 1, 17, "#d2c4a4"); // the brails
+    px(c, 13, oy + 11, 30, 1, "#cbbc9c"); px(c, 13, oy + 20, 30, 1, "#b8a888");
+    px(c, 24, oy + 9, 8, 6, "#b8483a"); px(c, 26, oy + 11, 4, 2, "#e8dcc0"); // a red device on the sail
+    px(c, 12, oy + 4, 1, 18, "#8a7a5a"); px(c, 43, oy + 4, 1, 18, "#8a7a5a"); // the sheets
+  };
+  // (Dec 29, George) Kelp, seen from above at the surface: a holdfast and fronds streaming one of eight ways (with the
+  // current), in two sways each. Frame = direction × 2 + sway; direction 0 is east, going round clockwise.
+  {
+    const FW = 24, kt = scene.textures.createCanvas("kelp", FW * 16, FW)!, c = kt.getContext();
+    for (let d = 0; d < 8; d++) for (let ph = 0; ph < 2; ph++) {
+      const ox = (d * 2 + ph) * FW, a = (d * Math.PI) / 4, ux = Math.cos(a), uy = Math.sin(a), qx = -uy, qy = ux, cx = ox + 12 - ux * 5, cy = 12 - uy * 5;
+      [-3, 0, 3].forEach((side, f) => {
+        const L = 10 + ((f * 3 + d) % 3);
+        for (let s = 0; s <= L; s++) {
+          const w = side * (1 - s / (L * 1.6)) + Math.sin(s * 0.7 + f * 2 + ph * Math.PI) * 1.2 * (s / L);
+          const x = Math.round(cx + ux * s + qx * w), y = Math.round(cy + uy * s + qy * w);
+          px(c, x, y, 2, 1, s % 4 === 3 ? "#a08a3a" : f === 1 ? "#5e7026" : "#6e8230");
+          if (s % 3 === 0) px(c, x, y + 1, 1, 1, "#4a5a1e");
+        }
+      });
+      px(c, Math.round(cx) - 1, Math.round(cy) - 1, 3, 3, "#3a4a1a"); px(c, Math.round(cx), Math.round(cy) - 1, 1, 1, "#6e8230");
+    }
+    for (let f = 0; f < 16; f++) kt.add(f, 0, f * FW, 0, FW, FW);
+    kt.refresh();
+  }
+  canvasTex(scene, "pl_SailBoat", 56, 40, (c) => { sbRig(c, 2); sbHull(c, 28); });
+  canvasTex(scene, "sb_hull", 56, 16, (c) => sbHull(c, 4));
+  canvasTex(scene, "sb_rig", 56, 28, (c) => sbRig(c, 1));
   canvasTex(scene, "slingStone", 4, 4, (c) => { px(c, 1, 0, 2, 4, "#8d877b"); px(c, 0, 1, 4, 2, "#8d877b"); px(c, 1, 1, 1, 1, "#b5afa2"); });
   canvasTex(scene, "pl_Tent", 24, 18, (c) => {
     px(c, 1, 16, 22, 2, "rgba(0,0,0,0.25)");
@@ -2670,7 +2713,7 @@ function drawGearIcon(c: Ctx, o: number, id: string): boolean {
 }
 
 export const ITEM_ICON_ORDER = [...UNDER_ICON_IDS, ...THEFT_ICON_IDS, ...CHAMP_ICON_IDS, ...HERD_ICON_IDS, ...FINE_IDS, "Kestos", "HindHair", "EleusisEar", "ErosFletching", "AdonisAnemone", "BearRibbon", "PanReed", "KoreNarcissus", "FirstSeed", "SkyIronRing", "FennelStalk", "BridleRing", "SealWhisker", "HearthEmber", "LooseCord", "VeilPin", "OliveCutting", "SerpentRing", "ChousJug", "CharonObol", "HecateKey", "HeraldRibbon", "TwinStars", "HorsehairCrest", "LaurelLeaf", "AxeBlade", "KtesiosJar", "SmithTongs", "TritonShell", "Pomegranate", "BronzeOwl", "Plectrum", "Kantharos", "SandalStrap", "AresSpearhead", "ZeusFeather", "Tripod", "TortoiseShell", "PeacockFeather", "ShadeRing", "ShadeBones", "DrakonTeeth", "Pearl", "Moly", "Clew", "Labrys", "Torch", "Copper", "GoldDust", "Must", "Wine", "Cutting", "Ivy", "Syrinx", "WildGrapes", "Plum", "Cornel", "Purslane", "Oats", "Thyme", "Capers", "Clay", "Ochre", "Mushrooms", "SeaFennel", "Saltbush", "MountainTea", "Thistle", "Fennel", "Fibula", "Figurine", "Arrowhead", "OldCoin", "Nest", "Fossil", "Obsidian", "Amber", "OwlFeather", "Thunderstone", "HeliadTear", "LionPelt", "NemeanPelt", "GoldenFleece", "GoldenApple", "GiantClaw", "GiantSting", "GoldCup", "Krotala", "GraiaiEye", "EagleFeather", "FoxFur", "PegasusFeather", "ChimaeraGland", "StymphalianFeather", "HydraBlood", "Frankincense", "Myrrh",
-  "Beehive", "SwarmBasket", "BeeSwarm", "HermesHerm", "Gate", "FeedTrough", "WaterTrough", "HorseBarn", "Hut", "Altar", "Paving", "Bench", "FlowerBed", "Herm", "Granary", "MarketStall", "FountainHouse", "Stoa", "Temple", "Palisade", "StoneWall", "TownGate", "Watchtower", "WeaponRack", "Workbench", "Kiln", "Loom", "Chest", "Strongbox", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
+  "Beehive", "SwarmBasket", "BeeSwarm", "HermesHerm", "Gate", "FeedTrough", "WaterTrough", "HorseBarn", "Hut", "Altar", "Paving", "Bench", "FlowerBed", "Herm", "Granary", "MarketStall", "FountainHouse", "Stoa", "Temple", "Palisade", "StoneWall", "TownGate", "Watchtower", "WeaponRack", "Workbench", "Kiln", "Loom", "Chest", "Strongbox", "Shelves", "Table", "Stool", "Chair", "Couch", "Rug", "Pelt", "LampStand", "Basket", "Vase", "Tapestry", "Fence", "Snare", "Amphora", "WineAmphora", "Lamp", "Cloth", "Kopis", "Club", "SilverDagger", "Cestus", "Sling", "Javelin", "FireArrow", "HealerKit", "Tackle", "Mirror", "Waterskin", "Tent", "Map", "Loadstone", "Scale", "Knife", "Pack", "Cloak", "Chiton", "Exomis", "Peplos", "Robes", "Himation", "Petasos", "Kynee", "TuskHelm", "Corinthian", "LeatherShirt", "Linothorax", "ScaleCuirass", "Cuirass", "Pelte", "Aspis", "Greaves", "Sandals", "Boots", "Garland", "Campfire", "Sundial", "Boat", "SailBoat", "Press", "Forge", "HolyForge", "Olives", "OliveOil", "Parcel", "spear", "sword", "hoe", "jar", "sickle", "axe", "mattock", "bow", "Arrow", "Meat", "Hide", "Antler", "Horn", "SnakeSkin", "GorgonHead", "Figs", "Dates", "Wool", "Crook", "Tusk", "Feather", "Wood", "Stone", "Fiber", "Flowers", "Milk", "Honey", "Wax", "Grapes",
   ...Object.keys(CROPS), ...Object.keys(CROPS).map(seedId), ...DISH_IDS, ...COOKED_ITEMS, "Lyre", "Aulos", "rod", "Chub", "Perch", "Trout", "Eel", "Mullet", "Sardine", "Bream", "RedMullet", "Octopus", "Tuna", "Cuttlefish", ...PHARM_ICON_IDS, ...CIRCLET_ICON_IDS, ...DYE_ICON_IDS, ...STONE_ICON_IDS, ...CYCLOPS_ICON_IDS];
 
 const CROP_COL: Record<string, [string, string]> = {
@@ -3010,6 +3053,7 @@ function drawIcon(c: Ctx, o: number, id: string) {
     case "OwlFeather": for (let i = 0; i < 10; i++) { px(c, o + 4 + i, 13 - i, 1, 1, "#7a7068"); px(c, o + 3 + i, 11 - i, 2, 2, i % 3 ? "#b8aca0" : "#8a7e72"); } break;
     case "Thunderstone": px(c, o + 4, 5, 8, 7, "#2e2c30"); px(c, o + 3, 7, 1, 3, "#2e2c30"); px(c, o + 6, 4, 4, 1, "#3e3c40"); px(c, o + 6, 6, 2, 1, "#8a8a9a"); px(c, o + 9, 8, 1, 2, "#6a6a7a"); px(c, o + 12, 3, 1, 3, "#f2e070"); px(c, o + 11, 5, 1, 2, "#f2e070"); break;
     case "HeliadTear": px(c, o + 6, 3, 4, 2, "#f0b040"); px(c, o + 5, 5, 6, 6, "#f0a830"); px(c, o + 6, 11, 4, 1, "#d88820"); px(c, o + 7, 6, 2, 3, "#fff0a0"); px(c, o + 7, 2, 2, 1, "#f8d070"); break;
+    case "SailBoat": px(c, o + 1, 11, 14, 3, "#2e2620"); px(c, o, 10, 16, 1, "#5a4630"); px(c, o + 14, 8, 2, 3, "#2e2620"); px(c, o, 9, 1, 2, "#2e2620"); px(c, o + 7, 1, 1, 10, "#8a6038"); px(c, o + 3, 2, 10, 1, "#6b4a2b"); px(c, o + 4, 3, 8, 6, "#e8dcc0"); px(c, o + 4, 5, 8, 1, "#c8b898"); px(c, o + 13, 11, 1, 1, "#e8e0d0"); px(c, o + 1, 14, 14, 1, "#3f7fa0"); break;
     case "Boat": px(c, o + 1, 6, 14, 5, "#7a5a33"); px(c, o, 5, 16, 2, "#9c7445"); px(c, o + 2, 7, 12, 2, "#4a3220"); px(c, o + 3, 2, 1, 5, "#c4a070"); px(c, o + 1, 12, 14, 1, "#3f7fa0"); break;
     case "Beehive": px(c, o + 3, 12, 10, 2, "#9a948a"); px(c, o + 4, 5, 8, 7, "#d9b25e"); px(c, o + 5, 3, 6, 2, "#d9b25e"); px(c, o + 7, 2, 2, 1, "#d9b25e"); for (const y of [5, 7, 9]) px(c, o + 4, y, 8, 1, "#b38f48"); px(c, o + 7, 10, 2, 2, "#3a2c22"); break;
     case "SwarmBasket": px(c, o + 4, 4, 8, 1, "#8a6a3a"); px(c, o + 3, 5, 10, 8, "#d4b06a"); for (const y of [6, 8, 10, 12]) px(c, o + 3, y, 10, 1, "#a98448"); px(c, o + 2, 13, 12, 1, "#7a5a30"); px(c, o + 6, 3, 4, 1, "#a98448"); px(c, o + 7, 2, 2, 1, "#8a6a3a"); break;
