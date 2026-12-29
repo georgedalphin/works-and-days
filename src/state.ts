@@ -37,6 +37,7 @@ import { VILLAGERS } from "./village";
 import type { Request, Rumor } from "./quests";
 import { ALL_GODS, DIVINE, boonOf, giftChance, DRIFT_DAYS, jealousOf, RIVAL_MULT } from "./divine";
 import { hamletDawn, type HamletRec } from "./hamlet";
+import { childDawn } from "./children";
 import { START_CURRENCIES, type Currency, favorLabel } from "./gods";
 import { SIGNS, SIGN_DAYS, MAGIC_FINDS, type SignEffect, DREAMS, MOROS_DREAMS, OMEN_MEANING } from "./omens";
 import {
@@ -162,6 +163,8 @@ export interface GhostPlea { key: string; name: string; kind: "pour" | "bones" |
 export interface SaveData {
   /** The farm village: huts and the households in them (hamlet.ts). */
   hamlet?: HamletRec;
+  /** Your children (children.ts), and a child on the way. */
+  kids?: import("./children").ChildRec[]; expecting?: import("./children").ExpectRec;
   /** The thief's trade (theft.ts). */
   theft?: TheftRec;
   /** The gods' champions (champions.ts), by god. */
@@ -1555,6 +1558,7 @@ export class GameState {
       for (const k of Object.keys(this.data.ground)) if (this.data.ground[k] === "tilled") this.data.ground[k] = "wet";
       notes.push("Rain is falling: the fields are watered.");
     } else if (this.data.weather !== "clear") notes.push(`${WEATHER_WORD[this.data.weather]} today.`);
+    notes.push(...childDawn(this, this.data.scene === "House" && !collapsed && !rough));
     notes.push(...hamletDawn(this)); // (the households' morning: after the rain, so a laborer waters only what it didn't)
     // (Dec 21) The dead man who cannot speak: the first dream of the road down (katabasis.ts), once, when the time is right.
     if (!collapsed && kataWants(this.data, this.dayNumber) && Math.random() < 0.5) {

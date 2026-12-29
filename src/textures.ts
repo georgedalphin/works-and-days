@@ -624,6 +624,9 @@ export function makeTextures(scene: Phaser.Scene) {
     for (const [y, x, w] of [[50, 2, 60], [53, 0, 64], [56, 0, 64]] as [number, number, number][]) { px(c, x, y, w, 3, "#d8d0bc"); px(c, x, y, w, 1, "#ece6d6"); }
   });
   canvasTex(scene, "hd_bales", 14, 10, (c) => { px(c, 0, 9, 14, 1, "rgba(0,0,0,0.2)"); px(c, 0, 3, 8, 6, "#c8b080"); px(c, 0, 5, 8, 1, "#8a6a3a"); px(c, 6, 1, 8, 8, "#a87c48"); px(c, 9, 1, 1, 8, "#6a4a2a"); px(c, 6, 4, 8, 1, "#6a4a2a"); });
+  // (Dec 29) A cradle (a wicker basket on rockers), and a foundling's basket.
+  canvasTex(scene, "kid_cradle", 20, 14, (c) => { px(c, 1, 12, 18, 2, "rgba(0,0,0,0.2)"); px(c, 2, 10, 16, 2, "#7a5a33"); px(c, 3, 4, 14, 7, "#c8a050"); for (const y of [5, 7, 9]) px(c, 3, y, 14, 1, "#a88438"); px(c, 5, 3, 10, 2, "#ece4d2"); px(c, 6, 2, 4, 2, "#e0b08a"); px(c, 11, 3, 4, 1, "#b0412f"); });
+  canvasTex(scene, "kid_basket", 16, 10, (c) => { px(c, 1, 8, 14, 2, "rgba(0,0,0,0.2)"); px(c, 1, 3, 14, 6, "#c8a050"); for (const y of [4, 6]) px(c, 1, y, 14, 1, "#a88438"); px(c, 3, 1, 10, 3, "#ece4d2"); px(c, 5, 1, 3, 2, "#e0b08a"); px(c, 9, 2, 3, 1, "#d8d0c0"); });
   canvasTex(scene, "hd_broken", 10, 5, (c) => { px(c, 0, 3, 3, 2, "#b0603a"); px(c, 4, 2, 3, 3, "#9a5030"); px(c, 4, 2, 3, 1, "#b0603a"); px(c, 8, 3, 2, 2, "#b0603a"); });
   // The herm of Hermes (Dec 17): white marble, the bearded head on a square pillar, a garland at the neck.
   canvasTex(scene, "pl_HermesHerm", 14, 32, (c) => {
