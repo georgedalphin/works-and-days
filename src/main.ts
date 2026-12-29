@@ -5801,7 +5801,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     // A plea left too long turns to wrath; and the wronged dead come looking for you, now and then, after dark.
     for (const pl of G.data.ghostPleas ?? []) if (pl.state === "asked" && G.dayNumber > pl.due) {
-      pl.state = "failed"; G.say(`A cold eye opens on you out of nowhere, and closes. The shade of ${pl.name} waited, and you did not come.`);
+      pl.state = "failed"; SOUND.flourish("quest", false); G.say(`A cold eye opens on you out of nowhere, and closes. The shade of ${pl.name} waited, and you did not come.`);
     }
     const wronged = (G.data.ghostPleas ?? []).filter((pl) => pl.state === "failed");
     const night = G.dayNumber * 2 + (G.data.clock < 6 ? -1 : 0); // (a night runs over midnight: count it once)
@@ -7256,7 +7256,7 @@ abstract class PlayScene extends Phaser.Scene {
     const e = errandOn();
     // Too late: forgiving, but not forever.
     if (e && (e.state === "out" || (e.kind === "escort" && e.state === "leading") || (e.kind === "message" && e.state === "found")) && G.dayNumber > e.due) {
-      e.state = "failed";
+      e.state = "failed"; SOUND.flourish("quest", false);
       const n = e.from.name;
       G.slight(e.kind === "message" ? "Hermes" : "Zeus", "promise", e.kind === "message" ? `a message promised and never carried, to ${n}'s cost` : `a promise to ${n} made and broken: Zeus Horkios hears every word given`);
       if (e.kind === "escort") G.say(`${n} gives up on you: "I'll find my own way." And goes. (The errand is over.)`);
@@ -9524,7 +9524,7 @@ abstract class PlayScene extends Phaser.Scene {
     const k = this.champNow(god); if (!k) return;
     const { r, def, trial, st } = k, V = r.vars, f = (t: string) => kitFill(t, V);
     if (r.stage >= trial.steps.length - 1) {
-      const i = r.trial; r.trial++; r.stage = 0; r.tries = 0; r.gate = G.dayNumber + 1;
+      const i = r.trial; r.trial++; r.stage = 0; r.tries = 0; r.gate = G.dayNumber + 1; SOUND.flourish("quest", true); // (Dec 29) a trial won
       if (god === "Athena" && trial.title === "The burned olive" && V.city) G.data.athenaOlive = String(V.city); // (its shoot stands on the citadel's rock for good)
       const v = G.addFavor(god, TRIAL_FAVOR[i]); G.addFavor(def.rival, -RIVAL_COOL);
       G.earn("Kleos", 1, `${poss(god)} trial: ${trial.title}`); G.moved(0.5, `${god} near`); G.note(`champ:${god}`);
@@ -9555,7 +9555,7 @@ abstract class PlayScene extends Phaser.Scene {
         Object.assign(V, { hx, hy, ...placeDir(hx, hy) });
       } }
     if (trial.steps[r.stage + 1]?.at === "coast" && st.at !== "coast") { delete V.cx; delete V.cy; } // (a shore chosen afresh)
-    r.stage++; r.gate = G.dayNumber + (st.wait ?? 0);
+    r.stage++; r.gate = G.dayNumber + (st.wait ?? 0); SOUND.flourish("quest", true); // (Dec 29) a trial's step done
     show(`${f(st.text)}${note}\n\n(${this.champHint(god)})`);
     if (this.scene.key === "Wild") (this as unknown as WildScene).champWild(god); // (the next step may be right here)
   }
@@ -24010,7 +24010,7 @@ class VillageScene extends PlayScene {
       opts.push({ label: have ? (q.bring ? "Give them what they asked for" : "Tell them it's done") : `About their trouble (${progress})`, fn: () => {
         if (!have) { again(`"Still: ${progress}. I know it's hard. I'll wait."`); return; }
         if (q.bring) for (const [id, n] of q.bring) G.removeItem(id, n);
-        mine.done = true; ui(this).changeRel(f.id, 3); const v = G.addFavor(q.patron, 2, 8); G.earn("Kleos", 1, `you did a great thing for ${f.name}`);
+        mine.done = true; SOUND.flourish("quest", true); ui(this).changeRel(f.id, 3); const v = G.addFavor(q.patron, 2, 8); G.earn("Kleos", 1, `you did a great thing for ${f.name}`);
         again(`${q.thanks}\n\n${f.name} is your sworn friend now. (+3; ${q.patron} ${v >= 0 ? "+" : ""}${v}; +1 Kleos)${G.friendCap > (G.data.friends ?? []).length ? `\n\nYou could ask ${f.female ? "her" : "him"} to throw in their lot with you.` : ""}`);
       } });
     }
@@ -25293,6 +25293,7 @@ class UIScene extends Phaser.Scene {
   }
 
   showTalk(title: string, sub: string, text: string, opts: { label: string; fn: () => void }[], img?: string) {
+    SOUND.checkFlourish(text); // (Dec 29) a check's result in the talk: a small flourish (the same text again plays nothing)
     // Madness: when you speak, the words may come out strange and frightening, and whoever hears them recoils.
     if (G?.maddened) opts = opts.map((o) => !MAD_SPEECH.test(o.label) || MAD_NOT.test(o.label) ? o : { label: o.label, fn: () => {
       if (!sure() && Math.random() >= madChance(madX(G))) { o.fn(); return; }
@@ -25861,7 +25862,7 @@ ${s.title.toUpperCase()}
       if (done) opts.push({ label: step.give ?? `Tell him: ${step.title.toLowerCase()}, done`, fn: () => {
         step.take?.(G);
         const got = step.reward(G);
-        t.step++; t.doneDay = today; t.base = {}; G.merit(4, "your kindness to a blind old man", "Zeus");
+        t.step++; t.doneDay = today; t.base = {}; G.merit(4, "your kindness to a blind old man", "Zeus"); SOUND.flourish("quest", true);
         SOUND.sfx("find");
         const next = "";
         this.talkTiresias(`${step.thanks}\n\n(${got}.)${next}`);

@@ -1,4 +1,5 @@
 import { TIR_OMEN_STEP } from "./tiresias";
+import { SOUND } from "./audio";
 import { placeCrete, placeIsles, fitSeaPlan, type SeaPlan } from "./seaplan";
 import { LAND_SKILL, tend, witherChance, settle, standing, SICKLY, BAR_FINE } from "./tending";
 import { type TheftRec, rustleDawn } from "./theft";
@@ -553,6 +554,8 @@ export function cartValue(goods: { id: string; qty: number; q?: number }[], herm
 /** A little cave off a landmark (a beast's den, a hollow, an old working): who lies up in it, and where you came in. */
 export interface HollowRec { kind: "den" | "hollow" | "mine" | "satyrs"; beasts?: [string, number]; out: [number, number]; empty?: number; name: string; /** the satyrs' den: its wild screen (the lair's record) */ lair?: string }
 
+/** (Dec 29) Notes that mean a quest or task finished: the quest flourish. */
+const QUEST_DONE = new Set(["errand", "deed", "request", "rescue", "savedFlock", "polis"]);
 export class GameState {
   data: SaveData;
   essence: Essence;
@@ -651,6 +654,7 @@ export class GameState {
   /** Something happened that Tiresias may ask after: count it. */
   note(ev: string, n = 1) {
     this.data.tir.ev[ev] = (this.data.tir.ev[ev] ?? 0) + n;
+    if (QUEST_DONE.has(ev)) SOUND.flourish("quest", true); else if (ev === "scorn" || ev === "dishonor") SOUND.flourish("talk", false);
     const ci = ev.indexOf(":"), exs = EX_EVENTS[ev] ?? (ci > 0 ? EX_EVENTS[ev.slice(0, ci + 1)] : undefined);
     if (exs) for (const id of exs) this.practice(id, n);
     flawNote(ev);
@@ -967,6 +971,7 @@ export class GameState {
     if (d > 0 && this.data.champ?.Aphrodite?.home) d = Math.ceil(d * 1.5); // Aphrodite's dove on your altar: friendships grow faster
     if (d < 0 && this.notorious) d = Math.round(d * Math.min(4, 2 + 0.25 * (this.data.currencies.Kleos - this.erudition))); // Notoriety: goodwill drains away fast
     const r = this.npcRec(id); [r.rel, r.relPts] = advance(r.rel, r.relPts, d, -12, 12);
+    if (d && !this.slightCap) SOUND.flourish("talk", d > 0); /* (Dec 29) a talk gone well, or badly */
     if (r.rel >= 8 && !r.close) { r.close = true; this.moved(1, "a friendship grown deep"); }
     return r.rel;
   }
@@ -1003,6 +1008,7 @@ export class GameState {
     const before = this.favor(god);
     const [after, pts] = advance(before, this.data.favorPts[god], d, -12, d > 0 ? Math.max(before, Math.min(12, cap)) : 12);
     this.data.favor[god] = after; this.data.favorPts[god] = pts;
+    if (d && !this.slightCap) SOUND.flourish("favor", d > 0); /* (Dec 29) a god pleased, or displeased */
     if (after !== before && favorLabel(after) === favorLabel(before)) this.say(`${god}${/s$/.test(god) ? "'" : "'s"} favor ${after > before ? "rises" : "falls"} to ${after >= 0 ? "+" : ""}${after}. (${toNextWords(after, pts)})`);
     if (after >= 4 && !this.data.knownByName[god]) { this.data.knownByName[god] = true; this.say(`${god} knows you by name now.`); this.merit(8, "being known to them by name", god); }
     if (after > (this.data.kharis.best[god] ?? 0)) { this.data.kharis.best[god] = after; this.merit(2, "your faithfulness", god); }
@@ -1657,7 +1663,7 @@ export class GameState {
   /** Set when something just went into a donkey's panniers (the scene says so once). */
   toPanniers = "";
   say(text: string) {
-    this.messages.push({ text, t: 0 });
+    this.messages.push({ text, t: 0 }); SOUND.checkFlourish(text); // (Dec 29) a check's result in the line: a small flourish
     // Everything said is kept a while, so it can be read again (L).
     let day = 0, when = "";
     try { day = this.dayNumber; when = this.timeLabel(); } catch { /* before a life has begun */ }
@@ -1700,3 +1706,9 @@ export function rng(seed: number) {
 
 /** A sign on one screen of a far place one or two screens on. */
 export interface HintRec { key: string; target: string; tx: number; ty: number; f?: number }
+
+/** (Dec 29) No flourishes while a night passes (the dawn's drift and dealings are told on the dawn screen). */
+{
+  const sleep0 = GameState.prototype.sleep;
+  GameState.prototype.sleep = function (this: GameState, ...a: Parameters<typeof sleep0>) { SOUND.hush++; try { return sleep0.apply(this, a); } finally { SOUND.hush--; } };
+}

@@ -10,6 +10,7 @@
  * It imports nothing that imports the state (no folk.ts): the lovers are chosen on the scene side (loversFor).
  */
 import type { GameState } from "./state";
+import { SOUND } from "./audio";
 import { KIT, kitFill, kitHint } from "./threadkit";
 
 export interface ThreadRec {
@@ -171,11 +172,11 @@ export function threadNow(G: GameState): { r: ThreadRec; d: ThreadDef } | null {
 /** Has the story moved on far enough for its next step? */
 export const threadReady = (G: GameState) => !!G.data.godThread && G.dayNumber >= G.data.godThread.gate;
 /** On to a step of the story, the next after waiting a few days (or none). */
-export function threadStep(G: GameState, stage: number, wait = 0) { const r = G.data.godThread; if (!r) return; r.stage = stage; r.gate = G.dayNumber + wait; r.tries = 0; }
+export function threadStep(G: GameState, stage: number, wait = 0) { const r = G.data.godThread; if (!r) return; if (stage > r.stage) SOUND.flourish("quest", true); /* (Dec 29) a step of the month's thread done */ r.stage = stage; r.gate = G.dayNumber + wait; r.tries = 0; }
 /** The story done: the god's keepsake is given by the scene; this keeps the record. */
 export function threadDone(G: GameState) {
   const r = G.data.godThread; if (!r) return;
-  r.done = true; r.grace = undefined;
+  r.done = true; r.grace = undefined; SOUND.flourish("quest", true);
   (G.data.threadLog ??= []).push({ id: r.id, god: threadDef(r.id)?.god ?? "", year: r.year, outcome: "done" });
 }
 

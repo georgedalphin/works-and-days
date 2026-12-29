@@ -489,9 +489,58 @@ export class SoundScape {
     this.noiseHit(t, 2600, 0.5, 0.008, fx, "bandpass", 2);
   }
 
+  // ------------------------------------------------------------------ flourishes (Dec 29, George)
+  /**
+   * Small, quiet flourishes for how things went: a family of soft lyre notes, rising for a success and falling for a
+   * failure, each kind its own figure (a quest, the gods, a talk, an effort). Requests within a moment of each other
+   * are pooled and only the weightiest plays; talk and effort stand down when a bigger sound has just played, and
+   * nothing plays while hush is set (a night's sleep, a month by the gnomon).
+   */
+  hush = 0; private bigAt = -1e9; private flourishPend?: { kind: FlourishKind; ok: boolean; pri: number }; private flourishAt = -1e9;
+  flourish(kind: FlourishKind, ok: boolean) {
+    if (this.hush > 0 || !this.ctx || this.ctx.state !== "running") return;
+    const pri = { quest: 4, favor: 3, talk: 2, effort: 1 }[kind] + (ok ? 0 : 0.5);
+    if (this.flourishPend) { if (pri > this.flourishPend.pri) this.flourishPend = { kind, ok, pri }; return; }
+    this.flourishPend = { kind, ok, pri };
+    setTimeout(() => {
+      const p = this.flourishPend; this.flourishPend = undefined; if (!p || !this.ctx) return;
+      const now = performance.now(), sinceBig = now - this.bigAt;
+      if (now - this.flourishAt < 350 && p.kind !== "quest") return;
+      if (sinceBig < 900 && (p.kind === "talk" || p.kind === "effort")) return; // a bigger sound already said it
+      const wait = sinceBig < 900 ? (900 - sinceBig) / 1000 : 0;
+      this.flourishAt = now; this.playFlourish(p.kind, p.ok, wait);
+    }, 40);
+  }
+  private playFlourish(kind: FlourishKind, ok: boolean, wait: number) {
+    const t = this.ctx!.currentTime + 0.01 + wait, fx = this.fx!;
+    const run = (notes: [number, number, number, number][]) => { for (const [m, d, v, len] of notes) this.pluck(midi(m), t + d, v, fx, len); };
+    if (ok) switch (kind) {
+      case "quest": run([[67, 0, 0.05, 1.6], [72, 0.12, 0.05, 1.6], [76, 0.24, 0.05, 1.8], [79, 0.42, 0.045, 2.4]]); this.call(t + 0.42, midi(72), midi(72), 1.8, 0.006, "sine", 0.003, 4, 2400); break; // a rising major arpeggio, held
+      case "favor": run([[74, 0, 0.045, 2.2], [81, 0.2, 0.04, 2.4], [86, 0.4, 0.025, 2.6]]); this.noiseHit(t + 0.4, 7500, 0.9, 0.005, fx, "highpass", 0.5); break; // open fifths going up, a faint shimmer
+      case "talk": run([[72, 0, 0.035, 0.9], [76, 0.1, 0.035, 1.1]]); break; // a warm rising third
+      case "effort": run([[69, 0, 0.03, 0.7], [74, 0.08, 0.03, 0.9]]); break; // a quick rising fourth
+    } else switch (kind) {
+      case "quest": run([[69, 0, 0.045, 1.4], [65, 0.18, 0.045, 1.4], [62, 0.36, 0.04, 2.2]]); break; // a slow falling minor triad
+      case "favor": run([[62, 0, 0.04, 1.8], [55, 0.24, 0.04, 2.4]]); this.call(t, midi(43), midi(42), 1.6, 0.007, "sine", 0.003, 3, 600); break; // a falling fifth over a low hum
+      case "talk": run([[70, 0, 0.03, 0.7], [69, 0.12, 0.03, 0.9]]); break; // a falling semitone
+      case "effort": run([[67, 0, 0.028, 0.6], [63, 0.1, 0.028, 0.8]]); break; // a quick falling third, dull
+    }
+  }
+  /** A check's result written into a line ("d12 7, needed 1–5", "needed 6 or under"): a small effort flourish. The same line twice plays once. */
+  private checkSeen = "";
+  checkFlourish(text: string) {
+    if (!text || text === this.checkSeen) return;
+    const re = /d12 (\d+)(?:, \d+)*, needed (?:1[–-])?(\d+)/g; let m: RegExpExecArray | null, last: RegExpExecArray | null = null;
+    while ((m = re.exec(text))) last = m;
+    if (!last) return;
+    this.checkSeen = text;
+    this.flourish("effort", Number(last[1]) <= Number(last[2]));
+  }
+
   sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "flutter" | "hubris") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
+    if (["ambrosia", "kleos", "pathos", "hubris", "find", "sign", "omen"].includes(name)) this.bigAt = performance.now();
     switch (name) {
       case "pickup": this.pluck(midi(76), t, 0.08, fx, 0.5); break;
       case "grab": this.grab(t, fx); break;
@@ -536,5 +585,6 @@ export class SoundScape {
   }
 }
 
+export type FlourishKind = "quest" | "favor" | "talk" | "effort";
 /** One soundscape for the whole game. */
 export const SOUND = new SoundScape();
