@@ -63,7 +63,7 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
-import { storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
+import { ceremonyNeeds, nameIdeas, foundPolis, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -1198,7 +1198,7 @@ function charmDiscount(relId?: string) {
   return Math.min(0.3, ph + fame + (G.count("ZeusFeather") ? 0.05 : 0) + 0.02 * G.ex("mercantile") + (rel >= 4 ? 0.05 : 0) + (rel >= 8 ? 0.05 : 0)); // Mercantile: 2% a level
 }
 /** A price when you buy, and what you're paid when you sell, after charm. */
-const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)) * (th("mercantile") ? 0.85 : 1) * (G && polisTier(G).tier >= 2 ? 0.95 : 1))); // (Dec 28: the head of a village household gets a better price) // every shop asks a little over the odds
+const charmBuy = (price: number, relId?: string) => Math.max(1, Math.round(price * BUY_MARKUP * (1 - charmDiscount(relId)) * (th("mercantile") ? 0.85 : 1) * (G ? [1, 1, 0.95, 0.95, 0.9][polisTier(G).tier] ?? 1 : 1))); // (Dec 28: the head of a village household gets a better price; a polis's founder, better still) // every shop asks a little over the odds
 /** The tools a life starts with: each can be bought again (Lykos; the potter for the jar) or made again (forge; kiln), so losing one never leaves you stuck. Prices in silver before charmBuy. */
 const KIT: Record<string, number> = { hoe: 6, sickle: 5, axe: 10, mattock: 10, spear: 12, jar: 4 };
 /** Do you still have this anywhere: your pack, the pack on your back, a chest or jar you placed, a beast's panniers? */
@@ -1208,7 +1208,7 @@ function ownedAnywhere(id: string): boolean {
 }
 /** A replacement for a tool you no longer have is a plain one: any old reworking (G.data.tools) went with the lost one. */
 function freshKit(id: string) { if (id in KIT && !ownedAnywhere(id)) delete G.data.tools[id]; }
-const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 + charmDiscount(relId) / 2) * (G && polisTier(G).tier >= 2 ? 1.05 : 1)));
+const charmSell = (price: number, relId?: string) => Math.max(1, Math.round(price * (1 + charmDiscount(relId) / 2) * (G ? [1, 1, 1.05, 1.05, 1.1][polisTier(G).tier] ?? 1 : 1)));
 
 /**
  * Learning something in talk: one Logos check for the whole conversation (d12 at or under Logos, adjusted by the
@@ -2914,7 +2914,8 @@ abstract class PlayScene extends Phaser.Scene {
       const went = marketRun(G), who = H.res.find((r) => r.kind === "laborer") ?? H.res[0];
       this.peoplePanel(back, went.length ? `${who?.name ?? "One of your people"} loads a donkey with ${went.join(", ")}, and takes it down to the miller's cart: it sells at dawn, and the silver comes back in the pithos.` : "There's nothing in the stores worth the walk: more than two of anything to sell (amphorae, cloth, cheese, wool, milk, honey, wax, oil, wine).");
     } });
-    u.showTalk("Your people", "the farm village", `${said ? said + "\n\n" : ""}${peopleLedger(G)}`, [...opts, ...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
+    if (polisTier(G).tier === 3) opts.unshift({ label: ceremonyNeeds(G).length ? "The naming ceremony (what it needs)" : "Hold the naming ceremony", fn: () => this.ceremonyMenu() });
+    u.showTalk("Your people", hamletRec(G).polis ? `the polis of ${hamletRec(G).polis!.name}` : "the farm village", `${said ? said + "\n\n" : ""}${peopleLedger(G)}`, [...opts, ...(back ? [{ label: "Back", fn: back }] : []), { label: "Close", fn: () => u.closeTalk() }]);
   }
   /** (Dec 28, George) A hut built up: into a house (the household content, a place to grow) or their workshop (the day's work doubled). */
   buildUp(p: Placed, form: "house" | "workshop", said?: string) {
@@ -3001,6 +3002,22 @@ abstract class PlayScene extends Phaser.Scene {
     }
     opts.push({ label: "Back", fn: back });
     u.showTalk(r.name, "trader · routes", `${said ? said + "\n\n" : ""}${routes.length ? routes.map((rt) => `${rt.name}: ${ITEMS[rt.out].name.toLowerCase()} out, ${ITEMS[rt.back].name.toLowerCase()} back, every ${rt.every} days (${rt.trips} trip${rt.trips === 1 ? "" : "s"}${rt.lost ? `, ${rt.lost} lost to raiders` : ""}; next in ${Math.max(0, rt.next - G.dayNumber)} days)`).join("\n") : "No routes yet."}`, opts);
+  }
+  /** (Dec 28, milestone 5) The naming ceremony: a patron, a name, a feast; the town becomes a polis. */
+  ceremonyMenu() {
+    const u = ui(this), need = ceremonyNeeds(G), close = { label: "Leave it", fn: () => u.closeTalk() };
+    if (need.length) { u.showTalk("The naming ceremony", "founding a polis", `A town becomes a polis when it is named before the gods, with a patron, a feast and a herald. Not yet. Still wanted:\n${need.map((n) => `• ${n}`).join("\n")}`, [{ label: "Back", fn: () => this.peoplePanel() }, close]); return; }
+    const gods = [...TWELVE].sort((a, b) => G.favor(b) - G.favor(a)).slice(0, 6);
+    u.showTalk("The naming ceremony", "choose a patron", `Everyone is ready: ${FEAST_FOOD} measures of food and ${FEAST_WINE} of wine set aside from the stores, garlands on the doors, your people waiting in the agora in their best. A polis has a god who watches over it, and whose festival it keeps. Whose will it be?`, [...gods.map((g) => ({ label: `${g} (favor ${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => {
+      u.closeTalk();
+      u.askText("Name your polis", nameIdeas(G, g), (name) => this.holdCeremony(name, g), `under ${g}: type a name, or take one`);
+    } })), close]);
+  }
+  holdCeremony(name: string, god: string) {
+    const u = ui(this), H = hamletRec(G), n = H.res.length, first = H.res[0];
+    foundPolis(G, name, god);
+    const v = G.addFavor(god, 2); G.earn("Kleos", 5, `founding the polis of ${name}`); G.note("polis"); SOUND.sfx("kleos");
+    u.showTalk(name, "a polis is founded", `At dawn your people go in procession through the agora with garlands and a white heifer, to the altar of ${god}. You pour the first libation and say the god's name, and then the name of the place: ${name}. The heifer bows its head to the water, as if it agrees.\n\nThe herald${first ? `, ${first.name}, who has the loudest voice,` : ""} climbs onto the market stall and calls it out to the four winds: "Hear, all of you! This is ${name}, a polis, under ${god}!" Then there is meat for everyone, and wine, and dancing in the agora until the torches burn down.\n\n${name} keeps its founding festival on this day every year. Its ${n} households are glad, and as its founder you go out into the world a citizen of your own city: citadels treat with you as an equal, merchants give you better prices, and your own people will stand with you (room for two more companions). (${god} ${v >= 0 ? "+" : ""}${v}; Kleos +5)`, [{ label: `Long live ${name}!`, fn: () => u.closeTalk() }]);
   }
   /** The market stall: whether the agora works, and the visiting trader on its market days. */
   stallMenu(p: Placed) {
@@ -28925,6 +28942,30 @@ ${s.title.toUpperCase()}
     return false;
   }
   stackRight = 0; // when a right-click last took one from a stack (so it doesn't also close the window)
+  /** (Dec 28) Type a name: an HTML input over the canvas (keys stop there, so the game ignores them), with ideas to take. Enter names it, Esc doesn't. */
+  askText(title: string, ideas: string[], done: (s: string) => void, sub = "") {
+    this.countAsk?.off();
+    const font = { fontFamily: FONT, color: "#f2e6c9" }, x = W / 2, y = H / 2;
+    const root = this.add.container(0, 0).setDepth(60);
+    root.add(this.add.rectangle(x, y, 420, 190, 0x1f1712, 0.98).setStrokeStyle(2, 0xf2c14e).setInteractive());
+    root.add(this.add.text(x, y - 74, title, { ...font, fontSize: "18px" }).setOrigin(0.5));
+    if (sub) root.add(this.add.text(x, y - 52, sub, { ...font, fontSize: "12px", color: "#a8957a" }).setOrigin(0.5));
+    const warn = this.add.text(x, y + 8, "", { ...font, fontSize: "11px", color: "#e88a6a" }).setOrigin(0.5); root.add(warn);
+    const cv = this.game.canvas, rc = cv.getBoundingClientRect(), sx = rc.width / W, sy = rc.height / H;
+    const el = document.createElement("input"); el.maxLength = 20; el.value = ideas[0] ?? ""; el.spellcheck = false;
+    Object.assign(el.style, { position: "fixed", left: `${rc.left + (x - 130) * sx}px`, top: `${rc.top + (y - 38) * sy}px`, width: `${260 * sx}px`, height: `${28 * sy}px`, font: `${Math.max(12, Math.round(18 * sy))}px Georgia, serif`, background: "#2c221a", color: "#fbe39a", border: "1px solid #f2c14e", textAlign: "center", zIndex: "20", outline: "none" });
+    document.body.appendChild(el); setTimeout(() => { el.focus(); el.select(); }, 0);
+    const ok = (s: string) => /^[\p{L}][\p{L} '-]{1,19}$/u.test(s);
+    const off = () => { el.remove(); root.destroy(); if (this.countAsk?.root === root) this.countAsk = undefined; };
+    const finish = (go: boolean) => { const v = el.value.trim().replace(/\s+/g, " "); if (go && !ok(v)) { warn.setText("Two to twenty letters, please."); el.focus(); return; } off(); if (go) done(v); };
+    el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); });
+    el.addEventListener("keyup", (e) => e.stopPropagation());
+    const btn = (bx: number, by: number, label: string, fn: () => void, size = "13px") => { const t = this.add.text(bx, by, label, { ...font, fontSize: size, backgroundColor: "#3a2a1c", padding: { x: 7, y: 3 } }).setOrigin(0.5).setInteractive({ useHandCursor: true }).on("pointerdown", fn); root.add(t); return t; };
+    const shown = ideas.slice(0, 5), step = 400 / Math.max(1, shown.length);
+    shown.forEach((s, i) => btn(x - 200 + step * (i + 0.5), y + 34, s, () => { el.value = s; el.focus(); }, "12px"));
+    btn(x - 50, y + 72, "Name it", () => finish(true), "15px"); btn(x + 50, y + 72, "Cancel", () => finish(false), "15px");
+    this.countAsk = { root, off };
+  }
   /** "How many?": type a number, or step it with the arrows, the wheel or the buttons; Enter takes them, Esc doesn't. */
   askCount(what: string, max: number, done: (n: number) => void, verb = "Take") {
     this.countAsk?.off();

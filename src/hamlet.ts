@@ -42,7 +42,7 @@ export interface Resident {
 export interface Route { to: string; name: string; kind: "citadel" | "village"; out: string; back: string; every: number; next: number; trips: number; lost: number }
 /** Someone at your door asking for shelter, this morning (taken in, turned away, or sent on). */
 export interface Suppliant { day: number; seed: number; kind: ResKind; done?: "taken" | "turned" | "sent" }
-export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant; /** The tier last told of; your spouse's kin has come; the last market run. */ tier?: number; kinCame?: boolean; marketDay?: number; /** Wild screens claimed for the village ("w:x,y"). */ claimed?: string[]; routes?: Route[] }
+export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant; /** The tier last told of; your spouse's kin has come; the last market run. */ tier?: number; kinCame?: boolean; marketDay?: number; /** Wild screens claimed for the village ("w:x,y"). */ claimed?: string[]; routes?: Route[]; /** (Milestone 5) The polis, once named: its name, patron, founding day (month, day) and year. */ polis?: { name: string; god: string; month: number; day: number; year: number; lastFest?: number } }
 
 export const hamlet = (g: GameState): HamletRec => (g.data.hamlet ??= { res: [], gone: [], next: 1 });
 
@@ -309,6 +309,7 @@ export function hamletDawn(g: GameState): string[] {
     if (got.length) did.push(`from the claimed land, ${got.join(", ")}`);
   }
   if (did.length) notes.push(`Your people: ${did.join("; ")}.`);
+  { const f = foundingFest(g); if (f) notes.push(f); }
   const t = polisTier(g);
   if (t.tier > (H.tier ?? 0) && t.tier === 3) { notes.push(`Your village is a town now: an agora, a fountain house, a sanctuary, and ${H.res.length} households. Heralds will carry your name, your trader can open routes to other places, and you can claim more of the land around. One day, with a route to a citadel, it could be named a polis.`); H.tier = 3; }
   if (t.tier > (H.tier ?? 0)) { if (t.tier >= 2) notes.push(`Your farm is a village now: a kome, with ${H.res.length} households. Hosts on the road will greet you as the head of one, and your people can take the stores' surplus to market.`); H.tier = t.tier; }
@@ -317,7 +318,7 @@ export function hamletDawn(g: GameState): string[] {
 }
 
 // ---------------------------------------------------------------- tiers
-export const TIERS = ["a homestead", "a hamlet", "a village (kome)", "a town (the makings of a polis)"];
+export const TIERS = ["a homestead", "a hamlet", "a village (kome)", "a town (the makings of a polis)", "a polis"];
 /** Paving stones laid on one ground for an agora (with a market stall on it). */
 export const AGORA_PAVING = 24;
 /** A working agora: on some ground of yours, enough paving and a market stall. */
@@ -353,6 +354,7 @@ export function polisTier(g: GameState): { tier: number; name: string; need: str
   const n = hamlet(g).res.length, up = huts(g).filter((p) => (p.lvl ?? 1) >= 2).length, granary = atHome(g, "Granary");
   const need = [n >= 4 ? "" : `4 households (${n} now)`, up >= 2 ? "" : `2 huts built up into houses or workshops (${up} now)`, granary ? "" : "a granary on the farm"].filter(Boolean);
   let tier = n < 1 ? 0 : need.length ? 1 : 2;
+  if (hamlet(g).polis && n >= 1) return { tier: 4, name: `the polis of ${hamlet(g).polis!.name}`, need: [] }; // (once named, always a polis)
   if (tier === 2) {
     const a = agora(g), sanct = atHome(g, "Altar", "Temple"), fount = atHome(g, "FountainHouse");
     const need3 = [n >= 6 ? "" : `6 households (${n} now)`, a.ok ? "" : `a working agora (${a.paving} of ${AGORA_PAVING} paving stones in one place${a.stalls ? "" : ", and a market stall"})`, fount ? "" : "a fountain house", sanct ? "" : "an altar or a temple"].filter(Boolean);
@@ -360,6 +362,46 @@ export function polisTier(g: GameState): { tier: number; name: string; need: str
   }
   return { tier, name: TIERS[tier], need };
 }
+// ---------------------------------------------------------------- the naming ceremony (milestone 5)
+/** The feast the ceremony needs, from the stores: food for everyone, and wine for the libations. */
+export const FEAST_FOOD = 30, FEAST_WINE = 6, CEREMONY_RENOWN = 10;
+/** What the naming ceremony still waits for (empty: it can be held). George: an agora, a fountain house, a shrine or temple, a route to a citadel. */
+export function ceremonyNeeds(g: GameState): string[] {
+  const H = hamlet(g), t = polisTier(g);
+  if (H.polis) return ["already named"];
+  const route = (H.routes ?? []).find((r) => r.kind === "citadel" && r.trips > 0);
+  const ren = g.data.renown ?? 0, food = foodTotal(g), wine = storeCount(g, "Wine");
+  return [
+    t.tier >= 3 ? "" : `to be a town first (${t.need.join(", ")})`,
+    route ? "" : "a trade route to a citadel, with at least one trip made",
+    ren >= CEREMONY_RENOWN ? "" : `a name known in the country (renown ${ren} of ${CEREMONY_RENOWN})`,
+    food >= FEAST_FOOD ? "" : `${FEAST_FOOD} food in the stores for the feast (${food} now)`,
+    wine >= FEAST_WINE ? "" : `${FEAST_WINE} wine in the stores for the libations (${wine} now)`,
+  ].filter(Boolean);
+}
+/** Names a patron suggests (and a few that suit any town). */
+export const PATRON_NAMES: Record<string, string> = { Zeus: "Diopolis", Hera: "Heraia", Athena: "Athenaia", Apollo: "Apollonia", Artemis: "Artemisia", Aphrodite: "Aphrodisias", Ares: "Areia", Demeter: "Demetrias", Dionysus: "Dionysias", Hephaestus: "Hephaistia", Hermes: "Hermione", Poseidon: "Poseidonia", Hestia: "Hestiaia", Hades: "Ploutonia", Persephone: "Koreia", Hecate: "Hekateia" };
+export function nameIdeas(g: GameState, god: string): string[] {
+  const me = (g.data.name || "").trim(), mine = me ? `${me.replace(/[aeiouy]+$/i, "")}eia` : "";
+  return [PATRON_NAMES[god] ?? `${god}ia`, ...(mine ? [mine] : []), "Kalliste", "Eunomia", "Oinoe"];
+}
+/** Hold it: the feast taken from the stores, the polis named, its patron and founding day set. */
+export function foundPolis(g: GameState, name: string, god: string) {
+  const H = hamlet(g);
+  takeFood(g, FEAST_FOOD); storeTake(g, "Wine", FEAST_WINE);
+  H.polis = { name, god, month: g.data.month, day: g.data.day, year: g.data.year, lastFest: g.data.year };
+  for (const r of H.res) r.content = Math.min(10, r.content + 2);
+  H.tier = 4;
+}
+/** The founding festival, each year on the founding day: your people feast, the patron is honored. */
+function foundingFest(g: GameState): string | null {
+  const P = hamlet(g).polis; if (!P || P.month !== g.data.month || P.day !== g.data.day || P.lastFest === g.data.year) return null;
+  P.lastFest = g.data.year;
+  for (const r of hamlet(g).res) r.content = Math.min(10, r.content + 2);
+  const v = g.addFavor(P.god, 1);
+  return `Today is the founding festival of ${P.name}, ${g.data.year - P.year} year${g.data.year - P.year === 1 ? "" : "s"} old: garlands on every door, a procession to ${P.god}, and a feast in the agora. Your people are glad. (${P.god} ${v >= 0 ? "+" : ""}${v})`;
+}
+
 /** What a hut costs to build up, into a house or the household's workshop. */
 export const BUILD_UP: Record<"house" | "workshop", [string, number][]> = { house: [["Wood", 40], ["Stone", 30], ["Clay", 12]], workshop: [["Wood", 30], ["Stone", 24], ["Clay", 10], ["Copper", 2]] };
 /** Goods your people take to market for you (a village's): everything past two of each, into the miller's cart. */
@@ -387,7 +429,8 @@ export function peopleLedger(g: GameState): string {
   const H = hamlet(g), cap = hamletCap(g), hs = huts(g), d = daysOfStores(g), lines: string[] = [];
   const next = RENOWN[renownTier(g) + 1];
   const t = polisTier(g);
-  lines.push(`Your farm is ${t.name}.${t.tier === 1 ? ` To be a village: ${t.need.join(", ")}.` : t.tier === 2 ? ` To be a town: ${t.need.join(", ")}.` : ""}`);
+  const cn = t.tier === 3 ? ceremonyNeeds(g) : [];
+  lines.push(t.tier === 4 ? `${H.polis!.name}, a polis, under ${H.polis!.god}: founded ${H.polis!.year === g.data.year ? "this year" : `in year ${H.polis!.year}`}, its festival on the founding day.` : `Your farm is ${t.name}.${t.tier === 1 ? ` To be a village: ${t.need.join(", ")}.` : t.tier === 2 ? ` To be a town: ${t.need.join(", ")}.` : cn.length ? ` To hold the naming ceremony and found a polis: ${cn.join(", ")}.` : " Everything is ready for the naming ceremony."}`);
   if (H.claimed?.length) lines.push(`Claimed land: ${H.claimed.map((k) => { const sc = g.data.screens[k.slice(2)]; return `${k.slice(2)} (${sc ? ["", "valley", "forest", "farmland", "hills", "marsh", "sea", "coast", "desert", "mountain", "plain", "badlands", "heights"][sc.terrain] : "land"})`; }).join(", ")}.`);
   if (H.routes?.length) lines.push(`Trade routes: ${H.routes.map((r) => `${r.name} (${ITEMS[r.out].name.toLowerCase()} for ${ITEMS[r.back].name.toLowerCase()}, every ${r.every} days; ${r.trips} trip${r.trips === 1 ? "" : "s"}${r.lost ? `, ${r.lost} lost` : ""})`).join("; ")}.`);
   lines.push(`${plural(H.res.length, "household")}, ${plural(hs.length, "hut")}${hs.some((p) => (p.lvl ?? 1) >= 2) ? ` (${hs.filter((p) => p.form === "house").length} built up into houses, ${hs.filter((p) => p.form === "workshop").length} into workshops)` : ""}. Your name draws up to ${cap}${next ? ` (more once you're ${next.name})` : ""}.`);

@@ -914,7 +914,7 @@ export class GameState {
   }
   locationLabel(): string {
     if (this.data.scene === "House") return "Your hut";
-    if (this.data.scene === "Farm") return "Your homestead · Cultivated Farmlands";
+    if (this.data.scene === "Farm") return this.data.hamlet?.polis ? `${this.data.hamlet.polis.name}, your polis · Cultivated Farmlands` : "Your homestead · Cultivated Farmlands";
     if (this.data.scene === "Village") return `${HOME_VILLAGE}, the village · a stadion from home`;
     if (this.data.scene === "Gym") return "The gymnasion · east of the village";
     if (this.data.scene === "Cyclops") return "The Cyclops' cave";
