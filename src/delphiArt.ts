@@ -2,7 +2,7 @@
  * (Dec 29, George: Delphi was underwhelming) The pictures of Delphi in the age of heroes: Apollo's stone house that
  * Trophonios and Agamedes built, under the Shining Rocks; the great altar; the omphalos between Zeus' golden eagles;
  * the Castalian spring in its cleft; the god's own laurel; the Sibyl's rock, Gaia's cleft, the stone Kronos swallowed;
- * the cities' gift-houses; bronze tripods and the spoils of war; the threshing floor and its laurel hut; Python's hollow;
+ * the cities' gift-houses; bronze tripods and the spoils of war; the threshing floor and its laurel hut;
  * the gate with Apollo's swans; pilgrims' tents. Flat pixel art, drawn rect by rect.
  */
 import Phaser from "phaser";
@@ -170,6 +170,11 @@ export function makeDelphiTextures(scene: Phaser.Scene) {
     for (let x = 0; x < 640; x += 3) { const foot = 126 + Math.round(Math.sin(x / 37 + v) * 5 + Math.sin(x / 11) * 3); if (Math.abs(x - cleft) < 22) { px(c, x, foot, 3, 6, "#3a3028"); continue; } px(c, x, foot, 3, 6 + Math.floor(r() * 8), r() < 0.5 ? "#a89a80" : "#bdb196"); if (r() < 0.25) px(c, x, foot + 12 + Math.floor(r() * 16), 3, 2, "#9a8e76"); }
     px(c, 0, 0, 640, 3, "#f4ecda");
   });
+  // A goat track cut zigzag down the face: a darker notch, its treads lit along their edges.
+  canvasTex(scene, "dl_stair", 56, 168, (c) => {
+    for (let y = 0; y < 150; y++) { const zig = Math.round(Math.sin(y / 35) * 19), cx = 28 + zig; px(c, cx - 9, y, 18, 1, "#8e7a5c"); px(c, cx - 7, y, 14, 1, "#a8946e"); if (y % 6 === 0) { px(c, cx - 7, y, 14, 1, "#d8c8a4"); px(c, cx - 7, y + 1, 14, 1, "#6e5e46"); } }
+    for (let y = 0; y < 150; y += 14) { const zig = Math.round(Math.sin(y / 35) * 19); px(c, 28 + zig + 9, y, 2, 10, "#6e5e46"); } // the rock wall of the track's inner side
+  });
   canvasTex(scene, "dl_eagle", 14 * 2, 8, (c) => { for (let f = 0; f < 2; f++) { const o = f * 14; px(c, o + 5, 3, 4, 3, "#3a2a1c"); px(c, o + 6, 2, 2, 1, "#e8dcc0"); if (f) { px(c, o, 1, 5, 2, "#3a2a1c"); px(c, o + 9, 1, 5, 2, "#3a2a1c"); } else { px(c, o, 4, 5, 2, "#3a2a1c"); px(c, o + 9, 4, 5, 2, "#3a2a1c"); } px(c, o + 6, 6, 2, 2, "#4a3624"); } }).add(0, 0, 0, 0, 14, 8);
   scene.textures.get("dl_eagle").add(1, 0, 14, 0, 14, 8);
   // ---------------------------------------------------------------- the Castalian spring
@@ -245,17 +250,6 @@ export function makeDelphiTextures(scene: Phaser.Scene) {
     for (let y = 6; y < 40; y++) { const hw = Math.round(6 + (y - 6) * 0.5); px(c, 23 - hw, y, hw * 2, 1, y % 3 ? "#3a6630" : "#2e5226"); }
     const r = rnd(0x407); for (let k = 0; k < 50; k++) { const y = 8 + Math.floor(r() * 30), hw = Math.round(6 + (y - 6) * 0.5) - 1, x = 23 - hw + Math.floor(r() * hw * 2); px(c, x, y, 2, 1, r() < 0.5 ? "#5e8e46" : "#24401e"); }
     px(c, 18, 26, 10, 14, "#1c1610"); px(c, 22, 2, 2, 6, "#6a4a2e"); px(c, 20, 0, 6, 2, "#6a4a2e");
-  });
-  canvasTex(scene, "dl_python", 136, 64, (c) => {
-    blob(c, 68, 36, 64, 22, "#6a5c46"); blob(c, 68, 37, 58, 18, "#4a4034"); blob(c, 68, 38, 48, 13, "#2a241e"); blob(c, 70, 40, 34, 8, "#14100c"); // the hollow, going down into dark
-    for (const [x, y, rx, ry] of [[10, 40, 8, 6], [126, 38, 8, 7], [30, 18, 7, 4], [104, 18, 8, 4], [56, 14, 6, 3]] as [number, number, number, number][]) { blob(c, x, y, rx, ry, "#8a7e66"); blob(c, x - 1, y - 1, rx - 2, ry - 2, "#a89c82"); }
-    // The serpent's bones, a great coil of them half sunk in the hollow: vertebrae with their ribs, and the skull.
-    const spine: [number, number][] = []; for (let k = 0; k < 30; k++) { const t = k / 29, a = t * Math.PI * 2.6; spine.push([Math.round(64 + Math.cos(a) * (46 - t * 26)), Math.round(38 + Math.sin(a) * (14 - t * 7))]); }
-    for (const [x, y] of spine) { px(c, x - 2, y - 1, 5, 3, "#d8d0bc"); px(c, x - 1, y - 2, 3, 1, "#ece6d6"); px(c, x - 4, y + 1, 2, 3, "#c8c0aa"); px(c, x + 3, y + 1, 2, 3, "#c8c0aa"); }
-    const [hx, hy] = spine[spine.length - 1];
-    px(c, hx - 4, hy - 8, 16, 10, "#e0d8c4"); px(c, hx - 4, hy - 8, 16, 1, "#f0ece0"); px(c, hx, hy - 5, 3, 3, "#2a241e"); px(c, hx + 6, hy - 5, 3, 3, "#2a241e"); px(c, hx - 4, hy + 1, 16, 2, "#c8c0aa");
-    for (let x = hx - 3; x < hx + 12; x += 3) px(c, x, hy + 3, 1, 4, "#f4f0e8"); // the fangs
-    px(c, 20, 54, 3, 2, "#c03a2a"); px(c, 110, 52, 2, 3, "#f0ece0"); // a fillet someone has dared to leave
   });
   for (const [key, cloth, shade] of [["dl_tent0", "#d8c8a0", "#b0a078"], ["dl_tent1", "#c88a5a", "#a06a40"]] as [string, string, string][]) canvasTex(scene, key, 34, 26, (c) => {
     px(c, 1, 23, 32, 3, "rgba(0,0,0,0.22)");

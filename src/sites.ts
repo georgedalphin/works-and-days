@@ -700,12 +700,11 @@ export function delphiLayout(T: Tiles): UniqueLayout {
   figs.push({ p: [16, 72], id: "dlpilgrim5", female: false, tunic: "#7a6a4a" }, { p: [20, 71], id: "dlpilgrim6", female: true, tunic: "#a87a5a", veil: "#7a5a3a" }, { p: [24, 76], id: "dlpilgrim7", female: false, old: true, tunic: "#8a8070" });
   scatter(0, 60, 39, 89, T.OLIVE, 0.11);
 
-  // ---- SE: Python's hollow, and the road from the east
-  deco.push({ key: "dl_python", p: [109, 76], dx: 0, dy: 8, block: [120, 30] });
-  for (let k = 0; k < 18; k++) { const x = 92 + Math.floor(r() * 26), y = 68 + Math.floor(r() * 16); if (clearish(x, y)) set(x, y, { o: k % 3 ? T.THORN ?? T.BRUSH : T.BONES ?? T.STONE }); }
+  // ---- SE: where Python fell (Dec 29, George: plain flat ground, bare, where the grass will not grow; she rises from it, rarely)
+  for (let y = 72; y <= 82; y++) for (let x = 100; x <= 118; x++) if (Math.hypot((x - 109) / 8.5, (y - 77) / 4.6) < 1) set(x, y, { o: -1, g: T.DIRT });
   way([[119, 66], [80, 66], [74, 66], [74, 74], [70, 74]]);
   for (let y = 65; y <= 67; y++) for (let x = 99; x <= 103; x++) if (get(x, y)?.g === SHALLOW) set(x, y, { o: -1, g: T.PLANK ?? T.FLAGS });
-  scatter(80, 60, 119, 89, T.OLIVE, 0.04); scatter(80, 60, 119, 89, T.BOULDER, 0.02);
+  scatter(80, 60, 99, 89, T.OLIVE, 0.04); scatter(102, 60, 119, 71, T.OLIVE, 0.04); scatter(102, 83, 119, 89, T.OLIVE, 0.04);
 
   // A few flowers, tufts and pebbles everywhere still bare.
   scatter(0, 10, W - 1, H - 1, T.FLOWERS, 0.008);
@@ -714,7 +713,7 @@ export function delphiLayout(T: Tiles): UniqueLayout {
   if (T.BLOOMS !== undefined) scatter(0, 30, W - 1, H - 1, T.BLOOMS, 0.008);
   return { cells, pithoi: [], treasuries, deco, figs,
     at: { pythia: [60, 39], tripod: [60, 40], altar: [60, 52], omphalos: [50, 51], spring: [100, 16], gate: [60, 58],
-      sibyl: [14, 41], gaia: [29, 45], kronos: [70, 51], laurel: [60, 23], kassotis: [69, 17], halos: [20, 19], python: [109, 77.5], temple: [60, 42] } };
+      sibyl: [14, 41], gaia: [29, 45], kronos: [70, 51], laurel: [60, 23], kassotis: [69, 17], halos: [20, 19], python: [109, 77], temple: [60, 42] } };
 }
 
 /**

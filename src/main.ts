@@ -8678,6 +8678,10 @@ abstract class PlayScene extends Phaser.Scene {
     const x = a.sprite.x, y = a.sprite.y, size = QUARRY[a.kind]?.size ?? 5;
     this.kill(a); if (!this.heaps.has(a)) this.creatureEvent(a, "slain");
     const champ = (a as Animal & { champ?: string }).champ; if (champ) this.champSlain(champ); // a champion's trial: the great beast
+    if ((a as Animal & { delphiPython?: boolean }).delphiPython) this.time.delayedCall(600, () => { // (Dec 29) Python, risen at Delphi, laid again
+      const v = G.addFavor("Apollo", 8, 12); G.earn("Kleos", 2, "you laid Python again where Apollo laid her");
+      G.say(`The great coils come apart, bone from bone, and sink back into the bare ground, and the earth closes over them. Up on the terrace, someone has begun to sing the paean. (Apollo ${v >= 0 ? "+" : ""}${v})`);
+    });
     if (bleeds(a.kind) && size >= 5 && Math.random() < 0.75) this.bloodPool(x, y + 5, size); // where it fell
   }
 
@@ -14962,6 +14966,23 @@ class WildScene extends PlayScene {
       if (b && !within.includes(b) && objs[y][x] === T.EDGE && c.g !== T.PATH) continue;
       objs[y][x] = c.o;
     }
+    // (Dec 29, George: arriving at Delphi from the north) Where the country above comes in at a gap, a goat track is cut
+    // zigzag down the Shining Rocks to the scree; a gap in the side of the top row, under the rocks, runs down to it too.
+    this.delphiStairGates = [];
+    if (s.kind === "delphi" && wy === si.y0) {
+      const open = (x: number, y: number) => { if (x < 0 || y < 0 || x >= WW || y >= WH) return; if (objs[y][x] === T.CLIFF || objs[y][x] === T.BOULDER || objs[y][x] === T.STONE || objs[y][x] === T.EDGE) objs[y][x] = -1; ground[y][x] = T.PATH; };
+      // (Gates aren't laid yet when the site is stamped: ask for the same ones the screen will cut, sideGates.)
+      if (!within.includes("N") && this.open?.N) for (const g of sideGates(wx, wy, "N")) {
+        this.delphiStairGates.push(g);
+        for (let y = 0; y <= 10; y++) { const zig = Math.round(Math.sin(y / 2.2) * 1.2); for (let d = -1; d <= 1; d++) open(g + zig + d, y); }
+      }
+      for (const sd of ["W", "E"] as Side[]) if (!within.includes(sd) && this.open?.[sd]) for (const g of sideGates(wx, wy, sd)) {
+        if (g > 10) continue;
+        const x0 = sd === "W" ? 0 : WW - 1, dx = sd === "W" ? 1 : -1;
+        for (let k = 0; k <= 3; k++) for (let d = -1; d <= 1; d++) open(x0 + k * dx, g + d);
+        for (let y = g; y <= 10; y++) for (let d = 1; d <= 3; d++) open(x0 + d * dx, y);
+      }
+    }
   }
   setupSanctuary(L: UniqueLayout = this.sanct!, ox0?: number, oy0?: number) {
     const s = this.site!, si = this.siteInfo!, sc = this, wx = G.data.wx, wy = G.data.wy;
@@ -15011,7 +15032,9 @@ class WildScene extends PlayScene {
       T2(L.at.laurel, "Apollo's laurel", () => sc.delphiLaurel());
       T2(L.at.kassotis, "Drink from the Kassotis spring", () => sc.delphiKassotis());
       T2(L.at.halos, "The threshing floor", () => sc.delphiHalos());
-      T2(L.at.python, "Look into Python's hollow", () => sc.delphiPython());
+      T2(L.at.python, "The place where Python fell", () => sc.delphiPython());
+      if (L.at.python && here(L.at.python)) this.time.delayedCall(2500, () => sc.delphiPythonRise(at(L.at.python!)));
+      if (G.data.wy === si.y0) this.delphiStairs(); // (the goat tracks down the Shining Rocks, where the country above comes in)
       for (const [name, p] of L.treasuries) T2(p, `Look into ${name}`, () => sc.treasuryOf(name));
       return;
     }
@@ -15146,15 +15169,33 @@ class WildScene extends PlayScene {
     G.say("You kneel at the little basin of the Kassotis and drink. It runs underground from here, they say, beneath the temple to where the Pythia sits, and she drinks it before she speaks. (Water restored)");
   }
   delphiHalos() {
-    const s = this.site!;
-    if (!s.marks!.halos) { s.marks!.halos = G.dayNumber; G.moved(0.5, "the threshing floor where the god's first deed is played", false, "halos"); }
     ui(this).showTalk("The threshing floor", "Delphi · the halos", "A round floor of beaten earth ringed with stones, and at its edge a hut of laurel boughs. Every eighth year a boy with both his parents living leads the girls up here with torches, and they set the hut alight and overturn the table in it, as Apollo burned the serpent's lair; then the boy goes all the way to Tempe to be cleansed, as the god did, and comes back with laurel. Today the floor is swept and empty, waiting.", []);
   }
   delphiPython() {
-    const s = this.site!;
-    if (!s.marks!.python) { s.marks!.python = G.dayNumber; G.moved(0.5, "Python's bones in the hollow", false, "python"); }
-    ui(this).showTalk("Python's hollow", "Delphi · below the sanctuary", "Here the she-serpent lay, coiled round the spring, Earth's guardian of the place, till a boy-god four days old came over the mountain with a bow. He shot her a hundred times and left her where she fell to rot in the sun: pythein, to rot, and so the place is Pytho. Nobody has moved the bones. Nobody would. They curve away into the dark of the hollow like the ribs of a ship, and the grass will not grow on them.", []);
+    ui(this).showTalk("Where Python fell", "Delphi · below the sanctuary", "A stretch of flat bare ground below the sanctuary, where nothing grows. Here the she-serpent lay, coiled round the spring, Earth's guardian of the place, till a boy-god four days old came over the mountain with a bow. He shot her a hundred times and left her where she fell to rot in the sun: pythein, to rot, and so the place is Pytho. The earth took her back. The shepherds say that she does not always stay there.", []);
   }
+  /**
+   * (Dec 29, George) Very rarely, coming to the place where Python fell, the ground heaves and her bones come up out of
+   * it: the dead serpent, risen. Slay her again, as the god did, for Apollo's strong favor. At most once a month.
+   */
+  delphiPythonRise([x, y]: [number, number]) {
+    const s = this.site!, month = `${G.data.year}-${G.data.month}`, sure = (globalThis as { PYTHON_SURE?: boolean }).PYTHON_SURE;
+    if (!sure && (s.marks!.pythonM === month || Math.random() > (G.isDay ? 0.02 : 0.05))) return;
+    s.marks!.pythonM = month;
+    const a = this.makeCreatureAt("python", x, y); if (!a) return;
+    (a as Animal & { delphiPython?: boolean }).delphiPython = true; a.hp = (QUARRY.python?.hp ?? 20) * 1.5;
+    a.appeased = false; a.held = 3.2; a.sprite.setVelocity(0, 0).setAlpha(0).setY(y + 10);
+    this.cameras.main.shake(900, 0.004); SOUND.sfx("growl");
+    for (let k = 0; k < 14; k++) this.time.delayedCall(k * 120, () => { const p = this.add.rectangle(x + Math.round(Math.random() * 60 - 30), y + 6, 3, 3, Math.random() < 0.5 ? 0x8a7a5a : 0xa89878).setDepth(y + 20); this.tweens.add({ targets: p, y: p.y - 10 - Math.random() * 14, x: p.x + Math.random() * 10 - 5, alpha: 0, duration: 900, onComplete: () => p.destroy() }); });
+    this.tweens.add({ targets: a.sprite, alpha: 1, y, duration: 2600, ease: "Sine.easeOut" });
+    G.say("The bare ground where Python fell shudders. It cracks, and heaves, and something long and pale comes up out of it, coil after coil of bone, earth pouring off it: the dead serpent, risen. Its empty skull turns toward you.");
+    this.time.delayedCall(3200, () => { if (a.sprite.active && a.state !== "dead") a.charge(60); });
+  }
+  /** The goat tracks down the Shining Rocks: wherever the country to the north comes in, a cut stair zigzags down the face. */
+  delphiStairs() {
+    for (const g of this.delphiStairGates ?? []) { this.add.image(g * TILE + 8, 10 * TILE, "dl_stair").setOrigin(0.5, 1).setDepth(1.6); }
+  }
+  delphiStairGates?: number[];
   omphalos() {
     const s = this.site!; this.gesture("look");
     if (s.marks!.omphalos) { G.say("The omphalos: the stone Zeus' two eagles met above, flying from the ends of the earth."); return; }
