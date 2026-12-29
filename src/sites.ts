@@ -133,7 +133,8 @@ export interface FortLayout {
 }
 
 /** Tile numbers, passed in so this module needn't know the tile sheet. */
-export interface Tiles { WALL: number; FLAGS: number; COLUMN: number; STONE: number; BOULDER: number; BRUSH: number; TREE: number; OLIVE: number; WATER: number; PATH: number; DIRT: number; LIMESTONE: number; FLOWERS: number; TERRACE?: number; CYPRESS?: number }
+export interface Tiles { WALL: number; FLAGS: number; COLUMN: number; STONE: number; BOULDER: number; BRUSH: number; TREE: number; OLIVE: number; WATER: number; PATH: number; DIRT: number; LIMESTONE: number; FLOWERS: number; TERRACE?: number; CYPRESS?: number;
+  /** (Dec 29, Delphi) */ CLIFF?: number; SHALLOW?: number; PLANE?: number; PINE?: number; PLANK?: number; DRYGRASS?: number; BONES?: number; THORN?: number; HWALL?: number; HDOOR?: number; ROOF?: number; TUFT?: number; PEBBLES?: number; BLOOMS?: number }
 
 /**
  * The citadel: a ring of wall wandering round the middle of the site, a gate in it on the gate side and a postern
@@ -499,7 +500,8 @@ export function uniqueAt(anchors: Record<string, string | undefined>, wx: number
   for (const k of ["delphi", "knossos"] as UniqueKind[]) {
     const a = anchors[k]; if (!a) continue;
     const [x0, y0] = a.split(",").map(Number);
-    if (wx >= x0 && wy >= y0 && wx < x0 + 2 && wy < y0 + 2) return { id: k === "delphi" ? "Delphi" : "Knossos", kind: k, x0, y0, w: 2, h: 2, seed: (x0 * 7919 + y0 * 104729) >>> 0 };
+    const n = k === "delphi" ? DELPHI_SIZE : 2;
+    if (wx >= x0 && wy >= y0 && wx < x0 + n && wy < y0 + n) return { id: k === "delphi" ? "Delphi" : "Knossos", kind: k, x0, y0, w: n, h: n, seed: (x0 * 7919 + y0 * 104729) >>> 0 };
   }
   return null;
 }
@@ -540,48 +542,179 @@ export interface UniqueLayout {
   pithoi: [number, number][];
   /** Treasuries along the Sacred Way: [name, door point]. */
   treasuries: [string, [number, number]][];
+  /** (Dec 29) Pictures set on the ground, and people standing about. */
+  deco?: Deco[]; figs?: Fig[];
 }
 
+/** (Dec 29) A picture set on a sanctuary's ground: its key, where its foot stands (site tiles), and how it sits. */
+export interface Deco {
+  key: string; p: [number, number];
+  /** Pixel nudges of its foot from the square's middle. */
+  dx?: number; dy?: number;
+  /** A solid footprint at its foot, w × h pixels (none: walk-through, or the tiles under it do the blocking). */
+  block?: [number, number];
+  flip?: boolean;
+  /** Drawn at this depth, not by its foot (the cliffs, behind everything that stands before them). */
+  depth?: number;
+  /** Frames that turn over: fire, falling water, wings. */
+  anim?: { frames: number; ms: number };
+}
+/** (Dec 29) Someone who stands in a sanctuary: a priest, a pilgrim, the Sibyl. */
+export interface Fig { p: [number, number]; id: string; female: boolean; tunic: string; veil?: string; old?: boolean; dy?: number }
+
+/** Delphi's size, in screens a side (Dec 29: three by three, like a citadel; it was two by two). */
+export const DELPHI_SIZE = 3;
+
 /**
- * Delphi: a walled precinct on the mountain's shoulder. The Sacred Way climbs in zigzags from the gate past the
- * cities' treasuries to the temple of Apollo, where the Pythia sits on her tripod in the inner room. The Castalian
- * spring runs outside the wall, where pilgrims wash before they ask.
+ * Delphi in the age of heroes (Dec 29, George: "the center of the world", and less underwhelming to arrive at): three
+ * screens by three on the shoulder of Parnassus, every part of it whole on its own screen.
+ *
+ *   Under the Shining Rocks (the Phaedriades, the row of cliffs along the top):
+ *     NW  the threshing floor (halos), where the slaying of Python is played, and its hut of laurel boughs
+ *     N   the god's own laurel, ancient, hung with fillets; the Kassotis spring that the Pythia drinks from
+ *     NE  the Castalian spring, welling from the cleft between the two great faces into its rock-cut basin
+ *   The temenos (the middle row, walled along its foot with Cyclopean stone, a gate in each screen):
+ *     W   the Rock of the Sibyl; Gaia's cleft, older than Apollo; the gift-houses of Thebes and Orchomenos
+ *     C   Apollo's stone house on its terrace, the Pythia in its porch; the great altar; the omphalos between Zeus'
+ *         golden eagles; the stone Kronos swallowed; bronze tripods
+ *     E   the Castalian stream coming down; the gift-houses of Mycenae and Tiryns; the priests' houses
+ *   The slopes below:
+ *     SW  the olive groves, and the pilgrims' camp
+ *     S   the Sacred Way climbing from the road to the great gate, lined with tripods and the spoils of war
+ *     SE  Python's hollow, where the serpent lay and rotted, and the stream going down to the ravine
  */
 export function delphiLayout(T: Tiles): UniqueLayout {
-  const W = 80, H = 60;
+  const W = 40 * DELPHI_SIZE, H = 30 * DELPHI_SIZE;
   const cells: (FortCell | undefined)[][] = []; for (let y = 0; y < H; y++) cells.push(new Array(W).fill(undefined));
   const set = (x: number, y: number, c: FortCell) => { if (x >= 0 && y >= 0 && x < W && y < H) cells[y][x] = { ...cells[y][x], ...c }; };
-  const r = rng(0xde1f1);
-  // The precinct and its wall.
-  for (let y = 8; y <= 52; y++) for (let x = 12; x <= 66; x++) {
-    const wall = x === 12 || x === 66 || y === 8 || y === 52, gate = y === 52 && x >= 25 && x <= 27;
-    const k = r();
-    set(x, y, wall && !gate ? { o: T.WALL, g: T.LIMESTONE } : { o: k < 0.03 ? T.OLIVE : k < 0.05 ? T.STONE : -1, g: T.LIMESTONE });
-  }
-  // The Sacred Way.
-  const way = (pts: [number, number][]) => { for (let k = 1; k < pts.length; k++) { let [x, y] = pts[k - 1]; const [tx, ty] = pts[k]; for (let i = 0; i < 100; i++) { for (const d of [0, 1]) set(x + (y === ty ? 0 : d), y + (y === ty ? d : 0), { o: -1, g: T.PATH }); if (x === tx && y === ty) break; if (x !== tx) x += Math.sign(tx - x); else y += Math.sign(ty - y); } } };
-  way([[26, 59], [26, 45], [54, 45], [54, 36], [36, 36], [36, 28], [40, 28], [40, 26]]);
-  // The temple: a ring of columns, the cella within, and at its back the adyton.
-  for (let y = 13; y <= 25; y++) for (let x = 29; x <= 51; x++) {
-    const edge = x === 29 || x === 51 || y === 13 || y === 25;
-    set(x, y, { o: edge && (x + y) % 2 === 0 ? T.COLUMN : -1, g: T.FLAGS });
-  }
-  for (let y = 15; y <= 23; y++) for (let x = 32; x <= 48; x++) {
-    const wall = x === 32 || x === 48 || y === 15 || y === 23, door = y === 23 && x >= 39 && x <= 41;
-    set(x, y, { o: wall && !door ? T.WALL : -1, g: T.FLAGS });
-  }
-  // Treasuries of the cities, small and fine, along the Way.
+  const get = (x: number, y: number) => cells[y]?.[x];
+  const r = rng(0xde1f3);
+  const deco: Deco[] = [], figs: Fig[] = [];
+  const CLIFF = T.CLIFF ?? T.WALL, SHALLOW = T.SHALLOW ?? T.WATER, CYP = T.CYPRESS ?? T.TREE, PLANE = T.PLANE ?? T.TREE, PINE = T.PINE ?? T.TREE, WALL = T.TERRACE ?? T.WALL;
+  const fill = (x0: number, y0: number, x1: number, y1: number, c: FortCell) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, c); };
+  /** A path of width w (2 by default) through the points, in straight runs. */
+  const way = (pts: [number, number][], g = T.PATH, w = 2) => { for (let k = 1; k < pts.length; k++) { let [x, y] = pts[k - 1]; const [tx, ty] = pts[k]; for (let i = 0; i < 400; i++) { for (let d = 0; d < w; d++) set(x + (y === ty ? 0 : d), y + (y === ty ? d : 0), { o: -1, g }); if (x === tx && y === ty) break; if (x !== tx) x += Math.sign(tx - x); else y += Math.sign(ty - y); } } };
+  const clearish = (x: number, y: number) => { const c = get(x, y); return !!c && c.o === -1 && c.g !== T.PATH && c.g !== T.FLAGS && c.g !== T.DIRT && c.g !== T.WATER && c.g !== SHALLOW && c.g !== T.PLANK; };
+  const scatter = (x0: number, y0: number, x1: number, y1: number, o: number, p: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (clearish(x, y) && r() < p) set(x, y, { o }); };
+
+  // The ground: pale limestone up the mountain, dry grass below.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, { o: -1, g: y >= 60 ? T.DRYGRASS ?? T.LIMESTONE : T.LIMESTONE });
+  // The Shining Rocks: cliffs along the whole top, their scree below.
+  fill(0, 0, W - 1, 6, { o: CLIFF, g: T.LIMESTONE }); // (the picture covers these and the scree below)
+  for (let v = 0; v < DELPHI_SIZE; v++) deco.push({ key: `dl_cliff${v}`, p: [v * 40 + 20, 9], dx: -8, dy: 8, depth: 1.5 });
+  for (let x = 0; x < W; x++) for (const y of [8, 9, 10]) if (r() < 0.16) set(x, y, { o: r() < 0.3 ? T.BOULDER : T.STONE });
+
+  // ---- the temenos wall, along the foot of the middle row, with a gate in each screen
+  fill(2, 58, W - 3, 58, { o: WALL, g: T.LIMESTONE });
+  for (const x of [20, 21, 100, 101]) set(x, 58, { o: -1, g: T.PATH }); // posterns
+  for (let x = 58; x <= 61; x++) set(x, 58, { o: -1, g: T.PATH });
+  deco.push({ key: "dl_gate", p: [60, 58], dx: -8, dy: 8 });
+
+  // ---- C: the temple terrace, the temple, the forecourt
+  fill(45, 31, 74, 45, { o: -1, g: T.FLAGS });
+  fill(44, 46, 75, 46, { o: WALL, g: T.LIMESTONE });
+  for (let x = 58; x <= 61; x++) set(x, 46, { o: -1, g: T.FLAGS }); // the steps up to it
+  fill(48, 47, 72, 56, { o: -1, g: T.FLAGS });
+  deco.push({ key: "dl_temple", p: [60, 41], dx: -8, dy: 8, block: [176, 64] });
+  deco.push({ key: "tripod", p: [60, 40], dx: -8, dy: 2 });
+  figs.push({ p: [60, 39], id: "pythia", female: true, tunic: "#f0ece0", veil: "#e8e0c8", dy: -6 });
+  deco.push({ key: "dl_tripod", p: [55, 44], dx: -8, dy: 8, block: [18, 6] }, { key: "dl_tripod", p: [65, 44], dx: 0, dy: 8, block: [18, 6] });
+  deco.push({ key: "dl_altar", p: [60, 52], dx: -8, dy: 8, block: [68, 22] });
+  deco.push({ key: "dl_fire", p: [60, 49], dx: -8, dy: 6, anim: { frames: 2, ms: 180 } });
+  deco.push({ key: "dl_omphalos", p: [50, 51], dy: 6, block: [24, 8] }, { key: "dl_eaglepost", p: [48, 51], dy: 6, block: [12, 6] }, { key: "dl_eaglepost", p: [52, 51], dy: 6, block: [12, 6], flip: true });
+  deco.push({ key: "dl_kronos", p: [70, 51], dy: 6, block: [16, 6] });
+  for (const [x, y] of [[49, 55], [71, 55], [46, 34], [74, 34], [46, 40], [74, 40]] as [number, number][]) deco.push({ key: "dl_tripod", p: [x, y], dy: 8, block: [16, 6] });
+  figs.push({ p: [64, 53], id: "dlpriest1", female: false, tunic: "#f0ece0" }, { p: [57, 47], id: "dlpriest2", female: false, tunic: "#e8e0d0" }, { p: [68, 42], id: "dlpriest3", female: true, tunic: "#f4f0e4", veil: "#f0ece0" });
+  for (const x of [43, 76]) for (let y = 32; y <= 56; y += 4) set(x, y, { o: CYP });
+  way([[60, 57], [60, 47]], T.FLAGS, 4);
+  way([[47, 53], [40, 53], [26, 53]]); way([[73, 53], [80, 53], [97, 53]]);
+  way([[49, 44], [49, 28], [56, 24]]); // up behind the temple to the laurel
+
+  // ---- N: the god's laurel, and Kassotis
+  fill(50, 14, 70, 27, { o: -1, g: T.FLAGS });
+  deco.push({ key: "dl_biglaurel", p: [60, 22], dx: -8, dy: 8, block: [60, 18] });
+  for (let y = 15; y <= 16; y++) for (let x = 68; x <= 70; x++) set(x, y, { o: T.WATER, g: T.WATER });
+  for (const [x, y] of [[67, 14], [71, 14], [67, 17], [71, 17], [68, 14], [70, 14], [69, 14], [67, 15], [67, 16], [71, 15], [71, 16]] as [number, number][]) set(x, y, { o: T.STONE });
+  figs.push({ p: [56, 24], id: "dlpriest4", female: false, tunic: "#f0ece0" });
+  deco.push({ key: "dl_tripod", p: [53, 18], dy: 8, block: [18, 6] }, { key: "dl_tripod", p: [66, 24], dy: 8, block: [18, 6] }, { key: "dl_heap", p: [54, 26], dy: 6 }, { key: "dl_heap", p: [64, 18], dy: 6 });
+  for (const [x, y] of [[44, 12], [76, 12], [47, 26], [73, 26], [42, 20], [78, 20]] as [number, number][]) deco.push({ key: "dl_laurel", p: [x, y], dy: 8, block: [12, 6] });
+  scatter(40, 10, 79, 29, PINE, 0.015);
+
+  // ---- NW: the threshing floor and its laurel hut
+  for (let y = 10; y <= 27; y++) for (let x = 8; x <= 32; x++) { const d = Math.hypot(x - 20, (y - 19) * 1.15); if (d < 8.4) set(x, y, { o: -1, g: d > 7.4 ? T.FLAGS : T.DIRT }); if (d >= 8.4 && d < 9.4 && !((x >= 19 && x <= 21 && y > 19) || (y >= 18 && y <= 19 && x > 20))) set(x, y, { o: T.STONE }); }
+  deco.push({ key: "dl_laurelhut", p: [20, 15], dx: 0, dy: 8, block: [36, 10] });
+  way([[20, 28], [20, 29]]); way([[28, 19], [39, 19]]);
+  for (const [x, y] of [[6, 12], [34, 12], [5, 24], [35, 25], [11, 28], [29, 28]] as [number, number][]) set(x, y, { o: CYP });
+  scatter(0, 10, 39, 29, PINE, 0.02); scatter(0, 10, 39, 29, T.BRUSH, 0.03);
+
+  // ---- NE: the Castalian spring, in the cleft between the two faces
+  deco.push({ key: "dl_spring", p: [100, 14], dx: 0, dy: 8, block: [104, 30] });
+  deco.push({ key: "dl_fall", p: [100, 11], dx: 0, dy: 6, anim: { frames: 3, ms: 120 }, depth: 260 });
+  fill(97, 10, 103, 14, { o: CLIFF, g: T.LIMESTONE }); // (the rock and basin are the picture; this keeps you out of them)
+  for (let y = 15; y < H; y++) { const x = 100 + Math.round(Math.sin(y / 6) * 1.5); for (const dx of [0, 1]) set(x + dx, y, { o: -1, g: SHALLOW }); } // the stream, down to the ravine
+  fill(95, 15, 105, 17, { o: -1, g: T.FLAGS });
+  for (let x = 95; x <= 105; x++) if (get(x, 15)?.g === SHALLOW || get(x, 16)?.g === SHALLOW) { set(x, 15, { o: -1, g: SHALLOW }); }
+  for (const [x, y] of [[92, 12], [108, 12], [93, 19], [107, 20], [94, 25], [106, 26], [96, 30], [104, 31]] as [number, number][]) set(x, y, { o: PLANE });
+  way([[97, 17], [97, 52]]);
+  figs.push({ p: [103, 17], id: "dlpilgrim1", female: true, tunic: "#c8a070", veil: "#a8805a" }, { p: [95, 18], id: "dlpilgrim2", female: false, tunic: "#8a7a5a" });
+  scatter(80, 10, 119, 29, PINE, 0.02); scatter(80, 10, 119, 29, T.BRUSH, 0.03);
+
+  // ---- W: the Sibyl's rock, Gaia's cleft, the gift-houses of Thebes and Orchomenos
+  deco.push({ key: "dl_sibyl", p: [14, 40], dx: 0, dy: 8, block: [56, 16] });
+  figs.push({ p: [14, 39], id: "sibyl", female: true, tunic: "#5a4a3a", veil: "#3a2e24", old: true, dy: -2 });
+  deco.push({ key: "dl_gaia", p: [29, 44], dx: 0, dy: 8, block: [70, 16] });
+  for (let y = 41; y <= 48; y++) for (let x = 24; x <= 34; x++) if (Math.hypot(x - 29, (y - 44.5) * 1.4) < 5.6) set(x, y, { o: -1, g: T.DIRT });
+  way([[26, 53], [20, 53], [20, 44], [14, 44]]); way([[20, 53], [20, 57]]); way([[20, 44], [20, 30]]);
+  way([[0, 44], [14, 44]]); // the road from the west
   const treasuries: [string, [number, number]][] = [];
-  const box = (x0: number, y0: number, name: string) => {
-    for (let y = y0; y < y0 + 4; y++) for (let x = x0; x < x0 + 5; x++) { const wall = x === x0 || x === x0 + 4 || y === y0 || y === y0 + 3, door = y === y0 + 3 && x === x0 + 2; set(x, y, { o: wall && !door ? T.WALL : -1, g: T.FLAGS }); }
-    treasuries.push([name, [x0 + 2, y0 + 4]]);
-  };
-  box(18, 39, "the Treasury of the Siphnians"); box(30, 39, "the Treasury of the Athenians"); box(58, 39, "the Treasury of the Corinthians"); box(56, 29, "the Treasury of the Thebans");
-  // Laurels round the precinct, Apollo's tree.
-  for (let i = 0; i < 40; i++) { const x = 14 + Math.floor(r() * 50), y = 10 + Math.floor(r() * 40); if (cells[y][x]?.o === -1 && cells[y][x]?.g === T.LIMESTONE && (x < 27 || x > 53 || y > 27)) set(x, y, { o: T.TREE }); }
-  // The Castalian spring, outside the wall to the east, in a rocky cleft.
-  for (let y = 36; y <= 42; y++) for (let x = 69; x <= 76; x++) { const d = Math.hypot(x - 72.5, (y - 39) * 1.3); set(x, y, { o: d < 1.6 ? T.WATER : d < 3 ? -1 : d < 4 && r() < 0.6 ? T.BOULDER : -1, g: T.LIMESTONE }); }
-  return { cells, pithoi: [], treasuries, at: { pythia: [40, 17], tripod: [40, 18], altar: [40, 30], omphalos: [24, 22], spring: [72, 41], gate: [26, 52] } };
+  const gift = (n: number, name: string, x: number, y: number) => { deco.push({ key: `dl_gift${n}`, p: [x, y], dx: -8, dy: 8, block: [56, 24] }); treasuries.push([name, [x, y + 1]]); };
+  gift(1, "the gift-house of Thebes", 8, 52); gift(3, "the gift-house of Orchomenos", 32, 52);
+  for (const [x, y] of [[4, 34], [26, 34], [34, 38], [6, 46], [36, 46]] as [number, number][]) deco.push({ key: "dl_laurel", p: [x, y], dy: 8, block: [12, 6] });
+  scatter(0, 30, 39, 57, T.BRUSH, 0.02); scatter(0, 30, 39, 57, T.STONE, 0.012);
+
+  // ---- E: the stream, the gift-houses of Mycenae and Tiryns, the priests' houses
+  gift(0, "the gift-house of Mycenae", 88, 42); gift(2, "the gift-house of Tiryns", 110, 50);
+  for (let y = 52; y <= 54; y++) for (let x = 99; x <= 103; x++) if (get(x, y)?.g === SHALLOW) set(x, y, { o: -1, g: T.PLANK ?? T.FLAGS }); // a footbridge
+  way([[97, 53], [110, 53]]); way([[88, 44], [88, 53]]);
+  for (const [x0, y0] of [[106, 34], [112, 40]] as [number, number][]) { fill(x0, y0, x0 + 4, y0 + 2, { o: T.HWALL ?? T.WALL, g: T.LIMESTONE }); set(x0 + 2, y0 + 2, { o: T.HDOOR ?? -1 }); fill(x0, y0 - 1, x0 + 4, y0 - 1, { o: T.ROOF ?? T.WALL }); }
+  way([[108, 37], [108, 45], [110, 45], [110, 53]]);
+  for (const [x, y] of [[84, 34], [116, 34], [84, 50], [92, 56], [114, 56]] as [number, number][]) deco.push({ key: "dl_laurel", p: [x, y], dy: 8, block: [12, 6] });
+  for (const [x, y] of [[96, 36], [104, 44], [95, 48]] as [number, number][]) set(x, y, { o: PLANE });
+  deco.push({ key: "dl_spoils", p: [92, 46], dy: 8, block: [12, 6] }, { key: "dl_heap", p: [113, 47], dy: 6 });
+  figs.push({ p: [109, 38], id: "dlpriest5", female: false, tunic: "#f0ece0" });
+  scatter(80, 30, 119, 57, T.BRUSH, 0.015);
+
+  // ---- S: the Sacred Way, from the road to the gate, lined with tripods and spoils
+  way([[60, 89], [60, 82], [70, 82], [70, 74], [50, 74], [50, 66], [60, 66], [60, 59]], T.PATH, 3);
+  for (const [x, y] of [[58, 86], [64, 86], [67, 80], [73, 78], [67, 72], [56, 72], [47, 72], [53, 70], [47, 64], [53, 64], [57, 61], [64, 61]] as [number, number][]) deco.push({ key: "dl_tripod", p: [x, y], dy: 8, block: [16, 6] });
+  deco.push({ key: "dl_spoils", p: [74, 72], dy: 8, block: [12, 6] }, { key: "dl_spoils", p: [46, 70], dy: 8, block: [12, 6] }, { key: "dl_heap", p: [66, 78], dy: 6 }, { key: "dl_heap", p: [54, 76], dy: 6 });
+  for (const [x, y] of [[44, 62], [76, 62], [42, 80], [78, 84]] as [number, number][]) deco.push({ key: "dl_laurel", p: [x, y], dy: 8, block: [12, 6] });
+  scatter(40, 60, 79, 89, T.OLIVE, 0.03); scatter(40, 60, 79, 89, T.BRUSH, 0.02);
+  figs.push({ p: [62, 69], id: "dlpilgrim3", female: false, tunic: "#9a6a4a" }, { p: [63, 69], id: "dlpilgrim4", female: true, tunic: "#b88a5a", veil: "#8a6a4a" }, { p: [60, 63], id: "dlherald", female: false, tunic: "#f0ece0" });
+
+  // ---- SW: the olive groves and the pilgrims' camp
+  way([[0, 75], [30, 75], [30, 74], [50, 74]]);
+  for (const [k, x, y] of [[0, 14, 68], [1, 22, 66], [0, 26, 70], [1, 12, 80], [0, 20, 82]] as [number, number, number][]) deco.push({ key: `dl_tent${k}`, p: [x, y], dy: 8, block: [28, 8] });
+  deco.push({ key: "dl_campfire", p: [18, 72], dy: 4, anim: { frames: 2, ms: 220 }, block: [12, 6] });
+  for (let y = 71; y <= 73; y++) for (let x = 17; x <= 19; x++) set(x, y, { o: -1, g: T.DIRT });
+  figs.push({ p: [16, 72], id: "dlpilgrim5", female: false, tunic: "#7a6a4a" }, { p: [20, 71], id: "dlpilgrim6", female: true, tunic: "#a87a5a", veil: "#7a5a3a" }, { p: [24, 76], id: "dlpilgrim7", female: false, old: true, tunic: "#8a8070" });
+  scatter(0, 60, 39, 89, T.OLIVE, 0.11);
+
+  // ---- SE: Python's hollow, and the road from the east
+  deco.push({ key: "dl_python", p: [109, 76], dx: 0, dy: 8, block: [120, 30] });
+  for (let k = 0; k < 18; k++) { const x = 92 + Math.floor(r() * 26), y = 68 + Math.floor(r() * 16); if (clearish(x, y)) set(x, y, { o: k % 3 ? T.THORN ?? T.BRUSH : T.BONES ?? T.STONE }); }
+  way([[119, 66], [80, 66], [74, 66], [74, 74], [70, 74]]);
+  for (let y = 65; y <= 67; y++) for (let x = 99; x <= 103; x++) if (get(x, y)?.g === SHALLOW) set(x, y, { o: -1, g: T.PLANK ?? T.FLAGS });
+  scatter(80, 60, 119, 89, T.OLIVE, 0.04); scatter(80, 60, 119, 89, T.BOULDER, 0.02);
+
+  // A few flowers, tufts and pebbles everywhere still bare.
+  scatter(0, 10, W - 1, H - 1, T.FLOWERS, 0.008);
+  if (T.TUFT !== undefined) scatter(0, 10, W - 1, H - 1, T.TUFT, 0.03);
+  if (T.PEBBLES !== undefined) scatter(0, 10, W - 1, H - 1, T.PEBBLES, 0.02);
+  if (T.BLOOMS !== undefined) scatter(0, 30, W - 1, H - 1, T.BLOOMS, 0.008);
+  return { cells, pithoi: [], treasuries, deco, figs,
+    at: { pythia: [60, 39], tripod: [60, 40], altar: [60, 52], omphalos: [50, 51], spring: [100, 16], gate: [60, 58],
+      sibyl: [14, 41], gaia: [29, 45], kronos: [70, 51], laurel: [60, 23], kassotis: [69, 17], halos: [20, 19], python: [109, 77.5], temple: [60, 42] } };
 }
 
 /**

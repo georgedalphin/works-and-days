@@ -12,7 +12,7 @@ async def choose(pg, prefix):
 async def act(pg, prefix, scene=Wd):
     return await pg.evaluate(f"(()=>{{const s={scene}; const t=s.targets.find(t=>t.label && t.label.startsWith({prefix!r})); if(!t) return 'NO TARGET'; s.player.setPosition(t.x, t.y+14); t.act(); return t.label; }})()")
 async def main():
-    which = sys.argv[1:] or ["delphi", "knossos"]
+    which = sys.argv[1:] or ["knossos"]  # (Delphi: tests/delphi.py, since it became three by three)
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader","--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 10, 3, 2, 0); print("setup ok", flush=True)

@@ -18,7 +18,8 @@ import { CHAMPIONS, CHAMP_ORDER, GIFT_FAVOR, TRIAL_FAVOR, RIVAL_COOL, champStep,
 import { KIT as THREADKIT, kitDef, kitFill, kitHas, kitHint, kitPick, kitCount, type KitDef, type KitStep } from "./threadkit";
 import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, GRANARY_SIZE, STORAGE, type Placed, type Slot, type SaveData, type DroppedThing } from "./state";
 import { setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
-import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { makeDelphiTextures } from "./delphiArt";
+import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, TRADE_WORK, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -389,7 +390,7 @@ const MAP_ICONS: Record<string, { name: string; rows: string[] }> = {
 function spaced(x0: number, y0: number, w: number, h: number, self: string): boolean {
   const A = G.data.anchors, me = { x0, y0, w, h }, rects: { x0: number; y0: number; w: number; h: number }[] = [];
   const at = (k: string | undefined, rw: number, rh: number) => { if (!k) return; const [x, y] = k.split(",").map(Number); rects.push({ x0: x, y0: y, w: rw, h: rh }); };
-  if (self !== "delphi") at(A.delphi, 2, 2);
+  if (self !== "delphi") at(A.delphi, DELPHI_SIZE, DELPHI_SIZE);
   if (self !== "crete") { at(A.crete, 6, 3); if (!A.crete && A.knossos) at(A.knossos, 2, 2); }
   for (const k of HINT_KINDS) if (k !== self) at(A[k], 1, 1);
   for (const st of Object.values(G.data.sites)) if (st.kind === "fortress" || st.kind === "delphi" || st.kind === "knossos") rects.push(st);
@@ -1497,6 +1498,28 @@ const cowed = (a: Animal) => ((a as unknown as { cowed?: number }).cowed ?? -1) 
 const bold = (a: Animal) => ((a as unknown as { bold?: number }).bold ?? -1) > G.absHour;
 /** The marching song on you: your side strikes harder. */
 const rallyMul = () => (G.songOn("rally") ? 1.5 : 1);
+/**
+ * (Dec 29) What Herophile, the Sibyl, sings on her rock at Delphi: the war that is coming, mostly, which no one will
+ * believe until it has come. One a day.
+ */
+/** (Dec 29) The nine screens of Delphi, by row (north to south) and column (west to east). */
+const DELPHI_PARTS = [
+  ["the threshing floor, under the Shining Rocks", "the god's own laurel, under the Shining Rocks", "the Castalian spring, in the cleft of the rocks"],
+  ["the Sibyl's rock and Gaia's cleft", "the temple of Apollo and the great altar", "the Castalian stream and the gift-houses of Mycenae and Tiryns"],
+  ["the olive groves and the pilgrims' camp", "the Sacred Way, below the great gate", "Python's hollow"],
+];
+const SIBYL_LINES = [
+  "\"A swan comes down to a queen by the Eurotas, and out of the egg comes a girl. For that girl the ships will outnumber the waves, and Asia and Europe will both weep.\"",
+  "\"The Trojan queen dreams she has given birth to a torch. Let her dream it. The torch will burn her city.\"",
+  "\"There is a boy herding his father's cattle on Ida who doesn't know he is a prince. A golden apple is rolling toward him across a wedding floor.\"",
+  "\"The sea-goddess will be married to a mortal against her will, and bear a son, and hold him by the heel. He will choose the short bright life. They always choose it.\"",
+  "\"A wall built by two gods for a king who would not pay them. Ten years before that wall. Unpaid debts are paid in sons.\"",
+  "\"I have sung this before, and I will sing it again, and no one will listen till it is too late. That is the way of songs.\"",
+  "\"The bronze men go down into the dark, and after them come the heroes, and after the heroes, iron. I am glad I will be dead.\"",
+  "\"Grow your barley, farmer. When the kings have all gone to the war, someone must.\"",
+  "\"The god's arrows are for the proud. Keep low, and they fly over you.\"",
+  "\"A blind man in Thebes sees farther than I do. Ask him, if you ever find him, what the riddle's fourth answer was.\"",
+];
 const songName = (m: { name: string }) => m.name.startsWith("The ") ? `the ${m.name.slice(4)}` : m.name.startsWith("Tiresias") ? m.name : `the ${m.name}`;
 const curInstrument = () => INSTRUMENTS[G.selectedItem?.id ?? ""] ?? INSTRUMENTS.voice;
 
@@ -9551,7 +9574,7 @@ abstract class PlayScene extends Phaser.Scene {
       }
       if (dk && next?.nearDelphi) {
         const [x0, y0] = dk.split(",").map(Number), wide = Math.abs(x0) >= Math.abs(y0);
-        const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + 2) : x0, hy = wide ? y0 : (y0 > 0 ? y0 - 1 : y0 + 2);
+        const hx = wide ? (x0 > 0 ? x0 - 1 : x0 + DELPHI_SIZE) : x0 + 1, hy = wide ? y0 + 1 : (y0 > 0 ? y0 - 1 : y0 + DELPHI_SIZE); // (the middle of the side that faces home)
         Object.assign(V, { hx, hy, ...placeDir(hx, hy) });
       } }
     if (trial.steps[r.stage + 1]?.at === "coast" && st.at !== "coast") { delete V.cx; delete V.cy; } // (a shore chosen afresh)
@@ -10613,7 +10636,7 @@ abstract class PlayScene extends Phaser.Scene {
 // ------------------------------------------------------------------ boot and title
 class BootScene extends Phaser.Scene {
   constructor() { super("Boot"); }
-  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); this.scene.start("Title"); }
+  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); makeDelphiTextures(this); this.scene.start("Title"); }
 }
 
 /** Lines of Hesiod for the title screen (Works and Days, tr. H. G. Evelyn-White, 1914). */
@@ -11145,7 +11168,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { BLOCKING, DELPHI_LAYOUT: () => delphiLayout({ WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS, TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF, TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS }), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -13912,7 +13935,7 @@ const dryHome = (x: number, y: number) => Math.max(Math.abs(x), Math.min(Math.ab
  */
 function landAt(x: number, y: number) {
   const dl = G.data.anchors.delphi?.split(",").map(Number);
-  if (dl && x >= dl[0] - 2 && x <= dl[0] + 3 && y >= dl[1] - 2 && y <= dl[1] + 3) return homeRing(x, y, screenSeed(x, y) % 3 === 0 ? 12 : 9); // Parnassus
+  if (dl && x >= dl[0] - 2 && x <= dl[0] + DELPHI_SIZE + 1 && y >= dl[1] - 2 && y <= dl[1] + DELPHI_SIZE + 1) return homeRing(x, y, screenSeed(x, y) % 3 === 0 ? 12 : 9); // Parnassus
   const sp = G.seaPlan;
   if (sp.crete && onCrete(sp, x, y)) { // Crete: fields, olives and valleys, with Ida's mountains along its spine
     const { d, u } = creteD(sp.crete, x, y), k = screenSeed(x, y) % 100;
@@ -14597,7 +14620,7 @@ class WildScene extends PlayScene {
       const d = si.kind === "delphi";
       rec = { kind: si.kind, name: d ? "Delphi" : "Knossos", god: d ? "Apollo" : "Poseidon",
         line: d ? "Delphi, the navel of the world, where Apollo killed the serpent Python and his priestess speaks his oracles." : "Knossos, Minos' palace, where Daedalus built the Labyrinth to hold the bull-headed son of the queen.",
-        x0: si.x0, y0: si.y0, w: 2, h: 2, seed: si.seed, found: G.dayNumber, terrain: d ? 12 : 3, looted: [], marks: {}, ...(d ? {} : { minotaur: "alive" as const }) };
+        x0: si.x0, y0: si.y0, w: si.w, h: si.h, seed: si.seed, found: G.dayNumber, terrain: d ? 12 : 3, looted: [], marks: {}, ...(d ? {} : { minotaur: "alive" as const }) };
     } else if (si.kind === "fortress") {
       const promised = G.data.siteNames?.[si.id], others = new Set(Object.entries(G.data.siteNames ?? {}).filter(([id]) => id !== si.id).map(([, n]) => n));
       const c = CITADELS.find((q) => q.name === promised) ?? CITADELS.find((q) => !used.has(q.name) && !others.has(q.name));
@@ -14890,18 +14913,19 @@ class WildScene extends PlayScene {
     const a = G.data.anchors;
     if (a.delphi && a.knossos) return;
     const taken = new Set([a.spring, a.satyrs, a.cave, a.tirShrine, a.tirGrave, `${G.data.wx},${G.data.wy}`].filter(Boolean) as string[]);
+    const n = DELPHI_SIZE, sq = (x0: number, y0: number) => { const o: [number, number][] = []; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) o.push([x, y]); return o; };
     const ok = (x0: number, y0: number, other?: string) => {
-      if (x0 <= 0 && x0 + 1 >= 0) return false; // clear of the village road's column
+      if (x0 <= 0 && x0 + n - 1 >= 0) return false; // clear of the village road's column
       if (other) { const [ox, oy] = other.split(",").map(Number); if (Math.abs(ox - x0) < 5 && Math.abs(oy - y0) < 5) return false; }
-      for (let y = y0 - 1; y <= y0 + 2; y++) for (let x = x0 - 1; x <= x0 + 2; x++) {
+      for (let y = y0 - 1; y <= y0 + n; y++) for (let x = x0 - 1; x <= x0 + n; x++) {
         const k = `${x},${y}`;
         if (G.data.screens[k] || taken.has(k) || fortressAt(G.data.seed, x, y) || (x === 0 && (y === 0 || y === 1))) return false;
       }
-      if ([[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].some(([x, y]) => seaField(G.seaPlan, x, y) > -1.5 || onCrete(G.seaPlan, x, y))) return false; // Delphi: inland, in the mountains
-      return spaced(x0, y0, 2, 2, "delphi");
+      if (sq(x0, y0).some(([x, y]) => seaField(G.seaPlan, x, y) > -1.5 || onCrete(G.seaPlan, x, y))) return false; // Delphi: inland, in the mountains
+      return spaced(x0, y0, n, n, "delphi");
     };
     // Far out, so they take finding: no part of Delphi nearer than 10 screens to the homestead, nor of Knossos than 16.
-    const far = (x0: number, y0: number, min: number) => Math.min(...[[x0, y0], [x0 + 1, y0], [x0, y0 + 1], [x0 + 1, y0 + 1]].map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) >= min;
+    const far = (x0: number, y0: number, min: number) => Math.min(...sq(x0, y0).map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) >= min;
     a.delphi ??= pickUniqueSpot(G.data.seed, 1, DELPHI_FAR, DELPHI_FAR + 4, (x, y) => far(x, y, DELPHI_FAR) && ok(x, y, a.crete)) ?? undefined;
     // Knossos stands on Crete, a long island out on the sea (seaplan.ts): two screens by two in its dry middle. A world
     // that found the old Crete (an isle site) keeps it as it was; any other Knossos not yet found moves out onto the island.
@@ -14924,7 +14948,8 @@ class WildScene extends PlayScene {
   }
   stampSanctuary(objs: number[][], ground: number[][]) {
     const s = this.site!, si = this.siteInfo!, wx = G.data.wx, wy = G.data.wy;
-    const tiles = { WALL: s.kind === "knossos" ? T.WALL : T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS };
+    const tiles = { WALL: s.kind === "knossos" ? T.WALL : T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
+      TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF, TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS };
     const L = s.kind === "delphi" ? delphiLayout(tiles) : knossosLayoutGrand(tiles);
     this.sanct = L;
     const ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH, within = this.siteSides(wx, wy);
@@ -14951,12 +14976,43 @@ class WildScene extends PlayScene {
     };
     const pure = () => s.marks!.pure === G.dayNumber;
     s.marks ??= {}; s.looted ??= [];
-    if (s.kind === "delphi" && L.at.tripod) {
-      if (here(L.at.tripod)) { prop("tripod", L.at.tripod, true, 8); figure(L.at.pythia, "pythia", true, "#f0ece0", "#e8e0c8"); this.targets.push({ x: at(L.at.tripod)[0], y: at(L.at.tripod)[1] + 10, label: "Consult the Pythia", act: () => sc.oracle() }); }
-      if (here(L.at.altar)) { prop("altar", L.at.altar); this.targets.push({ x: at(L.at.altar)[0], y: at(L.at.altar)[1] + 4, label: "Make an offering at Apollo's altar", act: () => ui(sc).priestTalk("Apollo", "", "the great altar at Delphi", true, 8) }); }
-      if (here(L.at.omphalos)) { prop("omphalos", L.at.omphalos); this.targets.push({ x: at(L.at.omphalos)[0], y: at(L.at.omphalos)[1] + 4, get label() { return s.marks!.omphalos ? "The omphalos" : "Lay your hand on the omphalos"; }, act: () => sc.omphalos() }); }
-      if (here(L.at.spring)) this.targets.push({ x: at(L.at.spring)[0], y: at(L.at.spring)[1], get label() { return pure() ? "" : "Wash in the Castalian spring"; }, act: () => { s.marks!.pure = G.dayNumber; sc.gesture("act"); G.say("You wash your hands and face and hair in the Castalian spring. The water is so cold it burns. You are clean to ask the god."); } });
-      for (const [name, p] of L.treasuries) if (here(p)) this.targets.push({ x: at(p)[0], y: at(p)[1], label: `Look into ${name}`, act: () => sc.treasuryOf(name) });
+    if (s.kind === "delphi") {
+      // (Dec 29) The pictures and the people of this screen of Delphi, then what you can do here.
+      let templeDepth = 0;
+      for (const d of L.deco ?? []) {
+        if (!here(d.p)) continue;
+        const [x, y] = at(d.p), bx = x + (d.dx ?? 0), by = y + (d.dy ?? 0);
+        const img = this.add.image(bx, by, d.key, d.anim ? 0 : undefined).setOrigin(0.5, 1).setDepth(d.depth ?? footDepth(by)).setFlipX(!!d.flip);
+        if (d.key === "dl_temple") templeDepth = img.depth;
+        if ((d.key === "tripod" || d.key === "dl_fire") && templeDepth && d.key === "tripod") img.setDepth(templeDepth + 1); // (the Pythia's tripod stands in the temple's porch)
+        if (d.block) this.solidAt(bx, by - d.block[1] / 2, d.block[0], d.block[1]);
+        if (d.anim) { let f = 0; const n = d.anim.frames; this.time.addEvent({ delay: d.anim.ms, loop: true, callback: () => { f = (f + 1) % n; if (img.active) img.setFrame(f); } }); }
+        if (d.key === "dl_altar") this.delphiSmoke(bx, by - 48, by + 300, 300);
+        if (d.key === "dl_temple") this.delphiSmoke(bx + 37, by - 134, by + 300, 520);
+        if (d.key === "dl_gaia") this.delphiSmoke(bx - 6, by - 14, by + 40, 900, "dl_vapor");
+      }
+      for (const f of L.figs ?? []) {
+        if (!here(f.p)) continue;
+        const look = { tunic: f.tunic, hair: f.old ? "#d0ccc4" : "#2a1a12", skin: f.female ? "#d8a47a" : "#b07850" }, ex = { veil: f.veil, long: f.female }, key = folkTexKey(f.id, look, ex);
+        if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
+        const [x, y] = at(f.p), fig = this.add.sprite(x, y + (f.dy ?? 0), key, 0).setDepth(f.id === "pythia" && templeDepth ? templeDepth + 2 : f.id === "sibyl" ? y + 60 : y + 8);
+        if (f.id !== "pythia" && f.id !== "sibyl") this.solidAt(x, y + 4, 10, 6);
+        void fig;
+      }
+      if (G.data.wy === si.y0) this.delphiEagles(); // (over the Shining Rocks)
+      const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0) => { if (!p || !here(p)) return; const [x, y] = at(p); this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act }); };
+      T2(L.at.temple, "Consult the Pythia", () => sc.oracle(), 4);
+      T2(L.at.altar, "Make an offering at Apollo's altar", () => ui(sc).priestTalk("Apollo", "", "the great altar at Delphi", true, 8), 14);
+      T2(L.at.omphalos, () => s.marks!.omphalos ? "The omphalos" : "Lay your hand on the omphalos", () => sc.omphalos(), 12);
+      T2(L.at.spring, () => pure() ? "" : "Wash in the Castalian spring", () => { s.marks!.pure = G.dayNumber; sc.gesture("act"); G.say("You go down the cut steps into the basin and wash your hands and face and hair where the water comes out of the mountain. It is so cold it burns. You are clean to ask the god."); });
+      T2(L.at.sibyl, "Listen to the Sibyl", () => sc.delphiSibyl());
+      T2(L.at.gaia, "Kneel at Gaia's cleft", () => sc.delphiGaia());
+      T2(L.at.kronos, "The stone Kronos swallowed", () => sc.delphiKronos(), 12);
+      T2(L.at.laurel, "Apollo's laurel", () => sc.delphiLaurel());
+      T2(L.at.kassotis, "Drink from the Kassotis spring", () => sc.delphiKassotis());
+      T2(L.at.halos, "The threshing floor", () => sc.delphiHalos());
+      T2(L.at.python, "Look into Python's hollow", () => sc.delphiPython());
+      for (const [name, p] of L.treasuries) T2(p, `Look into ${name}`, () => sc.treasuryOf(name));
       return;
     }
     // Knossos
@@ -15031,6 +15087,74 @@ class WildScene extends PlayScene {
     const [hi, lo] = [gods[0], gods[gods.length - 1]];
     return `"${hi[0]} holds a hand over you; ${lo[0]} ${lo[1] < 0 ? "remembers a slight" : "has not yet noticed you"}. Honor the one who is cold to you, before you need them."`;
   }
+  /** (Dec 29) Smoke going up, a puff at a time: from the altar, the temple's smoke-hole, Gaia's cleft. */
+  delphiSmoke(x: number, y: number, depth: number, every: number, key = "dl_smoke") {
+    this.time.addEvent({ delay: every, loop: true, callback: () => {
+      const p = this.add.image(x + Math.round((Math.random() - 0.5) * 8), y, key).setDepth(depth).setAlpha(key === "dl_vapor" ? 0.5 : 0.85);
+      this.tweens.add({ targets: p, y: y - 50 - Math.random() * 30, x: p.x + 10 + Math.random() * 14, alpha: 0, duration: 3200 + Math.random() * 1200, onComplete: () => p.destroy() });
+    } });
+  }
+  /** Two eagles wheeling high over the Shining Rocks, as Zeus' two met over the omphalos. */
+  delphiEagles() {
+    const birds = [0, 1].map((i) => ({ s: this.add.sprite(0, 0, "dl_eagle", 0).setDepth(99980), cx: 160 + i * 300, cy: 60 + i * 12, rx: 110 - i * 20, ry: 36, t: i * 2.4, v: 0.25 + i * 0.07 }));
+    let k = 0;
+    this.time.addEvent({ delay: 50, loop: true, callback: () => { k++; for (const b of birds) { b.t += b.v * 0.05; b.s.setPosition(Math.round(b.cx + Math.cos(b.t) * b.rx), Math.round(b.cy + Math.sin(b.t) * b.ry)).setFlipX(Math.sin(b.t) > 0); if (k % 6 === 0) b.s.setFrame(Math.random() < 0.3 ? 1 : 0); } } });
+  }
+  /** Herophile, the Sibyl, on her rock: she sings what will be, once a day, and no one asks her anything. */
+  delphiSibyl() {
+    const s = this.site!, u = ui(this);
+    if (s.marks!.sibyl === G.dayNumber) { u.showTalk("Herophile", "Delphi · the Sibyl's rock", "The old woman rocks on her stone with her eyes shut, humming. She has sung today. Whatever comes next, it will come tomorrow.", []); return; }
+    s.marks!.sibyl = G.dayNumber; G.practice("divination", 1);
+    const line = SIBYL_LINES[(G.dayNumber * 7 + G.data.seed) % SIBYL_LINES.length];
+    u.showTalk("Herophile", "Delphi · the Sibyl's rock", `She was here before the god's priestess, they say, and she was born of a nymph on Ida. She doesn't look at you. She sings, in a thin cracked voice that carries over the whole terrace:\n\n${line}`, []);
+  }
+  /** Gaia's cleft: Earth spoke here before Apollo came. Kneel and listen (Gnosis), once a day. */
+  delphiGaia() {
+    const s = this.site!, u = ui(this);
+    if (s.marks!.gaia === G.dayNumber) { u.showTalk("Gaia's cleft", "Delphi · the oldest oracle", "Only the warm breath of the earth, and the stone snake coiled by the crack. Earth has said what she will say today.", []); return; }
+    s.marks!.gaia = G.dayNumber; this.gesture("act");
+    const need = (G.data.aretai.Gnosis ?? 3) + 1 + G.ex("divination"), roll = d12(); G.practice("divination", 1);
+    const w = G.data.nextWeather, sky = w ? ({ clear: "a clear sky", rain: "rain", cloudy: "grey cloud", wind: "wind", mist: "mist", storm: "a storm" } as Record<string, string>)[w] ?? "weather" : "weather like today's";
+    const head = "Before Apollo, this was Earth's place: Gaia spoke here first, then Themis, then Phoebe, who gave it to the boy-god for his birthday. The crack still breathes.";
+    if (roll <= need) u.showTalk("Gaia's cleft", "Delphi · the oldest oracle", `${head} You kneel and put your ear near it, and in the warm breath there is something like a voice, deep and slow and not unkind, that tells you tomorrow will bring ${sky}. (Gnosis d12 ${roll}, needed 1–${need})`, []);
+    else { G.addFatigue(5); u.showTalk("Gaia's cleft", "Delphi · the oldest oracle", `${head} You kneel and breathe it, and the world tilts, and you have to sit back on your heels till it stops. Nothing that you could call words. (Energy −5) (Gnosis d12 ${roll}, needed 1–${need})`, []); }
+  }
+  /** The stone Rhea swaddled and Kronos swallowed in his son's place, that Zeus set up here: anointed with oil every day. */
+  delphiKronos() {
+    const s = this.site!, u = ui(this), month = `${G.data.year}-${G.data.month}`;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (G.count("OliveOil") && s.marks!.kronosM !== month) opts.push({ label: "Pour olive oil over it", fn: () => {
+      G.removeItem("OliveOil", 1); s.marks!.kronosM = month; this.gesture("act"); const v = G.addFavor("Zeus", 1, 8);
+      u.showTalk("The stone of Kronos", "Delphi · before the temple", `You pour the oil over it, slowly, and press a tuft of the white wool into the wet. A small thing; the priests do it every day. But the stone is the reason Zeus lived to be king. (Zeus ${v >= 0 ? "+" : ""}${v})`, []);
+    } });
+    u.showTalk("The stone of Kronos", "Delphi · before the temple", `A rough dark stone no bigger than a newborn, shining with oil, hung with tufts of unspun wool. Rhea wrapped it in swaddling and gave it to Kronos, and he swallowed it thinking it was his son. When Zeus made him spew it up, he set it here, at the middle of the world.${G.count("OliveOil") ? "" : " (The priests anoint it with olive oil every day; anyone may.)"}`, opts);
+  }
+  /** Apollo's own laurel: the priests give a sprig to the clean. */
+  delphiLaurel() {
+    const s = this.site!, u = ui(this), pure = s.marks!.pure === G.dayNumber, opts: { label: string; fn: () => void }[] = [];
+    const told = "The god's laurel, older than the temple: Daphne's tree. Its trunk is twisted like a rope and its branches are hung with fillets of white and red wool and little gilded tablets that the grateful have tied there. The Pythia chews its leaves before she speaks.";
+    if (s.marks!.laurelD !== G.dayNumber) opts.push({ label: "Ask the priest for a sprig", fn: () => {
+      if (!pure) { u.showTalk("Apollo's laurel", "Delphi · under the Shining Rocks", `The priest under the tree shakes his head. "Not from those hands. Go down and wash in Castalia first."`, []); return; }
+      s.marks!.laurelD = G.dayNumber; u.showTalk("Apollo's laurel", "Delphi · under the Shining Rocks", `He looks you over, sees the spring's cold still on you, and cuts you a sprig with a little bronze knife. "Wear it, or burn it to him. Don't chew it: you're not her." ${give("Laurel", 1)}.`, []);
+    } });
+    u.showTalk("Apollo's laurel", "Delphi · under the Shining Rocks", told, opts);
+  }
+  delphiKassotis() {
+    const s = this.site!;
+    if (s.marks!.kassotis === G.dayNumber) { G.say("The Kassotis runs on, cold and quiet, under the stone and away beneath the temple."); return; }
+    s.marks!.kassotis = G.dayNumber; this.gesture("act"); G.essence.Water = G.essenceMax.Water;
+    G.say("You kneel at the little basin of the Kassotis and drink. It runs underground from here, they say, beneath the temple to where the Pythia sits, and she drinks it before she speaks. (Water restored)");
+  }
+  delphiHalos() {
+    const s = this.site!;
+    if (!s.marks!.halos) { s.marks!.halos = G.dayNumber; G.moved(0.5, "the threshing floor where the god's first deed is played", false, "halos"); }
+    ui(this).showTalk("The threshing floor", "Delphi · the halos", "A round floor of beaten earth ringed with stones, and at its edge a hut of laurel boughs. Every eighth year a boy with both his parents living leads the girls up here with torches, and they set the hut alight and overturn the table in it, as Apollo burned the serpent's lair; then the boy goes all the way to Tempe to be cleansed, as the god did, and comes back with laurel. Today the floor is swept and empty, waiting.", []);
+  }
+  delphiPython() {
+    const s = this.site!;
+    if (!s.marks!.python) { s.marks!.python = G.dayNumber; G.moved(0.5, "Python's bones in the hollow", false, "python"); }
+    ui(this).showTalk("Python's hollow", "Delphi · below the sanctuary", "Here the she-serpent lay, coiled round the spring, Earth's guardian of the place, till a boy-god four days old came over the mountain with a bow. He shot her a hundred times and left her where she fell to rot in the sun: pythein, to rot, and so the place is Pytho. Nobody has moved the bones. Nobody would. They curve away into the dark of the hollow like the ribs of a ship, and the grass will not grow on them.", []);
+  }
   omphalos() {
     const s = this.site!; this.gesture("look");
     if (s.marks!.omphalos) { G.say("The omphalos: the stone Zeus' two eagles met above, flying from the ends of the earth."); return; }
@@ -15051,7 +15175,7 @@ class WildScene extends PlayScene {
       s.looted!.push(key); G.data.silver += 30; const v = G.addFavor("Apollo", -4); G.earn("Hubris", 2, "you robbed the god at Delphi", "Apollo");
       u.closeTalk(); G.say(`A silver bowl, a bronze statuette: 30 silver's worth, gone into your pack. The laurels hiss though there is no wind. (Apollo ${v}; +2 Hubris)`);
     } });
-    u.showTalk(name[4].toUpperCase() + name.slice(5), "Delphi · the Sacred Way", said ?? `A little marble house built to hold one city's thanks to the god: bowls and tripods of bronze and silver, statuettes, shields taken in battle, a gold crown on a peg. ${find ? "" : "(Hold a fine find to dedicate it here.)"}`, opts);
+    u.showTalk(name[4].toUpperCase() + name.slice(5), "Delphi · the cities' gifts to the god", said ?? `A little house of fitted stone that a city built to hold its gifts to the god: bronze tripods and cauldrons, boar's-tusk helmets and shields taken in war, gold cups, a king's sceptre on a peg, a heap of iron spits. ${find ? "" : "(Hold a fine find to dedicate it here.)"}`, opts);
   }
   ariadne(said?: string) {
     const s = this.site!, u = ui(this), opts: { label: string; fn: () => void }[] = [];
@@ -15081,10 +15205,11 @@ class WildScene extends PlayScene {
     const s = this.site!, part = partOf(s, G.data.wx, G.data.wy), wx = G.data.wx, wy = G.data.wy;
     const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
     if (s.kind === "delphi" || s.kind === "knossos") {
+      const dp = s.kind === "delphi" ? DELPHI_PARTS[wy - s.y0]?.[wx - s.x0] : undefined;
       if (found) G.say(s.kind === "delphi"
-        ? `A wall of fitted grey stone climbs the mountain's shoulder; inside it, a temple, treasuries, laurels, smoke from an altar. ${s.line} (Wash at the Castalian spring before you ask the god anything. Your journal, J, marks the place.)`
+        ? `Above you the mountain stands up in two great walls of rock, the Shining Rocks, pale gold in the sun, and eagles turn in front of them. Under them, on the mountain's shoulder, terraces climb behind a Cyclopean wall: a stone house of the god with red columns, smoke going up from a great altar, laurels, bronze tripods flashing all up the Sacred Way. You have come to the middle of the world. ${s.line} (Wash at the Castalian spring, under the cleft in the rocks, before you ask the god anything. Your journal, J, marks the place.)${dp ? ` You are at ${dp}.` : ""}`
         : `A palace with no walls, its roofs crowned with stone horns, its columns painted red: so many rooms it looks like a town. ${s.line} (Your journal, J, marks the place.)`);
-      else G.say(`${s.name}.`);
+      else G.say(dp ? `Delphi: ${dp}.` : `${s.name}.`);
       return;
     }
     if (s.kind === "fortress") {
