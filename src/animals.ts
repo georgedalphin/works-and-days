@@ -142,11 +142,16 @@ export const SPECIES: Record<Species, SpeciesDef> = {
  * Hunting folk (hunters, soldiers) fend a beast off; anyone else runs, or is dragged down.
  */
 export const PREY: Partial<Record<Species, { beasts: Species[]; people?: "day" | "night" | "any" }>> = {
-  wolf: { beasts: ["deer", "hare", "ibex", "ram", "bustard"], people: "night" },
-  jackal: { beasts: ["hare", "bustard"] },
-  fox: { beasts: ["hare", "bustard"] },
-  lion: { beasts: ["deer", "boar", "ibex", "ram", "horse"], people: "any" },
-  bear: { beasts: ["deer", "boar", "ram"] },
+  // (Dec 29, George: animals should sometimes hunt each other) more of the wild's small dramas
+  wolf: { beasts: ["deer", "hare", "ibex", "ram", "sheep", "bustard"], people: "night" },
+  jackal: { beasts: ["hare", "bustard", "duck", "pigeon"] },
+  fox: { beasts: ["hare", "bustard", "duck", "pigeon", "bird", "frog"] },
+  lion: { beasts: ["deer", "boar", "ibex", "ram", "sheep", "horse", "bull"], people: "any" },
+  bear: { beasts: ["deer", "boar", "ram", "sheep"] },
+  eagle: { beasts: ["hare", "tortoise", "grasssnake", "pigeon", "duck"] },
+  heron: { beasts: ["frog"] },
+  snake: { beasts: ["frog"] },
+  owl: { beasts: ["hare", "bird"] },
   centaur: { beasts: ["deer"], people: "any" },
   sphinx: { beasts: ["ibex", "deer"], people: "any" },
   empousa: { beasts: [], people: "any" },

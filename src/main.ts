@@ -1511,6 +1511,8 @@ const DELPHI_PARTS = [
 /** (Dec 29, George) People, not beasts: a death among them, seen, moves you a quarter of the way to a Pathos. */
 const HUMAN_KINDS = new Set(["brigand", "hoplite"]);
 const HUMAN_DEATH_PATHOS = 0.25;
+/** (Dec 29) Seconds a mauled traveller can lie untended before the wounds decide it (half die of them). */
+const MAUL_BLEED = 75;
 const SIBYL_LINES = [
   "\"A swan comes down to a queen by the Eurotas, and out of the egg comes a girl. For that girl the ships will outnumber the waves, and Asia and Europe will both weep.\"",
   "\"The Trojan queen dreams she has given birth to a torch. Let her dream it. The torch will burn her city.\"",
@@ -13987,6 +13989,8 @@ interface WayGroup {
   afraid?: boolean; fearT?: number; sheepFlock?: boolean;
   /** One of them dragged down by a beast and left lying hurt. */
   mauled?: Wayfarer;
+  /** (Dec 29) How long the mauled one has lain untended; and the dead, where they fell. */
+  mauledT?: number; dead?: Wayfarer[];
   /** The seed their names and looks came from (so a screen you dash back to has the same people on it). */
   seed?: number;
 }
@@ -20410,8 +20414,11 @@ class WildScene extends PlayScene {
       // You come at it: it leaves him and turns on you.
       if (near(a.sprite, 64) && (!h.angry || h.t > 2)) { this.hunts.delete(a); a.rolled = true; a.charge(6); this.rescued(a, w, g, h.angry); return; }
       if (h.t > h.dur) {
+        // (Dec 29, George) No one came: sometimes it has killed him.
+        const killer = ["lion", "bear", "centaur", "sphinx", "empousa", "skeleton", "stymphalian", "melankyos", "strix"].includes(a.kind) ? 0.35 : a.kind === "wolf" ? 0.2 : 0.12;
+        if ((globalThis as { MAUL_DEATH?: boolean }).MAUL_DEATH ?? Math.random() < killer) { end(240); a.state = "walk"; a.tx = a.sprite.x - dx * 4; a.ty = a.sprite.y - dy * 4; a.timer = 4; this.wayDeath(g, w, `the ${beast(a.kind)}`); return; }
         // No one came. It leaves him lying there, hurt, and slinks off.
-        g.mauled = w; w.say("...help...");
+        g.mauled = w; g.mauledT = 0; w.say("...help...");
         if (near(w.sprite, 320)) G.say(`The ${beast(a.kind)} leaves ${w.folk.name} lying hurt in the grass, and slinks away. (Go to ${w.folk.female ? "her" : "him"}: food, or cloth to bind the wound.)`);
         end(240); a.state = "walk"; a.tx = a.sprite.x - dx * 4; a.ty = a.sprite.y - dy * 4; a.timer = 4;
       }
@@ -20747,6 +20754,12 @@ class WildScene extends PlayScene {
     // Talking: they stand and face you while you talk.
     if (g.talking) { if (ui(this).talkPanel) { if (d.id !== "runner") for (const w of g.people) { w.hold = Math.max(w.hold, 0.5); if (!w.lying) w.face(px, py); } } else g.talking = false; }
     // Someone of theirs lies hurt, mauled by a beast: they stay, until you help.
+    // (Dec 29) Left too long untended, the mauled may die of it, or get up alone.
+    if (g.mauled && g.mauled.lying && g.people.includes(g.mauled) && (g.mauledT = (g.mauledT ?? 0) + dt) > MAUL_BLEED) {
+      const w = g.mauled; g.mauledT = 0;
+      if ((globalThis as { MAUL_DEATH?: boolean }).MAUL_DEATH ?? Math.random() < 0.5) { this.wayDeath(g, w, "the wounds"); return; }
+      g.mauled = undefined; w.lying = false; w.hold = 2; w.say(pick(["I'll live. No thanks to anyone.", "Help me up... no. I'll do it.", "It's only a leg. I've another."]));
+    }
     if (g.mauled) { if (!g.mauled.lying || !g.people.includes(g.mauled)) g.mauled = undefined; else { for (const w of g.people) if (!w.lying && w.hold <= 0 && !w.walking && Math.hypot(w.sprite.x - g.mauled.sprite.x, w.sprite.y - g.mauled.sprite.y) > 18) w.walk([[g.mauled.sprite.x + 12, g.mauled.sprite.y + 2]]); else if (!w.lying && !w.walking) { w.face(g.mauled.sprite.x, g.mauled.sprite.y); w.work = "kneel"; } return; } }
     // Coming up to them, they look round and greet you.
     if (!g.nearSaid && far(lead.sprite) < 44) {
@@ -21632,6 +21645,27 @@ class WildScene extends PlayScene {
   }
 
   /** Someone lying hurt: food, or cloth to bind the wound, and they'll get up and go on. */
+  /**
+   * (Dec 29, George: the mauled should be able to die) Someone of the road is dead: where they fell, greyed, still. Those
+   * with them kneel by them and keen, then go on. Seen, it moves you; you can close their eyes for them (Hades).
+   */
+  wayDeath(g: WayGroup, w: Wayfarer, by: string) {
+    g.mauled = undefined; g.mauledT = 0; w.lying = true; w.walk([]); w.hold = 1e9; w.say("");
+    g.people = g.people.filter((p) => p !== w); (g.dead ??= []).push(w);
+    w.sprite.setTint(0x9a9a9a);
+    const seen = Math.hypot(w.sprite.x - this.player.x, w.sprite.y - this.player.y) < 340, name = w.folk.name, him = w.folk.female ? "her" : "him";
+    for (const p of g.people) { p.hold = 12; p.walk([[w.sprite.x + (Math.random() < 0.5 ? -12 : 12), w.sprite.y + 2]]); this.time.delayedCall(1500 + Math.random() * 2500, () => p.sprite.active && p.say(pick(["No... no...", `${name}!`, "Gods, gods.", "Wake up. Wake up.", "Ai, ai."]))); }
+    if (g.people.length) g.life = Math.min(g.life, 40); // (they'll go on, after a while, and leave the body to you and the road)
+    if (seen) {
+      G.say(`${name} is dead: ${by} ${by === "the wounds" ? "were too much" : "was too much for " + him}.${g.people.length ? ` ${g.people.length === 1 ? "The one with " + him + " kneels" : "Those with " + him + " kneel"} by the body and keen.` : ""}`);
+      G.moved(HUMAN_DEATH_PATHOS, `${name} dying on the road`, false, undefined, true);
+    }
+    let closed = false;
+    this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y + 4; }, get label() { return closed || !w.sprite.active ? "" : `Close ${poss(name)} eyes`; }, act: () => {
+      closed = true; this.gesture("act"); const v = G.addFavor("Hades", 1, 4);
+      G.say(`You kneel and close ${poss(name)} eyes, and put a coin under ${w.folk.female ? "her" : "his"} tongue for the ferryman, if you have one to spare, and say the words. (Hades ${v >= 0 ? "+" : ""}${v})`);
+    } });
+  }
   helpHurt(g: WayGroup, w: Wayfarer, opts: { label: string; fn: () => void }[], again: (s: string) => void, god: string) {
     if (g.done.helped !== undefined || !w.lying) return;
     const held = G.selectedItem?.id ?? "", food = isFoodGift(held), cloth = G.count("Cloth") > 0 ? "Cloth" : G.count("Fiber") >= 2 ? "Fiber" : "";
