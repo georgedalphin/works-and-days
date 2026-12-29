@@ -63,7 +63,7 @@ import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANC
 import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
-import { hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, type Resident } from "./hamlet";
+import { hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -2730,6 +2730,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "FeedTrough") o.t = { ...o.t, get label() { return `Fill the feed trough with fodder (${G.data.manger}/${G.mangerMax})`; }, act: () => sc.fillFodder() };
     else if (p.id === "WaterTrough") o.t = { ...o.t, get label() { return `Fill the water trough from your jar (${G.data.trough}/${G.troughMax})`; }, act: () => sc.fillWater() };
     else if (p.id === "HorseBarn") o.t = { ...o.t, y: by - 6, label: "The horse barn", act: () => sc.barnMenu() };
+    else if (p.id === "Altar") o.t = { ...o.t, label: "The altar", act: () => (sc as unknown as FarmScene).altarMenu?.() };
     else if (p.id === "Hut") { // (Dec 28) a household's hut: the walls block you, the door is in front
       o.body?.destroy();
       const z = this.add.zone(cx, by - 12, f.w * TILE - 4, 22); this.physics.add.existing(z, true); this.physics.add.collider(this.player, z); o.body = z;
@@ -3240,6 +3241,7 @@ abstract class PlayScene extends Phaser.Scene {
     }
     if (G.selectedItem?.id === "axe" || G.selectedItem?.id === "mattock") {
       const [tx, ty] = this.facingTile(), o = this.placedAt(tx, ty);
+      if (o?.p.id === "Hut") { (this as unknown as FarmScene).strikeHut?.(o); return; } // (Dec 28: five blows of the mattock, like a tree)
       if (o) { SOUND.sfx("chop"); this.pickUp(o); return; }
     }
     const tool = G.selectedItem?.id; if (tool === "axe" || tool === "mattock" || tool === "hoe" || tool === "sickle") SOUND.sfx("chop");
@@ -12025,6 +12027,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.setupTiresias(solids);
     this.threadFarm();
     this.seekerTick();
+    this.suppliantTick();
     this.cameras.main.fadeIn(250);
   }
 
@@ -12040,7 +12043,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       const [cx, by] = footAnchor("Hut", p.x, p.y), rr = rng(hashStr(r.id));
       const slots: [number, number][] = [[cx - 42, by - 2], [cx + 42, by - 2], [cx - 22, by + 14], [cx + 24, by + 14], [cx - 42, by - 20], [cx + 42, by - 20]];
       for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-      const c = Math.round(r.content), trade = { laborer: "hd_tools", shepherd: "hd_fleece", potter: "hd_amph" }[r.kind];
+      const c = Math.round(r.content), trade = ({ laborer: "hd_tools", shepherd: "hd_fleece", potter: "hd_amph", weaver: "hd_yarn", smith: "hd_anvil", priestess: "hd_censer" } as Record<string, string>)[r.kind];
       const list = c <= 2 ? ["hd_broken"] : [trade, ...(c >= 5 ? ["hd_pot"] : []), ...(c >= 7 ? ["hd_bench"] : []), ...(c >= 8 ? ["hd_vine"] : []), ...(c >= 9 ? ["hd_bed", "hd_pot"] : [])];
       list.forEach((k, i) => { const [x, y] = slots[i]; this.hamImgs.push(this.add.image(Math.round(x), Math.round(y), k).setOrigin(0.5, 1).setDepth(footDepth(y))); });
     }
@@ -12065,8 +12068,93 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       if (!day) {
         if (e.w.doing !== "home") { e.w.goTo(dx, dy); e.w.doing = "home"; }
         else if (Math.hypot(e.w.sprite.x - dx, e.w.sprite.y - dy) < 6 || e.w.wait <= 0) drop(); // (in at the door for the night)
-      } else if (e.w.doing === "idle" && e.w.wait <= 0) e.w.goTo(Phaser.Math.Clamp(dx + (Math.random() - 0.5) * 100, 3 * TILE, (MW - 3) * TILE), Phaser.Math.Clamp(dy + 6 + Math.random() * 40, 3 * TILE, (MH - 3) * TILE));
+      } else if (e.w.doing === "idle" && e.w.wait <= 0) {
+        // (Dec 28) Simple days: at their work from the first hour till late afternoon, about the hut before and after.
+        const at = G.data.clock >= 1 && G.data.clock < G.daylight - 1.5 ? this.workSpot(e.r) : null;
+        if (at) e.w.goTo(Phaser.Math.Clamp(at[0] + (Math.random() - 0.5) * 40, 3 * TILE, (MW - 3) * TILE), Phaser.Math.Clamp(at[1] + (Math.random() - 0.5) * 24, 3 * TILE, (MH - 3) * TILE));
+        else e.w.goTo(Phaser.Math.Clamp(dx + (Math.random() - 0.5) * 100, 3 * TILE, (MW - 3) * TILE), Phaser.Math.Clamp(dy + 6 + Math.random() * 40, 3 * TILE, (MH - 3) * TILE));
+      }
     }
+  }
+  /** Where each kind works by day (pixels), or null to stay about the hut. */
+  workSpot(r: Resident): [number, number] | null {
+    const placed = (...ids: string[]) => { const p = G.data.placed.find((q) => q.where === "farm" && ids.includes(q.id)); if (!p) return null; const [x, y] = footAnchor(p.id, p.x, p.y); return [x, y + 10] as [number, number]; };
+    if (r.kind === "laborer") { const ks = Object.keys(G.data.crops); if (!ks.length) return null; const [x, y] = ks[hashStr(r.id + G.dayNumber) % ks.length].split(",").map(Number); return [x * TILE + 8, y * TILE + 10]; }
+    if (r.kind === "shepherd") return [((PEN.x0 + PEN.x1) / 2) * TILE, (PEN.y1 + 1.6) * TILE];
+    if (r.kind === "potter") return placed("Kiln");
+    if (r.kind === "weaver") return placed("Loom");
+    if (r.kind === "smith") return placed("Forge", "HolyForge");
+    return placed("Altar");
+  }
+  /** (Dec 28, George) Pulling a hut down: five blows of the mattock. At each, someone inside comes out to see; no one is in it when it falls. Half of what built it is left as rubble. */
+  hutHits = new Map<Placed, { n: number; out: number; kin: Walker[] }>();
+  strikeHut(o: { p: Placed; img?: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Zone; t?: Target }) {
+    if (G.selectedItem?.id !== "mattock") { G.say("An axe won't bring down daub walls. Take a mattock to it."); return; }
+    const p = o.p, r = residentOf(G, p), [dx, dy] = hutDoor(p);
+    const b = labor(EFFORT.till, 1.5, "Kratos"); if (b === null) return;
+    this.gesture("act"); SOUND.sfx("chop");
+    if (o.img) { const x0 = o.img.x; this.tweens.add({ targets: o.img, x: x0 + 1, yoyo: true, repeat: 2, duration: 40, onComplete: () => o.img?.active && o.img.setX(x0) }); }
+    const h = this.hutHits.get(p) ?? { n: 0, out: 0, kin: [] }; this.hutHits.set(p, h); h.n++;
+    let said = "";
+    if (r && h.out < 1 + r.kin) {
+      if (h.out === 0) {
+        if (!this.resWalk.some((e) => e.r === r)) { const f: Folk = { id: `res_${r.id}`, name: r.name, age: "adult", female: r.female, look: r.look, extras: r.extras }; const w = new Walker(this, f, dx, dy, [dx, dy]); w.wait = 30; const sc = this; const t: Target = { get x() { return w.sprite.x; }, get y() { return w.sprite.y + 2; }, label: `${r.name} (${RES[r.kind].title})`, act: () => sc.residentTalk(r) }; this.targets.push(t); this.resWalk.push({ r, w, t }); }
+        const e = this.resWalk.find((q) => q.r === r)!; e.w.sprite.setPosition(dx, dy); e.w.goTo(dx + 26, dy + 14); e.w.wait = 30;
+        said = ` ${r.name} comes out of the hut at a run. "What are you doing? That's our home!"`;
+      } else {
+        const kid = makeFolk(rng(hashStr(r.id) + h.out), `reskin_${r.id}_${h.out}`, h.out === r.kin && r.kin > 1 ? "elder" : "child", Math.random() < 0.5, new Set());
+        const w = new Walker(this, kid, dx, dy, [dx, dy]); w.goTo(dx - 24 - 14 * h.out, dy + 16); w.wait = 30; h.kin.push(w);
+        said = kid.age === "child" ? ` A child ducks out after ${r.name}, wide-eyed, and stands holding on to ${r.female ? "her" : "his"} tunic.` : ` An old ${kid.female ? "woman" : "man"} comes out last, leaning on the doorpost, shaking ${kid.female ? "her" : "his"} head.`;
+      }
+      h.out++;
+    } else if (r) said = ` ${r.name} and the household stand watching, saying nothing now.`;
+    if (h.n < 5) { G.say(`Your mattock bites into the daub; the wall shudders. (${h.n} of 5)${said}${b}`); return; }
+    // Down it comes.
+    this.cameras.main.shake(160, 0.004);
+    o.img?.destroy(); o.body?.destroy(); if (o.t) this.targets = this.targets.filter((t) => t !== o.t);
+    this.placedObjs = this.placedObjs.filter((x) => x !== o); G.data.placed = G.data.placed.filter((x) => x !== p); this.hutHits.delete(p);
+    this.time.delayedCall(0, () => this.placedChanged(p.id, [p.x, p.y]));
+    const rubble: [string, number][] = [["Wood", 15], ["Fiber", 8], ["Clay", 4], ["Stone", 3]];
+    rubble.forEach(([id, n], i) => this.leaveOnGround(id, n, undefined, dx - 24 + i * 16, dy - 18 + (i % 2) * 8));
+    let after = "";
+    if (r) {
+      const other = emptyHuts(G)[0];
+      if (other) { r.hut = `${other.x},${other.y}`; r.content = Math.max(0, r.content - 3); after = ` ${r.name} gathers up the household and what could be saved, and carries it across to the empty hut, not looking at you.`; }
+      else { hamletLeave(G, r, "you pulled down their hut"); after = ` ${r.name} gathers up the household and what could be saved, and goes down the road without a word.${G.slight("Zeus", "hutdown", "a household turned out of its home", 1)}`; }
+      for (const w of h.kin) { w.goTo(24 * TILE + 8, (MH - 1) * TILE); this.time.delayedCall(9000, () => w.sprite.active && w.sprite.destroy()); }
+    }
+    SOUND.sfx("find");
+    G.say(`The last blow brings it down: the roof slumps, the walls fold in, and the hut is a heap of daub, thatch and timber. Half of what built it can be picked out of the rubble.${after}`);
+    this.hamletDraw();
+  }
+  /** The altar on the farm. */
+  altarMenu() {
+    const u = ui(this), pr = hamletRec(G).res.find((r) => r.kind === "priestess");
+    u.showTalk("The altar", "bomos", pr ? `Ash and the smell of burnt barley. ${pr.name} keeps it for ${pr.god}, with an offering every third day.` : "A dressed stone altar under the open sky. No one keeps it yet: with a god at +4 favor, a priestess may come to live in an empty hut and tend it.", [{ label: "Leave it", fn: () => u.closeTalk() }]);
+  }
+  /** Someone at your door with the suppliant's bough (hamlet.ts makes the morning's). */
+  suppliantTick() {
+    const s = hamletRec(G).supp; if (!s || s.day !== G.dayNumber || s.done || !G.isDay) return;
+    const r = rng(s.seed), female = r() < 0.4, f = makeFolk(r, `supp${s.seed % 100000}`, "adult", female, new Set());
+    f.extras = { ...f.extras, pole: "staff" };
+    const key = folkTexKey(f.id, f.look, f.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras);
+    const x = DOOR_X - 30, y = (DOOR.ty + 2) * TILE + 8, spr = this.add.sprite(x, y, key, 0).setDepth(y), sc = this;
+    const t: Target = { x, y: y + 2, get label() { return spr.active ? `Talk to the suppliant (${f.name})` : ""; }, act: () => sc.suppliantTalk(s, f, spr) };
+    this.targets.push(t);
+  }
+  suppliantTalk(s: NonNullable<ReturnType<typeof hamletRec>["supp"]>, f: Folk, spr: Phaser.GameObjects.Sprite) {
+    const u = ui(this), he = f.female ? "she" : "he", him = f.female ? "her" : "him", He = he[0].toUpperCase() + he.slice(1), hut = emptyHuts(G)[0];
+    const done = (k: "taken" | "turned" | "sent", text: string) => { s.done = k; u.showTalk(f.name, "a suppliant", text, [{ label: "Leave it", fn: () => u.closeTalk() }]); this.time.delayedCall(400, () => { if (k === "taken") { spr.destroy(); this.residentTick(0); } else this.tweens.add({ targets: spr, y: (MH + 1) * TILE, duration: 9000, onComplete: () => spr.destroy() }); }); };
+    const food = G.data.slots.find((q) => q && hamletFood(q.id))?.id;
+    const opts: { label: string; fn: () => void }[] = [];
+    if (hut) opts.push({ label: `Take ${him} in: the empty hut is ${f.female ? "hers" : "his"}`, fn: () => {
+      const r = hamletSettle(G, s.kind, hut, f, "a suppliant who came to your door"); const v = G.addFavor("Zeus", 1);
+      done("taken", `${He} weeps a little, and lays the bough on your threshold. "The gods see this. I'll work for my bread: I know ${RES[r.kind].title === "laborer" ? "the fields" : `the ${RES[r.kind].title}'s trade`}."\n\n${f.name} has a home in your empty hut, and ${RES[r.kind].does}. (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`);
+      this.hamletDraw();
+    } });
+    if (food) opts.push({ label: `Feed ${him} and send ${him} on with your blessing (1 ${ITEMS[food].name.toLowerCase()})`, fn: () => { G.removeItem(food, 1); const v = G.addFavor("Zeus", 1, 5); done("sent", `${He} eats sitting on your doorstep, and goes on down the road stronger for it. (Zeus Xenios ${v >= 0 ? "+" : ""}${v})`); } });
+    opts.push({ label: `Turn ${him} away`, fn: () => done("turned", `${He} gets up slowly, takes the bough, and goes.${G.slight("Zeus", "suppliant", "a suppliant turned from your door", 1)}`) });
+    u.showTalk(f.name, "a suppliant", `${He} holds out a branch of olive wound with wool. "Stranger, by Zeus who watches over suppliants: I have no roof, and nothing. Let me stay, and I'll work."${hut ? "" : "\n\n(You have no empty hut. Build one at the workbench to take someone in.)"}`, opts);
   }
   /** A hut: whose it is, or who might come to it. */
   hutMenu(p: Placed) {
@@ -12105,8 +12193,15 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     if (r.asked === undefined || today - r.asked >= ASK_DAYS) opts.push({ label: "Ask for something", fn: () => {
       if (c < 4) { again(`"Ask us again when we've enough ourselves."`); return; }
       r.asked = today;
-      const got = r.kind === "laborer" ? `${give("Fiber", 4)}, ${give("Purslane", 2)}` : r.kind === "shepherd" ? give("Milk", 2) : give("Amphora", 1);
-      again(`"Of course." ${r.kind === "laborer" ? `${he[0].toUpperCase() + he.slice(1)} brings you a bundle cut from the field edges` : r.kind === "shepherd" ? `${he[0].toUpperCase() + he.slice(1)} pours you milk from the morning's pail` : `${he[0].toUpperCase() + he.slice(1)} hands you a jar still smelling of the kiln`}: ${got}.`);
+      const He = he[0].toUpperCase() + he.slice(1);
+      if (r.kind === "priestess") { G.addFatigue(-15); again(`"Kneel, then." ${He} burns a pinch of something sweet and says the god's name over you. You stand up lighter. (Energy +15)`); return; }
+      const [got, how] = r.kind === "laborer" ? [`${give("Fiber", 4)}, ${give("Purslane", 2)}`, `${He} brings you a bundle cut from the field edges`] : r.kind === "shepherd" ? [give("Milk", 2), `${He} pours you milk from the morning's pail`]
+        : r.kind === "weaver" ? [give("Cloth", 1), `${He} folds you a length of cloth from the loom`] : r.kind === "smith" ? [give("Arrow", 3), `${He} hands you arrows, the heads still warm from the forge`] : [give("Amphora", 1), `${He} hands you a jar still smelling of the kiln`];
+      again(`"Of course." ${how}: ${got}.`);
+    } });
+    if (r.kind === "priestess") opts.push({ label: "Ask her to keep the altar for another god", fn: () => {
+      const gods = Object.keys(G.data.favor).filter((g) => g !== r.god && TWELVE.includes(g)).sort((a, b) => G.favor(b) - G.favor(a)).slice(0, 5);
+      u.showTalk(r.name, "priestess", `"The altar is ${r.god}'s now. Whose should it be?"`, [...gods.map((g) => ({ label: `${g} (${G.favor(g) >= 0 ? "+" : ""}${G.favor(g)})`, fn: () => { r.god = g; again(`"${g}, then. I'll wash the stone and begin again."`); } })), { label: "Leave it as it is", fn: () => again(`"As you like."`) }]);
     } });
     opts.push({ label: "Your people", fn: () => this.peoplePanel(() => this.residentTalk(r)) });
     opts.push({ label: `Ask ${him} to leave`, fn: () => u.choose(`Ask ${r.name} and ${his} household to leave the hut?\n\n${he[0].toUpperCase() + he.slice(1)} will go today, and the hut will stand empty.`, () => {
@@ -12114,7 +12209,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       G.say(`${r.name} nods, and doesn't argue. By evening ${his} household has packed what it owns and gone down the road. The hut stands empty.`);
     }) });
     opts.push({ label: "Leave it", fn: () => u.closeTalk() });
-    u.showTalk(r.name, `${RES[r.kind].title} (${RES[r.kind].greek}) · ${contentWord(c)}`, said ?? `${greet}\n\n${r.name} ${RES[r.kind].does}.`, opts);
+    u.showTalk(r.name, `${RES[r.kind].title} (${RES[r.kind].greek}) · ${contentWord(c)}`, said ?? `${greet}\n\n${r.name}${r.from ? `, ${r.from},` : ""} ${RES[r.kind].does}${r.kind === "priestess" ? ` (for ${r.god})` : ""}.`, opts);
   }
 
   // ---------------------------------------------------------------- Tiresias
@@ -13327,6 +13422,8 @@ const FEAR_CRY: Record<string, string[]> = {
   beast: ["Run!", "Get back!", "Gods help us!"],
   dead: ["The dead! The dead walk!", "Run!"],
 };
+/** (Dec 28) Who on the road might settle in a hut of yours, and what they'd do there (laborer if that work isn't ready). */
+const ROAD_KIND: Record<string, ResKind> = { traveler: "laborer", peddler: "potter", rhapsode: "laborer", woodcutter: "laborer", herbwoman: "priestess", fisher: "laborer", pilgrim: "priestess", runner: "laborer" };
 /** Something a stranger would be glad to eat. */
 const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || ITEMS[id].kind === "meal" || ITEMS[id].kind === "crop" || ["Milk", "Honey", "Plum", "Cornel", "WildGrapes", "Grapes", "Wine"].includes(id));
 
@@ -20585,6 +20682,18 @@ class WildScene extends PlayScene {
       const alone = g.people.filter((p) => !p.lying).length === 1 && !["couple", "procession", "soldiers", "pilgrims"].includes(d.id); // (one on the road, not with a partner or a crowd)
       if (!alone || !u.flirtTurn({ id: `road:${w.folk.name}`, name: w.folk.name, female: w.folk.female, age: w.folk.age }, said, again)) again(said);
     } });
+    // (Dec 28, the farm village) Someone you've passed the time with or fed, alone on the road, may take a hut on your farm.
+    if (!d.hostile && !w.lying && ROAD_KIND[d.id] && g.people.length === 1 && (g.done.talk !== undefined || g.done.fed !== undefined) && g.done.settle === undefined && emptyHuts(G).length && hamletRec(G).res.length < hamletCap(G)) {
+      const him = w.folk.female ? "her" : "him", He = w.folk.female ? "She" : "He";
+      opts.push({ label: `Offer ${him} a hut on your farm (Phoenix)`, fn: () => {
+        g.done.settle = today;
+        const roll = d12(), need = (G.data.aretai.Phoenix ?? 3) + renownTier(G) + (g.done.fed !== undefined ? 2 : 0) + 1;
+        if (roll > need) { again(`"That's kind. But I'm not one for staying put, not yet." (Phoenix d12 ${roll}, needed 1–${need})`); return; }
+        let kind = ROAD_KIND[d.id]; if (kind !== "laborer" && !wouldCome(G, kind).ok) kind = "laborer";
+        const r = hamletSettle(G, kind, emptyHuts(G)[0], w.folk, "met on the road");
+        u.showTalk(d.title, sub, `${w.folk.name} looks at you a long moment. "A roof. And work. ...Yes. Yes, I'd like that." ${He} shoulders ${w.folk.female ? "her" : "his"} pack and sets off for your farm. (Phoenix d12 ${roll}, needed 1–${need})\n\n${w.folk.name} will live in your empty hut and ${RES[r.kind].does}.`, [{ label: "Good", fn: () => { u.closeTalk(); this.dropWay(g); } }]);
+      } });
+    }
     switch (d.id) {
       case "traveler":
         news("I came by"); share("Zeus", 5, "\"Bless you. A stranger's bread tastes of the gods.\" Zeus Xenios sees it.");

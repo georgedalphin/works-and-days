@@ -117,6 +117,7 @@ export const FURN: Record<string, FurnDef> = {
   Strongbox: { w: 1, h: 1, indoor: true },
   Loom: { w: 1, h: 1, indoor: true },
   Workbench: { w: 1, h: 1, indoor: true },
+  Altar: { w: 2, h: 1 },
   Hut: { w: 4, h: 3 }, // (Dec 28: a household's hut, the farm village)
   HorseBarn: { w: 5, h: 3 }, // (Dec 17: nearly the size of the hovel)
 };

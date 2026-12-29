@@ -11,8 +11,11 @@ import { INGREDIENTS } from "./cooking";
 import { makeFolk, type Folk } from "./folk";
 import { STORAGE, type GameState, type Placed } from "./state";
 import { renownTier, RENOWN } from "./renown";
+import { mendOf, ROUGH } from "./wear";
+import { TWELVE } from "./gods";
+import { VILLAGERS } from "./village";
 
-export type ResKind = "laborer" | "shepherd" | "potter";
+export type ResKind = "laborer" | "shepherd" | "potter" | "weaver" | "smith" | "priestess";
 export interface Resident {
   id: string; name: string; female: boolean; kind: ResKind;
   /** Their hut: "x,y" of the placed Hut on the farm. */
@@ -30,8 +33,14 @@ export interface Resident {
   /** Others in the household who eat (a child, an old parent). */
   kin: number;
   look: Folk["look"]; extras: Folk["extras"];
+  /** Where they came from, in words ("off the road", "a younger son of Theron's household", "a suppliant"). */
+  from?: string;
+  /** A priestess: the god whose altar she keeps, and the last day she made the offering. */
+  god?: string; riteDay?: number;
 }
-export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number }
+/** Someone at your door asking for shelter, this morning (taken in, turned away, or sent on). */
+export interface Suppliant { day: number; seed: number; kind: ResKind; done?: "taken" | "turned" | "sent" }
+export interface HamletRec { res: Resident[]; gone: { name: string; kind: ResKind; day: number; why: string }[]; next: number; supp?: Suppliant }
 
 export const hamlet = (g: GameState): HamletRec => (g.data.hamlet ??= { res: [], gone: [], next: 1 });
 
@@ -39,8 +48,13 @@ export const RES: Record<ResKind, { title: string; greek: string; does: string; 
   laborer: { title: "laborer", greek: "thes", does: "waters the planted beds each morning", works: "watered", wishes: ["Figs", "Olives", "Wine", "Grapes"] },
   shepherd: { title: "shepherd", greek: "poimen", does: "keeps the flock: the manger, the trough, the milking and the shearing", works: "kept the flock", wishes: ["Honey", "Wine", "Figs", "Dates"] },
   potter: { title: "potter", greek: "kerameus", does: "throws an amphora from the clay in the stores", works: "threw", wishes: ["OliveOil", "Wine", "Honey", "Figs"] },
+  weaver: { title: "weaver", greek: "hyphantes", does: "weaves a bolt of woolen cloth from the wool in the stores", works: "wove", wishes: ["Honey", "Figs", "Wine", "Flowers"] },
+  smith: { title: "smith", greek: "chalkeus", does: "mends the worn bronze in your pack, with copper from the stores", works: "mended", wishes: ["Wine", "Meat", "Honey"] },
+  priestess: { title: "priestess", greek: "hiereia", does: "keeps the altar on the farm, with an offering every third day", works: "kept the altar", wishes: ["Honey", "OliveOil", "Frankincense", "Flowers"] },
 };
-export const RES_KINDS: ResKind[] = ["laborer", "shepherd", "potter"];
+export const RES_KINDS: ResKind[] = ["laborer", "shepherd", "potter", "weaver", "smith", "priestess"];
+/** A suppliant at the door: the chance on a morning (once you have a hut). */
+export const SUPPLIANT_CHANCE = 0.05;
 
 /** How many households will settle, by your renown tier (George: available from the start, but only gradually functional). */
 export const HAMLET_CAP = [1, 2, 3, 4, 6, 8];
@@ -100,14 +114,20 @@ export const hutDoor = (p: Placed): [number, number] => [(p.x - 1 + 2) * 16, (p.
 export const hamletCap = (g: GameState) => HAMLET_CAP[renownTier(g)] ?? 8;
 /** Food a household eats in a day; firewood it burns. */
 export const foodNeed = (r: Resident) => 1 + r.kin;
-export const woodNeed = (g: GameState, r: Resident) => (r.kind === "potter" ? 2 : 1) + (g.month.season === "Winter" ? 1 : 0);
+export const woodNeed = (g: GameState, r: Resident) => (r.kind === "potter" || r.kind === "smith" ? 2 : 1) + (g.month.season === "Winter" ? 1 : 0);
 
 const growing = (g: GameState) => Object.values(g.data.crops).filter((c) => !c.withered).length;
-const kilnAtHome = (g: GameState) => g.data.placed.some((p) => p.id === "Kiln" && (p.where === "farm" || p.where === "house"));
+const atHome = (g: GameState, ...ids: string[]) => g.data.placed.some((p) => ids.includes(p.id) && (p.where === "farm" || p.where === "house"));
+const kilnAtHome = (g: GameState) => atHome(g, "Kiln");
+/** The god you stand best with (for a new priestess). */
+export const bestGod = (g: GameState) => [...TWELVE].sort((a, b) => g.favor(b) - g.favor(a))[0];
 /** Whether this kind of household would come now, and what it waits for. */
 export function wouldCome(g: GameState, k: ResKind): { ok: boolean; want: string } {
   if (k === "laborer") { const n = growing(g); return { ok: n >= 8, want: `8 or more plantings in the ground (${n} now)` }; }
   if (k === "shepherd") { const n = (g.data.goats ?? []).length; return { ok: n >= 4, want: `a flock of 4 or more goats or sheep (${n} now)` }; }
+  if (k === "weaver") { const l = atHome(g, "Loom"), w = storeCount(g, "Wool"); return { ok: l && w >= 3, want: `a loom at home and 3 or more wool in the chests (${l ? "loom built" : "no loom yet"}, ${w} wool)` }; }
+  if (k === "smith") { const f = atHome(g, "Forge", "HolyForge"), c = storeCount(g, "Copper"); return { ok: f && c >= 2, want: `a forge at home and 2 or more copper in the chests (${f ? "forge built" : "no forge yet"}, ${c} copper)` }; }
+  if (k === "priestess") { const a = g.data.placed.some((p) => p.id === "Altar" && p.where === "farm"), best = bestGod(g), f = g.favor(best); return { ok: a && f >= 4, want: `an altar on the farm and a god at +4 favor (${a ? "altar built" : "no altar yet"}; best now ${best} ${f >= 0 ? "+" : ""}${f})` }; }
   const k2 = kilnAtHome(g), c = storeCount(g, "Clay");
   return { ok: k2 && c >= 6, want: `a kiln at home and 6 or more clay in the chests (${k2 ? "kiln built" : "no kiln yet"}, ${c} clay)` };
 }
@@ -115,7 +135,7 @@ export function wouldCome(g: GameState, k: ResKind): { ok: boolean; want: string
 export function contentWord(n: number) { return n <= 2 ? "unhappy" : n <= 4 ? "making do" : n <= 6 ? "content" : n <= 8 ? "glad" : "thriving"; }
 const wishMet = (g: GameState, r: Resident) => r.wishDay !== undefined && g.dayNumber - r.wishDay <= 5;
 /** Placed things that make a hut's ground pleasant (within six tiles of it). */
-const BEAUTY = new Set(["HermesHerm", "Beehive", "Sundial", "MarbleHerm", "Campfire"]);
+const BEAUTY = new Set(["HermesHerm", "Beehive", "Sundial", "MarbleHerm", "Campfire", "Altar"]);
 export function beautyNear(g: GameState, r: Resident): number {
   const h = hutOf(g, r); if (!h) return 0;
   return g.data.placed.filter((p) => p.where === "farm" && BEAUTY.has(p.id) && Math.abs(p.x - h.x) <= 7 && Math.abs(p.y - h.y) <= 6).length;
@@ -131,6 +151,12 @@ export function daysOfStores(g: GameState) {
   return { food: f ? Math.floor(foodTotal(g) / f) : 99, wood: w ? Math.floor(storeCount(g, "Wood") / w) : 99 };
 }
 
+/** A household you invited (someone met on the road): their own name and looks. */
+export function settle(g: GameState, kind: ResKind, hut: Placed, who: { name: string; female: boolean; look: Folk["look"]; extras: Folk["extras"] }, from: string): Resident {
+  const r = { ...newResident(g, kind, hut), name: who.name, female: who.female, look: who.look, extras: { ...who.extras, pack: undefined } as Folk["extras"], from };
+  if (kind === "priestess") r.god = bestGod(g);
+  hamlet(g).res.push(r); return r;
+}
 function newResident(g: GameState, kind: ResKind, hut: Placed): Resident {
   const h = hamlet(g), seed = (g.data.seed ^ (h.next * 7919) ^ (g.dayNumber * 31)) >>> 0;
   let s = seed || 1; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -138,6 +164,7 @@ function newResident(g: GameState, kind: ResKind, hut: Placed): Resident {
   const used = new Set([...h.res.map((x) => x.name), ...(g.data.friends ?? []).map((f) => f.name)]);
   const f = makeFolk(r, `res${h.next}`, "adult", female, used), wishes = RES[kind].wishes;
   const extras = { ...f.extras, ...(kind === "shepherd" ? { pole: "staff" } : {}) } as Folk["extras"];
+  if (kind === "priestess") return { id: `res${h.next++}`, name: makeFolk(r, `res${h.next}`, "adult", true, used).name, female: true, kind, hut: hutKey(hut), came: g.dayNumber, content: 6, short: 0, wish: wishes[Math.floor(r() * wishes.length)], kin: 0, look: { ...f.look }, extras: { ...f.extras, veil: "#ece8de" } as Folk["extras"], god: bestGod(g) };
   return { id: `res${h.next++}`, name: f.name, female, kind, hut: hutKey(hut), came: g.dayNumber, content: 6, short: 0, wish: wishes[Math.floor(r() * wishes.length)], kin: Math.floor(r() * 3), look: f.look, extras };
 }
 
@@ -199,10 +226,23 @@ export function hamletDawn(g: GameState): string[] {
       }
       milk = Math.round(milk * hard);
       if (milk) storePut(g, "Milk", milk, at); if (wool) storePut(g, "Wool", wool, at);
-      did.push(`${r.name} kept the flock${milk || wool ? ` (${[milk ? `${milk} milk` : "", wool ? `${wool} wool` : ""].filter(Boolean).join(", ")} into the chests)` : ""}`);
+      // A content shepherd makes cheese: three measures of milk from the stores, curdled with rennet, pressed (Dec 28, George).
+      const cheese = r.content >= 6 && storeCount(g, "Milk") >= 3 && today % 2 === 0 ? (storeTake(g, "Milk", 3), storePut(g, "Cheese", 1, at), 1) : 0;
+      did.push(`${r.name} kept the flock${milk || wool || cheese ? ` (${[milk ? `${milk} milk` : "", wool ? `${wool} wool` : "", cheese ? "a cheese pressed" : ""].filter(Boolean).join(", ")} into the chests)` : ""}`);
     } else if (r.kind === "potter") {
       if (hard < 1 && today % 2) continue; // (half-hearted: every other day)
       if (storeCount(g, "Clay") >= 2 && storeTake(g, "Wood", 1)) { storeTake(g, "Clay", 2); storePut(g, "Amphora", 1, at); did.push(`${r.name} threw an amphora`); }
+    } else if (r.kind === "weaver") {
+      if (hard < 1 && today % 2) continue;
+      if (storeCount(g, "Wool") >= 3) { storeTake(g, "Wool", 3); storePut(g, "Cloth", 1, at); did.push(`${r.name} wove a bolt of cloth`); }
+    } else if (r.kind === "smith") {
+      if (hard < 1 && today % 2) continue;
+      const worn = g.data.slots.filter((s) => s && s.w !== undefined && s.w < ROUGH && mendOf(s.id).at === "forge").sort((a, b) => a!.w! - b!.w!)[0];
+      if (worn && storeTake(g, "Copper", 1)) { delete worn.w; did.push(`${r.name} mended your ${ITEMS[worn.id].name.toLowerCase()} (1 copper from the chests)`); }
+    } else if (r.kind === "priestess") {
+      const god = (r.god ??= bestGod(g));
+      if (!g.data.placed.some((p) => p.id === "Altar" && p.where === "farm")) continue;
+      if (r.riteDay === undefined || today - r.riteDay >= 3) { r.riteDay = today; const v = g.addFavor(god, 1, 8); did.push(`${r.name} made the offering to ${god} at the altar${v > 0 ? ` (${god} +${v})` : ""}`); }
     }
   }
   // Newcomers: to an empty hut, if your name would draw another household, and one of the kinds would come.
@@ -213,8 +253,16 @@ export function hamletDawn(g: GameState): string[] {
     const kind = sure && wouldCome(g, sure).ok ? sure : (fresh.length ? fresh : kinds)[Math.floor(Math.random() * (fresh.length || kinds.length))];
     if (kind && (sure || Math.random() < ARRIVE_CHANCE)) {
       const r = newResident(g, kind, empty[0]); H.res.push(r);
-      notes.push(`Someone has moved into your empty hut: ${r.name}, a ${RES[kind].title} (${RES[kind].greek}), ${r.kin ? `with ${r.kin === 1 ? "one other" : "two others"} to feed` : "alone"}. ${r.female ? "She" : "He"} ${RES[kind].does}, and eats from the chests at home. Go and say good morning.`);
+      // A friend in the village may send a younger son or daughter, with no land of their own.
+      const friend = Object.keys(VILLAGERS).filter((id) => g.rel(id) >= 4)[0];
+      if (friend && kind !== "priestess" && Math.random() < 0.6) r.from = `a younger ${r.female ? "daughter" : "son"} of ${VILLAGERS[friend].name}${VILLAGERS[friend].name.endsWith("s") ? "'" : "'s"} household, with no land of ${r.female ? "her" : "his"} own`;
+      notes.push(`Someone has moved into your empty hut: ${r.name}, a ${RES[kind].title} (${RES[kind].greek})${r.from ? `, ${r.from}` : ""}, ${r.kin ? `with ${r.kin === 1 ? "one other" : "two others"} to feed` : "alone"}. ${r.female ? "She" : "He"} ${RES[kind].does}, and eats from the chests at home. Go and say good morning.`);
     }
+  }
+  // A suppliant at the door, now and then: someone asking for shelter, under Zeus Xenios.
+  if (huts(g).length && H.supp?.day !== today) {
+    const sure = (globalThis as { HAMLET_SUPP?: boolean }).HAMLET_SUPP;
+    if (sure || Math.random() < SUPPLIANT_CHANCE) { H.supp = { day: today, seed: (today * 104729 + g.data.seed) >>> 0, kind: (["laborer", "laborer", "weaver", "potter", "shepherd"] as ResKind[])[today % 5] }; notes.push("Someone is sitting by your door with a branch wound in wool, the suppliant's bough: a stranger asking for shelter."); }
   }
   if (did.length) notes.push(`Your people: ${did.join("; ")}.`);
   return notes;
@@ -233,7 +281,7 @@ export function peopleLedger(g: GameState): string {
   lines.push(`${plural(H.res.length, "household")}, ${plural(hs.length, "hut")}. Your name draws up to ${cap}${next ? ` (more once you're ${next.name})` : ""}.`);
   if (H.res.length) {
     lines.push("");
-    for (const r of H.res) lines.push(`${r.name}, ${RES[r.kind].title}${r.kin ? ` (+${r.kin})` : ""}: ${contentWord(r.content)} (${Math.round(r.content)}/10). Wishes for ${r.wishKnown ? `${ITEMS[r.wish].name.toLowerCase()}${wishMet(g, r) ? " (had some lately)" : ""}` : "something: ask"}.${r.short ? ` Short ${plural(r.short, "morning")}!` : ""}`);
+    for (const r of H.res) lines.push(`${r.name}, ${RES[r.kind].title}${r.kind === "priestess" && r.god ? ` of ${r.god}` : ""}${r.kin ? ` (+${r.kin})` : ""}: ${contentWord(r.content)} (${Math.round(r.content)}/10). Wishes for ${r.wishKnown ? `${ITEMS[r.wish].name.toLowerCase()}${wishMet(g, r) ? " (had some lately)" : ""}` : "something: ask"}.${r.short ? ` Short ${plural(r.short, "morning")}!` : ""}`);
     const food = H.res.reduce((n, r) => n + foodNeed(r), 0), wood = H.res.reduce((n, r) => n + woodNeed(g, r), 0);
     lines.push("", `The storehouse (the chests at home), each day: ${food} food, ${wood} wood.`);
     lines.push(`Food ${foodTotal(g)} (${d.food >= 99 ? "plenty" : `${plural(d.food, "day")}`}), wood ${storeCount(g, "Wood")} (${d.wood >= 99 ? "plenty" : `${plural(d.wood, "day")}`})${H.res.some((r) => r.kind === "potter") ? `, clay ${storeCount(g, "Clay")}` : ""}${H.res.some((r) => r.kind === "shepherd") ? `, fiber ${storeCount(g, "Fiber")}` : ""}.`);
