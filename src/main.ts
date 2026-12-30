@@ -1,4 +1,5 @@
 import { theftOf, suspicion, raiseSus, shunned, shunWords, thiefSkill, cleanTheft, wrongedXenia, caught, hermesCap, purseOf, HOUSE_GOODS, GRAVE_GOODS, TEMPLE_GOODS, worthOf, BREAK_AGAIN, SUS_DOG, FELT_WEAR, FENCE_STOLEN, KNOWN_CHANCE, rustledLost } from "./theft";
+import { daimonHere, daimonPoured, type DaimonRec } from "./daimon";
 import { tend, tendSkill, standing, harvestQuality, lookOf, retend, SICKLY, BAR_FINE } from "./tending";
 import Phaser from "phaser";
 import { FLIGHTS, pickFlight, flightPath, BIRD_WORDS, RARE_FLIGHT, type Flight, type Pt } from "./ornis";
@@ -1104,8 +1105,11 @@ const isShade = (k: string) => k === "eidolon" || k === "skiophos";
 const compass = (dx: number, dy: number) => ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][Math.round(((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360) / 45) % 8];
 /** Hephaestus' sparks: set by any labor, shown by the scene's signs. */
 const SPARK = { req: false };
-/** Weakened by your flaw: 1 off every check. */
-const wk = () => (weakNow() ? 1 : 0);
+/** (Dec 30, George) Dolphins running near you at sea: luck rides with you, until (scene-free ms clock). */
+const SEA_LUCK = { until: 0, said: -1 };
+const dolphinLuck = () => (Date.now() < SEA_LUCK.until ? 1 : 0) + (G.data.wx === 0 && G.data.wy === 0 && daimonPoured(G) ? 1 : 0); /* (and the good daimon's luck, at home) */
+/** Weakened by your flaw: 1 off every check. With dolphins about you at sea, 1 back (a check made easier). */
+const wk = () => (weakNow() ? 1 : 0) - dolphinLuck();
 /** Battlefield Genius and Phantom Speed run in real seconds: until when. */
 const FEAT = { slow: 0, phantom: 0, lastHit: 0 };
 const slowNow = () => performance.now() < FEAT.slow;
@@ -1346,7 +1350,7 @@ function weaponWonder(tool: string, kind: string, base: number): number {
 /** Fire or a ghost blade touches the shades. */
 const touchesDead = (tool: string) => !!(wonderOn(tool, "ghost") || wonderOn(tool, "flame"));
 /** What kind of harm a creature does: beasts', men's weapons, or uncanny. */
-const harmOf = (kind: string): "beast" | "weapon" | "uncanny" => kind === "brigand" ? "weapon" : DEAD_KINDS.includes(kind) || ["empousa", "minotaur", "siren", "sphinx", "stymphalian", "strix", "centaur", "lion", "cyclops"].includes(kind) ? "uncanny" : "beast";
+const harmOf = (kind: string): "beast" | "weapon" | "uncanny" => kind === "brigand" ? "weapon" : DEAD_KINDS.includes(kind) || ["empousa", "minotaur", "siren", "sphinx", "stymphalian", "strix", "basilisk", "harpy", "gryphon", "lamia", "panoplite", "osteoborax", "centaur", "lion", "cyclops"].includes(kind) ? "uncanny" : "beast";
 /** Worn warding or divine protection turning a blow. */
 function armorWard(src: "beast" | "weapon" | "uncanny", dmg: number): number {
   if (dmg <= 0) return dmg;
@@ -1670,7 +1674,7 @@ const GIANT_SIGN: Record<string, string> = {
   gsnake: "A shed skin lies across the way, longer than a man and as wide as your thigh. Something big lives here.",
 };
 /** What a venomous bite or sting takes from your Energy, besides the blow. */
-const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15, scorpion: 8 };
+const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15, scorpion: 8, basilisk: 18 };
 /**
  * Venom that works on after the bite (Dec 25, George: vipers and scorpions should be treacherous): a wound every few
  * seconds for a while, a dragging numbness in the legs, and the Energy draining. Bites stack. A healer's kit (sucking
@@ -1679,6 +1683,7 @@ const VENOM: Record<string, number> = { snake: 10, gsnake: 20, gscorpion: 15, sc
 const ENVENOM: Record<string, { ticks: number; every: number; numb: number; name: string }> = {
   snake: { ticks: 4, every: 4, numb: 0.7, name: "viper's venom" }, gsnake: { ticks: 7, every: 3.5, numb: 0.55, name: "great serpent's venom" },
   scorpion: { ticks: 3, every: 3.5, numb: 0.8, name: "scorpion's sting" }, gscorpion: { ticks: 6, every: 3, numb: 0.6, name: "giant scorpion's sting" },
+  basilisk: { ticks: 6, every: 3, numb: 0.5, name: "basilisk's venom" },
 };
 /**
  * (Dec 27, George) Kratos behind a melee blow. At 7 and up, 6% a point above 6 that it's mighty: half the time a
@@ -3023,6 +3028,22 @@ abstract class PlayScene extends Phaser.Scene {
     SOUND.sfx("find");
     G.say(`The last blow brings it down: the roof slumps, the walls fold in, and the hut is a heap of daub, thatch and timber. Half of what built it can be picked out of the rubble.${after}`);
     this.hamletDraw();
+  }
+  /** (Dec 30) The good daimon by the granary, by day: pour it the first of the wine. */
+  daimonSetup() {
+    if (!daimonHere(G) || !G.isDay) return;
+    const gr = G.data.placed.find((q) => q.id === "Granary" && q.where === "farm"); if (!gr) return;
+    const x = (gr.x + 3) * TILE + 4, y = (gr.y + 1) * TILE + 12, img = this.add.sprite(x, y, "daimon", 0).setDepth(y), sc = this;
+    this.time.addEvent({ delay: 2600, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" || Number(img.frame.name) === 0 ? 1 : 0) });
+    this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { const r = (G.data as { daimon?: DaimonRec }).daimon; return !img.active || !daimonHere(G) ? "" : r && r.poured === G.dayNumber ? "The good daimon of the house" : "Pour the first of the wine for the good daimon"; }, act: () => sc.daimonPour() });
+  }
+  daimonPour() {
+    const r = (G.data as { daimon?: DaimonRec }).daimon; if (!r || r.gone !== undefined) return;
+    loreTo("agathodaimon", 1);
+    if (r.poured === G.dayNumber) { G.say("The golden snake lies in the sun by the granary, its eyes half-closed. It has had its wine today. The house is content."); return; }
+    if (G.count("Wine") <= 0) { G.say("The good daimon lifts its head as you come, and watches you. It wants the first of the wine, and you have none on you."); return; }
+    G.removeItem("Wine", 1); r.poured = G.dayNumber; loreTo("agathodaimon", 2);
+    G.say("You pour the first of the wine on the ground before it, as your grandmother did: \"For the good daimon.\" The golden snake drinks, slowly, and coils again in the sun. Your people will be the gladder for it, and luck sits with you at home. (−1 Wine; three days)");
   }
   /** The altar on the farm. */
   altarMenu() {
@@ -4803,6 +4824,7 @@ abstract class PlayScene extends Phaser.Scene {
     const name = loreName(a.kind);
     const how: Record<string, string> = { boar: "lowers its tusks and charges", wolf: "bares its teeth and comes for you", fox: "snarls and darts at you", deer: "lowers its antlers and charges",
       centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", gorgon: "turns her terrible face toward you, and her hair hisses", bull: "paws the earth, lowers his horns and charges", snake: "rears back and strikes", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
+      basilisk: "rears its crowned head and strikes", osteoborax: "drops the bone it was cracking and comes for you", harpy: "screams with laughter and stoops at you", gryphon: "spreads its wings, screams like an eagle, and comes down on you", lamia: "rears up out of her gown, all coils, and comes for you", panoplite: "levels its spear and comes on, step by drilled step",
       lion: "flattens its ears and charges", stymphalian: "screams, bronze feathers rattling, and stoops at you", strix: "shrieks and drops out of the dark at you", sphinx: "springs from the rock", skeleton: "lifts its corroded blade and marches at you", empousa: "shows her true face, a grin too wide for any mouth, and springs at you" };
     const what = a.kind === "skeleton" ? "Run, or break it." : a.kind === "empousa" ? `Run, fight, or ${G.lore("empousa") >= 1 ? "mock her" : "do something"} (E).` : isMonster(a.kind) && !MONSTERS[a.kind].calm ? "Run, or fight." : d.temper === "defender" ? "Back away and it may let you go; or fight, or calm it (E)." : "Run, fight, or calm it (E).";
     G.say(`${name[0].toUpperCase() + name.slice(1)} ${how[a.kind] ?? "comes at you"}!${mates.length ? ` The rest of the pack ${mates.length > 1 ? "come" : "comes"} with it.` : ""} (d12 ${roll}${G.lore(a.kind) >= 2 ? `, Aggression ${agg}` : ""}) ${what}`);
@@ -4861,7 +4883,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setVelocity(Math.cos(ang) * throwV, Math.sin(ang) * throwV); if (a.kind === "centaur") this.knock = 0.35;
     this.cameras.main.shake(140, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
-    const verb: Record<string, string> = { minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", mormolyke: "claws", spartos: "spears", erinys: "lashes", empousa: "bites", jackal: "bites", scorpion: "stings", gorgon: "lashes you with her serpent hair", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
+    const verb: Record<string, string> = { basilisk: "bites", osteoborax: "crunches into", harpy: "rakes", gryphon: "tears at", lamia: "lashes", panoplite: "spears", minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", mormolyke: "claws", spartos: "spears", erinys: "lashes", empousa: "bites", jackal: "bites", scorpion: "stings", gorgon: "lashes you with her serpent hair", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
     if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + UNIT); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
@@ -7053,6 +7075,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.warded("Poseidon")) return;
     if (G.grace("Poseidon") >= 7) return; // the Wave-Master cannot drown
     if (th("endurance") || th("current") || G.blessed("nymph_nereid")) return; // Inexhaustible Endurance, Current Rider, a Nereid's swim
+    if (((G.data as { hippoUntil?: number }).hippoUntil ?? 0) > G.absHour) return; // (Dec 30) a hippocamp running with you: hold its mane
     if ((this.swimT = (this.swimT ?? 0) + dt) >= 6) { this.swimT = 0; G.practice("swimming", 1); }
     const drain = skillCost(2.5, G.data.aretai.Kardia ?? 3) * Math.max(0.5, 1 - 0.1 * G.ex("swimming")) * dt * Math.max(0.4, 1 - 0.1 * G.boon("Poseidon")) * (G.grace("Poseidon") >= 4 ? 0.5 : 1) * (G.count("TritonShell") ? 0.6 : 1); // a strong heart holds its breath (Kardia)
     if (G.essence.Air > drain) { G.essence.Air -= drain; return; }
@@ -9279,6 +9302,11 @@ abstract class PlayScene extends Phaser.Scene {
   /** A creature's arrow falls: only where it lands, as with yours. Keep moving. */
   /** A brigand's armor takes half a blow off yours for each point (never below half a blow). */
   foeSoak(a: Animal, dmg: number): number {
+    if (a.kind === "panoplite" && a.fightPhase !== "reel" && dmg > 0.5) {
+      // (Dec 30) The panoply keeps its shield toward you: from the front a blow does little. Get round it, or catch it off balance.
+      const px = this.player.x - a.sprite.x, front = (a.sprite.flipX ? px < 0 : px > 0) && Math.abs(this.player.y - a.sprite.y) < Math.abs(px) * 1.5 + 8;
+      if (front) { if (G.data.divine.day.shieldSaid !== G.dayNumber) { G.data.divine.day.shieldSaid = G.dayNumber; G.say("Your blow rings on its shield. It keeps the shield toward you: strike it from the side or behind, or when it's off balance."); } return Math.max(0.5, dmg * 0.25); }
+    }
     const ar = a.kind === "brigand" ? (a as FigureFoe).armor ?? 0 : 0;
     if (!ar || dmg <= 0.5) return dmg;
     const left = Math.max(0.5, dmg - ar * 0.5);
@@ -9496,16 +9524,15 @@ abstract class PlayScene extends Phaser.Scene {
       if (!(window as unknown as { MORMO_SURE?: boolean }).MORMO_SURE && Math.random() >= (child ? MORMO_CHILD : MORMO_NIGHT)) return;
       this.summon("mormolyke"); const a = this.animals[this.animals.length - 1]; if (a?.kind !== "mormolyke") return;
       // The face it wears: your mother or father if you're a child, else someone from the village.
-      const fam = G.data.family?.parents ?? [], par = child && fam.length ? fam[Math.floor(Math.random() * fam.length)] : undefined;
-      const v = Object.values(VILLAGERS)[Math.floor(Math.random() * 4)];
+      // (Dec 30, George) Always a woman's face, beckoning: your mother's, if you're a child; else a woman of the village.
+      const fam = (G.data.family?.parents ?? []).filter((q) => q.female), par = child && fam.length ? fam[Math.floor(Math.random() * fam.length)] : undefined;
+      const vw = Object.values(VILLAGERS).slice(0, 4).filter((q) => !q.look.beard), v = vw.length ? pick(vw) : Object.values(VILLAGERS)[Math.floor(Math.random() * 4)];
       const look = par ? { look: par.look, extras: { ...(par.female ? { long: true } : { beard: true }) }, name: par.name } : { look: { tunic: v.look.tunic, hair: v.look.hair, skin: v.look.skin }, extras: { beard: v.look.beard, veil: v.look.veil, long: !v.look.beard }, name: v.name };
       const key = folkTexKey(`mormo_${look.name}`, look.look, look.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, look.look, look.extras);
       this.tweens.killTweensOf(a.sprite); a.sprite.setTexture(key, 0).setAlpha(1).clearTint();
       a.appeased = true; a.rolled = true; a.state = "idle";
       this.mormo = { a, shown: false, dreadT: 0, healT: 0, burnT: 0, callT: 1, face: look.name };
-      const sc = this, t: Target = { get x() { return a.sprite.x; }, get y() { return a.sprite.y; }, get label() { return sc.mormo?.a === a && !sc.mormo.shown ? `Talk to ${look.name}` : ""; }, act: () => sc.mormoShow() };
-      this.targets.push(t);
-      return;
+      return; /* (Dec 30, George: no talking to it. It beckons, in its borrowed face, and shows itself when you come close.) */
     }
     const m = this.mormo, a = m.a, p = this.player, d = Math.hypot(p.x - a.sprite.x, p.y - a.sprite.y);
     if (G.isDay && G.data.clock > 1 && G.data.clock < G.daylight - 1) { this.tweens.add({ targets: a.sprite, alpha: 0, duration: 800, onComplete: () => { a.state = "gone"; a.sprite.setVisible(false); } }); this.mormo = undefined; return; }
@@ -11192,6 +11219,8 @@ abstract class PlayScene extends Phaser.Scene {
   dolphinTick(a: Animal, dt: number, d: number): boolean {
     const r = this.dolphins.get(a)!, s = a.sprite, p = this.player, v = (p.body as Phaser.Physics.Arcade.Body).velocity;
     r.life -= dt; a.state = "stalk";
+    // Dolphins near you: the sea's good luck. Every check a little easier while they run with you (and a few seconds after).
+    if (d < 170 && s.alpha > 0.2) { SEA_LUCK.until = Date.now() + 4000; if (SEA_LUCK.said !== G.dayNumber) { SEA_LUCK.said = G.dayNumber; G.say("Dolphins running with the boat: the sailors' good omen. Luck rides with you while they're near (+1 on your checks)."); } }
     const leaving = r.life <= 0 || !this.boat;
     r.ph += dt;
     if ((r.turnT -= dt) <= 0) { r.turnT = 4 + Math.random() * 6; if (Math.random() < 0.45) r.angV = -r.angV; r.angV = Math.sign(r.angV) * (0.45 + Math.random() * 0.8); }
@@ -13278,6 +13307,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.threadFarm();
     this.seekerTick();
     this.suppliantTick();
+    this.daimonSetup();
     this.cameras.main.fadeIn(250);
   }
 
@@ -15212,6 +15242,7 @@ class WildScene extends PlayScene {
     if (this.hasDeep) this.placeDeepMouth();
     if (this.hasBough) this.placeBough();
     this.setupBarrow();
+    this.tera = WildScene.teraBlank(); if (plain) this.setupBytho();
     this.monster = undefined;
     this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
     if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupWildlings(); this.setupHint();
@@ -18466,7 +18497,7 @@ class WildScene extends PlayScene {
         if (Math.hypot(tx * TILE - this.player.x, ty * TILE - this.player.y) > 170 && free(tx * TILE + 8, ty * TILE + 8)) { x = tx * TILE + 8; y = ty * TILE + 8; break; }
       }
     }
-    const range = kind === "centaur" || kind === "lion" ? 160 : kind === "siren" ? 0 : 60;
+    const range = kind === "centaur" || kind === "lion" ? 160 : kind === "siren" ? 0 : kind === "basilisk" ? 40 : kind === "gryphon" ? 120 : 60;
     const a = new Animal(this, kind, x, y, new Phaser.Geom.Rectangle(x - range, y - range, range * 2 + 1, range * 2 + 1), free);
     this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
     this.animals.push(a); this.monster = a;
@@ -18484,6 +18515,7 @@ class WildScene extends PlayScene {
       if (this.bones) this.bones.setVisible(false);
       a.sprite.setAlpha(0); this.tweens.add({ targets: a.sprite, alpha: 1, duration: 900 });
     }
+    this.teraSpawn(a, kind, back);
     const sc = this;
     if (kind === "centaur" || kind === "empousa" || kind === "sphinx") this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y + 2; },
       get label() { return a.state === "dead" || a.state === "charge" || a.state === "recoil" || !a.sprite.active ? "" : kind === "centaur" ? (a.appeased ? "" : moodOf(a) === "wounded" ? "Go to the hurt centaur" : moodOf(a) === "band" ? "Face the centaurs" : "Speak with the centaur") : kind === "sphinx" ? "Hear the riddle" : "Speak with the stranger"; },
@@ -18517,6 +18549,7 @@ class WildScene extends PlayScene {
 
   /** The dead fall apart, and unless the bones are given their rites, they gather and rise again. */
   overcome(a: Animal) {
+    if (a.kind === "panoplite" && this.tera.heap && !this.tera.heap.laid) { this.panopliteFall(a); return true; }
     if (a.kind !== "skeleton") return false;
     a.state = "dead"; a.sprite.setVelocity(0, 0).setVisible(false);
     this.bones?.setPosition(a.sprite.x, a.sprite.y + 2).setVisible(true).setDepth(a.sprite.y - 4);
@@ -18618,6 +18651,437 @@ class WildScene extends PlayScene {
     }
   }
 
+  // ---------------------------------------------------------------- more of the Terata (Dec 30, George)
+  tera = WildScene.teraBlank();
+  static teraBlank() {
+    return { withered: [] as Phaser.GameObjects.Image[], witherT: 0, witherWarn: 0, mirT: 0, trailT: 0, said: new Set<string>(),
+      bones: [] as { img: Phaser.GameObjects.Image; gone: boolean }[], fed: 0, crunch: undefined as { i: number; t: number } | undefined,
+      hoard: undefined as { img: Phaser.GameObjects.Image; taken: boolean; warned: boolean } | undefined,
+      heap: undefined as { img: Phaser.GameObjects.Image; laid: boolean; down: boolean; beaten: boolean; riseT: number } | undefined,
+      hold: undefined as { a: Animal; t: number } | undefined,
+      lamia: undefined as { a: Animal; shown: boolean; glimpsed: boolean; callT: number } | undefined,
+      carry: new Map<Animal, { id: string; qty: number; q?: number; img: Phaser.GameObjects.Image; hp: number }>(),
+      bytho: undefined as { img: Phaser.GameObjects.Image; arms: Phaser.GameObjects.Sprite; x: number; y: number; gx: number; gy: number; t: number; hold: number; laid: boolean; cool: number; hurtT: number } | undefined,
+      hippo: undefined as { img: Phaser.GameObjects.Sprite; t: number; vx: number; follow: boolean; asked: boolean } | undefined, hippoT: 20,
+      kraken: undefined as { cx: number; cy: number; boil: number; arms: { img: Phaser.GameObjects.Sprite; hp: number; t: number; cut: boolean; slam: number }[]; cut: number; gone: boolean } | undefined, krakenT: 20 };
+  }
+  teraHurt(n: number, what: string, cause: string) {
+    SOUND.sfx("hurt"); this.cameras.main.shake(140, 0.006); this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
+    G.heal(-n); G.say(`${what} (−${n} Vitality)${this.lowWarn()}`);
+    if (G.data.vitality <= 0) this.struckDown(cause);
+  }
+  /** A free spot on this ground, away from you and from the given points. */
+  teraSpot(away: [number, number][], gap = 50, fromYou = 90): [number, number] {
+    for (let i = 0; i < 200; i++) {
+      const x = (3 + Math.floor(Math.random() * (WW - 6))) * TILE + 8, y = (3 + Math.floor(Math.random() * (WH - 6))) * TILE + 8;
+      if (!this.free(x, y) || Math.hypot(x - this.player.x, y - this.player.y) < fromYou || away.some(([ax, ay]) => Math.hypot(x - ax, y - ay) < gap)) continue;
+      return [x, y];
+    }
+    return [WW * 8, WH * 8];
+  }
+  /** Each new monster of these, as it comes: its own ground, habits and tells. */
+  teraSpawn(a: Animal, kind: MonsterKind, back: boolean) {
+    const T = this.tera, sc = this, x = a.sprite.x, y = a.sprite.y;
+    if (kind === "basilisk") for (let i = 0; i < 8; i++) this.teraWither(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 40);
+    if (kind === "osteoborax") {
+      // Bones lie about: it goes from heap to heap. Bury them (Oikos) before it reaches them.
+      const pts: [number, number][] = [[x, y]];
+      for (let i = 0; i < 4; i++) {
+        const [bx, by] = this.teraSpot(pts, 56, 70); pts.push([bx, by]);
+        const img = this.add.image(bx, by, "bones").setDepth(by - 6), h = { img, gone: false }; T.bones.push(h);
+        this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { return h.gone || !img.visible ? "" : "Bury the bones (Oikos)"; }, act: () => sc.teraBury(h) });
+      }
+      a.state = "stalk";
+      a.strikes = (c) => { const v0 = G.data.vitality; this.struck(c); if (T.fed > 0 && G.data.vitality < v0 && G.data.vitality > 0) this.teraHurt(Math.min(4, T.fed), "Its jaws crack down like a bone-breaker's: it has fed well tonight.", "the bone-eater"); };
+    }
+    if (kind === "harpy") for (const b of this.animals) if (b.kind === "harpy") { b.strikes = (c) => { this.struck(c); this.harpySnatch(c); }; }
+    if (kind === "gryphon") {
+      const [hx, hy] = [x + 20, y + 10], img = this.add.image(hx, hy, "gryphonHoard").setDepth(hy - 4);
+      T.hoard = { img, taken: false, warned: false }; a.state = "stalk"; a.sprite.setVelocity(0, 0);
+      this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { return T.hoard!.taken ? "" : "Take gold from the hoard"; }, act: () => sc.teraHoard(a) });
+    }
+    if (kind === "lamia") { a.sprite.setTexture("lamiaFair", 0); a.decide = () => {}; a.state = "stalk"; T.lamia = { a, shown: false, glimpsed: false, callT: 1 }; }
+    if (kind === "panoplite") {
+      const img = this.add.image(x, y, "panopliteHeap").setDepth(y - 2);
+      T.heap = { img, laid: false, down: true, beaten: false, riseT: 0 }; a.state = "stalk"; a.sprite.setAlpha(0).setVelocity(0, 0); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
+      this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { const h = T.heap!; return h.laid ? "" : h.down && h.beaten ? "Lay the panoply to rest (Pneuma)" : h.down ? "Look at the old armor" : ""; }, act: () => sc.teraPanoply(a) });
+    }
+    void back;
+  }
+  teraWither(x: number, y: number) {
+    const T = this.tera; if (T.withered.length > 70) T.withered.shift()?.destroy();
+    T.withered.push(this.add.image(Math.round(x / 4) * 4, Math.round(y / 4) * 4, "withered").setDepth(1.2).setAlpha(0.9));
+  }
+  /** Burying a heap of the unburied dead: the bone-eater's food gone, and a kindness to Hades. */
+  teraBury(h: { img: Phaser.GameObjects.Image; gone: boolean }) {
+    if (h.gone) return;
+    const T = this.tera; if (T.crunch && T.bones[T.crunch.i] === h) { G.say("Not from under its jaws."); return; }
+    const b = labor(EFFORT.rite, 1, "Oikos"); if (b === null) return;
+    h.gone = true; h.img.setTexture("bonemound"); G.addFatigue(6); G.practice("farming", 1);
+    const v = G.addFavor("Hades", 1, 3);
+    const left = T.bones.filter((q) => !q.gone).length;
+    G.say(`You scrape a grave in the hard ground and lay the bones in it, and heap the earth over them. (−6 Energy; Hades ${v})${left ? ` ${left} heap${left > 1 ? "s" : ""} still lie out.` : " The last of them is under the earth."}`);
+  }
+  /** The gryphon's gold: real, and it sees you take it. */
+  teraHoard(a: Animal) {
+    const T = this.tera, h = T.hoard!; if (h.taken) return;
+    h.taken = true; h.img.setTint(0x9a8a70);
+    const silver = 20 + Math.floor(Math.random() * 30); G.data.silver += silver;
+    G.say(`You thrust your hands into the nest: ${give("GoldDust", 3)}, ${give("Amber", 1)}, ${give("OldCoin", 2)} and ${silver} silver in old coins.`);
+    if (a.state !== "dead" && a.sprite.active) { a.angry = 30; a.charge(60); G.earn("Hubris", 1, "you robbed a gryphon's nest"); this.time.delayedCall(300, () => G.say("The gryphon screams, and comes down off its rock at you.")); }
+  }
+  /** The empty armor at its post: a look, or, once you've hacked it apart, the rite that lays it to rest. */
+  teraPanoply(a: Animal) {
+    const h = this.tera.heap!;
+    if (!h.beaten) { G.say(`Old armor, well made, dented: a Corinthian helmet, a corselet, greaves, a round shield, and a spear driven upright into the ground beside them${G.lore("panoplite") >= 1 ? ". It is not empty of purpose. Come close and it will stand." : ", as if someone set them down a moment ago."}`); return; }
+    const held = G.selectedItem?.id ?? "";
+    if (!GRAVE_OFFERINGS.includes(held)) { G.say(`The armor lies in pieces, stirring a little, gathering itself. Whoever wore it is long dead and unburied somewhere. ${G.lore("panoplite") >= 1 ? "Hold out wine, milk or honey to pour for him, and lay it to rest." : "It wants something."}`); return; }
+    const b = labor(EFFORT.rite, 1, "Pneuma"); if (b === null) return;
+    G.removeItem(held, 1);
+    const need = (G.data.aretai.Pneuma ?? 3) + 3 + G.boon("Ares") - wk(), roll = d12(), odds = `Pneuma d12 ${roll}, needed 1–${need}`;
+    if (roll > need) { G.say(`You pour the ${ITEMS[held].name.toLowerCase()} over the armor and speak to the dead man who wore it, but the pieces go on stirring. (${odds})`); return; }
+    h.laid = true; h.img.setAlpha(0.7);
+    a.state = "dead"; a.sprite.destroy(); const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1); if (this.monster === a) this.monster = undefined;
+    const piece = pick(["Corinthian", "Greaves", "Aspis"]);
+    const v = G.addFavor("Ares", 1, 4); G.moved(0.5, "the dead soldier you laid to rest"); G.note("kill:panoplite"); loreTo("panoplite", 2);
+    G.say(`You pour the ${ITEMS[held].name.toLowerCase()} on the ground for the soldier, whoever he was, and tell him the fight is over. The armor lies still. You may take a piece of it with his leave: ${give(piece, 1)}. (${odds}; Ares ${v})`);
+  }
+  /** A harpy's blow: as often as not it snatches something from your pack, and fouls your food. */
+  harpySnatch(b: Animal) {
+    const T = this.tera; if (T.carry.has(b) || b.state === "dead" || Math.random() > 0.65) return;
+    const all = G.data.slots.map((s, k) => ({ s, k })).filter(({ s }) => s && ITEMS[s.id] && ITEMS[s.id].kind !== "tool");
+    if (!all.length) return;
+    const food = all.filter(({ s }) => isFoodGift(s!.id)), { s, k } = pick(food.length ? food : all), id = s!.id, qty = Math.min(s!.qty, 1 + Math.floor(Math.random() * 3));
+    G.removeItem(id, qty); void k;
+    const img = this.add.image(b.sprite.x, b.sprite.y + 4, "items", id).setScale(0.6).setDepth(10000);
+    T.carry.set(b, { id, qty, q: s!.q, img, hp: b.hp });
+    b.state = "stalk"; b.sprite.setVelocity(0, 0); (b.sprite.body as Phaser.Physics.Arcade.Body).checkCollision.none = true;
+    let foul = "";
+    const other = G.data.slots.find((q) => q && q.id !== id && isFoodGift(q.id));
+    if (other && Math.random() < 0.5) { G.removeItem(other.id, 1); foul = ` And it fouls your ${ITEMS[other.id].name.toLowerCase()} as it goes: one spoiled.`; }
+    G.say(`The harpy's claws close on your pack and come away with your ${ITEMS[id].name.toLowerCase()}${qty > 1 ? ` (${qty})` : ""}, and it's off, screaming with laughter.${foul} Strike it, or shoot it, and it'll drop it.`);
+  }
+  /** A harpy carrying something lets go of it where it's hit; one that gets away takes it. */
+  harpyTick(b: Animal, dt: number) {
+    const c = this.tera.carry.get(b); if (!c) return;
+    const s = b.sprite;
+    if (b.state === "dead" || !s.active || (b.hp >= 0 && c.hp >= 0 && b.hp < c.hp) || (c.hp < 0 && b.hp >= 0)) {
+      this.dropItem(c.id, c.qty, s.x, s.y + 6, undefined, c.q); c.img.destroy(); this.tera.carry.delete(b);
+      G.say(`The harpy lets go of your ${ITEMS[c.id].name.toLowerCase()}, and it falls.`);
+      if (b.state !== "dead" && s.active) { b.state = "idle"; b.charge(20); (s.body as Phaser.Physics.Arcade.Body).checkCollision.none = false; }
+      return;
+    }
+    // Off toward the nearest edge of the land, not so fast you can't run it down.
+    const ex = s.x < WW * 8 ? -40 : WW * TILE + 40, ey = s.y, ang = Math.atan2(ey - s.y, ex - s.x);
+    s.setVelocity(Math.cos(ang) * 62, Math.sin(ang) * 62).setFlipX(Math.cos(ang) < 0).setDepth(9999); s.setFrame(1);
+    c.img.setPosition(s.x, s.y + 6);
+    if (s.x < -20 || s.x > WW * TILE + 20) {
+      c.img.destroy(); this.tera.carry.delete(b); b.state = "gone"; s.destroy(); const i = this.animals.indexOf(b); if (i >= 0) this.animals.splice(i, 1); if (this.monster === b) this.monster = undefined;
+      G.say(`The harpy is gone over the edge of the land with your ${ITEMS[c.id].name.toLowerCase()}. You won't see that again.`);
+    }
+    void dt;
+  }
+  /** Every frame: the basilisk's eyes and trail, the bone-eater's feeding, the gryphon's watch, the panoply's post, the lamia's coils, the harpies' flight. */
+  teraTick(dt: number) {
+    const T = this.tera, p = this.player;
+    if (this.paused) return;
+    let nearBas = false;
+    for (const a of [...this.animals]) {
+      if (!a.sprite.active) continue;
+      const s = a.sprite, d = Math.hypot(s.x - p.x, s.y - p.y);
+      if (a.kind === "harpy") this.harpyTick(a, dt);
+      if (a.state === "dead") continue;
+      if (a.kind === "basilisk") {
+        nearBas = true;
+        if (((T.trailT -= dt) <= 0) && Math.hypot(s.body!.velocity.x, s.body!.velocity.y) > 1) { T.trailT = 0.8; this.teraWither(s.x, s.y + 4); }
+        const dx = s.x - p.x, dy = s.y - p.y, fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.facing] ?? [0, 1];
+        const looking = d < 140 && (fv[0] * dx + fv[1] * dy) / (d || 1) > 0.3, mirror = G.selectedItem?.id === "Mirror";
+        if (looking && mirror && d < 110) {
+          T.mirT += dt;
+          if (!T.said.has("mir")) { T.said.add("mir"); G.say("You hold the bronze mirror up between you and it, and watch it in the mirror, not in the flesh. It sees itself..."); }
+          if (T.mirT >= 1.6) { T.mirT = 0; this.teraBasiliskSeesItself(a); continue; }
+        } else T.mirT = Math.max(0, T.mirT - dt);
+        if (looking) T.witherT += dt * (mirror ? 0.25 : 1); else T.witherT = Math.max(0, T.witherT - dt * 0.6);
+        T.witherWarn -= dt;
+        if (looking && T.witherT > 0.35 && T.witherWarn <= 0) { T.witherWarn = 6; G.say(G.lore("basilisk") >= 1 ? "Its eyes are on you, and you feel yourself drying like a leaf. Look away from it!" : "Where its eyes touch you, you go cold and dry, like a leaf in winter. Look away!"); loreTo("basilisk", 1); }
+        if (T.witherT >= 1.8) { T.witherT = 0.6; this.teraHurt(4, "Its gaze goes through you, and something in you withers.", "the basilisk's gaze"); }
+      }
+      if (a.kind === "osteoborax") this.osteoTick(a, dt, d);
+      if (a.kind === "lamia") this.lamiaTick(a, dt, d);
+      if (a.kind === "gryphon" && a.state === "stalk" && T.hoard) {
+        const h = T.hoard, dh = Math.hypot(h.img.x - p.x, h.img.y - p.y); s.setVelocity(0, 0); s.setFlipX(p.x < s.x);
+        if (dh < 110 && !h.warned) { h.warned = true; SOUND.creature("gryphon", 1); G.say("The gryphon rises on its rock, wings half-open, and screams at you: one warning. Come no nearer the gold."); }
+        if (dh < 60 || (a.hp >= 0 && a.hp < QUARRY.gryphon.hp * UNIT)) { a.angry = 20; a.charge(60); G.say("The gryphon comes down off its rock at you."); }
+      }
+      if (a.kind === "panoplite" && T.heap) this.panopliteTick(a, dt, d);
+    }
+    if (!nearBas && T.witherT > 0) T.witherT = Math.max(0, T.witherT - dt);
+    if (T.witherT > 0.05) { const k = Math.min(1, T.witherT / 1.8), cc = Math.round(255 - k * 90); p.setTint(Phaser.Display.Color.GetColor(Math.round(cc * 0.95), cc, Math.round(cc * 0.8))); }
+    this.lamiaHoldTick(dt);
+    this.bythoTick(dt); this.hippoTick(dt); this.krakenTick(dt);
+  }
+  teraBasiliskSeesItself(a: Animal) {
+    G.say("In the bronze it meets its own eyes, and the death in them goes back into it. The king of serpents shrivels where it lies, and is still.");
+    loreTo("basilisk", 2); G.giftAmbrosia?.("Apollo", "the basilisk you turned on itself");
+    a.hp = 0; this.kill(a);
+  }
+  osteoTick(a: Animal, dt: number, d: number) {
+    const T = this.tera, s = a.sprite;
+    if (a.state === "stalk") {
+      if (d < 70 || (a.hp >= 0 && a.hp < QUARRY.osteoborax.hp * UNIT)) { T.crunch = undefined; a.state = "idle"; a.charge(40); a.angry = 10; return; }
+      if (T.crunch) {
+        const h = T.bones[T.crunch.i]; s.setVelocity(0, 0);
+        if ((T.crunch.t -= dt) % 1.2 < dt) SOUND.creature("osteoborax", 0.8);
+        if (T.crunch.t <= 0) { h.gone = true; h.img.destroy(); T.crunch = undefined; T.fed++; G.say(`Bones crack and split in the dark: the bone-eater has eaten another heap, and lifts its head, bolder. (${T.fed} eaten)`); }
+        return;
+      }
+      const left = T.bones.map((h, i) => ({ h, i })).filter(({ h }) => !h.gone);
+      if (!left.length) {
+        if (T.fed === 0) { a.state = "gone"; this.tweens.add({ targets: s, alpha: 0, duration: 1500, onComplete: () => s.destroy() }); G.say("The bone-eater noses at the turned earth where the bones were, and finds nothing, and slinks off into the dark."); }
+        else { a.state = "idle"; a.charge(60); G.say("The bones are gone, eaten or buried, and the bone-eater turns its heavy head to you."); }
+        return;
+      }
+      const near = left.sort((u, v) => Math.hypot(u.h.img.x - s.x, u.h.img.y - s.y) - Math.hypot(v.h.img.x - s.x, v.h.img.y - s.y))[0];
+      const dx = near.h.img.x - s.x, dy = near.h.img.y - s.y, dd = Math.hypot(dx, dy);
+      if (dd < 8) { T.crunch = { i: near.i, t: 7 }; return; }
+      s.setVelocity((dx / dd) * 22, (dy / dd) * 22); a.animate(dt);
+    }
+  }
+  panopliteTick(a: Animal, dt: number, d: number) {
+    const h = this.tera.heap!, s = a.sprite;
+    if (h.laid) return;
+    if (h.down) {
+      s.setVelocity(0, 0);
+      if (h.beaten && (h.riseT -= dt) > 0) return;
+      if (d < 64 || (h.beaten && h.riseT <= 0)) {
+        h.down = false; h.img.setVisible(false); a.hp = -1; a.state = "idle"; (s.body as Phaser.Physics.Arcade.Body).enable = true;
+        s.setPosition(h.img.x, h.img.y).setVisible(true).setAlpha(0); this.tweens.add({ targets: s, alpha: 1, duration: 700 });
+        SOUND.creature("panoplite", 1);
+        G.say(h.beaten ? "Bronze scrapes on bronze: the armor gathers itself, piece by piece, and stands again." : (G.data.met.panoplite ?? 0) > 1 ? "The armor stands." : "The helmet lifts, the corselet rises under it, the greaves stand; the shield comes up, the spear pulls free of the earth. It stands, with no one in it, and turns its empty face to you.");
+        a.angry = 999; a.charge(999);
+      }
+    }
+  }
+  /** (overcome) The panoply hacked apart: it falls to pieces, and will stand again unless it's laid to rest. */
+  panopliteFall(a: Animal) {
+    const h = this.tera.heap!; h.down = true; h.beaten = true; h.riseT = 25;
+    a.state = "stalk"; a.sprite.setVelocity(0, 0).setVisible(false); (a.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
+    h.img.setPosition(a.sprite.x, a.sprite.y).setVisible(true).setDepth(a.sprite.y - 2);
+    G.say(`It falls apart with a crash of bronze: helmet, shield and corselet rolling on the ground. ${G.lore("panoplite") >= 1 ? "It will stand again. Pour a libation for the dead soldier (wine, milk or honey) and lay it to rest (E)." : "And already the pieces are stirring."}`);
+    loreTo("panoplite", 1);
+  }
+  /**
+   * (Dec 30, George) The lamia: no words, no choices. She sits by the way at dusk in her long gown and beckons, sad and
+   * lovely; a sharp eye may see what moves under the hem. Come close and she shows what she is, and seizes you.
+   */
+  lamiaTick(a: Animal, dt: number, d: number) {
+    const L = this.tera.lamia; if (!L || L.a !== a || L.shown) return;
+    const s = a.sprite, p = this.player;
+    s.setVelocity(0, 0); s.setFlipX(p.x < s.x); a.state = "stalk";
+    if ((L.callT -= dt) <= 0 && d < 240) { L.callT = 5 + Math.random() * 3; this.floatWords(s.x, s.y - 18, pick(["Come and sit with me.", "You look tired. Come here.", "Don't go. Stay a while.", "I won't keep you long.", "Come closer, so I can see you."])); }
+    if (!L.glimpsed && d < 120) {
+      L.glimpsed = true;
+      const need = (G.data.aretai.Ourania ?? 3) + G.ex("perception") + (G.lore("lamia") >= 1 ? 4 : 0) - wk(), roll = d12();
+      if (roll <= need) { loreTo("lamia", 1); G.say(`She beckons to you, smiling. And under the hem of her gown something moves that isn't feet: green, scaled, coiling. (Ourania d12 ${roll}, needed 1–${need})`); }
+    }
+    if (d < 30) { L.shown = true; this.lamiaSeize(a, "As you come near she rises, and the gown falls away below her waist, and there are coils there, and they are around you."); return; }
+    if (a.hp >= 0 && a.hp < QUARRY.lamia.hp * UNIT) { L.shown = true; this.lamiaUnmask(a, "She shrieks, and her face is not a woman's face."); }
+  }
+  lamiaUnmask(a: Animal, why: string) {
+    a.sprite.setTexture("lamia", 0); a.appeased = false; a.angry = 20; a.charge(40);
+    G.say(`${why} She rears up out of the gown, all coils, and comes for you.`);
+  }
+  /** Held in her coils: no moving; she crushes you a little at a time. Break free (Kratos), or strike her till she lets go. */
+  lamiaSeize(a: Animal, why: string) {
+    a.sprite.setTexture("lamia", 0); a.state = "stalk"; a.sprite.setVelocity(0, 0);
+    a.sprite.setPosition(this.player.x + 6, this.player.y + 2);
+    this.tera.hold = { a, t: 1.2 };
+    G.say(`${why} You're held fast. Break free (E, Kratos), or strike at her.`);
+    const sc = this;
+    this.targets.push({ get x() { return sc.player.x; }, get y() { return sc.player.y; }, get label() { return sc.tera.hold?.a === a ? "Break her coils (Kratos)" : ""; }, act: () => sc.lamiaBreak() });
+  }
+  lamiaBreak() {
+    const h = this.tera.hold; if (!h) return;
+    const need = (G.data.aretai.Kratos ?? 3) + 1 + G.ex("wrestling") - wk(), roll = d12(); G.addFatigue(4);
+    if (roll <= need) { this.tera.hold = undefined; this.player.setVelocity(-90, 0); this.knock = 0.3; this.lamiaUnmask(h.a, `You heave, and the coils give, and you tear yourself out of them. (Kratos d12 ${roll}, needed 1–${need}; −4 Energy)`); }
+    else G.say(`You strain against the coils and they only tighten. (Kratos d12 ${roll}, needed 1–${need}; −4 Energy)`);
+  }
+  lamiaHoldTick(dt: number) {
+    const h = this.tera.hold; if (!h) return;
+    const a = h.a;
+    if (a.state === "dead" || !a.sprite.active) { this.tera.hold = undefined; return; }
+    this.player.setVelocity(0, 0); a.sprite.setPosition(this.player.x + 6, this.player.y + 2).setVelocity(0, 0);
+    if (a.hp >= 0 && a.hp < QUARRY.lamia.hp * UNIT * 0.7) { this.tera.hold = undefined; this.lamiaUnmask(a, "Your blows tell: the coils loosen and she lets you go, hissing."); return; }
+    if ((h.t -= dt) <= 0) { h.t = 2; this.teraHurt(2, "Her coils tighten around you.", "the lamia's coils"); }
+  }
+  // ---- the water's Terata: the drowner in the deep pool, the sea-gods' horses, the kraken (Dec 30, George)
+  /** A deep pool on a marsh (seldom, a sea's edge) may have a drowner in it: fixed for the ground, until laid. */
+  setupBytho() {
+    const r = this.rec as ScreenRec & { bythoLaid?: boolean }, T = this.tera;
+    if (r.bythoLaid || this.isSea || this.depth < 2) return;
+    const pct = (globalThis as { BYTHO_PCT?: number }).BYTHO_PCT ?? (r.terrain === 5 ? 0.18 : r.terrain === 7 ? 0.05 : 0);
+    if (rng(screenSeed(G.data.wx, G.data.wy) ^ 0xb7740) () >= pct) return;
+    const deep = this.water.filter(([tx, ty]) => this.depthAt(tx * TILE + 8, ty * TILE + 8) === 2);
+    if (deep.length < 6) return;
+    const [tx, ty] = deep[Math.floor(deep.length / 2)], x = tx * TILE + 8, y = ty * TILE + 8;
+    const img = this.add.image(x, y, "bythoShadow").setDepth(1.4).setAlpha(0.35);
+    const arms = this.add.sprite(x, y, "bythoArms", 0).setDepth(y + 8).setVisible(false);
+    T.bytho = { img, arms, x, y, gx: x, gy: y, t: 0, hold: 0, laid: false, cool: 0, hurtT: 0 };
+    const sc = this;
+    this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { const b = sc.tera.bytho; if (!b || b.laid) return ""; if (b.hold > 0) return "Kick free (Kratos)"; return sc.swimming || sc.boat ? "" : GRAVE_OFFERINGS.includes(G.selectedItem?.id ?? "") ? "Pour a libation for the drowned (Pneuma)" : "Look at the dark shape in the water"; }, act: () => sc.bythoAct() });
+  }
+  bythoAct() {
+    const b = this.tera.bytho; if (!b || b.laid) return;
+    if (b.hold > 0) {
+      const need = (G.data.aretai.Kratos ?? 3) + 1 + G.ex("swimming") - wk(), roll = d12(); G.addFatigue(4);
+      if (roll <= need) { b.hold = 0; b.cool = 10; b.arms.setVisible(false); this.player.setVelocity(0, -80); G.say(`You kick, and kick, and the cold hands slide off your ankles. Swim! (Kratos d12 ${roll}, needed 1–${need}; −4 Energy)`); loreTo("bythophonos", 1); }
+      else G.say(`You kick at the hands and they only hold tighter, and pull. (Kratos d12 ${roll}, needed 1–${need}; −4 Energy)`);
+      return;
+    }
+    const held = G.selectedItem?.id ?? "";
+    if (!GRAVE_OFFERINGS.includes(held)) { G.say(G.lore("bythophonos") >= 1 ? "The drowner, lying in its pool. Don't swim here. Pour wine, milk or honey for the drowned from the bank, and it may lie quiet." : "Something long and dark lies under the water out there, not quite still. Nothing that lives is that shape. Better not swim here."); return; }
+    const lab = labor(EFFORT.rite, 1, "Pneuma"); if (lab === null) return;
+    G.removeItem(held, 1);
+    const need = (G.data.aretai.Pneuma ?? 3) + 3 + G.boon("Hades") - wk(), roll = d12(), odds = `Pneuma d12 ${roll}, needed 1–${need}`;
+    if (roll > need) { G.say(`You pour the ${ITEMS[held].name.toLowerCase()} into the water and speak for the drowned, whoever they were. The dark shape turns, and does not go. (${odds})`); return; }
+    b.laid = true; (this.rec as ScreenRec & { bythoLaid?: boolean }).bythoLaid = true; loreTo("bythophonos", 2);
+    this.tweens.add({ targets: b.img, alpha: 0, duration: 2500 });
+    const v = G.addFavor("Hades", 1, 4); G.moved(0.5, "the drowned you gave their rites");
+    G.say(`You pour the ${ITEMS[held].name.toLowerCase()} into the deep water and name the drowned as well as you can: the ones the pool took, and their mothers. The dark shape sinks, and fades, and the water is only water. At the edge, something washes up: ${give("OldCoin", 1 + Math.floor(Math.random() * 2))}. (${odds}; Hades ${v})`);
+  }
+  bythoTick(dt: number) {
+    const b = this.tera.bytho; if (!b || b.laid) return;
+    const p = this.player, d = Math.hypot(b.img.x - p.x, b.img.y - p.y);
+    b.cool -= dt;
+    if (b.hold > 0) {
+      // Seized: dragged toward the middle of the pool, breath gone, hurt each second till you kick free.
+      const dx = b.img.x - p.x, dy = b.img.y - p.y; p.setVelocity(dx * 1.2, dy * 1.2);
+      G.essence.Air = 0; b.arms.setVisible(true).setPosition(p.x, p.y + 6).setDepth(p.y + 9).setFrame(Math.floor(this.time.now / 300) % 2);
+      if (!this.swimming) { b.hold = 0; b.arms.setVisible(false); return; }
+      if ((b.hurtT -= dt) <= 0) { b.hurtT = 1.3; this.teraHurt(2, "Cold hands drag you down, and water fills your mouth.", "the drowner"); }
+      return;
+    }
+    // It drifts about its pool, now darker, now hardly there.
+    if ((b.t -= dt) <= 0) { b.t = 3 + Math.random() * 3; const ws = this.water.filter(([tx, ty]) => Math.hypot(tx * TILE + 8 - b.x, ty * TILE + 8 - b.y) < 60 && this.depthAt(tx * TILE + 8, ty * TILE + 8) === 2); if (ws.length) { const [tx, ty] = pick(ws); b.gx = tx * TILE + 8; b.gy = ty * TILE + 8; } }
+    const k = Math.min(1, dt * 0.6); b.img.x += (b.gx - b.img.x) * k; b.img.y += (b.gy - b.img.y) * k; b.img.setAlpha(0.22 + 0.16 * Math.sin(this.time.now / 900));
+    if (this.swimming && !this.boat && d < 46 && b.cool <= 0) {
+      b.hold = 1; b.hurtT = 0.6; SOUND.sfx("hurt");
+      G.say(G.lore("bythophonos") >= 1 ? "The drowner has you! Cold hands round your ankles, pulling you down. Kick free (E, Kratos)!" : "Something seizes your ankles from below: hands, cold as stone, pulling you down! Kick free (E, Kratos)!");
+    }
+    if (this.boat && d < 40 && b.cool <= 0) { b.cool = 25; this.hurtBoat(4, "Something under the boat heaves at her from below, and lets go."); }
+  }
+  /** The sea-gods' horses, running the waves by day. Called (Pneuma, Poseidon's favor), one runs with you a while. */
+  hippoTick(dt: number) {
+    const T = this.tera, today = G.dayNumber, day = G.data.divine.day as Record<string, unknown>;
+    if (!this.boat && !T.hippo) return;
+    const p = this.player, runs = (G.data as { hippoUntil?: number }).hippoUntil ?? 0, running = runs > G.absHour;
+    if (!T.hippo && this.boat && [6, 7].includes(this.rec.terrain)) {
+      if (running) this.hippoSpawn(true);
+      else if (G.isDay && G.data.weather !== "rain" && (T.hippoT -= dt) <= 0) {
+        T.hippoT = 30; const now = (globalThis as { HIPPO_NOW?: boolean }).HIPPO_NOW;
+        if (now || (day.hippo !== today && Math.random() < ((globalThis as { HIPPO_PCT?: number }).HIPPO_PCT ?? 0.05))) { day.hippo = today; this.hippoSpawn(false); }
+      }
+    }
+    const h = T.hippo; if (!h) return;
+    const s = h.img; h.t += dt;
+    if (h.follow) {
+      if (!running) { this.hippoGo(); return; }
+      const a = h.t * 0.9, tx = p.x + Math.cos(a) * 30, ty = p.y + 10 + Math.sin(a) * 16;
+      s.x += (tx - s.x) * Math.min(1, dt * 2.5); s.y += (ty - s.y) * Math.min(1, dt * 2.5); s.setFlipX(Math.sin(a) > 0);
+    } else {
+      s.x += h.vx * dt; s.y += Math.sin(h.t * 1.4) * 10 * dt;
+      if (s.x < -30 || s.x > WW * TILE + 30) { s.destroy(); T.hippo = undefined; return; }
+    }
+    s.setFrame(Math.floor(h.t * 1.5) % 3 === 0 ? 1 : 0).setDepth(s.y + 2);
+  }
+  hippoSpawn(follow: boolean) {
+    const p = this.player, left = Math.random() < 0.5, x = follow ? p.x + 30 : left ? -20 : WW * TILE + 20, y = follow ? p.y + 10 : Phaser.Math.Clamp(p.y + (Math.random() - 0.5) * 60, 30, WH * TILE - 30);
+    const img = this.add.sprite(x, y, "hippocamp", 0).setDepth(y + 2), sc = this;
+    this.tera.hippo = { img, t: 0, vx: left ? 58 : -58, follow, asked: false };
+    img.setFlipX(!left);
+    if (follow) return;
+    G.learnTo("hippocamp", 1);
+    G.say("A horse is running on the sea: white-maned, sea-green, its forelegs striking spray, and behind it, where the hind legs should be, a fish's tail. One of the sea-gods' horses.");
+    this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { const h = sc.tera.hippo; return h && h.img === img && !h.follow && !h.asked && img.active ? "Call to the hippocamp (Pneuma)" : ""; }, act: () => sc.hippoCall() });
+  }
+  hippoCall() {
+    const h = this.tera.hippo; if (!h || h.follow || h.asked) return;
+    h.asked = true;
+    const fav = G.favor("Poseidon");
+    if (fav < 2) { G.say("It turns its head at your call, and looks at you with a sea-green eye, and runs on. It is not yours to call. (It comes to those Poseidon favors.)"); return; }
+    const need = (G.data.aretai.Pneuma ?? 3) + 2 + G.boon("Poseidon") - wk(), roll = d12(), odds = `Pneuma d12 ${roll}, needed 1–${need}`;
+    if (roll > need) { G.say(`It hears you, and veers, and comes close enough to see your face; then it tosses its mane and runs on. (${odds})`); return; }
+    h.follow = true; h.t = 0; (G.data as { hippoUntil?: number }).hippoUntil = G.absHour + 4; G.data.songBuff.row = Math.max(G.data.songBuff.row ?? 0, G.absHour + 4); loreTo("hippocamp", 2);
+    const v = G.addFavor("Poseidon", 1, 6);
+    G.say(`It comes to your call, and runs beside you, close enough to touch. For a while the sea carries you: your oars find it easy, and in the water you could hold its mane and never tire. (Four hours. ${odds}; Poseidon ${v})`);
+  }
+  hippoGo() { const h = this.tera.hippo; if (!h) return; this.tera.hippo = undefined; this.tweens.add({ targets: h.img, alpha: 0, y: h.img.y + 10, duration: 1200, onComplete: () => h.img.destroy() }); G.say("The hippocamp tosses its mane and is gone, back to the sea-gods' stables."); }
+  /** The deepest open sea, far out: the water boils, and the arms come up round the boat. */
+  krakenTick(dt: number) {
+    const T = this.tera, K = T.kraken;
+    if (!K) {
+      if (!this.boat || this.rec.terrain !== 6 || !this.openSeaHere() || this.depth < ((globalThis as { KRAKEN_DEPTH?: number }).KRAKEN_DEPTH ?? 6)) return;
+      if ((T.krakenT -= dt) > 0) return; T.krakenT = 30;
+      const g = G.data as { krakenDay?: number }, now = (globalThis as { KRAKEN_NOW?: boolean }).KRAKEN_NOW;
+      if (!now && ((g.krakenDay ?? -99) > G.dayNumber - 3 || Math.random() >= ((globalThis as { KRAKEN_PCT?: number }).KRAKEN_PCT ?? 0.02))) return;
+      g.krakenDay = G.dayNumber;
+      const p = this.player, v = (p.body as Phaser.Physics.Arcade.Body).velocity, sp = Math.hypot(v.x, v.y) || 1;
+      T.kraken = { cx: p.x + (v.x / sp) * 40, cy: p.y + (v.y / sp) * 40, boil: 3, arms: [], cut: 0, gone: false };
+      G.say("The sea ahead of the boat goes still, and then begins to boil: great slow bubbles, and a smell like the bottom of the world. Row!");
+      return;
+    }
+    if (K.gone) return;
+    const p = this.player;
+    if (K.boil > 0) {
+      K.boil -= dt;
+      if (Math.random() < dt * 12) this.splash(K.cx + (Math.random() - 0.5) * 70, K.cy + (Math.random() - 0.5) * 50);
+      if (K.boil <= 0) {
+        if (Math.hypot(p.x - K.cx, p.y - K.cy) > 150) { K.gone = true; G.say("The boiling sinks away behind you. Whatever it was, you were out of its reach."); return; }
+        const sc = this;
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.6, x = p.x + Math.cos(ang) * (34 + Math.random() * 14), y = p.y + Math.sin(ang) * (26 + Math.random() * 10);
+          const img = this.add.sprite(x, y, "krakenArm", 0).setOrigin(0.5, 1).setDepth(y + 2).setAlpha(0);
+          this.tweens.add({ targets: img, alpha: 1, duration: 600 });
+          const arm = { img, hp: 3, t: 1.5 + Math.random() * 2, cut: false, slam: 0 }; K.arms.push(arm);
+          this.targets.push({ get x() { return img.x; }, get y() { return img.y - 6; }, get label() { return arm.cut || K.gone || !img.active ? "" : "Hack at the arm"; }, act: () => sc.krakenHack(arm) });
+        }
+        loreTo("kraken", 1); SOUND.sfx("hurt"); this.cameras.main.shake(400, 0.008);
+        G.say("The arms come up out of the sea all round the boat, each as thick as a mast, red and grey and ringed with suckers. The kraken. Hack at them (E), or row hard out of their reach.");
+      }
+      return;
+    }
+    // Out of reach (rowed clear, or the boat gone down): it gives up and sinks.
+    if (!this.boat || Math.hypot(p.x - K.cx, p.y - K.cy) > 170) { this.krakenSink(!this.boat ? "The arms let the wreck go, and sink." : "You row clear of the arms, and behind you they sink back under, slowly, one by one."); return; }
+    for (const arm of K.arms) {
+      if (arm.cut) continue;
+      const da = Math.hypot(arm.img.x - p.x, arm.img.y - p.y);
+      // They reach for the boat: creeping closer, and slamming down when she's under them.
+      if (da > 40) { arm.img.x += (p.x - arm.img.x) * dt * 0.25; arm.img.y += (p.y - arm.img.y) * dt * 0.25; }
+      if (arm.slam > 0) { arm.slam -= dt; if (arm.slam <= 0) arm.img.setFrame(0); }
+      if ((arm.t -= dt) <= 0) {
+        arm.t = 3 + Math.random() * 2;
+        if (da < 48) { arm.img.setFrame(1); arm.slam = 0.5; this.time.delayedCall(250, () => { if (!arm.cut && this.boat) this.hurtBoat(6, "An arm comes down across the boat with a crack of timbers."); }); }
+      }
+      arm.img.setDepth(arm.img.y + 2);
+    }
+  }
+  krakenHack(arm: { img: Phaser.GameObjects.Sprite; hp: number; cut: boolean }) {
+    const K = this.tera.kraken; if (!K || arm.cut || K.gone) return;
+    if (Math.hypot(arm.img.x - this.player.x, arm.img.y - this.player.y) > 64) { G.say("Too far: let it come to you, or bring the boat in."); return; }
+    const held = G.selectedItem?.id ?? "", blade = ["axe", "Kopis", "sword", "Knife", "sickle", "SilverDagger", "Labrys"].includes(held);
+    const hit = blade ? 1.5 : 1; arm.hp -= hit; G.addFatigue(3); SOUND.sfx("chop");
+    arm.img.setTint(0xffa0a0); this.time.delayedCall(150, () => arm.img.active && arm.img.clearTint());
+    if (arm.hp > 0) { G.say(blade ? "Your blade bites deep into the arm." : "You hack at the arm. A blade would bite deeper."); return; }
+    arm.cut = true; K.cut++;
+    this.tweens.add({ targets: arm.img, alpha: 0, y: arm.img.y + 14, duration: 700, onComplete: () => arm.img.destroy() });
+    if (K.cut >= 3) { this.krakenSink("A third arm severed, and the whole sea shudders. The rest let go of the boat and sink, and something vast goes down and away beneath you, into the dark."); G.earn("Kleos", 3, "you fought off the kraken"); loreTo("kraken", 2); G.huntTale("kraken", "kraken"); return; }
+    G.say(`The arm parts and slides back into the sea. (${K.cut} cut)`);
+  }
+  krakenSink(why: string) {
+    const K = this.tera.kraken; if (!K || K.gone) return;
+    K.gone = true; G.say(why);
+    for (const arm of K.arms) if (!arm.cut) this.tweens.add({ targets: arm.img, alpha: 0, y: arm.img.y + 14, duration: 1200, onComplete: () => arm.img.destroy() });
+  }
   /** The Sphinx asks her riddle. Gnosis may recall the old answer; a true answer unmakes her, a wrong one and she springs. */
   meetSphinx(a: Animal) {
     if (this.meeting === "talking" || a.state === "charge" || a.state === "recoil" || a.state === "dead") return;
@@ -23184,6 +23648,7 @@ class WildScene extends PlayScene {
     this.safeTick("wildlings", () => this.wildTick(dt));
     this.cycTick(dt);
     this.pegasusTick(); this.hydraTick(dt); this.gorgonTick(dt);
+    this.safeTick("terata", () => this.teraTick(dt));
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);

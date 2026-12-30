@@ -466,6 +466,12 @@ export class SoundScape {
       case "skeleton": for (let i = 0; i < 4; i++) this.noiseHit(t + i * 0.05 + r() * 0.02, 2500, 0.02, g(0.12), fx, "bandpass", 4); break; // a rattle
       case "empousa": this.pluck(midi(84), t, 0.04 * v, fx, 1.5); break; // the ring of her bronze foot
       case "strix": this.call(t, 2400, 3200, 0.3, g(0.032), "sawtooth", 0.1, 50, 4000); break; // a screech
+      case "harpy": this.call(t, 1800, 2600, 0.35, g(0.03), "sawtooth", 0.2, 40, 3200); this.call(t + 0.18, 2200, 1600, 0.3, g(0.026), "sawtooth", 0.2, 40, 3200); break; // a cackling scream
+      case "gryphon": this.call(t, 1400, 900, 0.7, g(0.034), "sawtooth", 0.08, 30, 2600); break; // an eagle's scream, deep
+      case "basilisk": this.noiseHit(t, 3500, 0.5, g(0.05), fx, "highpass", 2); break; // a long dry hiss
+      case "osteoborax": for (let i = 0; i < 3; i++) this.noiseHit(t + i * 0.09, 900, 0.04, g(0.16), fx, "bandpass", 3); break; // bone cracking
+      case "lamia": this.call(t, 330, 300, 1.2, g(0.02), "sine", 0.02, 5); break; // a low sad humming
+      case "panoplite": for (let i = 0; i < 2; i++) this.pluck(midi(60 + i * 3), t + i * 0.12, 0.03 * v, fx, 0.6); break; // bronze on bronze
       case "siren": this.call(t, 660, 660, 1.4, g(0.024), "sine", 0.01, 6); break; // a far, sweet note
       case "sphinx": this.call(t, 60, 55, 1.0, g(0.04), "sawtooth", 0.3, 25, 300); break; // a purr
       case "stymphalian": this.pluck(midi(88), t, 0.03 * v, fx, 0.6); this.call(t, 2000, 1500, 0.15, g(0.02), "square"); break; // a metal cry

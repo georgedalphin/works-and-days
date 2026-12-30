@@ -6,6 +6,7 @@
  * real want does the least content household go, one at a time. You alone build; how many households will settle
  * grows with your name. (See the doc "Works & Days: the farm village".)
  */
+import { daimonPoured, daimonLeft } from "./daimon";
 import { ITEMS, CROPS, FLEECE_WOOL, milkNow, shearNow } from "./data";
 import { INGREDIENTS } from "./cooking";
 import { makeFolk, type Folk } from "./folk";
@@ -165,7 +166,7 @@ export function beautyNear(g: GameState, r: Resident): number {
 /** What a household's spirits move toward. */
 export function contentAim(g: GameState, r: Resident): number {
   const days = daysOfStores(g);
-  return Math.max(0, Math.min(10, 4 + (wishMet(g, r) ? 2 : 0) + Math.min(2, beautyNear(g, r)) + (hutOf(g, r)?.form === "house" ? 1 : 0) + (atHome(g, "FountainHouse") ? 1 : 0) + (atHome(g, "Stoa") ? 1 : 0) + (r.reqDone !== undefined && g.dayNumber - r.reqDone <= 20 ? 1 : 0) - (r.req && g.dayNumber - r.req.since > 10 ? 1 : 0) - (r.sick || r.partner?.sick ? 1 : 0) + (renownTier(g) >= 2 ? 1 : 0) + (days.food >= 7 && days.wood >= 7 ? 1 : 0) - 3 * Math.min(2, r.short)));
+  return Math.max(0, Math.min(10, 4 + (wishMet(g, r) ? 2 : 0) + Math.min(2, beautyNear(g, r)) + (hutOf(g, r)?.form === "house" ? 1 : 0) + (atHome(g, "FountainHouse") ? 1 : 0) + (atHome(g, "Stoa") ? 1 : 0) + (r.reqDone !== undefined && g.dayNumber - r.reqDone <= 20 ? 1 : 0) - (r.req && g.dayNumber - r.req.since > 10 ? 1 : 0) - (r.sick || r.partner?.sick ? 1 : 0) + (renownTier(g) >= 2 ? 1 : 0) + (days.food >= 7 && days.wood >= 7 ? 1 : 0) - 3 * Math.min(2, r.short) + (daimonPoured(g) ? 1 : 0) - (daimonLeft(g) ? 1 : 0)));
 }
 /** How many days the stores would keep everyone, food and wood. */
 export function daysOfStores(g: GameState) {

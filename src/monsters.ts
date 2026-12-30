@@ -5,7 +5,8 @@
  */
 import type { Species } from "./animals";
 
-export type MonsterKind = "centaur" | "skeleton" | "empousa" | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "melankyos";
+export type MonsterKind = "centaur" | "skeleton" | "empousa" | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "melankyos"
+  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite";
 
 export interface MonsterDef {
   kind: MonsterKind;
@@ -31,7 +32,7 @@ export function wanderTarget(depth: number) {
   return 12 - Math.min(2, Math.floor(Math.max(0, depth - WANDER_MIN_DEPTH) / 2));
 }
 
-export const MONSTERS: Record<MonsterKind, MonsterDef> = {
+export const MONSTERS = {
   centaur: {
     kind: "centaur", terrains: [2, 10], when: "any", patron: "Poseidon",
     first: "It comes down the slope at a canter, a man's torso rising from a horse's body. It looks you over with sharp, half-amused eyes, deciding whether this is a conversation or a fight.",
@@ -86,8 +87,47 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     again: "Hecate's hounds, baying on the night road.",
     calm: "Hold out a supper for Hecate's hounds",
   },
-};
+} as Record<MonsterKind, MonsterDef>;
 
+// (Dec 30, George) More of the Terata. Their ways are in main.ts (teraSpawn / teraTick).
+Object.assign(MONSTERS, {
+  basilisk: {
+    kind: "basilisk", terrains: [8, 11], when: "any", patron: "Hades", rare: 0.5,
+    first: "The ground ahead is dead: grey grass, a lizard lying stiff, a bird fallen out of the air. And in the middle of the dead ground, small, crowned with pale scales, something lifts its head to look for you. Don't meet its eyes.",
+    again: "Dead ground, and the king of serpents in the middle of it. Don't look.",
+    calm: "",
+  },
+  osteoborax: {
+    kind: "osteoborax", terrains: [11, 12], when: "night", patron: "Hades",
+    first: "Old bones lie about this ground, and something is among them, cracking them: a heavy-jawed beast, a hyena grown huge, with bone-ridges along its back. It looks up at you, chewing. The more it eats, the bolder it grows. Bury what it hasn't reached.",
+    again: "Bones cracking in the dark: the bone-eater is feeding.",
+    calm: "",
+  },
+  harpy: {
+    kind: "harpy", terrains: [9, 8], when: "day", patron: "Zeus", count: 2,
+    first: "A scream on the wind, and they come down out of the sky: birds as big as a child, with women's faces, filthy, laughing. Snatchers. They want what you carry.",
+    again: "The snatchers, screaming down the wind.",
+    calm: "",
+  },
+  gryphon: {
+    kind: "gryphon", terrains: [12, 8], when: "day", patron: "Zeus", rare: 0.5,
+    first: "On a rock above a nest of sticks and glinting gold sits a beast with an eagle's head and wings and a lion's body, watching you. It watched you a long way off. Leave its gold alone, and it may let you pass.",
+    again: "The gryphon on its gold, watching.",
+    calm: "",
+  },
+  lamia: {
+    kind: "lamia", terrains: [11, 9, 4], when: "dusk", patron: "Hecate",
+    first: "A woman is sitting on a fallen stone by the way, in a long dark gown, alone out here at dusk. She looks up as you come, and smiles, and her eyes are very sad.",
+    again: "A woman alone by the way, at dusk, in a long dark gown.",
+    calm: "",
+  },
+  panoplite: {
+    kind: "panoplite", terrains: [4, 12], when: "any", patron: "Ares", rare: 0.6,
+    first: "A heap of old armor lies on the ground with a spear stuck upright beside it: helmet, corselet, greaves, a round shield, as if its owner set them down a moment ago. No one is anywhere near.",
+    again: "A heap of old armor at its post, a spear upright beside it.",
+    calm: "",
+  },
+} as Partial<Record<MonsterKind, MonsterDef>>);
 export const monsterFor = (terrain: number) => { const ms = Object.values(MONSTERS).filter((m) => m.terrains.includes(terrain) && m.kind !== "sphinx"); /* (the Sphinx keeps her own rock now) */ return ms.length ? ms[Math.floor(Math.random() * ms.length)] : undefined; };
 /** The Sphinx's riddles, with the true answer first. */
 export const RIDDLES: { q: string; answers: string[]; lore?: string }[] = [

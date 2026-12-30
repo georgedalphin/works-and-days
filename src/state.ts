@@ -38,6 +38,7 @@ import { VILLAGERS } from "./village";
 import type { Request, Rumor } from "./quests";
 import { ALL_GODS, DIVINE, boonOf, giftChance, DRIFT_DAYS, jealousOf, RIVAL_MULT } from "./divine";
 import { hamletDawn, type HamletRec } from "./hamlet";
+import { daimonDawn } from "./daimon";
 import { childDawn } from "./children";
 import { threatDawn } from "./threats";
 import { START_CURRENCIES, type Currency, favorLabel } from "./gods";
@@ -84,6 +85,8 @@ const MERIT_KILL: Record<string, [number, string, string?]> = {
   sphinx: [8, "the monster you overcame", "Apollo"], minotaur: [10, "the monster you slew", "Poseidon"], cyclops: [6, "the giant you overcame", "Zeus"], hydra: [10, "the Hydra you slew", "Hera"],
   gorgon: [10, "the Gorgon you slew", "Athena"], empousa: [5, "the monster you slew", "Hecate"], strix: [3, "the night-bird you slew", "Artemis"], stymphalian: [4, "the bronze bird you slew", "Ares"],
   siren: [5, "the siren you overcame", "Poseidon"], lion: [4, "the lion you slew", "Zeus"], skeleton: [2, "the restless dead you laid down", "Hades"],
+  basilisk: [6, "the king of serpents you overcame", "Apollo"], osteoborax: [3, "the bone-eater you slew", "Hades"], harpy: [2, "the snatcher you brought down", "Zeus"],
+  gryphon: [8, "the gryphon you slew", "Zeus"], lamia: [5, "the lamia you slew", "Hera"], panoplite: [3, "the empty armor you laid down", "Ares"],
 };
 const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divine folk", "Dionysus"];
 /**
@@ -110,7 +113,7 @@ export function deedRarity(n: number) { return n >= 8 ? 5 : n >= 5 ? 4 : n >= 3 
 export const SLIGHT_MONTH = 1;
 /** In a month passed by the gnomon, how fast favor eases back toward nothing (the libations at home every day): half. */
 export const AION_DRIFT = 0.5;
-export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
+export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, basilisk: 2, osteoborax: 1, harpy: 0.5, gryphon: 3, lamia: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
@@ -1581,6 +1584,7 @@ export class GameState {
       notes.push("Rain is falling: the fields are watered.");
     } else if (this.data.weather !== "clear") notes.push(`${WEATHER_WORD[this.data.weather]} today.`);
     notes.push(...childDawn(this, this.data.scene === "House" && !collapsed && !rough));
+    notes.push(...daimonDawn(this));
     notes.push(...hamletDawn(this));
     notes.push(...threatDawn(this)); // (the households' morning: after the rain, so a laborer waters only what it didn't)
     // (Dec 21) The dead man who cannot speak: the first dream of the road down (katabasis.ts), once, when the time is right.

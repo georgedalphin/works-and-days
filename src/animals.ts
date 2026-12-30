@@ -5,7 +5,8 @@ export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "talos" | "ketos" | "porphyrion" | "python" | "hoplite" | "lykaon" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
-  | "cerberus" | "kampe" | "poine" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock";
+  | "cerberus" | "kampe" | "poine" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock"
+  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -14,6 +15,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
 export const STEALTH: Partial<Record<Species, number>> = {
   cerberus: -6, kampe: -6, poine: 2, hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, hind: 3, tortoise: 5, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
+  basilisk: 6, osteoborax: 3, harpy: 0, gryphon: 0, lamia: 4, panoplite: 1,
   sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
@@ -121,6 +123,18 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   bustard: { name: "bustard", walk: 14, flee: 92, scare: 52, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // More wandering monsters (AEGIS Terata).
   siren: { name: "siren", walk: 0, flee: 0, scare: 0, idle: [2, 5], body: [8, 5, 4, 11], frameRate: 4, aggression: 5, charge: 60, damage: 12, notice: 150, giveUp: 260, temper: "hunter" },
+  // (Dec 30, George: more of the Terata) The basilisk: small, slow, and you mustn't look at it (main.ts teraTick).
+  basilisk: { name: "basilisk", walk: 8, flee: 0, scare: 0, idle: [2, 5], body: [8, 3, 4, 12], frameRate: 5, aggression: 7, charge: 70, damage: 12, notice: 60, giveUp: 200, temper: "defender" },
+  // The bone-eater of the battlefields: it goes from bone-heap to bone-heap, and grows bolder with each.
+  osteoborax: { name: "bone-eater", walk: 22, flee: 0, scare: 0, idle: [1, 3], body: [12, 5, 2, 10], frameRate: 7, aggression: 8, charge: 108, damage: 12, notice: 110, giveUp: 400, temper: "hunter" },
+  // The harpies: down out of the storm-wind, snatch, and away.
+  harpy: { name: "harpy", walk: 26, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 4, 4, 10], frameRate: 10, aggression: 7, charge: 124, damage: 7, notice: 170, giveUp: 300, temper: "hunter" },
+  // The gryphon on its gold: it sees you a long way off, and lets you be unless you go for the hoard.
+  gryphon: { name: "gryphon", walk: 14, flee: 0, scare: 0, idle: [2, 5], body: [14, 6, 5, 16], frameRate: 5, aggression: 0, charge: 132, damage: 22, notice: 260, giveUp: 420, temper: "defender" },
+  // The lamia: a lovely woman on a lonely road, until she isn't.
+  lamia: { name: "lamia", walk: 16, flee: 0, scare: 0, idle: [1, 3], body: [10, 6, 7, 16], frameRate: 4, aggression: 7, charge: 86, damage: 14, notice: 110, giveUp: 300, temper: "hunter" },
+  // The panoplite: a suit of armor with no one in it, keeping its post.
+  panoplite: { name: "panoply", walk: 14, flee: 0, scare: 0, idle: [2, 5], body: [8, 4, 4, 11], frameRate: 5, aggression: 0, charge: 84, damage: 13, notice: 80, giveUp: 260, temper: "hunter" },
   sphinx: { name: "sphinx", walk: 10, flee: 0, scare: 0, idle: [2, 5], body: [14, 6, 5, 16], frameRate: 4, aggression: 6, charge: 96, damage: 16, notice: 120, giveUp: 320, temper: "hunter" },
   lion: { name: "lion", walk: 18, flee: 0, scare: 0, idle: [1.5, 4], body: [12, 5, 2, 10], frameRate: 6, aggression: 8, charge: 118, damage: 20, notice: 110, giveUp: 300, temper: "hunter" },
   stymphalian: { name: "stymphalian bird", walk: 14, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 4, 4, 10], frameRate: 10, aggression: 7, charge: 80, damage: 9, notice: 130, giveUp: 300, temper: "hunter" },
@@ -170,9 +184,9 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * and settle somewhere else a little later.
  */
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
-export const SURE_FOOTED = new Set<string>(["poine", "swan", "dolphin", "frog", "erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead"]);
+export const SURE_FOOTED = new Set<string>(["poine", "swan", "dolphin", "frog", "erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead", "harpy", "gryphon"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
-export const BREATHLESS = new Set<string>(["skeleton", "minotaur"]);
+export const BREATHLESS = new Set<string>(["skeleton", "minotaur", "panoplite"]);
 
 /**
  * How a creature fights: it closes to its ring, makes a few feints (circling you, darting in and out, or a display:
@@ -190,6 +204,7 @@ const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: num
 const FLURRY: Record<string, [number, number]> = {
   wolf: [2, 3], madhound: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
   snake: [2, 3], scorpion: [2, 3], // (Dec 25: quick, repeated strikes)
+  osteoborax: [2, 3], harpy: [2, 2], gryphon: [2, 2], lamia: [2, 2], basilisk: [2, 3],
   erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
 };
 const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
@@ -211,6 +226,8 @@ export const FIGHT: Record<string, FightStyle> = {
   bull: STYLE([1, 3], ["display", "circle"], 0.7, 1.55, 54), talos: STYLE([0, 1], ["display"], 0.9, 1.3, 34), cerberus: STYLE([0, 1], ["display", "dart"], 0.55, 1.5, 44), kampe: STYLE([0, 1], ["display"], 0.7, 1.4, 50), ketos: STYLE([0, 1], ["display", "circle"], 0.6, 1.5, 48), porphyrion: STYLE([1, 2], ["display", "circle"], 0.85, 1.35, 40), python: STYLE([1, 2], ["display", "circle"], 0.7, 1.5, 50), hoplite: STYLE([1, 2], ["circle", "display"], 1.0, 1.2, 30), // the bull paws and snorts; the viper coils, then strikes fast
   crab: STYLE([1, 2], ["circle"], 0.4, 1.2, 28), scorpion: STYLE([0, 1], ["display", "dart"], 0.2, 1.9, 28), snake: STYLE([0, 1], ["display"], 0.16, 2.3, 26), // (vipers and scorpions: barely a warning, then fast) myrmex: STYLE([1, 2], ["circle"], 0.4, 1.2, 30),
   strix: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44), stymphalian: STYLE([2, 3], ["circle", "dart"], 0.35, 1.4, 44),
+  harpy: STYLE([2, 3], ["circle", "dart"], 0.3, 1.5, 48), gryphon: STYLE([1, 2], ["circle", "display"], 0.5, 1.6, 54), osteoborax: STYLE([1, 3], ["circle", "dart"], 0.4, 1.4, 40),
+  basilisk: STYLE([0, 1], ["display"], 0.25, 2, 26), lamia: STYLE([1, 2], ["display", "circle"], 0.5, 1.4, 38), panoplite: STYLE([1, 1], ["display"], 0.6, 1.3, 32), // (the panoply: drilled; a long, plain wind-up)
   cyclops: STYLE([1, 1], ["display"], 0.85, 1.35, 56), // raises the club high, and brings it down: slow to come, easy to see
   sphinx: STYLE([1, 2], ["display", "circle"], 0.55, 1.45, 46), empousa: STYLE([1, 2], ["circle", "dart"], 0.4, 1.4, 36), lampad: STYLE([1, 2], ["circle", "display"], 0.45, 1.3, 38),
 };
