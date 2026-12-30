@@ -27,6 +27,7 @@ import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverer
 import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, furn, footprint, footAnchor } from "./home";
 import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
+import { drawNightSky } from "./nightsky";
 import { FOLK_TALK, DECO_LORE, loreText, type FolkTalk } from "./sanctLore";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, purseTier, foeArmor, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
@@ -31110,6 +31111,7 @@ ${s.title.toUpperCase()}
     if (this.inv) this.toggleInventory();
     this.modal = true;
     const away = from.scene.key === "Wild" && !camp;
+    const nightWeather = G.data.weather as string; // (the night's sky: the weather of the day it ended)
     const { hoursSlept, recovered, healed, notes } = G.sleep(collapsed, camp === "guest" || camp === "guesthouse" ? "tent" : camp); // a guest at a fire sleeps about as well as in a tent
     if (camp === "guesthouse") notes.unshift(pick(["At first light they give you bread and a cup of milk, and see you to the door.", "You wake to the household already at work. Someone presses a heel of bread on you, and you thank them and go.", "\"Go well, and come by again in daylight,\" they say at the door, and mean it."]));
     if (camp === "guest") notes.unshift(pick(["At dawn they share out the last of the bread, wish you well, and take the road.", "You wake to them stamping out the fire. They share a cup of watered wine with you, and go their way.", "In the grey light they are already loading up. \"Zeus keep you,\" says one, and they're gone down the road."]));
@@ -31132,11 +31134,19 @@ ${s.title.toUpperCase()}
     const cover = this.add.rectangle(0, 0, W, H, 0x0b1630, 0).setOrigin(0, 0).setDepth(30);
     this.tweens.add({ targets: cover, fillAlpha: 1, duration: 600 });
     const dreamt = G.data.lastDream; G.data.lastDream = undefined;
+    // (Dec 29, George) The sky of the night just passed, behind the words: its stars turning with the year, the moon, any cloud.
+    const cloud = ({ rain: 0.9, cloudy: 0.7, mist: 0.35, wind: 0.12 } as Record<string, number>)[nightWeather] ?? 0;
+    const sky = drawNightSky(this, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1 });
+    const skyImg = this.add.image(0, 0, sky.key).setOrigin(0).setDepth(30.2).setAlpha(0);
+    this.tweens.add({ targets: skyImg, alpha: 1, delay: 300, duration: 1400 });
+    const skyLabels = sky.labels.map((L) => { const lt = this.add.text(L.x, L.y, L.name, { fontFamily: FONT, fontSize: "11px", color: "#9fb0d8", align: "center" }).setOrigin(0.5).setDepth(30.3).setAlpha(0); this.tweens.add({ targets: lt, alpha: 0.6, delay: 1200, duration: 1200 }); return lt; });
+    const named = sky.seen.slice(0, 3), skyLine = cloud >= 0.6 ? (nightWeather === "rain" ? "Rain in the night, and no stars." : "Cloud hid the stars in the night.") : named.length ? `In the night sky: ${named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : named[0]}.` : "";
     const lines = [
       cause ?? (collapsed ? "You collapse from exhaustion in the second watch of the night." : camp === "tent" ? "You sleep in your tent, rolled in the fleece, with the night going on outside." : camp === "guest" ? "You sleep among strangers by their fire, and take your turn at the watch." : camp === "guesthouse" ? "You sleep by a stranger's hearth, under their roof, with their dog snoring beside you." : camp ? "You sleep on the hard ground by the fire, waking now and then to feed it." : "You sleep."),
       "",
       `Dawn. ${G.dateLabel()}`,
       `${G.moon}`,
+      ...(skyLine ? [skyLine] : []), ...(sky.sign && cloud < 0.6 ? [sky.sign] : []),
       "",
       `${hoursSlept.toFixed(1)} hours of sleep${collapsed || camp === true ? " (poor rest: less of it counts)" : camp === "tent" ? " (in the tent)" : camp === "guest" ? " (a guest at their fire)" : camp === "guesthouse" ? " (a guest under their roof)" : ""}, ${Math.round(recovered)} Energy restored${healed >= 1 ? `, ${Math.round(healed)} Vitality healed` : ""}.`,
       ...notes.flatMap((n) => (n === dreamt ? ["", n, ""] : [n])), /* (a dream gets a paragraph of its own) */
@@ -31145,12 +31155,15 @@ ${s.title.toUpperCase()}
       "Press any key",
     ];
     const t = this.add.text(W / 2, H / 2, lines.join("\n").replace(/\n{3,}/g, "\n\n"), { fontFamily: FONT, fontSize: "20px", color: "#f2e6c9", align: "center", lineSpacing: 6, wordWrap: { width: W - 160, useAdvancedWrap: true } }).setOrigin(0.5).setDepth(31).setAlpha(0);
+    t.setStroke("#05070c", 5).setShadow(0, 0, "#05070c", 8, true, true);
     for (let size = 19; t.height > H - 40 && size >= 12; size--) t.setFontSize(size).setLineSpacing(size >= 16 ? 6 : 4); /* (a long night's news fits the screen) */
     this.tweens.add({ targets: t, alpha: 1, delay: 500, duration: 500 });
+    const back = this.add.rectangle(W / 2, H / 2, Math.min(W - 40, t.width + 60), t.height + 36, 0x05070c, 0).setDepth(30.5);
+    this.tweens.add({ targets: back, fillAlpha: 0.3, delay: 400, duration: 600 }); /* (the words stay readable over the stars, which still show through) */
     this.time.delayedCall(900, () => {
       const go = () => {
         this.input.keyboard!.off("keydown", go); this.input.off("pointerdown", go);
-        cover.destroy(); t.destroy();
+        cover.destroy(); t.destroy(); skyImg.destroy(); back.destroy(); for (const lt of skyLabels) lt.destroy();
         G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp) G.data.entry = "";
         (from as PlayScene).leaving = true; // keep the old scene from moving us before it closes
         this.modal = false;
