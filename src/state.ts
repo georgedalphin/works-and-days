@@ -458,6 +458,8 @@ export interface SaveData {
   light: { on: boolean; torch: number; oil: number; which?: "Torch" | "Lamp" };
   /** Struck down: the next waking is a hard one (half Vitality and Energy). */
   knockedOut?: boolean;
+  /** (Dec 30) Every nymph and satyr met, as people (wildlings.ts). */
+  wild?: Record<string, import("./wildlings").WildOne>;
   myth: Record<string, { days: number; last: number; gone: number; name: string; stolen?: string; gift: number; folk?: import("./wildfolk").FolkRec[] }>;
   /** How many times you have met each kind of wandering monster. */
   met: Record<string, number>;

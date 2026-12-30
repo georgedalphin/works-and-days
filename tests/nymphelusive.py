@@ -14,7 +14,8 @@ async def gt(pg, ms):
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
-        pg, errs = await setup(b, 2, 3); bad = []
+        pg, errs = await setup(b, 2, 3)
+        await pg.evaluate("window.WILD_HOME=true; 0"); bad = []
         await pg.evaluate("G.data.aretai.Ourania = 1; G.data.clock = 3; 0")
         await visit(pg, 5, 3, "{terrain:2,special:false,feature:'Wild wood',cleared:[]}", "window.NYMPH_PCT=100; window.NYMPH_KIND='dryad';")
         place = lambda dx, dy=0: pg.evaluate(f"(()=>{{const s={Wd}, n={NH}; s.player.setPosition(n.img.x + {dx}, n.img.y + {dy}); s.player.body.reset(s.player.x, s.player.y); }})()")

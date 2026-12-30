@@ -9,7 +9,7 @@ sys.path.insert(0, "tests")
 from wayfarers import setup, U, Wd, spawn
 from playwright.async_api import async_playwright
 os.makedirs("/home/claude/test", exist_ok=True)
-ARGS = sys.argv[1:] or ["hold", "chase", "strike", "beasts"]
+ARGS = sys.argv[1:] or ["strike", "beasts"]  # (Dec 30: the old thief, hold and chase, is now a wildling: tests/wildlings.py thief)
 N = [40]
 
 async def go(pg, terrain, hooks):
@@ -32,6 +32,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 2, 3)
+        await pg.evaluate("window.WILD_HOME=true; 0")
         if "hold" in ARGS:
             await thief(pg)
             x0 = await pg.evaluate(f"[{Wd}.player.x, {Wd}.player.y]")
@@ -69,12 +70,12 @@ async def main():
         if "strike" in ARGS:
             await go(pg, 1, "{WILDFOLK_PCT:0, LAIR_PCT:100, LAIR_KIND:'den'}")
             await pg.evaluate("G.addItem('sword',1); G.data.selected=G.data.slots.findIndex(s=>s&&s.id==='sword'); 0")
-            info = await pg.evaluate(f"(()=>{{ const s={Wd}; return JSON.stringify({{lair:s.rec.lair?.id, folk:s.lairFolk.length, rels:(s.rec.lair?.folk||[]).map(f=>f.rel)}}); }})()")
+            info = await pg.evaluate(f"(()=>{{ const s={Wd}; return JSON.stringify({{lair:s.rec.lair?.id, folk:s.wildHere.filter(w=>w.w.kind==='satyr').length, rels:(s.rec.lair?.folk||[]).map(f=>f.rel)}}); }})()")
             print("strike: den", info)
             for i in range(3):
-                r = await pg.evaluate(f"""(()=>{{ const s={Wd}, f=s.lairFolk.find(f=>!f.getData('down')); s.invuln=99; s.swingReady=0; G.data.fatigue=0; G.essence={{...G.essenceMax}};
+                r = await pg.evaluate(f"""(()=>{{ const s={Wd}, ws=s.wildHere.find(w=>w.w.kind==='satyr' && !w.going), f=ws.img; s.invuln=99; s.swingReady=0; G.data.fatigue=0; G.essence={{...G.essenceMax}};
                   s.player.setPosition(f.x-14, f.y); s.facing=2; s.lookPoint=()=>[f.x,f.y]; s.aimAngle=()=>0; const hit=s.tryStrike('sword');
-                  return JSON.stringify({{hit, hp:f.getData('hp'), down:!!f.getData('down'), rels:s.rec.lair.folk.map(x=>x.rel)}}); }})()""")
+                  return JSON.stringify({{hit, hp:f.getData('hp'), down:!!ws.going, rels:s.rec.lair.folk.map(x=>x.rel)}}); }})()""")
                 print(f"  blow {i+1}:", r, "|", await pg.evaluate("window._log.slice(-2).join(' | ')"))
                 await pg.wait_for_timeout(300)
             await pg.wait_for_timeout(1200)

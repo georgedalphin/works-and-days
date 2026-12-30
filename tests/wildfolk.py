@@ -35,6 +35,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader","--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 2, 10)
+        await pg.evaluate("window.WILD_HOME=true; 0")
         await pg.evaluate("for (const a of ['Logos','Oikos','Metis','Phoenix','Aiolos','Kratos','Kardia','Ourania','Thymos','Pneuma']) G.data.aretai[a]=12; 0")
         if "meet" in SECTIONS:
             plan = [("dryad", 2, 10, "Honey"), ("oread", 9, 10, None), ("bathers", 5, 10, None), ("piper", 1, 10, None), ("sleeper", 1, 10, None),

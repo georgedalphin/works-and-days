@@ -14,7 +14,8 @@ async def shot(pg, path, x, y):
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
-        pg, errs = await setup(b, 3, 3); bad = []
+        pg, errs = await setup(b, 3, 3)
+        await pg.evaluate("window.WILD_HOME=true; 0"); bad = []
         await pg.evaluate("G.data.clock = 4; G.data.lifeStage = 4; (()=>{ let p=game.scene.getScene('Wild'); while (p && !Object.prototype.hasOwnProperty.call(p, 'maybeChallenge')) p = Object.getPrototypeOf(p); p.maybeChallenge = () => false; })(); 0")
         # rarity: near home, never; far out, seldom
         near = await pg.evaluate("(()=>{ const L=window.LAIRS_EXPORT; return [L.den.rare, L.camp.rare, L.grotto.rare ?? false]; })()")

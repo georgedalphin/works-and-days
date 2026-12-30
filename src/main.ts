@@ -28,6 +28,7 @@ import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, 
 import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
 import { drawNightSky } from "./nightsky";
+import { type WildOne, type WildDoing, wildWhere, wildPerson, wildTex, temperOf, TOPICS as WILD_TOPICS, TOPIC_LOVED, TOPIC_BORED, storyLine } from "./wildlings";
 import { FOLK_TALK, DECO_LORE, loreText, type FolkTalk } from "./sanctLore";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, purseTier, foeArmor, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
@@ -1488,6 +1489,21 @@ function straitKey(): string | null {
 }
 let currentTold = false;
 const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
+/** (Dec 30) A nymph's or satyr's own record, wherever it's kept (wildlings.ts). */
+const nymOf = (w: WildOne) => (w.src === "screen" ? G.data.screens[w.home]?.nymph ?? undefined : w.nym);
+const satOf = (w: WildOne) => (w.src === "revel" ? G.data.myth.satyrs?.folk?.[w.idx ?? 0] : w.src === "lair" ? G.data.screens[w.home]?.lair?.folk?.[w.idx ?? 0] : w.sat);
+/** Married, or gone for good. */
+const wildGone = (w: WildOne) => { const n = nymOf(w), s = satOf(w); return w.kind === "nymph" ? !n || !!n.married : !s || !!s.wed || !!s.slain; };
+/** The stretches of country next to a home that one of them might wander to: land you've seen, without a lair of its own. */
+const wildNeighbours = (home: string) => {
+  const [x, y] = home.split(",").map(Number), out: string[] = [];
+  if ((globalThis as { WILD_HOME?: boolean }).WILD_HOME) return out; // (tests: everyone stays home)
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue; const k = `${x + dx},${y + dy}`, r = G.data.screens[k];
+    if (k === "0,0" || !r || [6, 7, 8].includes(r.terrain) || r.lair || r.hut || r.farm) continue; out.push(k);
+  }
+  return out;
+};
 /** (Dec 29, George: a boat's condition in three looks, like a tool's wear) 0 sound, 1 battered, 2 badly holed. */
 const hullLook = (h?: number) => (h === undefined || h > 60 ? 0 : h > 25 ? 1 : 2);
 const HULL_WORDS = ["sound", "battered and leaking a little", "badly holed, and low in the water"];
@@ -1947,7 +1963,7 @@ abstract class PlayScene extends Phaser.Scene {
   setupInput() {
     // Scenes are reused when they restart: begin each visit with no arrows in the air.
     this.spots = []; inDark = false;
-    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.aground = false; this.reefs = []; this.shoals = []; this.shoalIn = false; this.stormFx = undefined; this.vessels = []; this.vesselT = 20; this.strait = undefined; this.seals = []; this.proteus = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
+    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; if (this instanceof WildScene) { this.wildHere = []; this.wildT = 0; } this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.aground = false; this.reefs = []; this.shoals = []; this.shoalIn = false; this.stormFx = undefined; this.vessels = []; this.vesselT = 20; this.strait = undefined; this.seals = []; this.proteus = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
     this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; this.spearChecked = false;
     this.arrows = []; this.pickups = []; this.cooldown = 0; this.aiming = false; this.knock = 0; this.invuln = 0;
     this.aimGfx = this.add.graphics().setDepth(100000);
@@ -5243,7 +5259,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   // ---------------------------------------------------------------- nymphs at home (nymphs.ts)
   /** The nymph on this screen (or your nymph wife on the farm): her sprite, home and what she's doing. */
-  nymphHere?: { rec: NymphRec; img: Phaser.GameObjects.Sprite; hx: number; hy: number; water?: [number, number]; st: "idle" | "sway" | "walk" | "twirl" | "sit" | "bathe" | "tree"; t: number; gx: number; gy: number; wed: boolean; nearSaid?: boolean; vitT: number; walkT: number; ox: number; oy: number; seenUntil: number; lookT: number; vanished?: boolean; lureSaid?: string };
+  nymphHere?: { rec: NymphRec; img: Phaser.GameObjects.Sprite; hx: number; hy: number; water?: [number, number]; st: "idle" | "sway" | "walk" | "twirl" | "sit" | "bathe" | "tree"; t: number; gx: number; gy: number; wed: boolean; nearSaid?: boolean; vitT: number; walkT: number; ox: number; oy: number; seenUntil: number; lookT: number; vanished?: boolean; lureSaid?: string; /** (Dec 30) one of the wildlings: who, what she's doing, listening to your song till */ wild?: WildOne; doing?: WildDoing; listen?: number };
   /** Put her in the scene by her home (hx, hy: where she stands; water: where she bathes), with a target to speak to her. */
   spawnNymph(rec: NymphRec, hx: number, hy: number, water?: [number, number], wed = false) {
     const img = this.add.sprite(hx, hy, `nymph_${rec.kind}`, 0).setOrigin(0.5, 1).setDepth(footDepth(hy));
@@ -5252,16 +5268,17 @@ abstract class PlayScene extends Phaser.Scene {
     this.targets.push({ get x() { return nh.img.x; }, get y() { return nh.img.y - 4; }, get label() { return !nh.img.visible || nh.img.alpha < 0.3 || (elusive(rec, wed) && !lures(rec, G.selectedItem?.id)) ? "" : elusive(rec, wed) ? `Come slowly to the ${def.title.toLowerCase()}, holding out your ${ITEMS[G.selectedItem!.id].name.toLowerCase()}` : wed ? `Speak with ${rec.name}` : rec.rel >= AT_EASE ? `Speak with ${rec.name}, the ${def.title.toLowerCase()}` : G.lore(def.lore) >= 1 ? `Approach the ${def.title.toLowerCase()}` : "Approach the woman"; }, act: () => sc.talkNymph() });
   }
   /** Is she here and to be seen? (By day; a Nereid wife is at sea two days a week.) */
-  nymphPresent() {
-    const nh = this.nymphHere; if (!nh) return false;
+  nymphPresent(nh = this.nymphHere) {
+    if (!nh) return false;
+    if (nh.wild) return nh.doing !== "asleep";
     if (!G.isDay) return false;
     if (nh.wed && nh.rec.kind === "nereid" && G.dayNumber % 7 >= 5) return false;
     return true;
   }
   /** Each frame: she idles about her home (strolls, sways, twirls, sits, bathes, slips into her tree), shy of strangers; pleased, her nearness refreshes you. */
-  nymphTick(dt: number) {
-    const nh = this.nymphHere; if (!nh || !nh.img.active) return;
-    const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], present = this.nymphPresent();
+  nymphTick(dt: number, nh0?: NonNullable<PlayScene["nymphHere"]>) {
+    const nh = nh0 ?? this.nymphHere; if (!nh || !nh.img.active || (nh.wild && !nh0)) return;
+    const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], present = this.nymphPresent(nh);
     s.setVisible(present);
     if (!present || this.paused) return;
     const d = Math.hypot(s.x - this.player.x, s.y - this.player.y), shy = false;
@@ -5270,6 +5287,13 @@ abstract class PlayScene extends Phaser.Scene {
     const water = !!nh.water, pick = () => {
       const r = Math.random();
       if (shy) return "idle";
+      // (Dec 30) One of the wildlings goes about what she's doing today.
+      const dn = nh.doing;
+      if (dn === "dance") return r < 0.6 ? "twirl" : "walk";
+      if (dn === "weave") return r < 0.7 ? "sit" : "sway";
+      if (dn === "sing" || dn === "echo" || dn === "ivy") return r < 0.5 ? "sway" : r < 0.8 ? "idle" : "walk";
+      if (dn === "bathe" && water) return r < 0.8 ? "bathe" : "sit";
+      if (dn === "wander") return r < 0.6 ? "walk" : r < 0.8 ? "sway" : "sit";
       if (water && r < (rec.kind === "nereid" ? 0.4 : 0.22)) return "bathe";
       if (rec.kind === "dryad" && r < 0.12) return "tree";
       if (r < 0.42) return "walk"; if (r < 0.58) return "sway"; if (r < 0.74) return "twirl"; if (r < 0.88) return "sit";
@@ -5308,7 +5332,7 @@ abstract class PlayScene extends Phaser.Scene {
    * flicker and dancing again somewhere else in sight. Hold out something she loves and she stands still for you.
    */
   nymphElusive(nh: NonNullable<PlayScene["nymphHere"]>, dt: number, d: number) {
-    const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], now = this.time.now, held = G.selectedItem?.id, lure = lures(rec, held);
+    const s = nh.img, rec = nh.rec, def = NYMPHS[rec.kind], now = this.time.now, held = G.selectedItem?.id, lure = lures(rec, held) || (nh.listen ?? 0) > now;
     // Being seen: her kind is shy of mortal eyes. Close by, or once she's shown herself, she can be seen.
     if (now > nh.seenUntil && (nh.lookT -= dt) <= 0) {
       nh.lookT = 1;
@@ -5321,10 +5345,10 @@ abstract class PlayScene extends Phaser.Scene {
     if (lure && seen && d < 200) {
       // She stops, and watches what you hold.
       nh.st = "sway"; gx = s.x; gy = s.y; s.setFlipX(this.player.x < s.x);
-      if (nh.lureSaid !== held) { nh.lureSaid = held; G.say(`She stops dancing. Her eyes are on the ${ITEMS[held!].name.toLowerCase()} in your hands. Come to her slowly.`); }
-    } else if (seen && d < NYMPH_VANISH) {
+      if (nh.lureSaid !== held && held && lures(rec, held)) { nh.lureSaid = held; G.say(`She stops dancing. Her eyes are on the ${ITEMS[held!].name.toLowerCase()} in your hands. Come to her slowly.`); }
+    } else if (seen && d < (SNEAK.on && nh.wild ? 12 : NYMPH_VANISH)) {
       this.nymphVanish(nh); return;
-    } else if (seen && d < NYMPH_SHY) {
+    } else if (seen && d < (SNEAK.on && nh.wild ? 30 : NYMPH_SHY)) {
       // Drawing back: dancing away from you, a little faster than you'd walk.
       const a0 = Math.atan2(s.y - this.player.y, s.x - this.player.x) + Math.sin(now / 400) * 0.5, W = this.physics.world.bounds;
       const open = (x: number, y: number) => !this.blockedAt(x, y - 2) && x > 24 && y > 40 && x < W.width - 24 && y < W.height - 24;
@@ -5447,6 +5471,7 @@ abstract class PlayScene extends Phaser.Scene {
       again(`${def.boon.text}${what}`);
     } });
     // The wedding: her heart at 10, her god's favor, a garland in your hand, and no one else's husband or wife.
+    if (nh.wild) opts.push(...(this as unknown as WildScene).wildOpts((this as unknown as WildScene).wildHere.find((x) => x.nh === nh)!, again));
     if (!wed && rec.rel >= WED_HEART) {
       const fav = G.favor(def.god), spouse = G.spouse;
       opts.push({ label: spouse ? `(You are already wed to ${spouse.name})` : fav < WED_FAVOR ? `(${def.god} must favor you more: ${fav} of ${WED_FAVOR})` : G.count("Garland") ? "Offer her a garland, and ask for her hand" : "(Bring a garland to ask for her hand)", fn: () => {
@@ -8763,14 +8788,14 @@ abstract class PlayScene extends Phaser.Scene {
    * can use it; worse if the glade's been at the wine). Friendly, they share what they have; fond, you can go out
    * together; dear, and with their god's favor, they may come home with you. But they anger easily, and stay angry.
    */
-  talkKin(kind: KinKind, fr: FolkRec, said?: string) {
-    const lair = this.curLair; if (!lair || fr.wed || fr.slain) return;
+  talkKin(kind: KinKind, fr: FolkRec, said?: string, ctx?: { lair: { id: LairId; seed: number; wineDay?: number }; where: string; extra?: (again: (t: string) => void) => { label: string; fn: () => void }[] }) {
+    const lair = (ctx?.lair ?? this.curLair) as NonNullable<ScreenRec["lair"]> & { wineDay?: number }; if (!lair || fr.wed || fr.slain) return;
     kinTastes(fr, kind, lair.seed);
     const K = KIN[kind], u = ui(this), today = G.dayNumber, noun = this.kinNoun(kind, fr);
     const he = fr.female ? "she" : "he", He = fr.female ? "She" : "He", him = fr.female ? "her" : "him", his = fr.female ? "her" : "his";
     const fill = (t: string) => t.replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his).replace(/\{him\}/g, him);
     const nm = (id: string) => ITEMS[id]?.name.toLowerCase() ?? id;
-    const again = (t: string) => this.talkKin(kind, fr, t);
+    const again = (t: string) => this.talkKin(kind, fr, t, ctx);
     const meet = () => { if (fr.met) return ""; fr.met = true; return ` ${He} tells you ${his} name: ${fr.name}.`; };
     const tell = (k: string) => { if (!fr.known!.includes(k)) fr.known!.push(k); };
     const anger = (n: number, why: string) => { fr.rel -= n; if (fr.rel <= WILD_REL) { u.closeTalk(); this.kinRage(kind, fr, why); return true; } return false; };
@@ -8833,6 +8858,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (kind === "satyr") { G.addFatigue(10); again(`You dance till the stars wheel, ${his} hooves and your feet, and fall asleep in a heap of ivy. ${pick(["It's the best night you've had in a long time.", `${He} wakes you with a kiss that tastes of wine.`])} (−10 Energy)`); }
       else again(`${He} lets you up on ${his} back, which a centaur doesn't do for anyone, and runs, through the trees and out onto the open hill, until the sky is all stars. ${pick(["You don't say anything all the way back.", `${He} sets you down very gently, and doesn't let go of your hand.`])}`);
     } });
+    if (ctx?.extra) opts.push(...ctx.extra(again));
     if (fr.rel >= KIN_WED) {
       const fav = G.favor(K.god), spouse = G.spouse, need = K.wed.map(([id, n]) => `${n > 1 ? `${n} ` : ""}${nm(id)}`).join(" and "), has = K.wed.every(([id, n]) => G.count(id) >= n);
       opts.push({ label: spouse ? `(You are already wed to ${spouse.name})` : fav < KIN_WED_FAVOR ? `(${K.god} must favor you more: ${fav} of ${KIN_WED_FAVOR})` : has ? `Ask ${him} to come home with you (${need})` : `(Bring ${need} to ask ${him} home)`, fn: () => {
@@ -8843,7 +8869,7 @@ abstract class PlayScene extends Phaser.Scene {
     const mood = kinMood(fr.rel), line = said ?? (fr.rel < 0 ? fill(kind === "satyr" ? "{He} glares at you from behind a jar, and doesn't come out." : "{He} watches you with flat ears, and won't come near.") : fill(pick(K.lines[mood])));
     const known = fr.known ?? [], loves = known.filter((k) => fr.loves!.includes(k)), likes = known.filter((k) => fr.likes!.includes(k)), hates = known.filter((k) => k.startsWith("!")).map((k) => k.slice(1));
     const knows = loves.length || likes.length || hates.length ? `\n\n(${[loves.length ? `${He} loves ${loves.map(nm).join(" and ")}` : "", likes.length ? `likes ${likes.map(nm).join(", ")}` : "", hates.length ? `can't bear ${hates.map(nm).join(" or ")}` : ""].filter(Boolean).join("; ")}.)` : "";
-    u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun[0].toUpperCase() + noun.slice(1)} of ${LAIRS[lair.id].title.replace(/^(A|The) /, "the ")} · ${K.god} · ${kinWord(fr.rel)}`, line + note + knows, opts);
+    u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun[0].toUpperCase() + noun.slice(1)} of ${ctx?.where ?? LAIRS[lair.id].title.replace(/^(A|The) /, "the ")} · ${K.god} · ${kinWord(fr.rel)}`, line + note + knows, opts);
   }
   /** They say yes, and come home with you. */
   wedKin(kind: KinKind, fr: FolkRec) {
@@ -11890,7 +11916,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -15216,7 +15242,7 @@ class WildScene extends PlayScene {
     this.setupBarrow();
     this.monster = undefined;
     this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
-    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupHint();
+    if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupWildlings(); this.setupHint();
       this.spawnKept(this.key, (k) => { const f = this.rec.farm, h = this.rec.hut; return k.at === "farm" && f ? [(f.tx + 1) * TILE + 58, (f.ty + 1) * TILE + 58] : k.at === "hut" && h ? [h.tx * TILE + 52, h.ty * TILE + 44] : null; }); } else { this.folkMeet = undefined; this.lairFolk = []; this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; } // (a lair keeps no huts or homes: forget the last screen's folk)
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
@@ -17589,15 +17615,15 @@ class WildScene extends PlayScene {
         this.rec.nymph = r0;
       }
       const n = this.rec.nymph;
-      if (!n.married) this.spawnNymph(n, SPRING.x * TILE + 8, (SPRING.y + 2) * TILE + 12, [SPRING.x * TILE + 8, SPRING.y * TILE + 10]);
+      if (!n.married) this.wildAdd({ id: `spring`, kind: "nymph", src: "screen", nymKind: "naiad", home: this.key, place: "spring", hx: SPRING.x * TILE + 8, hy: (SPRING.y + 2) * TILE + 12, water: [SPRING.x * TILE + 8, SPRING.y * TILE + 10] } as WildOne);
       if (!n.met) { n.met = true; G.say(NYMPHS.naiad.first); }
     }
     if (this.hasRevel) {
       mythRec("satyrs");
       this.add.image(REVEL.x * TILE + 8, REVEL.y * TILE + 6, "pithos").setDepth(REVEL.y * TILE + 12);
-      for (let i = 0; i < 3; i++) { this.satyrs.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "satyr", 0)); this.danceShadows.push(this.add.image(REVEL.x * TILE, REVEL.y * TILE, "danceshadow")); }
       const m = mythRec("satyrs"); m.folk ??= folkNames([...FOLK_NAMES.satyr, ...SATYR_NAMES], 3, G.data.seed ^ 0x3e7, m.name);
-      this.satyrs.forEach((sp, i) => this.folkTarget(sp, m.folk![i], "satyr", () => this.revelGroup()));
+      // (Dec 30) The revel's satyrs are wildlings now: the jar is their home; by day they're about their own business.
+      m.folk.forEach((_, i) => this.wildAdd({ id: `revel${i}`, kind: "satyr", src: "revel", idx: i, home: this.key, place: "jar", hx: REVEL.x * TILE + 8 + (i - 1) * 22, hy: REVEL.y * TILE + 22 + (i % 2) * 8 } as WildOne));
       this.targets.push({ x: REVEL.x * TILE + 8, y: REVEL.y * TILE + 14, get label() { return rungOf(mythRec("satyrs").days) >= 1 ? `Join ${mythRec("satyrs").name} and the satyrs` : "Approach the satyrs"; }, act: () => ui(this).talkToMyth("satyrs") });
       G.say(G.isDay ? "Pipes and laughter: satyrs are dancing in the meadow." : "Torchlight and drunken song: satyrs are reveling in the dark.");
     }
@@ -20035,6 +20061,352 @@ class WildScene extends PlayScene {
     }
     return null;
   }
+  // ---------------------------------------------------------------- (Dec 30, George) nymphs and satyrs as living people (wildlings.ts)
+  /** The nymphs and satyrs about on this screen now: their sprite, what they're doing, whether they've noticed you. */
+  wildHere: { w: WildOne; img: Phaser.GameObjects.Sprite; doing: WildDoing; bx: number; by: number; gx: number; gy: number; t: number; att: boolean; going?: boolean; nh?: NonNullable<PlayScene["nymphHere"]>; sh?: Phaser.GameObjects.Image; stole?: string; run?: boolean; stoleDay?: number; heard?: number }[] = [];
+  wildT = 0;
+  /** Register one of them (once: an id already known is left as it is). */
+  wildAdd(w: WildOne): WildOne {
+    const reg = (G.data.wild ??= {});
+    if (reg[w.id]) return reg[w.id];
+    const r = (reg[w.id] = w), n = nymOf(r), s = satOf(r);
+    if (s) kinTastes(s, "satyr", hashStr(r.id));
+    wildPerson(r, hashStr(r.id), n?.hates ?? s?.hates ?? []);
+    return r;
+  }
+  /** Who of them is here now, and doing what; put each on the map. */
+  spawnWildlings() {
+    this.wildT = 0;
+    const today = G.dayNumber;
+    for (const w of Object.values(G.data.wild ?? {})) {
+      const where = wildWhere(w, today, G.data.clock, G.daylight, wildNeighbours);
+      if (where.key !== this.key || w.goneDay === today || wildGone(w) || this.wildHere.some((x) => x.w === w)) continue;
+      if (w.kind === "nymph" && where.doing === "asleep") continue;
+      this.wildSpawn(w, where.doing, w.home !== this.key);
+    }
+  }
+  /** One of them, on the map: at home by their place (or its water), or, visiting, somewhere open away from you. */
+  wildSpawn(w: WildOne, doing: WildDoing, visiting: boolean, at?: [number, number]) {
+    let x = w.hx, y = w.hy;
+    if (at) [x, y] = at;
+    else if (visiting) { const p = this.folkLand(90) ?? this.folkLand(40); if (!p) return; [x, y] = p; y += 8; }
+    else if (doing === "bathe" && w.water) [x, y] = [w.water[0], w.water[1] + 6];
+    else { x += (hashStr(w.id) % 30) - 15; y += (hashStr(w.id + "y") % 14) - 4; }
+    if (this.blockedAt(x, y - 2)) { const p = this.folkLand(40); if (p) [x, y] = [p[0], p[1] + 8]; }
+    const img = this.add.sprite(x, y, wildTex(w, doing), 0).setOrigin(0.5, 1).setDepth(footDepth(y));
+    const ws: WildScene["wildHere"][number] = { w, img, doing, bx: x, by: y, gx: x, gy: y, t: Math.random() * 2, att: false };
+    if (w.kind === "nymph") {
+      const rec = nymOf(w)!;
+      ws.nh = { rec, img, hx: x, hy: y, water: w.water, st: "idle", t: 1 + Math.random() * 2, gx: x, gy: y, wed: false, vitT: 0, walkT: 0, ox: x, oy: y, seenUntil: 0, lookT: 0.5, wild: w, doing } as NonNullable<PlayScene["nymphHere"]>;
+      img.setAlpha(0);
+      if (w.src === "screen") this.nymphHere = ws.nh; /* (the screen's own nymph: what Q studies, and older code, look at) */
+    } else if (doing === "revel" || doing === "dance") ws.sh = this.add.image(x, y - 1, "danceshadow").setDepth(footDepth(y) - 0.5);
+    this.wildHere.push(ws);
+    const sc = this;
+    this.targets.push({ get x() { return ws.img.x; }, get y() { return ws.img.y - 4; }, get label() { return sc.wildLabel(ws); }, act: () => sc.wildApproach(ws) });
+    return ws;
+  }
+  /** What you can do with one of them from here, if anything. */
+  wildLabel(ws: WildScene["wildHere"][number]): string {
+    const w = ws.w; if (!ws.img.active || ws.going || !ws.img.visible) return "";
+    if (w.kind === "nymph") {
+      const nh = ws.nh!, rec = nh.rec, d = Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y);
+      if (ws.img.alpha < 0.3) return "";
+      const title = NYMPHS[rec.kind].title.toLowerCase();
+      if (!elusive(rec)) return rec.rel >= AT_EASE ? `Speak with ${rec.name}` : `Speak with the ${title}`;
+      if (lures(rec, G.selectedItem?.id) || (nh.listen ?? 0) > this.time.now) return `Come slowly to the ${title}`;
+      if (SNEAK.on && d < 44) return `Speak softly to the ${title}`;
+      return "";
+    }
+    const fr = satOf(w)!, nm = fr.met ? fr.name : "the satyr";
+    if (fr.rel <= WILD_REL) return "";
+    if (ws.doing === "nap" || ws.doing === "asleep") return ws.att ? `Speak with ${nm}` : `Wake ${nm}`;
+    if (ws.att || (fr.met && fr.rel >= KIN_FRIEND) || G.selectedItem?.id === "Wine") return `Speak with ${nm}`;
+    if (ws.doing === "pipe") return `Listen to ${nm}'s pipes`;
+    if (ws.run) return "";
+    return `Hail ${nm} (Phoenix)`;
+  }
+  /** Going up to one of them: their attention first, then talk. */
+  wildApproach(ws: WildScene["wildHere"][number]) {
+    const w = ws.w, today = G.dayNumber;
+    if (w.kind === "nymph") {
+      const nh = ws.nh!, rec = nh.rec, d = Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y);
+      if (elusive(rec) && !lures(rec, G.selectedItem?.id)) {
+        const listening = (nh.listen ?? 0) > this.time.now;
+        if (!listening) {
+          // Creeping up on her: Metis, against her temper (and harder while she's bathing).
+          const need = Math.max(1, (G.data.aretai.Metis ?? 3) + 2 + G.ex("silent") - temperOf(w).shy - (ws.doing === "bathe" ? 2 : 0) - wk()), roll = d12();
+          if (roll > need && !(globalThis as { WILD_CALM?: boolean }).WILD_CALM) { this.nymphVanish(nh); G.say(`She hears you, a twig or a breath, and she's gone in a flicker. (Metis d12 ${roll}, needed 1–${need})`); if (ws.doing === "bathe") this.wildBathers(ws); return; }
+          rec.won = true; G.practice("silent", 2);
+          this.wildTalk(ws, `You come up on her so quietly she has no time to fly. She looks round, startled, and then, because you haven't grabbed at her or shouted, curious. (Metis d12 ${roll}, needed 1–${need})`);
+          return;
+        }
+        rec.won = true;
+        this.wildTalk(ws, "She stays where she is while you finish the song, and a while after. Then she comes to you, as if she'd only now decided to.");
+        return;
+      }
+      this.wildTalk(ws); return;
+    }
+    const fr = satOf(w)!, nm = fr.met ? fr.name : "the satyr", He = fr.female ? "She" : "He", he = fr.female ? "she" : "he", his = fr.female ? "her" : "his";
+    if (ws.att || (fr.met && fr.rel >= KIN_FRIEND)) { ws.att = true; this.wildTalk(ws); return; }
+    if (G.selectedItem?.id === "Wine") { ws.att = true; this.wildTalk(ws, `${He} smells the wine before ${he} sees you, and is at your elbow in three bounds. "Is that for me? Tell me that's for me."`); return; }
+    if (ws.doing === "nap" || ws.doing === "asleep") {
+      ws.att = true; ws.doing = "drink"; ws.img.setTexture("satyr", 0);
+      if (fr.rel > 0 || fr.met) { this.wildTalk(ws, `${He} opens one eye. "Oh, it's you. Good. I was dreaming about you. No I wasn't."`); return; }
+      fr.rel -= 0.5; this.wildTalk(ws, `${He} wakes with a snort and a kick that misses you by a finger. "WHAT? Who? Is it the vintage? Oh. It's a mortal." ${He} glares at you, puffy-eyed.`);
+      return;
+    }
+    if (ws.doing === "pipe") {
+      ws.att = true; ws.doing = "drink";
+      if (w.topicDay.piped !== today) { w.topicDay.piped = today; fr.rel = Math.min(KIN_WED, fr.rel + 0.5); }
+      this.wildTalk(ws, `You sit and listen to the end. ${He} pretends not to notice you, and plays the last part twice as fancy for it, and then lowers ${his} pipes. "Well? Was it good? It was good."`);
+      return;
+    }
+    // A hail: a satyr in the middle of something doesn't stop for just anyone.
+    const need = Math.max(1, (G.data.aretai.Phoenix ?? 3) + 1 + (fr.rel > 0 ? 1 : 0) + (G.isDay ? 0 : 1) - wk()), roll = d12();
+    if (roll <= need || (globalThis as { WILD_CALM?: boolean }).WILD_CALM) { ws.att = true; ws.run = false; this.wildTalk(ws, `${He} stops what ${he}'s doing and squints at you, head on one side. "A mortal! Talking to me! What do you want?" (Phoenix d12 ${roll}, needed 1–${need})`); return; }
+    const t = w.temper;
+    if (t === "sly" && G.data.silver > 0) { const n = Math.min(G.data.silver, 1 + Math.floor(Math.random() * 3)); G.data.silver -= n; ws.going = true; this.wildLeave(ws); G.say(`${He} grins, ducks under your arm, and is off with ${n} of your silver, laughing. (Phoenix d12 ${roll}, needed 1–${need})`); return; }
+    if (t === "boastful") { ws.att = true; this.wildTalk(ws, `"Talk? Talk is for people who can't leap!" ${He} jumps clean over a bush. "Do that, and I'll talk to you." (Phoenix d12 ${roll}, needed 1–${need})`); return; }
+    G.say(`${He} waves you off without looking and goes on with it. (Phoenix d12 ${roll}, needed 1–${need}${t === "greedy" ? `. ${He} might stop for wine` : ""})`);
+  }
+  /** Caught looking at bathing nymphs: Artemis remembers Actaeon. */
+  wildBathers(ws: WildScene["wildHere"][number]) {
+    const w = ws.w; w.goneDay = G.dayNumber;
+    const rec = nymOf(w); if (rec) rec.rel = Math.max(0, rec.rel - 1);
+    G.slight("Artemis", "bathers", "spying on nymphs at their bath");
+    for (const o of this.wildHere) if (o.w.kind === "nymph" && o.doing === "bathe" && o !== ws && o.nh) { o.w.goneDay = G.dayNumber; this.sparkle(o.img.x, o.img.y - 8); o.img.setVisible(false); o.going = true; }
+    G.say("A scream, a great splash, and the water is empty. Somewhere a hound bays, though there is no hound. You remember what happened to Actaeon.");
+  }
+  /** Talking with one of them: the nymph's or the satyr's own talk, with what this wildling brings to it. */
+  wildTalk(ws: WildScene["wildHere"][number], said?: string) {
+    const w = ws.w; ws.att = true;
+    if (w.kind === "nymph") { this.nymphHere = ws.nh; this.talkNymph(said); return; }
+    const fr = satOf(w)!;
+    const where = w.place === "jar" ? "the revel" : w.place === "den" ? "the den" : "the wild country";
+    this.talkKin("satyr", fr, said, { lair: (ws as unknown as { lair?: { id: LairId; seed: number; wineDay?: number } }).lair ??= { id: "den", seed: hashStr(w.id) }, where, extra: (again) => this.wildOpts(ws, again) });
+  }
+  /** What every one of them can be talked to about: the things they care for, themselves, what they wish for; and their own wild ways. */
+  wildOpts(ws: WildScene["wildHere"][number], again: (t: string) => void): { label: string; fn: () => void }[] {
+    const w = ws.w, today = G.dayNumber, nym = w.kind === "nymph", rec = nymOf(w), fr = satOf(w);
+    const relOf = () => (nym ? rec!.rel : fr!.rel), addRel = (n: number) => { if (nym) rec!.rel = Math.max(0, Math.min(12, rec!.rel + n)); else fr!.rel = Math.min(KIN_WED, fr!.rel + n); };
+    const he = nym || fr?.female ? "she" : "he", He = nym || fr?.female ? "She" : "He", him = nym || fr?.female ? "her" : "him", his = nym || fr?.female ? "her" : "his";
+    const fill = (t: string) => (!nym && fr?.female ? t.replace(/\bhe\b/g, "she").replace(/\bHe\b/g, "She").replace(/\bhis\b/g, "her").replace(/\bhim\b/g, "her") : t); /* (a satyress) */
+    const opts: { label: string; fn: () => void }[] = [];
+    // Their wild ways: now and then, after anything, they do something you didn't expect.
+    const wild = (t: string) => {
+      if (Math.random() >= temperOf(w).wild || (globalThis as { WILD_CALM?: boolean }).WILD_CALM) { again(t); return; }
+      if (nym) {
+        const r = Math.random();
+        if (r < 0.4) { ui(this).closeTalk(); if (ws.nh) this.nymphVanish(ws.nh); G.say(`${t} And then she laughs at nothing, and she's gone in a flicker of light, and there she is, farther off, dancing. (Nymphs are like that.)`); return; }
+        if (r < 0.7) { G.addFatigue(-5); again(`${t}\n\nShe catches both your hands and whirls you round and round until the trees spin, and lets go, and you sit down hard in the grass. (+5 Energy)`); return; }
+        again(`${t}\n\nWhile you weren't looking she's woven flowers into your hair. You'll find them there tonight.`); return;
+      }
+      const r = Math.random();
+      if (r < 0.35 && G.data.silver > 0) { const n = Math.min(G.data.silver, 1 + Math.floor(Math.random() * 3)); G.data.silver -= n; again(`${t}\n\nYou feel a tug, and ${he}'s holding up your purse, ${n} silver lighter, grinning. "A fee. For my wisdom." (−${n} silver)`); return; }
+      if (r < 0.7) { G.addFatigue(6); addRel(0.5); again(`${t}\n\n${He} grabs you by the arms and dances you round in a ring, kicking, until you're both out of breath. (Energy −6; ${he} likes you better for it)`); return; }
+      again(`${t}\n\n${He} empties the dregs of ${his} wineskin over your head, and laughs so hard ${he} falls over.`);
+    };
+    // Topics: three today (one they care for, if not yet talked of), each once a day.
+    const pool = WILD_TOPICS[w.kind], seedDay = hashStr(`${w.id}:${today}`);
+    const care = w.interests.filter((t) => w.topicDay[t] !== today), other = pool.filter((t) => !w.interests.includes(t));
+    const shown = [...(care.length ? [care[seedDay % care.length]] : []), ...other.sort((a, b) => hashStr(a + seedDay) - hashStr(b + seedDay)).slice(0, 2)].sort();
+    const stranger = nym ? rec!.rel < AT_EASE && !rec!.won : fr!.rel < 0;
+    for (const t of shown) if (w.topicDay[t] !== today) opts.push({ label: `Talk about ${t}`, fn: () => {
+      w.topicDay[t] = today;
+      if (w.interests.includes(t)) {
+        const lines = TOPIC_LOVED[w.kind][t], line = lines[(today + hashStr(w.id)) % lines.length];
+        const known = (w.topicDay[`knew:${t}`] ?? -1) >= 0; w.topicDay[`knew:${t}`] = today;
+        addRel(nym ? (stranger ? 0.5 : 0.75) : 1); G.practice(nym ? "music" : "dance", 1);
+        wild(`${fill(line)}${known ? "" : ` (${He} loves to talk about ${t}.)`}`);
+      } else {
+        const lines = TOPIC_BORED[w.kind]; const line = lines[(today + hashStr(w.id + t)) % lines.length];
+        if (!nym && w.temper === "boastful") addRel(-0.5);
+        wild(fill(line));
+      }
+    } });
+    // Themselves: a piece a day of where they came from, what they want, what they fear.
+    if (w.story < 3 && w.topicDay.story !== today) opts.push({ label: `Ask about ${him}self`, fn: () => {
+      w.topicDay.story = today;
+      if (stranger) { again(nym ? "\"Why would I tell you that?\" she says, not unkindly. \"I don't know you.\"" : `"Me? I'm the most interesting satyr in the world. Bring wine and I'll prove it."`); return; }
+      const line = storyLine(w, hashStr(w.id)); w.story++; addRel(0.5);
+      again(fill(line));
+    } });
+    // What they wish for: told when they like you a little; brought, it wins them greatly.
+    const wish = w.wish && ITEMS[w.wish] ? w.wish : undefined;
+    if (wish && !w.wishDone) {
+      if (!w.wishTold && relOf() >= 2) opts.push({ label: `Ask what ${he} wishes for`, fn: () => { w.wishTold = true; again(nym ? `She thinks for a long time. "${ITEMS[wish].name}," she says at last. "I've always wanted one, and never had one. Isn't that silly?"` : `"${ITEMS[wish].name}," he says at once, as if he'd been waiting all his life to be asked. "${ITEMS[wish].name}! Can you imagine?"`.replace(/\bhe\b/, he)); } });
+      if (w.wishTold && G.count(wish)) opts.push({ label: `Give ${him} the ${ITEMS[wish].name.toLowerCase()} ${he} wished for`, fn: () => {
+        G.removeItem(wish, 1); w.wishDone = true; addRel(2); const god = nym ? NYMPHS[rec!.kind].god : "Dionysus", v = G.addFavor(god, 1, 9); G.moved(0.25, "you gave someone their wish");
+        again(nym ? `She takes it in both hands and doesn't say anything at all, for so long you think something's wrong. Then she kisses you on the forehead, quick as a bird. (${favorNow(god, v)})` : `${He} lets out a yell that sends birds up out of every tree for a stadion, and hugs you, and won't let go. (${favorNow(god, v)})`);
+      } });
+    }
+    // Their old ways, met by chance: the dryad's ivy, the oread's echo, the piper's contest.
+    if (w.special === "ivy" && !w.specialDone) opts.push({ label: "Pull the ivy off her tree (Oikos)", fn: () => {
+      const b = labor(EFFORT.station, 2, "Oikos"); if (b === null) return;
+      const need = (G.data.aretai.Oikos ?? 3) + 2 - wk(), roll = d12();
+      if (roll <= need || (globalThis as { WILD_CALM?: boolean }).WILD_CALM) { w.specialDone = true; addRel(2); const v = G.addFavor("Artemis", 1, 8); again(`You work round the trunk, cutting and tearing, till the oak stands free. She leans against it with her eyes shut, breathing as if she'd been held under water. "Thank you." (${give("Flowers", 3)}; ${favorNow("Artemis", v)}; Oikos d12 ${roll}, needed 1–${need})${b}`); }
+      else again(`The ivy is old and tough as rope, and it beats you today. She watches, not unhopeful. (Oikos d12 ${roll}, needed 1–${need})${b}`);
+    } });
+    if (w.special === "echo" && w.topicDay.echo !== today) opts.push({ label: "Call to her across the crags (Logos)", fn: () => {
+      w.topicDay.echo = today; const need = (G.data.aretai.Logos ?? 3) + 2 - wk(), roll = d12();
+      if (roll <= need) { addRel(1); const [it, n] = pick([["RockCrystal", 1], ["MountainTea", 3], ["Marble", 1], ["Thyme", 3]] as [string, number][]); again(`You call something clever, and the crags call it back, cleverer, and she laughs and calls back something better. Then she points: there, under that ledge. (${give(it, n)}; Logos d12 ${roll}, needed 1–${need})`); }
+      else again(`You call, and the crags call it back, and it sounds very stupid the third time. She smiles politely. (Logos d12 ${roll}, needed 1–${need})`);
+    } });
+    if (!nym && (ws.doing === "pipe" || w.special === "piper") && w.topicDay.contest !== today) opts.push({ label: `Answer ${his} pipes with a tune of your own (music)`, fn: () => {
+      w.topicDay.contest = today; const need = Math.max(1, (G.data.aretai.Pneuma ?? 3) + G.ex("music") + curInstrument().power - 1 - wk()), roll = d12(); G.practice("music", 2);
+      if (roll <= need) { addRel(1.5); again(`You play, and ${he} stops scoffing halfway through and listens, and at the end ${he} throws ${his} pipes in the air. "AGAIN! No, my turn! Then you again!" (${give("Wine", 1)}; Pneuma d12 ${roll}, needed 1–${need})`); }
+      else { addRel(-0.5); again(`${He} laughs till ${he} cries. "Marsyas would have had you skinned for that. Apollo would have had you skinned for that. Here, hold them like THIS." (Pneuma d12 ${roll}, needed 1–${need})`); }
+    } });
+    if (!nym && w.temper === "boastful" && w.topicDay.leap !== today) opts.push({ label: `Leap ${him} for it (Aiolos)`, fn: () => {
+      w.topicDay.leap = today; const need = (G.data.aretai.Aiolos ?? 3) + G.ex("sprint") - wk(), roll = d12(); G.addFatigue(4);
+      if (roll <= need) { addRel(1.5); again(`You take a run and clear the bush, and ${his} jaw drops, and then ${he} slaps you on the back so hard you nearly go over again. "Ha! A mortal with legs!" (Aiolos d12 ${roll}, needed 1–${need})`); }
+      else again(`You land in the middle of the bush. ${He} has to lie down. (Aiolos d12 ${roll}, needed 1–${need})`);
+    } });
+    return opts;
+  }
+  /** A song played near them: nymphs stop to listen (and let you come near); satyrs come dancing. */
+  wildHearMusic(strong: boolean): string {
+    const out: string[] = [];
+    for (const ws of this.wildHere) {
+      if (!ws.img.active || ws.going || Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y) > 230) continue;
+      if (ws.w.kind === "nymph" && ws.nh) { ws.nh.listen = this.time.now + (strong ? 40000 : 20000); ws.nh.seenUntil = this.time.now + 30000; out.push(`${ws.nh.rec.rel >= AT_EASE ? ws.nh.rec.name : `A ${NYMPHS[ws.nh.rec.kind].title.toLowerCase()}`} stops still to listen`); }
+      else if (ws.w.kind === "satyr") { ws.att = true; if (ws.doing === "nap" || ws.doing === "asleep") ws.img.setTexture("satyr", 0); ws.doing = "dance"; ws.gx = this.player.x + 18; ws.gy = this.player.y + 10; out.push(`${satOf(ws.w)!.met ? satOf(ws.w)!.name : "A satyr"} comes capering over to dance to it`); }
+    }
+    return out.length ? `${out.join("; ")}.` : "";
+  }
+  /** Each frame: what each of them is doing; whether they should be going (or someone coming); the thief. */
+  wildTick(dt: number) {
+    if (!this.wildHere.length && !Object.keys(G.data.wild ?? {}).length) return;
+    if ((this.wildT += dt) >= 12) { this.wildT = 0; this.wildSchedule(); }
+    for (const ws of this.wildHere) {
+      if (!ws.img.active) continue;
+      if (wildGone(ws.w)) { if (ws.img.visible) this.tweens.add({ targets: ws.img, alpha: 0, duration: 900, onComplete: () => ws.img.setVisible(false) }); ws.going = true; continue; }
+      if (ws.w.kind === "nymph") { if (ws.nh && !ws.going) { ws.nh.doing = ws.doing; if (elusive(ws.nh.rec)) this.nymphElusive(ws.nh, dt, Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y)); else this.nymphTick(dt, ws.nh); } continue; }
+      this.wildSatyr(ws, dt);
+    }
+  }
+  /** One satyr's moment: jigging, piping, drinking, sleeping, roaming, coming after your pack, or wild with you. */
+  wildSatyr(ws: WildScene["wildHere"][number], dt: number) {
+    const s = ws.img, fr = satOf(ws.w)!, p = this.player, now = this.time.now / 1000, i = hashStr(ws.w.id) % 5;
+    if (this.paused || s.getData("down")) return;
+    ws.t -= dt;
+    let lift = 0, frame = 0, x = s.x, y = s.y;
+    const step = (gx: number, gy: number, sp: number) => { const d = Math.hypot(gx - ws.bx, gy - ws.by); if (d > 1) { const k = Math.min(d, sp * dt) / d; ws.bx += (gx - ws.bx) * k; ws.by += (gy - ws.by) * k; } return d; };
+    if (ws.going) {
+      const W = this.physics.world.bounds, ex = ws.bx < W.width / 2 ? -20 : W.width + 20;
+      step(ex, ws.by, 60); const st = satyrStep(now * 1.6 + i, i); frame = st.frame; lift = st.lift; s.setFlipX(ex < ws.bx);
+      if (ws.bx < -10 || ws.bx > W.width + 10) { s.destroy(); ws.sh?.destroy(); return; }
+    } else if (fr.rel <= WILD_REL) {
+      step(p.x, p.y + 4, 36); const st = satyrStep(now * 2.6 + i, i); frame = st.frame; lift = st.lift; s.setFlipX(st.flip); this.kinKick(s as unknown as Phaser.GameObjects.Image, fr);
+    } else if (ws.doing === "thief" && !ws.att) {
+      const d = Math.hypot(ws.bx - p.x, ws.by - p.y - 4);
+      if (ws.stole) {
+        // Off with it: a dance-run, never quite as fast as you can run. Catch him and it's yours again.
+        const W = this.physics.world.bounds, ex = ws.bx < W.width / 2 ? -20 : W.width + 20; step(ex, ws.by + Math.sin(now * 2) * 20, THIEF_PACE);
+        const st = satyrStep(now * 1.6, 2); frame = st.frame; lift = st.lift; s.setFlipX(ex < ws.bx);
+        if (d < 16 && ws.t < 0) {
+          const it = ws.stole; ws.stole = undefined; ws.att = true; ws.doing = "drink"; G.addItem(it, 1); SOUND.sfx("grab"); fr.rel = Math.min(KIN_WED, fr.rel + 0.25);
+          this.wildTalk(ws, `You catch ${fr.female ? "her" : "him"} by the tail. ${fr.female ? "She" : "He"} squeals, drops your ${ITEMS[it].name.toLowerCase()}, and then, unexpectedly, laughs. "Fast! For a mortal. Fine, fine. Keep your old ${ITEMS[it].name.toLowerCase()}."`);
+        } else if (ws.bx < -10 || ws.bx > W.width + 10) {
+          (G.data.satyrHeap ??= []).push(ws.stole); G.say(`The satyr is gone, and your ${ITEMS[ws.stole].name.toLowerCase()} with ${fr.female ? "her" : "him"}. Wherever satyrs keep what they take, it's there now.`);
+          ws.stole = undefined; ws.w.goneDay = G.dayNumber; s.destroy(); ws.sh?.destroy(); return;
+        }
+      } else if (d < 120 && ws.stoleDay !== G.dayNumber) {
+        step(p.x, p.y + 4, 44); const st = satyrStep(now * 1.8, 1); frame = st.frame; lift = st.lift; s.setFlipX(p.x < ws.bx);
+        if (d < 14) {
+          ws.stoleDay = G.dayNumber; const it = this.thiefLoot();
+          if (it) { G.removeItem(it, 1); ws.stole = it; ws.t = 0.8; SOUND.sfx("grab"); G.say(`A tug at your pack: a satyr has your ${ITEMS[it].name.toLowerCase()} and is dancing off with it! After ${fr.female ? "her" : "him"}!`); }
+          else { ws.doing = "roam"; G.say("Hands go through your pack, find nothing worth having, and a satyr capers off blowing a raspberry."); }
+        }
+      } else { if (ws.t <= 0) { ws.t = 2 + Math.random() * 3; ws.gx = ws.bx + (Math.random() - 0.5) * 80; ws.gy = ws.by + (Math.random() - 0.5) * 50; } const d2 = step(ws.gx, ws.gy, 22); if (d2 > 1) { const st = satyrStep(now * 1.4 + i, i); frame = st.frame; lift = st.lift; s.setFlipX(ws.gx < ws.bx); } }
+    } else if (ws.att) {
+      // Paying you attention: stands by, facing you, hopping from hoof to hoof.
+      if (Math.hypot(ws.bx - p.x, ws.by - p.y) > 160) ws.att = false;
+      s.setFlipX(p.x < ws.bx); frame = Math.floor(now * 3) % 2 ? 0 : 1; lift = Math.floor(now * 3) % 2;
+      if (ws.doing === "dance") { const st = satyrStep(now * 1.4 + i, i); frame = st.frame; lift = st.lift; step(ws.gx, ws.gy, 30); }
+    } else switch (ws.doing) {
+      case "revel": case "dance": { const st = satyrStep(now * (G.isDay ? 1.1 : 1.6) + i * 1.37, i); frame = st.frame; lift = st.lift; s.setFlipX(st.flip); x = ws.bx + st.dx * 0.5; break; }
+      case "pipe": frame = Math.floor(now * 2.5) % 2; if (!ws.heard && Math.hypot(ws.bx - p.x, ws.by - p.y) < 160) { ws.heard = 1; G.say("Pipes, very well played, somewhere close: a satyr is sitting on a stone, piping."); } break;
+      case "drink": frame = Math.floor(now * 0.7) % 3 === 0 ? 1 : 0; break;
+      case "nap": case "asleep": frame = 0; break;
+      default: { // roaming
+        if (ws.t <= 0) { ws.t = 2 + Math.random() * 4; const a = Math.random() * Math.PI * 2; ws.gx = Phaser.Math.Clamp(ws.bx + Math.cos(a) * 70, 30, WW * TILE - 30); ws.gy = Phaser.Math.Clamp(ws.by + Math.sin(a) * 45, 40, WH * TILE - 30); if (this.blockedAt(ws.gx, ws.gy - 2)) { ws.gx = ws.bx; ws.gy = ws.by; } }
+        const d = step(ws.gx, ws.gy, 26); if (d > 1) { const st = satyrStep(now * 1.4 + i, i); frame = st.frame; lift = st.lift; s.setFlipX(ws.gx < ws.bx); }
+      }
+    }
+    if (ws.doing !== "revel" && ws.doing !== "dance") x = ws.bx;
+    y = ws.by;
+    s.setPosition(Math.round(x), Math.round(y - lift)).setDepth(footDepth(y));
+    if (s.texture.key === "satyr") s.setFrame(frame);
+    ws.sh?.setPosition(Math.round(x), y - 1).setDepth(footDepth(y) - 0.5).setScale(lift > 3 ? 0.75 : 1, 1);
+  }
+  /** Every so often: whoever should be elsewhere now goes; whoever should be here now comes. */
+  wildSchedule() {
+    const today = G.dayNumber;
+    for (const ws of this.wildHere) {
+      if (ws.going || !ws.img.active || ws.att || ws.stole) continue;
+      const where = wildWhere(ws.w, today, G.data.clock, G.daylight, wildNeighbours);
+      if (where.key !== this.key || (ws.w.kind === "nymph" && where.doing === "asleep")) { this.wildLeave(ws); continue; }
+      if (where.doing !== ws.doing && ws.doing !== "thief") { ws.doing = where.doing; ws.img.setTexture(wildTex(ws.w, where.doing), 0); if (where.doing === "revel" && ws.w.home === this.key) { ws.bx = ws.w.hx + (hashStr(ws.w.id) % 30) - 15; ws.by = ws.w.hy + (hashStr(ws.w.id + "y") % 14) - 4; } }
+    }
+    for (const w of Object.values(G.data.wild ?? {})) {
+      if (this.wildHere.some((x) => x.w === w && !x.going) || w.goneDay === today || wildGone(w)) continue;
+      const where = wildWhere(w, today, G.data.clock, G.daylight, wildNeighbours);
+      if (where.key !== this.key || (w.kind === "nymph" && where.doing === "asleep")) continue;
+      // Coming in: a satyr from the edge of the map, a nymph in a flicker of light somewhere off.
+      const W = this.physics.world.bounds, edge = Math.random() < 0.5;
+      const at: [number, number] | undefined = w.kind === "satyr" ? [edge ? 12 : W.width - 12, 80 + Math.random() * (W.height - 160)] : undefined;
+      const ws = this.wildSpawn(w, where.doing, w.home !== this.key, at);
+      if (ws && w.kind === "satyr" && w.home === this.key) { ws.gx = w.hx; ws.gy = w.hy; ws.doing = where.doing === "revel" ? "roam" : where.doing; ws.t = 6; }
+    }
+  }
+  /** Going: a satyr capers off the map; a nymph is gone in a flicker. */
+  wildLeave(ws: WildScene["wildHere"][number]) {
+    ws.going = true;
+    if (ws.w.kind === "nymph") { this.sparkle(ws.img.x, ws.img.y - 8); ws.img.destroy(); }
+    else if (ws.img.texture.key !== "satyr") ws.img.setTexture("satyr", 0);
+  }
+  /** A chance meeting with a nymph or satyr: they make their home here from now on, and you come on them at what they do. */
+  meetWildling(m: Meeting) {
+    const seed = Math.floor(Math.random() * 1e9), id = `m${seed}`;
+    const special = ({ dryad: "ivy", oread: "echo", bathers: "bathe", piper: "piper", thief: "thief", sleeper: "sleeper" } as Record<string, WildOne["special"]>)[m.id];
+    const doing: WildDoing = ({ ivy: "ivy", echo: "echo", bathe: "bathe", piper: "pipe", thief: "thief", sleeper: "nap" } as Record<string, WildDoing>)[special ?? "ivy"] ?? "wander";
+    const made: WildOne[] = [];
+    if (m.id === "dryad" || m.id === "oread") {
+      const tree = m.id === "dryad", at = this.clearPatch(tree ? 5 : 4, tree ? 5 : 3); if (!at) return;
+      const tx = at[0] + 2, ty = at[1] + (tree ? 3 : 1), bx = tx * TILE + 8, by = ty * TILE + 16;
+      const nym = newNymph(m.id, seed, tx, ty);
+      made.push(this.wildAdd({ id, kind: "nymph", src: "inline", nym, nymKind: m.id, home: this.key, place: tree ? "tree" : "crag", hx: bx + (tree ? 20 : 4), hy: by + (tree ? 6 : 12), special } as WildOne));
+    } else if (m.id === "bathers") {
+      const at = this.folkShore(); if (!at) return;
+      for (const k of [0, 1]) { const nym = newNymph("naiad", seed + k, Math.floor(at.dx / TILE), Math.floor(at.dy / TILE), [Math.floor(at.wx / TILE), Math.floor(at.wy / TILE)]); made.push(this.wildAdd({ id: `${id}_${k}`, kind: "nymph", src: "inline", nym, nymKind: "naiad", home: this.key, place: "spring", hx: at.dx + k * 14, hy: at.dy, water: [at.wx + k * 12 - 6, at.wy], special } as WildOne)); }
+    } else {
+      const at = this.folkLand(); if (!at) return;
+      const sat = folkNames([...FOLK_NAMES.satyr, ...SATYR_NAMES], 1, seed)[0];
+      made.push(this.wildAdd({ id, kind: "satyr", src: "inline", sat, home: this.key, place: "haunt", hx: at[0], hy: at[1] + 8, special } as WildOne));
+    }
+    this.setupWildlings(true);
+    for (const w of made) if (!this.wildHere.some((x) => x.w === w)) this.wildSpawn(w, doing, false);
+    for (const ws of this.wildHere) if (made.includes(ws.w)) { ws.doing = doing; ws.img.setTexture(wildTex(ws.w, doing), 0); if (ws.nh) ws.nh.doing = doing; }
+    this.time.delayedCall(1000, () => G.say(m.seen));
+    this.wildMet = true;
+  }
+  wildMet = false;
+  /** On arrival (with the screen's other folk set up): who's here. Then their homes, for the ones who live here. */
+  setupWildlings(force = false) {
+    if (this.wildMet && !force) { this.wildMet = false; return; } /* (a chance meeting already put everyone here) */
+    // The dryads and oreads met by chance (inline): their tree or crag, drawn where they live.
+    for (const w of Object.values(G.data.wild ?? {})) {
+      if (w.home !== this.key || w.src !== "inline" || w.kind !== "nymph" || (w.place !== "tree" && w.place !== "crag")) continue;
+      const bx = w.hx - (w.place === "tree" ? 20 : 4), by = w.hy - (w.place === "tree" ? 6 : 12);
+      if (this.blockedAt(bx, by - 2)) for (let yy = Math.floor(by / TILE) - 3; yy <= Math.floor(by / TILE); yy++) for (let xx = Math.floor(bx / TILE) - 2; xx <= Math.floor(bx / TILE) + 2; xx++) { const t = this.objects.getTileAt(xx, yy)?.index ?? -1; if (t !== -1 && t !== T.EDGE && !waterKind(t)) { this.objects.putTileAt(-1, xx, yy); this.removeTrunk(xx, yy); } }
+      const img = this.add.image(bx, by, w.place === "tree" ? (w.special === "ivy" && !w.specialDone ? "bigoak" : "bigoak") : "nymph_rocks").setOrigin(0.5, 1).setDepth(standDepth(by));
+      if (w.special === "ivy" && !w.specialDone) img.setTint(0x88aa66);
+      this.solidAt(bx, by - 5, w.place === "tree" ? 12 : img.width - 8, 8);
+    }
+    this.spawnWildlings();
+  }
   /** A nymph's home on this screen, rolled once (nymphs.ts): her tree, crag, spring or shallows, and her, if she's still here. */
   setupNymph(): boolean {
     if (this.hasSpring) return false; // the spring near home is the Naiad's (spawnMythborn)
@@ -20063,7 +20435,8 @@ class WildScene extends PlayScene {
     } else if (n.wx !== undefined && n.wy !== undefined) { water = [n.wx * TILE + 8, n.wy * TILE + 8]; hx = n.tx * TILE + 8; hy = n.ty * TILE + 14; }
     const line = n.married ? `${def.title === "Nereid" ? "The shallows" : `The ${def.home.replace(/^her /, "")}`} where you met ${n.name}. She lives with you now.` : n.met ? def.again : def.first; n.met = true;
     this.time.delayedCall(900, () => G.say(line));
-    if (!n.married) this.spawnNymph(n, hx, hy, water);
+    // (Dec 30) She's one of the wildlings now: about her own day, at home or off wandering.
+    if (!n.married) this.wildAdd({ id: `n${n.seed}`, kind: "nymph", src: "screen", nymKind: n.kind, home: this.key, place: n.kind === "dryad" ? "tree" : n.kind === "oread" ? "crag" : n.kind === "naiad" ? "spring" : "shallows", hx, hy, water } as WildOne);
     return true;
   }
   /** On arrival: the screen's lair, if it has one; otherwise, now and then, one of the wild folk. */
@@ -20079,7 +20452,8 @@ class WildScene extends PlayScene {
     if (!fits.length) return;
     let r = Math.random() * fits.reduce((t, m) => t + m.weight, 0), m = fits[0];
     for (const f of fits) { if ((r -= f.weight) < 0) { m = f; break; } }
-    if (m.id === "thief") { this.time.delayedCall(1200, () => this.satyrSnatch(m)); return; }
+    // (Dec 30, George) A nymph or satyr met by chance is someone now: they live here, and you can find them again.
+    if (m.kind === "nymph" || m.kind === "satyr") { this.meetWildling(m); return; }
     const imgs: Phaser.GameObjects.Image[] = [];
     let tx = 0, ty = 0; // where you stand to speak
     if (m.kind === "merfolk" || m.id === "bathers") {
@@ -20093,12 +20467,12 @@ class WildScene extends PlayScene {
     } else {
       const at = this.folkLand(); if (!at) return;
       [tx, ty] = at;
-      const key = m.id === "sleeper" ? "satyrsleep" : m.kind === "satyr" ? "satyr" : "nymphs";
+      const key = m.id === "sleeper" ? "satyrsleep" : (m.kind as string) === "satyr" ? "satyr" : "nymphs";
       const img = this.add.image(tx, ty, key, m.id === "dryad" ? 0 : m.id === "oread" ? 1 : 0).setOrigin(0.5, 1).setDepth(footDepth(ty + 8));
       img.y = ty + 8; imgs.push(img);
     }
-    if (m.kind === "nymph") for (const i of imgs) this.tweens.add({ targets: i, alpha: 0.75, duration: 1300, yoyo: true, repeat: -1 });
-    const names = FOLK_NAMES[m.id === "netted" ? "triton" : m.id === "bathers" ? "dryad" : m.kind === "satyr" ? "satyr" : m.id] ?? ["the stranger"];
+    if ((m.kind as string) === "nymph") for (const i of imgs) this.tweens.add({ targets: i, alpha: 0.75, duration: 1300, yoyo: true, repeat: -1 });
+    const names = FOLK_NAMES[m.id === "netted" ? "triton" : m.id === "bathers" ? "dryad" : (m.kind as string) === "satyr" ? "satyr" : m.id] ?? ["the stranger"];
     const fm = this.folkMeet = { m, imgs, name: names[Math.floor(Math.random() * names.length)], done: false, t: 0 };
     const sc = this;
     this.targets.push({ x: tx, y: ty, get label() { return fm.done ? "" : G.lore(m.lore) >= 1 || m.kind === "satyr" ? `Approach ${m.title.toLowerCase().replace(/^an? /, "the ")}` : `Approach: ${m.vague.toLowerCase()}`; }, act: () => sc.meetFolk() });
@@ -20289,7 +20663,8 @@ class WildScene extends PlayScene {
    */
   strikeFolk(aim: number, reach: number, armed: boolean, power: boolean): boolean {
     const fm = this.folkMeet, thief = fm?.m.id === "thief" && !fm.run?.empty ? fm.imgs[0] : undefined; // (once he's let go empty-handed, he's no one to strike)
-    const all: Phaser.GameObjects.Image[] = [...this.satyrs, ...(this.rec.lair?.id === "den" ? this.lairFolk : []), ...(fm && fm.m.kind === "satyr" && !fm.done ? fm.imgs : []), ...(thief ? [thief] : [])];
+    const wildSat = this.wildHere.filter((x) => x.w.kind === "satyr" && !x.going && x.img.active);
+    const all: Phaser.GameObjects.Image[] = [...this.satyrs, ...(this.rec.lair?.id === "den" ? this.lairFolk : []), ...(fm && fm.m.kind === "satyr" && !fm.done ? fm.imgs : []), ...(thief ? [thief] : []), ...wildSat.map((x) => x.img as unknown as Phaser.GameObjects.Image)];
     const near = all.filter((i) => i.active && i.visible && !i.getData("down") && Math.hypot(i.x - this.player.x, i.y - this.player.y) <= reach + 4
       && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(i.y - this.player.y, i.x - this.player.x) - aim)) <= 1.3 && !this.blowBlock(i.x, i.y))
       .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y));
@@ -20302,6 +20677,13 @@ class WildScene extends PlayScene {
     if (img === thief && fm?.run) { fm.run.x += Math.cos(ang) * 8; fm.run.y += Math.sin(ang) * 8; }
     else if (img.getData("bx") !== undefined) img.setData("bx", (img.getData("bx") as number) + Math.cos(ang) * 8).setData("by", (img.getData("by") as number) + Math.sin(ang) * 8);
     else if (img.getData("wx") !== undefined) img.setData("wx", (img.getData("wx") as number) + Math.cos(ang) * 8).setData("wy", (img.getData("wy") as number) + Math.sin(ang) * 8);
+    const ws = wildSat.find((x) => (x.img as unknown) === img);
+    if (ws) {
+      ws.bx += Math.cos(ang) * 8; ws.by += Math.sin(ang) * 8; ws.att = false;
+      const fr = satOf(ws.w); if (fr) { fr.rel = Math.min(fr.rel, WILD_REL); fr.wildDay = G.dayNumber; }
+      if (ws.stole) { G.addOrDrop(ws.stole, 1); G.say(`Your blow knocks your ${ITEMS[ws.stole].name.toLowerCase()} out of ${fr?.female ? "her" : "his"} hands! (It's back in your pack.)`); ws.stole = undefined; }
+      if (hp <= 0) { ws.going = true; ws.w.goneDay = G.dayNumber; ws.sh?.setVisible(false); }
+    }
     if (img === thief && fm?.item) { G.addOrDrop(fm.item, 1); G.say(`Your blow knocks your ${ITEMS[fm.item].name.toLowerCase()} out of his hands! (It's back in your pack.)`); fm.item = undefined; if (fm.run) fm.run.empty = true; }
     if (hp <= 0) this.satyrDown(img, ang);
     else G.say(pick(["The satyr yelps and reels!", "You catch the satyr a blow. He bleats with rage!", "The satyr staggers, clutching his head."]));
@@ -20324,6 +20706,7 @@ class WildScene extends PlayScene {
     let any = false;
     if (this.satyrs.length) for (const fr of mythRec("satyrs").folk ?? []) { fr.rel = Math.min(fr.rel, WILD_REL); any = true; }
     if (this.rec.lair?.id === "den" && this.lairFolk.length) for (const fr of this.rec.lair.folk ?? []) { fr.rel = Math.min(fr.rel, WILD_REL); any = true; }
+    for (const ws of this.wildHere) if (ws.w.kind === "satyr" && !ws.going) { const fr = satOf(ws.w); if (fr) { fr.rel = Math.min(fr.rel, WILD_REL); fr.wildDay = G.dayNumber; any = true; } } /* (Dec 30: every satyr about) */
     const fm = this.folkMeet;
     if (fm && fm.m.kind === "satyr" && fm.m.id !== "thief" && !fm.done) { fm.done = true; for (const i of fm.imgs) this.tweens.add({ targets: i, alpha: 0, duration: 900, onComplete: () => i.destroy() }); }
     if (first) { G.addFavor("Dionysus", -1); if (any) this.time.delayedCall(300, () => G.say("A howl goes up, and every satyr here turns on you! (Gifts may calm them; or get clear.)")); }
@@ -20520,6 +20903,18 @@ class WildScene extends PlayScene {
     for (const fr of lair.folk ?? []) this.kinCool(fr);
     for (let i = 0; i < n; i++) {
       const ox = (i - (n - 1) / 2) * 18 + (r() - 0.5) * 6;
+      // (Dec 30) The grotto's nymphs and the den's satyrs are wildlings now, about their own days (below).
+      if (lair.id === "grotto" || lair.id === "den") {
+        if (lair.id === "grotto") {
+          const kind = (["dryad", "naiad", "oread"] as const)[i % 3], fr = lair.folk?.[i], id = `g${lair.seed}_${i}`;
+          if (!G.data.wild?.[id]) {
+            const nym = newNymph(kind, (lair.seed + i * 7919) >>> 0, lair.tx, lair.ty, [Math.round(mx / TILE), Math.round((my - 4) / TILE)]);
+            if (fr) { nym.name = fr.name; nym.rel = Math.max(0, Math.min(12, fr.rel)); nym.met = !!fr.met; }
+            this.wildAdd({ id, kind: "nymph", src: "inline", nym, nymKind: kind, home: this.key, place: "grotto", hx: mx + ox, hy: my + 10, water: [mx, my - 2] } as WildOne);
+          }
+        }
+        continue;
+      }
       if (lair.id === "seacave") { const fx = mx + ox, fy = my + 4 + r() * 6; this.lairFolk.push(this.add.image(fx, fy, "merfolk", i % 2).setDepth(fy + 4)); continue; }
       const fx = lair.id === "camp" ? img.x - 10 - i * 14 + def.w * (i % 2) + (i % 2 ? 20 : 0) : mx + ox, fy = my + 8 + r() * 10;
       const cfr = lair.id === "camp" ? lair.folk?.[i] : undefined;
@@ -20527,8 +20922,6 @@ class WildScene extends PlayScene {
       const key = lair.id === "camp" ? (cfr?.female ? "centauride" : "centaur") : lair.id === "den" ? "satyr" : `nymph_${(["dryad", "naiad", "oread"] as const)[i % 3]}`;
       const f = this.add.sprite(fx, fy, key, 0).setOrigin(0.5, 1).setDepth(footDepth(fy)) as unknown as Phaser.GameObjects.Image;
       if (lair.id === "camp" && fx < mx) f.setFlipX(true);
-      if (lair.id === "grotto") f.setData("idle", { hx: fx, hy: fy, st: "idle", t: 0.5 + i * 0.9, gx: fx, gy: fy, wt: 0, pool: [mx, my - 4] }); // (the pool: just inside the mouth) // they wander about the grotto's mouth like any nymph
-      if (lair.id === "den") f.setData("bx", fx).setData("by", fy).setData("sh", this.add.image(fx, fy - 1, "danceshadow").setDepth(footDepth(fy) - 0.5));
       this.lairFolk.push(f);
       if (cfr) this.kinTarget(f, cfr, "centaur", i);
     }
@@ -20542,7 +20935,7 @@ class WildScene extends PlayScene {
       lair.folk ??= this.lairFolk.map((_, i) => folkNames(NYMPHS[(kinds[i] as NymphKind)]?.names ?? FOLK_NAMES.dryad, i + 1, lair.seed ^ (0x9f1 + i * 77))[i]);
       this.lairFolk.forEach((f, i) => { const fr = lair.folk![i]; if (fr) this.folkTarget(f, fr, "nymph", () => this.lairGroup(lair)); });
     }
-    if (lair.id === "den") this.lairFolk.forEach((f, i) => { const fr = lair.folk![i]; if (fr && !fr.wed) this.kinTarget(f, fr, "satyr", i); else f.setVisible(false).setData("down", true); });
+    if (lair.id === "den") (lair.folk ?? []).forEach((_, i) => this.wildAdd({ id: `d${lair.seed}_${i}`, kind: "satyr", src: "lair", idx: i, home: this.key, place: "den", hx: mx + (i - 1) * 20, hy: my + 14 } as WildOne));
     const line = lair.met ? def.again : def.first; lair.met = true;
     this.time.delayedCall(900, () => G.say(line));
   }
@@ -22646,6 +23039,7 @@ class WildScene extends PlayScene {
     this.departures(dt);
     this.updateMythborn(dt);
     this.wildfolkTick(dt);
+    this.safeTick("wildlings", () => this.wildTick(dt));
     this.cycTick(dt);
     this.pegasusTick(); this.hydraTick(dt); this.gorgonTick(dt);
     this.directHutFolk(dt);
@@ -26948,8 +27342,9 @@ class UIScene extends Phaser.Scene {
     const roll = G.songOn("lyre") ? 1 : d12(); // Apollo's lyre: every song rings true today
     if (roll > skill) { const fum = m.id === "embaterion" || m.id === "alala" ? this.play()?.warFumble(m.id) ?? "" : ""; G.say(`You ${verb} ${songName(m)}, but it doesn't quite come together (Pneuma d12 ${roll}, needed 1–${skill}). ${fum ? fum.trim() : "Try again."}${b}`); return; }
     const strong = roll <= Math.ceil(skill / 2);
+    const heard = (() => { const p = this.play(); return p instanceof WildScene ? p.wildHearMusic(strong) : ""; })(); /* (Dec 30) nymphs stop to listen; satyrs come dancing */
     const out = this.play()?.songEffect(m.id, strong) ?? null;
-    if (out === null) { G.say(`You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
+    if (out === null) { G.say(heard ? `You ${verb} ${songName(m)}. ${heard}${b}` : `You ${verb} ${songName(m)}, sweetly, but there is nothing here for it to work on.${b}`); return; }
     G.data.songUsed[m.id] = today; G.note("song"); G.note(`song:${m.id}`);
     this.play()?.champRecheck(); // (a champion's beast that waited on this song)
     const sc = this.play(); if (strong && sc && (sc.scene.key === "Village" || sc.scene.key === "Gym" || festToday())) this.time.delayedCall(400, () => G.moved(0.5, "your song brought tears to their eyes", false, "songTears"));
@@ -27629,6 +28024,13 @@ ${s.title.toUpperCase()}
       const n = r.nymph!, def = NYMPHS[n.kind], [wx, wy] = k.split(",").map(Number), d = Math.max(Math.abs(wx), Math.abs(wy));
       const loves = n.loves.slice(0, n.told).map((l) => ITEMS[l].name.toLowerCase()), likes = n.known.filter((x) => n.likes.includes(x)).map((l) => ITEMS[l].name.toLowerCase());
       return `• ${n.rel >= AT_EASE ? n.name : "A"} ${n.rel >= AT_EASE ? "the " : ""}${def.title.toLowerCase()}, ${d} stadi${d === 1 ? "on" : "a"} out: ${heartWord(n.rel)} (heart ${Math.floor(n.rel * 2) / 2} of ${WED_HEART}). ${loves.length ? `Loves ${loves.join(" and ")}.` : "You don't yet know what she loves."}${likes.length ? ` Likes ${likes.join(", ")}.` : ""}`;
+    }));
+    // (Dec 30) The other nymphs and the satyrs you've met: where they live, how they feel about you, what you know of them.
+    add("WILD FOLK", Object.values(G.data.wild ?? {}).filter((w) => w.src !== "screen" && !wildGone(w) && (w.kind === "nymph" ? nymOf(w)?.met : satOf(w)?.met)).map((w) => {
+      const [wx, wy] = w.home.split(",").map(Number), d = Math.max(Math.abs(wx), Math.abs(wy)), where = `${d} stadi${d === 1 ? "on" : "a"} out${w.place === "jar" ? ", at the revel" : w.place === "den" ? ", of the den" : w.place === "grotto" ? ", of the grotto" : ""}`;
+      const cares = w.interests.filter((t) => (w.topicDay[`knew:${t}`] ?? -1) >= 0), wish = w.wishTold && !w.wishDone && w.wish ? ` Wishes for ${ITEMS[w.wish]?.name.toLowerCase() ?? w.wish}.` : "";
+      if (w.kind === "nymph") { const n = nymOf(w)!; return `• ${n.rel >= AT_EASE ? `${n.name} the ` : "A "}${NYMPHS[n.kind].title.toLowerCase()}, ${where}: ${heartWord(n.rel)} (heart ${Math.floor(n.rel * 2) / 2} of ${WED_HEART}), ${temperOf(w).word}.${cares.length ? ` Loves to talk of ${cares.join(" and ")}.` : ""}${wish}`; }
+      const f = satOf(w)!; return `• ${f.name} the ${f.female ? "satyress" : "satyr"}, ${where}: ${kinWord(f.rel)} (heart ${Math.floor(f.rel * 2) / 2} of ${KIN_WED}), ${temperOf(w).word}.${cares.length ? ` Loves to talk of ${cares.join(" and ")}.` : ""}${wish}`;
     }));
     add("THE DEAD WHO ASKED", (G.data.ghostPleas ?? []).filter((pl) => pl.state === "asked" || pl.state === "failed").map((pl) => {
       const where = pleaPlace(pl.key), left = pl.due - G.dayNumber, place = where ? `, ${where[0] === 0 && where[1] === 0 ? "on your farm" : where[0] === 0 && where[1] === 1 ? "in the village" : directions(where[0], where[1])}` : "";

@@ -24,6 +24,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 2, 3); print("setup ok", flush=True)
+        await pg.evaluate("window.WILD_HOME=true; 0")
         if "sheet" in which:
             await pg.evaluate("""(()=>{ const cv=document.createElement('canvas'); cv.id='sheet'; cv.width=96*6; cv.height=20*6*4+12; const c=cv.getContext('2d'); c.imageSmoothingEnabled=false; c.fillStyle='#7a9a48'; c.fillRect(0,0,cv.width,cv.height);
               ['dryad','naiad','nereid','oread'].forEach((k,i)=>{ const im=game.textures.get('nymph_'+k).getSourceImage(); c.drawImage(im,0,0,96,20,0,i*(120+4),576,120); });

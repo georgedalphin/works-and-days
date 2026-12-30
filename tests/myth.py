@@ -23,6 +23,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         pg, errs = await setup(b, 2, 3); print("setup ok", flush=True)
+        await pg.evaluate("window.WILD_HOME=true; 0")
         await pg.evaluate("G.data.fatigue=0; G.data.favor.Poseidon=12; G.essence={...G.essenceMax}")
         if "chiron" in which:
             await lair(pg, "chiron", 6, 2, 2); await shot(pg, "chiron", 20*16+8, 11*16)
