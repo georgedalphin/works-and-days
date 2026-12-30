@@ -15,6 +15,13 @@ async def main():
             print(tag, f"(month {mo}, day {day}):", info)
             if tag != "cloudy" and "night sky" not in info: bad.append(f"no sky line {tag}")
             await pg.screenshot(path=f"/home/claude/test/night_{tag}.png")
+            if tag == "winter":
+                lab = lambda: pg.evaluate(f"{U}.children.list.filter(o=>o.type==='Text' && o.depth===30.3).map(o=>[o.text.slice(0,12), Math.round(o.x)])")
+                a = await lab(); await pg.wait_for_timeout(6000); c = await lab()
+                ms = await pg.evaluate("(()=>{ const t0=performance.now(); for (let i=0;i<10;i++) window.__drawSky(); return Math.round((performance.now()-t0)/10*10)/10; })()")
+                print("labels then:", a, "| 6 s later:", c, "| ms per redraw:", ms)
+                if not any(x[1] > y[1] for x, y in zip(c, a)): bad.append("sky doesn't turn west")
+                await pg.screenshot(path=f"/home/claude/test/night_{tag}_later.png")
             await pg.keyboard.press("Space"); await pg.wait_for_timeout(2500)
             await pg.wait_for_function(f"!{U}.modal", timeout=60000); await pg.wait_for_timeout(1500)
         print("BAD:", bad); print("ERRORS:", errs); await b.close()

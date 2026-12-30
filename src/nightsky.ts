@@ -66,12 +66,14 @@ export function hesiodSign(eq: number): string {
  * Draw the night into a texture (key "nightsky") the size of the screen; returns the names of the constellations best
  * placed, and where to label them.
  */
-export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { month: number; day: number; moonDay: number; cloud: number; seed: number }) {
-  if (scene.textures.exists("nightsky")) scene.textures.remove("nightsky");
-  const tex = scene.textures.createCanvas("nightsky", W, H)!, c = tex.getContext();
-  c.imageSmoothingEnabled = false;
+export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { month: number; day: number; moonDay: number; cloud: number; seed: number; hours?: number }) {
+  // (Dec 30, George: the stars moving slowly east to west) Drawn again and again as the night turns: o.hours past midnight.
+  const old = scene.textures.exists("nightsky") ? (scene.textures.get("nightsky") as Phaser.Textures.CanvasTexture) : null;
+  const tex = old && old.width === W && old.height === H ? old : (old && scene.textures.remove("nightsky"), scene.textures.createCanvas("nightsky", W, H)!), c = tex.getContext();
+  c.clearRect(0, 0, W, H); c.imageSmoothingEnabled = false;
+  const hrs = o.hours ?? 0;
   const px = (x: number, y: number, w: number, h: number, col: string) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
-  const eq = equinoxDays(o.month, o.day) - 0.5, lst = ((eq / 365.25) * 24 + 24) % 24; // (the midnight before this dawn)
+  const eq = equinoxDays(o.month, o.day) - 0.5, lst = ((eq / 365.25) * 24 + hrs + 24) % 24; // (the midnight before this dawn, and on)
   const HZ = H - 70;
   const at = (alt: number, az: number): [number, number] => [W / 2 + ((az - 180) / 180) * (W / 2), HZ - (alt / 90) * (HZ - 8)];
   // The sky, in bands: black overhead to a deep blue at the horizon.
@@ -128,7 +130,7 @@ export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { mon
   // Cloud, if the night was overcast: soft grey banks, hiding what's behind them.
   if (o.cloud > 0) {
     const n = Math.round(10 + o.cloud * 30);
-    for (let i = 0; i < n; i++) { const cx = rnd() * W, cy = rnd() * HZ * 0.95, w = 60 + rnd() * 180, h = 14 + rnd() * 26;
+    for (let i = 0; i < n; i++) { const cx = ((rnd() * W + hrs * 60 * (0.6 + (i % 3) * 0.2)) % (W + 200)) - 100, cy = rnd() * HZ * 0.95, w = 60 + rnd() * 180, h = 14 + rnd() * 26;
       for (let y = 0; y < h; y += 2) { const ww = w * Math.sqrt(1 - Math.pow((y - h / 2) / (h / 2), 2)); px(cx - ww / 2, cy + y, ww, 2, `rgba(${30 + o.cloud * 20},${34 + o.cloud * 20},${44 + o.cloud * 18},${0.55 + o.cloud * 0.35})`); } }
   }
   // The mountains along the horizon, black against the sky; a far light or two of a shepherd's fire.
@@ -136,5 +138,5 @@ export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { mon
   px(W * 0.18, HZ + 18, 2, 1, "rgba(240,170,80,0.9)"); px(W * 0.71, HZ + 24, 1, 1, "rgba(240,170,80,0.7)");
   tex.refresh();
   placed.sort((a, b) => b.alt - a.alt);
-  return { key: "nightsky", labels: o.cloud > 0.6 ? [] : placed.slice(0, 4), seen: placed.map((p) => p.name.split(",")[0]), sign: hesiodSign(eq + 0.5) };
+  return { key: "nightsky", labels: o.cloud > 0.6 ? [] : placed.slice(0, 4), placed, seen: placed.map((p) => p.name.split(",")[0]), sign: hesiodSign(eq + 0.5) };
 }

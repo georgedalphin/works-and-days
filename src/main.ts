@@ -11890,7 +11890,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -31140,6 +31140,12 @@ ${s.title.toUpperCase()}
     const skyImg = this.add.image(0, 0, sky.key).setOrigin(0).setDepth(30.2).setAlpha(0);
     this.tweens.add({ targets: skyImg, alpha: 1, delay: 300, duration: 1400 });
     const skyLabels = sky.labels.map((L) => { const lt = this.add.text(L.x, L.y, L.name, { fontFamily: FONT, fontSize: "11px", color: "#9fb0d8", align: "center" }).setOrigin(0.5).setDepth(30.3).setAlpha(0); this.tweens.add({ targets: lt, alpha: 0.6, delay: 1200, duration: 1200 }); return lt; });
+    // (Dec 30, George) The night goes on turning while you read: an hour of sky every 15 seconds, east to west.
+    const skyStart = this.time.now;
+    const skyTurn = this.time.addEvent({ delay: 120, loop: true, callback: () => {
+      const s2 = drawNightSky(this, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours: (this.time.now - skyStart) / 15000 });
+      for (const lt of skyLabels) { const p = s2.placed.find((q) => q.name === lt.text); if (p) lt.setPosition(p.x, p.y); else if (lt.alpha > 0) this.tweens.add({ targets: lt, alpha: 0, duration: 800 }); }
+    } });
     const named = sky.seen.slice(0, 3), skyLine = cloud >= 0.6 ? (nightWeather === "rain" ? "Rain in the night, and no stars." : "Cloud hid the stars in the night.") : named.length ? `In the night sky: ${named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : named[0]}.` : "";
     const lines = [
       cause ?? (collapsed ? "You collapse from exhaustion in the second watch of the night." : camp === "tent" ? "You sleep in your tent, rolled in the fleece, with the night going on outside." : camp === "guest" ? "You sleep among strangers by their fire, and take your turn at the watch." : camp === "guesthouse" ? "You sleep by a stranger's hearth, under their roof, with their dog snoring beside you." : camp ? "You sleep on the hard ground by the fire, waking now and then to feed it." : "You sleep."),
@@ -31163,7 +31169,7 @@ ${s.title.toUpperCase()}
     this.time.delayedCall(900, () => {
       const go = () => {
         this.input.keyboard!.off("keydown", go); this.input.off("pointerdown", go);
-        cover.destroy(); t.destroy(); skyImg.destroy(); back.destroy(); for (const lt of skyLabels) lt.destroy();
+        skyTurn.remove(); cover.destroy(); t.destroy(); skyImg.destroy(); back.destroy(); for (const lt of skyLabels) lt.destroy();
         G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp) G.data.entry = "";
         (from as PlayScene).leaving = true; // keep the old scene from moving us before it closes
         this.modal = false;
