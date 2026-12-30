@@ -134,10 +134,12 @@ export const RARE_LAIR_CHANCE = 0.012, RARE_LAIR_DEPTH = 6;
 export interface FolkRec {
   name: string; rel: number; met?: boolean; talkDay: number; giftDay: number; favorDay: number; kickAt?: number;
   /** Satyrs and centaurs (KIN): who they are, what they love (2), like (3) and hate (2), what they've let you know, when you last came, the day they went wild, their wedding. */
-  female?: boolean; loves?: string[]; likes?: string[]; hates?: string[]; told?: number; known?: string[]; sawDay?: number; wildDay?: number; courtDay?: number; wed?: boolean; slain?: boolean;
+  female?: boolean; /** (Dec 30) a triton, of the sea-folk */ triton?: boolean; loves?: string[]; likes?: string[]; hates?: string[]; told?: number; known?: string[]; sawDay?: number; wildDay?: number; courtDay?: number; wed?: boolean; slain?: boolean;
 }
 /** A satyr this sore at you dances at you and kicks out wildly; a nymph this hurt turns her back. */
 export const WILD_REL = -3, FOLK_FRIEND = 3;
+/** (Dec 30) The sea-folk's names: mermaids, and mermen and tritons. */
+export const MER_NAMES = { female: ["Kymothoe", "Thaleia", "Pherousa", "Doto", "Agaue", "Nesaie", "Aktaie", "Limnoreia", "Galene", "Kymo", "Glauke", "Speio"], male: ["Kymon", "Nerites", "Thoas", "Aigaios", "Halios", "Eioneus", "Okyalos", "Palaimon", "Glaukos", "Kymopoleos"] };
 export const folkWord = (rel: number) => rel <= WILD_REL ? "furious with you" : rel < 0 ? "cool toward you" : rel >= 6 ? "fond of you" : rel >= FOLK_FRIEND ? "friendly" : rel >= 1 ? "warming to you" : "a stranger";
 /** Names for a group of n, all different, by seed. */
 export function folkNames(pool: string[], n: number, seed: number, first?: string): FolkRec[] {
@@ -196,7 +198,7 @@ L("triton", "Triton", "a fish-tailed man with a horn", "Coastal Waters", "Poseid
  * gift, a bad word, neglect while you're courting, wine for a centaur: and when really angry they go wild and come at
  * you (a satyr dances at you kicking; a centaur charges). At the end, with their god's favor, one may come home with you.
  */
-export type KinKind = "satyr" | "centaur";
+export type KinKind = "satyr" | "centaur" | "merfolk";
 export interface KinDef {
   god: string; lovePool: string[]; likePool: string[]; hatePool: string[];
   /** What they say, by mood: 0 stranger, 1 friendly, 2 fond, 3 dear (courting), 4 wed. */
@@ -232,6 +234,21 @@ export const KIN: Record<KinKind, KinDef> = {
       ["\"The paddock is too small, and I don't mind. Come and walk with me.\"", "\"I hunted at dawn. There's meat. There's always meat, now.\""],
     ],
     wed: [["Garland", 1], ["Meat", 2]],
+  },
+  // (Dec 30, George) The sea-folk: mermaids, mermen and tritons, one by one, like the others.
+  merfolk: {
+    god: "Poseidon",
+    lovePool: ["Wine", "Honey", "Mirror", "Amber", "Garland", "Pomegranate", "Lyre", "Bread"],
+    likePool: ["Figs", "Cheese", "Flowers", "Grapes", "Olives", "Dates", "Plum", "Iris", "Coral", "Saffron"],
+    hatePool: ["Torch", "Sulphur", "Tuna", "Salt"],
+    lines: [
+      ["{He} watches you from far out on the swell, only {his} head above the water, ready to go under.", "{He} rests {his} arms on a rock and looks you over, tail curling in the foam, and says nothing at all."],
+      ["\"The land-walker! You came down to the water again.\"", "{He} flicks water at you, which among the sea-folk is a greeting. Probably."],
+      ["\"I looked for you yesterday, along the shore. You weren't there. I didn't mind. Much.\"", "\"Come in! The water's warm. Well. It's warm for me.\""],
+      ["\"When the moon's on the water, I think of you, standing on your dry land, and it makes me sad and glad at once.\"", "{He} comes right up onto the sand, which hurts {him}, to be nearer you. \"Don't go yet.\""],
+      ["\"Home! I've been walking. It hurts less every day. Mostly.\"", "\"I brought you something from the sea. Close your eyes. No, really, close them.\""],
+    ],
+    wed: [["Garland", 1], ["Pearl", 1]],
   },
 };
 /** Hearts: friendly from 3, fond from 6, dear (courting) from 9, and at 12 they may come home with you. */

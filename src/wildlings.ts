@@ -15,12 +15,12 @@
 import type { NymphRec, NymphKind } from "./nymphs";
 import type { FolkRec } from "./wildfolk";
 
-export type WildKind = "nymph" | "satyr";
-export type WildPlace = "tree" | "crag" | "spring" | "shallows" | "grotto" | "den" | "jar" | "haunt";
+export type WildKind = "nymph" | "satyr" | "merfolk";
+export type WildPlace = "tree" | "crag" | "spring" | "shallows" | "grotto" | "den" | "jar" | "haunt" | "sea" | "seacave";
 /** What they're doing (the scene's state machine): their activities, by kind. */
-export type WildDoing = "bathe" | "wander" | "sing" | "weave" | "echo" | "ivy" | "dance" | "asleep" | "pipe" | "drink" | "roam" | "thief" | "nap" | "revel";
+export type WildDoing = "bathe" | "wander" | "sing" | "weave" | "echo" | "ivy" | "dance" | "asleep" | "pipe" | "drink" | "roam" | "thief" | "nap" | "revel" | "bask" | "swim" | "deep" | "netted";
 /** How they came to be met: an old chance meeting, now one of their habits. */
-export type WildSpecial = "ivy" | "echo" | "bathe" | "piper" | "thief" | "sleeper";
+export type WildSpecial = "ivy" | "echo" | "bathe" | "piper" | "thief" | "sleeper" | "race" | "netted";
 
 export interface WildOne {
   id: string; kind: WildKind;
@@ -51,6 +51,12 @@ export const TEMPERS: Record<WildKind, { id: string; word: string; shy: number; 
     { id: "sly", word: "sly", shy: 1, wild: 0.16 },
     { id: "boastful", word: "boastful", shy: 0, wild: 0.12 },
   ],
+  merfolk: [
+    { id: "curious", word: "curious", shy: 0, wild: 0.08 },
+    { id: "proud", word: "proud", shy: 1, wild: 0.08 },
+    { id: "playful", word: "playful", shy: 0, wild: 0.14 },
+    { id: "wary", word: "wary", shy: 2, wild: 0.05 },
+  ],
 };
 export const temperOf = (w: WildOne) => TEMPERS[w.kind].find((t) => t.id === w.temper) ?? TEMPERS[w.kind][0];
 
@@ -58,6 +64,7 @@ export const temperOf = (w: WildOne) => TEMPERS[w.kind].find((t) => t.id === w.t
 export const TOPICS: Record<WildKind, string[]> = {
   nymph: ["song", "flowers", "the hunt", "water", "the stars", "the gods", "love", "the old days"],
   satyr: ["wine", "music", "dancing", "mischief", "love", "the gods", "food", "the old days"],
+  merfolk: ["the sea", "storms", "ships", "the deep", "song", "the gods", "love", "the land"],
 };
 /** What they say about a topic they care for: three lines each. ({name} for theirs.) */
 export const TOPIC_LOVED: Record<WildKind, Record<string, string[]>> = {
@@ -81,11 +88,22 @@ export const TOPIC_LOVED: Record<WildKind, Record<string, string[]>> = {
     food: ["He describes, lovingly, a roast kid stuffed with figs that he once stole from a wedding.", "\"Bread is good. Bread dipped in wine is better. Bread dipped in wine and honey is what the gods eat when nobody's looking.\"", "\"Never eat squill. Never. I did once. Never.\""],
     "the old days": ["\"Before there were towns we had the whole mountain to ourselves. Now there are fences. Fences!\"", "He remembers when Herakles came through and drank the centaurs' wine, and how the fight went on for three days. \"Good times.\"", "\"My grandfather saw the god born from Zeus's thigh. Or that's what he told us. He told us a lot of things.\""],
   },
+  merfolk: {
+    "the sea": ["\"You think it's one sea. It's a hundred, one on top of another: the warm one, the green one, the cold dark one where the big fish are.\"", "He tells you the colours of the sea at different depths, and you find you've no words for most of them.", "\"The sea is never still. Even the deep moves, slowly, like someone breathing in their sleep.\""],
+    storms: ["\"We go down when the storm comes, below the waves. It's quiet down there. You can hear the ships breaking up above.\" He doesn't say it unkindly.", "\"Poseidon's anger comes from the west, mostly. Watch the long swell before the wind. The swell is the storm sending word ahead.\"", "He tells you about a storm that lasted nine days, and threw whales up onto the beaches of Crete."],
+    ships: ["\"Your ships are so loud. We hear the oars a stadion off. Creak, splash, creak, splash, and someone singing out of tune.\"", "He knows the ships of every town by their hulls from underneath: \"Corinthian, broad in the belly. Cretan, narrow. Phoenician, smells of purple.\"", "\"There's a ship down off the cape, with jars still in her. Wine, I think. We don't drink it. We just like to look.\""],
+    "the deep": ["\"Down where the light stops, there are fish that carry their own lamps, and old Phorkys's daughters, who you don't want to meet.\"", "He tells you about the halls of Nereus at the bottom of the sea, all mother-of-pearl, and the old man asleep on his couch of kelp.", "\"Things live down there older than the gods. Ketos, the great ones. They sleep, mostly. Mostly.\""],
+    song: ["He sings you a song with no words, only the sound of the swell and something like whales calling, and you sit very still until it's done.", "\"The Sirens learned to sing from us. Then they used it for drowning sailors. We don't talk to them now.\"", "\"Your songs are nice. Very short. Ours take a tide to sing.\""],
+    "the gods": ["\"Poseidon is our father's master. He's not cruel, only big. A big god doesn't notice what he steps on.\"", "\"Amphitrite is the queen of the sea. She's kind. She has a hall of dolphins.\"", "\"Aphrodite came up out of the foam not far from here. We all watched. The foam's never been quite the same since.\""],
+    love: ["\"Thetis married a mortal man, Peleus. All the gods came to the wedding. It didn't end well. It never does, the old ones say. I don't believe them.\"", "He tells you about Glaukos, a fisherman who ate a magic herb and turned into one of them, and fell in love with Scylla, before she was Scylla.", "\"When one of us loves one of you, we come up onto the land and walk, and it hurts, every step. Some of us do it anyway.\""],
+    "the land": ["He asks you about trees, and what it's like to stand on something that doesn't move, and whether you're ever afraid of falling off.", "\"Goats! Tell me about goats again.\" He listens to everything you know about goats with enormous attention.", "\"I went up a river once, as far as the fresh water. It tasted of nothing at all. How do you live like that?\""],
+  },
 };
 /** And about a topic they don't care for. */
 export const TOPIC_BORED: Record<WildKind, string[]> = {
   nymph: ["She listens politely, the way a cat listens to rain, and then asks you whether you've noticed the light on the water.", "\"Mortal things,\" she says, a little bored, and looks away into the trees.", "She doesn't answer. When you look she's plaiting grass and humming, and you're not sure she heard."],
   satyr: ["He yawns, enormously, showing all his teeth. \"Is there wine in this story?\"", "\"Boring!\" he says cheerfully, and kicks a stone at a tree.", "He's stopped listening halfway and is trying to balance a pinecone on his nose."],
+  merfolk: ["He listens with his head on one side, the way a seal listens, and then ducks under and comes up somewhere else.", "\"Land things,\" he says, and flicks water at you with his tail.", "He's watching a gull while you talk. When you stop he says \"Mm,\" politely."],
 };
 
 /** What they'll tell you of themselves, a piece a day: where they came from, what they want, what they fear. */
@@ -100,15 +118,23 @@ export const STORY: Record<WildKind, string[][]> = {
     ["\"I want a jar of wine so big I can live in it. I'd have a little window.\"", "\"I want to win a piping contest against Pan. Just once. In front of everyone.\"", "\"I want a nymph to not run away. Just to see what happens next.\""],
     ["\"Apollo,\" he says, and touches his own skin, and doesn't laugh. \"After Marsyas. We all are.\"", "\"Getting old and slow. A satyr who can't dance just sits on a rock and complains. I've seen it.\"", "\"Water,\" he says darkly. \"Wells. Rivers. The sea. Too much of it, all over the place.\""],
   ],
+  merfolk: [
+    ["\"I was born in a sea-cave off Euboea, in the year of the great tides. My mother says I came out singing.\"", "\"My father is one of Triton's sons. There are a lot of them. He blows the conch for the storms.\"", "\"I hatched. No, I'm joking. I don't know where I came from. The sea, I suppose. Everyone does.\""],
+    ["\"I want to see snow. They say it's water that's forgotten how to be water. I'd like to see that.\"", "\"I want to hear a whole city at once, all its voices. From the harbour, at night, with my head just out of the water.\"", "\"I'd like to be the one who finds the drowned bell of Helike. It still rings, they say, at the bottom of the gulf.\""],
+    ["\"Nets,\" he says, and his face goes dull. \"Once, I was in a net. All night, drying in the air.\"", "\"Drying out. Being caught on the land when the tide goes out and the sun comes up.\"", "\"The things in the deep that are older than the gods. If they wake up all at once.\""],
+  ],
 };
 /** What they wish for: a thing to bring them (none they can't bear). */
 export const WISHES: Record<WildKind, string[]> = {
   nymph: ["Mirror", "Pearl", "Garland", "RockCrystal", "Lily", "Narcissus", "Amber", "Hyacinth"],
   satyr: ["Aulos", "Syrinx", "Wine", "Must", "Figs", "OldCoin", "Garland", "Cheese"],
+  merfolk: ["Mirror", "Garland", "Bread", "Honey", "Amber", "Lyre", "Pomegranate", "Figs"],
 };
 
 /** The kind's sprite. */
-export const wildTex = (w: WildOne, doing?: WildDoing) => (w.kind === "satyr" ? (doing === "asleep" || doing === "nap" ? "satyrsleep" : "satyr") : `nymph_${w.nymKind ?? "dryad"}`);
+export const wildTex = (w: WildOne, doing?: WildDoing) => (w.kind === "merfolk" ? (w.special === "race" || w.special === "netted" || w.sat?.triton ? "merfolk" : "seafolk") : w.kind === "satyr" ? (doing === "asleep" || doing === "nap" ? "satyrsleep" : "satyr") : `nymph_${w.nymKind ?? "dryad"}`);
+/** And its frame, for the sea-folk (a mermaid or a merman; a triton; a triton in a net). */
+export const wildFrame = (w: WildOne, female?: boolean, doing?: WildDoing) => (w.kind !== "merfolk" ? 0 : w.special === "race" || w.special === "netted" || w.sat?.triton ? (doing === "netted" ? 2 : 1) : female ? 0 : 1);
 
 // ---------------------------------------------------------------- where they are, and what they're doing
 const hash = (...n: number[]) => { let h = 2166136261; for (const x of n) { h ^= x | 0; h = Math.imul(h, 16777619); h ^= h >>> 13; } return (h >>> 0) / 4294967296; };
@@ -124,13 +150,13 @@ export function wildSlot(h: number, dl: number): "dawn" | "day" | "dusk" | "nigh
  * part of it, so they come and go while you're about. Night: nymphs asleep at home (unseen), satyrs reveling at home
  * till late and then asleep where they fell.
  */
-export function wildWhere(w: WildOne, day: number, h: number, dl: number, neighbours: (home: string) => string[]): { key: string; doing: WildDoing } {
+export function wildWhere(w: WildOne, day: number, h: number, dl: number, neighbours: (home: string, kind: WildKind) => string[]): { key: string; doing: WildDoing } {
   const slot = wildSlot(h, dl), part = slot === "day" ? Math.min(2, Math.floor(((h - 1.5) / Math.max(1, dl - 3)) * 3)) : 0;
   const r = hash(idNum(w.id), day, part, slot.length), r2 = hash(idNum(w.id), day * 7 + part, 3);
-  const N = neighbours(w.home), away = (p: number) => (N.length && r < p ? N[Math.floor(r2 * N.length)] : w.home);
+  const N = neighbours(w.home, w.kind), away = (p: number) => (N.length && r < p ? N[Math.floor(r2 * N.length)] : w.home);
   const sp = w.specialDone ? undefined : w.special;
   if (w.kind === "nymph") {
-    const wet = !!w.water || w.place === "spring" || w.place === "shallows" || w.place === "grotto";
+    const wet = !!w.water || w.place === "spring" || w.place === "shallows" || w.place === "grotto" || w.place === "seacave";
     if (slot === "night") return { key: w.home, doing: "asleep" };
     if (slot === "dusk") return { key: w.home, doing: "dance" };
     if (slot === "dawn") return { key: w.home, doing: wet || sp === "bathe" ? "bathe" : "sing" };
@@ -139,6 +165,14 @@ export function wildWhere(w: WildOne, day: number, h: number, dl: number, neighb
     const key = sp ? w.home : away(w.nymKind === "naiad" || w.nymKind === "nereid" ? 0.12 : 0.3);
     const acts: WildDoing[] = key !== w.home ? ["wander", "wander", "sing", "weave"] : w.place === "crag" || sp === "echo" ? ["echo", "sing", "wander", "weave"] : wet ? ["bathe", "wander", "sing", "weave"] : ["wander", "sing", "weave", "weave"];
     return { key, doing: acts[Math.floor(r2 * 997) % acts.length] };
+  }
+  // The sea-folk: on a rock in the sun at dawn, about the sea by day (often off along it), singing at dusk, down in the deep by night.
+  if (w.kind === "merfolk") {
+    if (sp === "netted") return { key: w.home, doing: "netted" };
+    if (slot === "night") return { key: w.home, doing: "deep" };
+    if (slot === "dusk") return { key: w.home, doing: "sing" };
+    if (slot === "dawn") return { key: w.home, doing: "bask" };
+    return { key: away(0.4), doing: r2 < 0.75 ? "swim" : "bask" };
   }
   // Satyrs.
   if (slot === "night") return { key: w.home, doing: h < dl + 6 ? "revel" : "asleep" };

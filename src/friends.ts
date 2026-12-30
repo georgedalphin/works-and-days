@@ -27,7 +27,7 @@ export interface Friend {
   /** A nymph wife: her kind (she lives in her own place on the farm, not the house). */
   nymph?: import("./nymphs").NymphKind;
   /** A satyr or centaur spouse (wildfolk.ts KIN). */
-  wildkin?: "satyr" | "centaur";
+  wildkin?: "satyr" | "centaur" | "merfolk";
 }
 export type Chore = "fields" | "goats" | "forage" | "hearth" | "trade" | "hunt" | "bard";
 export const CHORE_NAME: Record<Chore, string> = {

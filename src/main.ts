@@ -28,7 +28,7 @@ import { HOMES, homeOf, homeBlocked, HOME_BUILD, type HomeLayout, COMFORT_KIND, 
 import { fillShore, fieldShore, coastMask, allSea, someSea, unpack, type Shore, type Intent } from "./coast";
 import type { SiteRec } from "./sites";
 import { drawNightSky } from "./nightsky";
-import { type WildOne, type WildDoing, wildWhere, wildPerson, wildTex, temperOf, TOPICS as WILD_TOPICS, TOPIC_LOVED, TOPIC_BORED, storyLine } from "./wildlings";
+import { type WildOne, type WildDoing, type WildKind, wildWhere, wildPerson, wildTex, wildFrame, temperOf, TOPICS as WILD_TOPICS, TOPIC_LOVED, TOPIC_BORED, storyLine } from "./wildlings";
 import { FOLK_TALK, DECO_LORE, loreText, type FolkTalk } from "./sanctLore";
 import { CUTTHROAT_GREET, WAYFARERS, rollWayfarers, wayChance, brigandChance, makeParty, purseTier, foeArmor, findPath, Wayfarer, FigureFoe, WOLF_CRY, NEAR_WORDS, WAY_SEEN, WAY_COMING, pick, theTitle, type WayDef } from "./wayfarers";
 import { Ambience, varyLayers, scatterDetails, seasonGroundTint, jitterLayer, jitterOf, softenPatches } from "./ambience";
@@ -94,7 +94,7 @@ import { MYTH, RUNGS, RUNG_DAYS, NAIAD_NAMES, SATYR_NAMES } from "./mythborn";
 import { newCyclops, CYCLOPS_LANDS, CYCLOPS_DEPTH, CYCLOPS_NAME, CYC_LINES, type CyclopsRec } from "./cyclops";
 import { rollPlace, PLACES } from "./places";
 import { NYMPHS, NYMPH_CHANCE, NYMPH_HINT, AT_EASE, PLEASED, DEAR, WED_HEART, WED_FAVOR, LOVE_GAIN, LIKE_GAIN, HATE_LOSS, likeHint, newNymph, heartWord, moodOf as nymphMood, lures, elusive, NYMPH_SEE, NYMPH_SEEN, NYMPH_SHY, NYMPH_VANISH, type NymphRec, type NymphKind } from "./nymphs";
-import { KIN, KIN_FRIEND, KIN_FOND, KIN_DEAR, KIN_WED, KIN_WED_FAVOR, kinMood, kinWord, kinTastes, CENTAURIDE_NAMES, RARE_LAIR_CHANCE, RARE_LAIR_DEPTH, type KinKind } from "./wildfolk";
+import { KIN, KIN_FRIEND, KIN_FOND, KIN_DEAR, KIN_WED, KIN_WED_FAVOR, kinMood, kinWord, kinTastes, CENTAURIDE_NAMES, MER_NAMES, RARE_LAIR_CHANCE, RARE_LAIR_DEPTH, type KinKind } from "./wildfolk";
 import { MEETINGS, MEET_CHANCE, CENTAUR_MOODS, CENTAUR_SUB, CENTAUR_SEEN, LAIRS, LAIR_CHANCE, LAIR_RUNGS, LAIR_DAYS, lairRung, LIKES, SEA_GIFTS, NYMPH_GIFTS, SATYR_GIFTS, NAMES as FOLK_NAMES, WILD_REL, FOLK_FRIEND, folkWord, folkNames, type FolkRec, type Meeting, type CentaurMood, type LairId } from "./wildfolk";
 import { VILLAGERS, REL_MIN, REL_MAX, relTier, relLabel, UPGRADES, toolName, STRANGER_KINDS, STRANGER_DAYS, GOD_CHANCE, GUEST_FOOD, type Villager } from "./village";
 import type { ScreenRec } from "./state";
@@ -1494,13 +1494,19 @@ const nymOf = (w: WildOne) => (w.src === "screen" ? G.data.screens[w.home]?.nymp
 const satOf = (w: WildOne) => (w.src === "revel" ? G.data.myth.satyrs?.folk?.[w.idx ?? 0] : w.src === "lair" ? G.data.screens[w.home]?.lair?.folk?.[w.idx ?? 0] : w.sat);
 /** Married, or gone for good. */
 const wildGone = (w: WildOne) => { const n = nymOf(w), s = satOf(w); return w.kind === "nymph" ? !n || !!n.married : !s || !!s.wed || !!s.slain; };
+/** (Dec 30) Not to be seen just now: a nymph asleep, one of the sea-folk down in the deep. */
+const wildHidden = (w: WildOne, d: WildDoing) => (w.kind === "nymph" && d === "asleep") || (w.kind === "merfolk" && d === "deep");
+/** A fresh one of the sea-folk: a mermaid or a merman (or a triton), named. */
+const newMer = (seed: number, triton = false): FolkRec => { const female = !triton && seed % 2 === 0, pool = female ? MER_NAMES.female : MER_NAMES.male; return { ...folkNames(pool, 1, seed)[0], female, triton: triton || undefined }; };
 /** The stretches of country next to a home that one of them might wander to: land you've seen, without a lair of its own. */
-const wildNeighbours = (home: string) => {
+const wildNeighbours = (home: string, kind?: WildKind) => {
   const [x, y] = home.split(",").map(Number), out: string[] = [];
   if ((globalThis as { WILD_HOME?: boolean }).WILD_HOME) return out; // (tests: everyone stays home)
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
     if (!dx && !dy) continue; const k = `${x + dx},${y + dy}`, r = G.data.screens[k];
-    if (k === "0,0" || !r || [6, 7, 8].includes(r.terrain) || r.lair || r.hut || r.farm) continue; out.push(k);
+    if (k === "0,0" || !r) continue;
+    if (kind === "merfolk") { if ([6, 7].includes(r.terrain) || r.shore) out.push(k); continue; } /* (the sea-folk: along the sea you've seen) */
+    if ([6, 7, 8].includes(r.terrain) || r.lair || r.hut || r.farm) continue; out.push(k);
   }
   return out;
 };
@@ -8738,7 +8744,7 @@ abstract class PlayScene extends Phaser.Scene {
   curLair?: NonNullable<ScreenRec["lair"]>;
   /** The satyrs and centaurs here you can speak with: their sprites, for the den's dance and a wild one's rage. */
   kinFolk: { img: Phaser.GameObjects.Image; fr: FolkRec; kind: KinKind; bx: number; by: number; i: number }[] = [];
-  kinNoun(kind: KinKind, fr: FolkRec) { return kind === "satyr" ? (fr.female ? "satyress" : "satyr") : fr.female ? "centauride" : "centaur"; }
+  kinNoun(kind: KinKind, fr: FolkRec) { return kind === "satyr" ? (fr.female ? "satyress" : "satyr") : kind === "merfolk" ? (fr.female ? "mermaid" : fr.triton ? "triton" : "merman") : fr.female ? "centauride" : "centaur"; }
   /** A satyr or centaur to speak with (and, in the den, to dance). */
   kinTarget(img: Phaser.GameObjects.Image, fr: FolkRec, kind: KinKind, i = 0) {
     const sc = this; this.kinFolk.push({ img, fr, kind, bx: img.x, by: img.y, i });
@@ -8810,7 +8816,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (wild) {
       if (held && fr.loves!.includes(held.id)) opts.push({ label: `Hold out your ${nm(held.id)}`, fn: () => { G.removeItem(held.id, 1); fr.rel = -1; tell(held.id); again(`${He} snatches it, and stops, and breathes hard, and the madness goes out of ${his} eyes. "Don't. Ever. Again." (Calmer: still angry with you.)`); } });
       opts.push({ label: "Back away", fn: () => u.closeTalk() });
-      u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun} · ${kinWord(fr.rel)}`, said ?? fill(kind === "satyr" ? "{He} bares {his} teeth and dances at you, kicking." : "{He} rears up, hooves high, screaming."), opts);
+      u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun} · ${kinWord(fr.rel)}`, said ?? fill(kind === "satyr" ? "{He} bares {his} teeth and dances at you, kicking." : kind === "merfolk" ? "{He} lashes the water with {his} tail and bares little sharp teeth at you." : "{He} rears up, hooves high, screaming."), opts);
       return;
     }
     if (held && fr.giftDay !== today) opts.push({ label: `Give ${him} your ${nm(held.id)}`, fn: () => {
@@ -8822,40 +8828,43 @@ abstract class PlayScene extends Phaser.Scene {
       }
       if (fr.hates!.includes(id)) { tell(`!${id}`); if (anger(3, `${He} looks at what you've brought, and at you, and flings it away.`)) return; again(`${He} looks at what you've brought as if you'd handed ${him} a dead rat, and flings it into the dark. (${He} can't bear ${nm(id)}: ${kinWord(fr.rel)} now.)`); return; }
       if (fr.loves!.includes(id)) { fr.rel = Math.min(KIN_WED, fr.rel + 2); tell(id); if (id === "Wine") lair.wineDay = today; again(`${kind === "satyr" ? `"${ITEMS[id].name.toUpperCase()}!" ${He} hugs it, and you, and dances a circle.` : `${He} goes still, and then smiles, slow and wide.`} "How did you know?"${meet()}`); return; }
-      if (fr.likes!.includes(id) || (kind === "satyr" && id === "Wine")) { fr.rel = Math.min(KIN_WED, fr.rel + 1); tell(id); if (id === "Wine") lair.wineDay = today; again(`${He} takes it, pleased.${meet()}`); return; }
+      if (fr.likes!.includes(id) || ((kind === "satyr" || kind === "merfolk") && id === "Wine")) { fr.rel = Math.min(KIN_WED, fr.rel + 1); tell(id); if (id === "Wine") lair.wineDay = today; again(`${He} takes it, pleased.${meet()}`); return; }
       again(`${He} takes it, and turns it over, and shrugs. It's nothing much to ${him}.`);
     } });
-    if (fr.talkDay !== today) opts.push({ label: kind === "satyr" ? `Fool around with ${fr.met ? fr.name : him} (Aiolos)` : `Talk with ${fr.met ? fr.name : him} (Ourania)`, fn: () => {
+    if (fr.talkDay !== today) opts.push({ label: kind === "satyr" ? `Fool around with ${fr.met ? fr.name : him} (Aiolos)` : kind === "merfolk" ? `Talk with ${fr.met ? fr.name : him} at the water's edge (Pneuma)` : `Talk with ${fr.met ? fr.name : him} (Ourania)`, fn: () => {
       fr.talkDay = today;
-      const ar = kind === "satyr" ? "Aiolos" : "Ourania", xk = kind === "satyr" ? "dance" : "archery", why: string[] = [];
+      const ar = kind === "satyr" ? "Aiolos" : kind === "merfolk" ? "Pneuma" : "Ourania", xk = kind === "satyr" ? "dance" : kind === "merfolk" ? "swimming" : "archery", why: string[] = [];
       let circ = 0;
       if (kind === "satyr") { if (!G.isDay) { circ += 2; why.push("the night"); } if (lair.wineDay === today) { circ += 2; why.push("the wine"); } if (G.isDay && lair.wineDay !== today) { circ -= 1; why.push("sober daylight"); } }
+      else if (kind === "merfolk") { if (this.boat || this.swimming) { circ += 2; why.push(this.boat ? "your boat on their water" : "you in the water with them"); } if (G.data.clock >= G.daylight - 2) { circ += 1; why.push("the evening"); } if (G.data.weather === "rain") { circ -= 1; why.push("the rain"); } }
       else { if (G.isDay) { circ += 1; why.push("daylight"); } if (G.count("bow") && G.archery >= 2) { circ += 2; why.push("your bow"); } if (lair.wineDay === today) { circ -= 2; why.push("the wine in the glade"); } }
       const a = (G.data.aretai[ar] ?? 3) + G.ex(xk) - wk(), need = a - 2 + circ, roll = d12(); G.practice(xk, 1);
       const odds = `(${ar} d12 ${roll}: well on 1–${Math.max(0, need)}, badly over ${need + 3}${why.length ? `; ${why.join(", ")}` : ""})`;
       if (roll <= need) {
         fr.rel = Math.min(KIN_WED, fr.rel + 1);
-        let t = kind === "satyr" ? pick(["You dance him round the fire till you both fall over laughing.", "You trade insults, filthier and filthier, until he weeps with joy.", "You steal his cup while he isn't looking. He's delighted."]) : pick(["You talk of the stars, and the names the centaurs give them, older than ours.", "You walk beside him to the spring and back, and he keeps to your pace without being asked.", "You ask about the herbs that grow by the glade, and get a long answer, and a short smile."]);
+        let t = kind === "satyr" ? pick(["You dance him round the fire till you both fall over laughing.", "You trade insults, filthier and filthier, until he weeps with joy.", "You steal his cup while he isn't looking. He's delighted."]) : kind === "merfolk" ? pick(["You talk of storms and calms, and he tells you how the sea looks from underneath.", "He shows you how to float on your back and look at the sky. You nearly drown laughing.", "You trade stories: yours of fields and goats, his of wrecks and whales. He thinks goats are hilarious."]) : pick(["You talk of the stars, and the names the centaurs give them, older than ours.", "You walk beside him to the spring and back, and he keeps to your pace without being asked.", "You ask about the herbs that grow by the glade, and get a long answer, and a short smile."]);
         t = fill(t.replace(/\bhim\b/g, "{him}").replace(/\bhe\b/g, "{he}").replace(/\bHe\b/g, "{He}").replace(/\bhis\b/g, "{his}"));
         if ((fr.told ?? 0) < 2 && Math.random() < 0.5) { const l = fr.loves![fr.told ?? 0]; fr.told = (fr.told ?? 0) + 1; tell(l); t += ` ${He} lets slip how much ${he} loves ${nm(l)}.`; }
         else if (Math.random() < 0.35) { const h = fr.hates!.find((x) => !fr.known!.includes(`!${x}`)); if (h) { tell(`!${h}`); t += ` And ${he} can't stand ${nm(h)}.`; } }
         again(`${t}${meet()} ${odds}`); return;
       }
-      if (roll > need + 3) { if (anger(roll === 12 ? 2 : 1, kind === "satyr" ? `${He} takes something you say the wrong way, very much the wrong way.` : `${He} takes something you say as an insult to the herd.`)) return; again(`${kind === "satyr" ? `${He} takes something you say the wrong way, and sulks, kicking jars.` : `${He} takes something you say as an insult, and turns ${his} back.`} (${kinWord(fr.rel)} now) ${odds}`); return; }
+      if (roll > need + 3) { if (anger(roll === 12 ? 2 : 1, kind === "satyr" ? `${He} takes something you say the wrong way, very much the wrong way.` : (kind === "merfolk" ? `${He} takes something you say as an insult to the sea, and the water round ${him} goes cold.` : `${He} takes something you say as an insult to the herd.`))) return; again(`${kind === "satyr" ? `${He} takes something you say the wrong way, and sulks, kicking jars.` : (kind === "merfolk" ? `${He} takes something you say badly, and sinks till only ${his} eyes are above the water.` : `${He} takes something you say as an insult, and turns ${his} back.`)} (${kinWord(fr.rel)} now) ${odds}`); return; }
       again(`${He} listens, but gives nothing back. ${odds}`);
     } });
-    if (fr.rel >= KIN_FRIEND && fr.favorDay !== today) opts.push({ label: kind === "satyr" ? `Share ${his} wineskin` : `Hunt with ${him}`, fn: () => {
+    if (fr.rel >= KIN_FRIEND && fr.favorDay !== today) opts.push({ label: kind === "satyr" ? `Share ${his} wineskin` : kind === "merfolk" ? `Swim out past the breakers with ${him}` : `Hunt with ${him}`, fn: () => {
       fr.favorDay = today;
       if (kind === "satyr") { G.addFatigue(-10); again(`It's terrible wine, and you drink a lot of it. (+10 Energy${Math.random() < 0.4 ? `; ${he} presses something on you: ${give(...SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)])}` : ""})`); }
+      else if (kind === "merfolk") { G.essence.Water = G.essenceMax.Water; G.practice("swimming", 4); const [it, n] = pick(SEA_GIFTS); again(`You swim out past the breakers together, ${him} turning circles round you, and ${he} shows you a reef where the fish are like scattered jewels, and brings you up something from it. (Water restored; Swimming practice; ${give(it, n)})`); }
       else { G.addFatigue(12); G.practice("archery", 6, true); G.practice("hunting", 3); again(`You run the deer down together, ${him} on four legs and you on two, and ${he} lets you take the shot. (${give("Meat", 1 + (fr.rel >= KIN_FOND ? 1 : 0))}${Math.random() < 0.3 ? `, ${give("Antler", 1)}` : ""}; Archery practice; −12 Energy)`); }
     } });
-    if (fr.rel >= KIN_FOND && fr.courtDay !== today) opts.push({ label: kind === "satyr" ? `Dance with ${him} under the stars` : `Ride out with ${him} at dusk`, fn: () => {
-      const ok = kind === "satyr" ? !G.isDay : G.isDay && G.data.clock >= G.daylight - 2.5;
-      if (!ok) { again(kind === "satyr" ? `"Under the stars, I said. Come back tonight."` : `"At dusk. When the light goes gold. Not before."`); return; }
+    if (fr.rel >= KIN_FOND && fr.courtDay !== today) opts.push({ label: kind === "satyr" ? `Dance with ${him} under the stars` : kind === "merfolk" ? `Watch the moon on the water with ${him}` : `Ride out with ${him} at dusk`, fn: () => {
+      const ok = kind === "satyr" ? !G.isDay : kind === "merfolk" ? !G.isDay || G.data.clock >= G.daylight - 1.5 : G.isDay && G.data.clock >= G.daylight - 2.5;
+      if (!ok) { again(kind === "satyr" ? `"Under the stars, I said. Come back tonight."` : kind === "merfolk" ? `"When the moon's on the water. Come back at nightfall."` : `"At dusk. When the light goes gold. Not before."`); return; }
       fr.courtDay = today;
-      if (Math.random() < 0.12 && !(globalThis as { KIN_CALM?: boolean }).KIN_CALM) { if (anger(3, kind === "satyr" ? `In the middle of the dance ${he} sees you look at someone else, or thinks so.` : `Something startles ${him} in the dusk, and ${he} turns on you.`)) return; again(`It goes wrong, all at once, the way it does with them. (${kinWord(fr.rel)} now.)`); return; }
+      if (Math.random() < 0.12 && !(globalThis as { KIN_CALM?: boolean }).KIN_CALM) { if (anger(3, kind === "satyr" ? `In the middle of the dance ${he} sees you look at someone else, or thinks so.` : kind === "merfolk" ? `An oar splashes somewhere out in the dark, and suddenly ${he}'s afraid of you, of all of you.` : `Something startles ${him} in the dusk, and ${he} turns on you.`)) return; again(`It goes wrong, all at once, the way it does with them. (${kinWord(fr.rel)} now.)`); return; }
       fr.rel = Math.min(KIN_WED, fr.rel + 1); G.note("love");
       if (kind === "satyr") { G.addFatigue(10); again(`You dance till the stars wheel, ${his} hooves and your feet, and fall asleep in a heap of ivy. ${pick(["It's the best night you've had in a long time.", `${He} wakes you with a kiss that tastes of wine.`])} (−10 Energy)`); }
+      else if (kind === "merfolk") again(`You sit at the water's edge and ${he} lies in the shallows with ${his} head on your knee, and the moon makes a road across the sea to you both. ${pick([`${He} sings, very low, a song with your name in it.`, `${He} says nothing at all, and doesn't need to.`])}`);
       else again(`${He} lets you up on ${his} back, which a centaur doesn't do for anyone, and runs, through the trees and out onto the open hill, until the sky is all stars. ${pick(["You don't say anything all the way back.", `${He} sets you down very gently, and doesn't let go of your hand.`])}`);
     } });
     if (ctx?.extra) opts.push(...ctx.extra(again));
@@ -8866,21 +8875,23 @@ abstract class PlayScene extends Phaser.Scene {
         this.wedKin(kind, fr);
       } });
     }
-    const mood = kinMood(fr.rel), line = said ?? (fr.rel < 0 ? fill(kind === "satyr" ? "{He} glares at you from behind a jar, and doesn't come out." : "{He} watches you with flat ears, and won't come near.") : fill(pick(K.lines[mood])));
+    const mood = kinMood(fr.rel), line = said ?? (fr.rel < 0 ? fill(kind === "satyr" ? "{He} glares at you from behind a jar, and doesn't come out." : kind === "merfolk" ? "{He} keeps far out on the swell, watching you, and won't come in." : "{He} watches you with flat ears, and won't come near.") : fill(pick(K.lines[mood])));
     const known = fr.known ?? [], loves = known.filter((k) => fr.loves!.includes(k)), likes = known.filter((k) => fr.likes!.includes(k)), hates = known.filter((k) => k.startsWith("!")).map((k) => k.slice(1));
     const knows = loves.length || likes.length || hates.length ? `\n\n(${[loves.length ? `${He} loves ${loves.map(nm).join(" and ")}` : "", likes.length ? `likes ${likes.map(nm).join(", ")}` : "", hates.length ? `can't bear ${hates.map(nm).join(" or ")}` : ""].filter(Boolean).join("; ")}.)` : "";
     u.showTalk(fr.met ? fr.name : `A ${noun}`, `${noun[0].toUpperCase() + noun.slice(1)} of ${ctx?.where ?? LAIRS[lair.id].title.replace(/^(A|The) /, "the ")} · ${K.god} · ${kinWord(fr.rel)}`, line + note + knows, opts);
   }
   /** They say yes, and come home with you. */
   wedKin(kind: KinKind, fr: FolkRec) {
-    const K = KIN[kind], u = ui(this), noun = this.kinNoun(kind, fr), He = fr.female ? "She" : "He", his = fr.female ? "her" : "his";
+    const K = KIN[kind], u = ui(this), noun = this.kinNoun(kind, fr), He = fr.female ? "She" : "He", he = fr.female ? "she" : "he", his = fr.female ? "her" : "his";
     for (const [id, n] of K.wed) G.removeItem(id, n);
     fr.wed = true;
-    const f: Friend = { id: `kin_${kind}_${fr.name}`, name: fr.name, female: !!fr.female, age: "adult", look: { tunic: "#c8b890", hair: "#2a1d14", skin: "#c98e62" }, extras: {}, from: "road", trade: "kin", title: `a ${noun}`, role: "spouse", chore: "hearth", since: G.dayNumber, wildkin: kind };
+    const f: Friend = { id: `kin_${kind}_${fr.name}`, name: fr.name, female: !!fr.female, age: "adult", look: kind === "merfolk" ? { tunic: "#7aa8b0", hair: "#2f6a6a", skin: "#d8c4a8" } : { tunic: "#c8b890", hair: "#2a1d14", skin: "#c98e62" }, extras: kind === "merfolk" && fr.female ? ({ long: true } as FigureExtras) : {}, from: "road", trade: "kin", title: `a ${noun}`, role: "spouse", chore: "hearth", since: G.dayNumber, wildkin: kind };
     (G.data.friends ??= []).push(f);
     const h = G.addFavor("Hera", 1, 10), g = G.addFavor(K.god, 1, 12), a = G.addFavor("Aphrodite", 1, 10); G.moved(1, "you were married", true); G.earn("Kleos", 2, `you wed a ${noun}`); G.note("love");
     const k = this.kinFolk.find((x) => x.fr === fr); if (k) this.tweens.add({ targets: k.img, alpha: 0, duration: 900, onComplete: () => k.img.setVisible(false) });
-    u.showTalk(fr.name, `your ${fr.female ? "wife" : "husband"} · ${noun}`, kind === "satyr"
+    u.showTalk(fr.name, `your ${fr.female ? "wife" : "husband"} · ${noun}`, kind === "merfolk"
+      ? `${fr.name} lets you put the garland on ${his} wet hair, and takes the pearl, and puts it back in your hand. "Keep it. It's the sea's promise." Then ${he} comes up out of the water onto the sand, and stands, on legs, swaying, for the first time.\n\n${He}'ll come home with you, walking, though it hurts, and go back to the sea two days in seven. (Hera ${h >= 0 ? "+" : ""}${h}, ${K.god} ${g >= 0 ? "+" : ""}${g}, Aphrodite ${a >= 0 ? "+" : ""}${a}; +2 Kleos.)`
+      : kind === "satyr"
       ? `${fr.name} puts the garland on crooked, drinks both the wines one after the other, and kisses you, sticky. "Your farm? Is there a vineyard? There'll be a vineyard."\n\n${He}'ll come home with you: the whole den follows you to the edge of the trees, singing something filthy, and turns back there. (Hera ${h >= 0 ? "+" : ""}${h}, ${K.god} ${g >= 0 ? "+" : ""}${g}, Aphrodite ${a >= 0 ? "+" : ""}${a}; +2 Kleos.)`
       : `${fr.name} bends ${his} head and lets you put the garland on it, which the herd sees, and stamps for. "The two-legs' fields are flat and dull. You'll be in them. I'll come."\n\n${He}'ll come home with you, and keep the hills round your farm. (Hera ${h >= 0 ? "+" : ""}${h}, ${K.god} ${g >= 0 ? "+" : ""}${g}, Aphrodite ${a >= 0 ? "+" : ""}${a}; +2 Kleos.)`,
       [{ label: "Back", fn: () => u.closeTalk() }]);
@@ -8888,14 +8899,17 @@ abstract class PlayScene extends Phaser.Scene {
   /** Your satyr or centaur spouse on the farm, by day: dancing by the door, or keeping the paddock. */
   kinAtHome(f: Friend) {
     if (!G.isDay) return;
-    const kind = f.wildkin!, x = DOOR_X + 58, y = (DOOR.ty + 2) * TILE + 18, tex = kind === "satyr" ? "satyr" : f.female ? "centauride" : "centaur";
+    const kind = f.wildkin!, x = DOOR_X + 58, y = (DOOR.ty + 2) * TILE + 18;
+    if (kind === "merfolk" && G.dayNumber % 7 >= 5) return; /* (two days in seven, back in the sea) */
+    let tex = kind === "satyr" ? "satyr" : f.female ? "centauride" : "centaur";
+    if (kind === "merfolk") { tex = `merkin_${f.id}`; if (!this.textures.exists(tex)) makeFigureTexture(this, tex, f.look, f.extras as FigureExtras); }
     const img = this.add.sprite(x, y, tex, 0).setOrigin(0.5, 1).setDepth(footDepth(y)) as unknown as Phaser.GameObjects.Image;
     if (kind === "satyr") this.tweens.add({ targets: img, y: y - 3, yoyo: true, repeat: -1, duration: 260, onUpdate: () => img.setDepth(footDepth(y)) });
     const K = KIN[kind], He = f.female ? "She" : "He", he = f.female ? "she" : "he", him = f.female ? "her" : "him", his = f.female ? "her" : "his", u = ui(this), sc = this;
     const fill = (t: string) => t.replace(/\{He\}/g, He).replace(/\{he\}/g, he).replace(/\{his\}/g, his).replace(/\{him\}/g, him);
     this.targets.push({ x, y: y - 2, label: `Speak with ${f.name}`, act: () => {
       const rec = G.npcRec(f.id), opts: { label: string; fn: () => void }[] = [];
-      if (rec.talked !== G.dayNumber) opts.push({ label: kind === "satyr" ? `Dance with ${him}` : `Walk the bounds with ${him}`, fn: () => { rec.talked = G.dayNumber; G.addFatigue(-10); G.note("love"); u.showTalk(f.name, `your ${f.female ? "wife" : "husband"}`, kind === "satyr" ? "You dance in the yard until the goats join in. (+10 Energy)" : `${He} walks the bounds of the farm with you, slow, and tells you what's moved in the hills. (+10 Energy)`, [{ label: "Back", fn: () => u.closeTalk() }]); } });
+      if (rec.talked !== G.dayNumber) opts.push({ label: kind === "satyr" ? `Dance with ${him}` : kind === "merfolk" ? `Walk down to the water with ${him}` : `Walk the bounds with ${him}`, fn: () => { rec.talked = G.dayNumber; G.addFatigue(-10); G.note("love"); u.showTalk(f.name, `your ${f.female ? "wife" : "husband"}`, kind === "satyr" ? "You dance in the yard until the goats join in. (+10 Energy)" : kind === "merfolk" ? `You walk down to the stream together, and ${he} stands in it up to the knees with ${his} eyes shut, smiling. (+10 Energy)` : `${He} walks the bounds of the farm with you, slow, and tells you what's moved in the hills. (+10 Energy)`, [{ label: "Back", fn: () => u.closeTalk() }]); } });
       u.showTalk(f.name, `your ${f.female ? "wife" : "husband"} · ${f.title.replace(/^a /, "")}`, fill(pick(K.lines[4])), opts);
     } });
     void sc;
@@ -11105,7 +11119,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.dolphinsWith = running && !!this.boat;
     this.kelpTick(dt); this.safeTick("the sea", () => this.seaTick(dt)); if (this.boat) this.maybeDolphins(dt);
     if (this.boat || this.whale) this.whaleTick(dt); // (Dec 27: the open sea)
-    if (this.boat || this.mer) this.merTick(dt);
+    if (this.boat) this.merTick(dt);
   }
 
   /** Crows go up before you: where they fly is Apollo's omen (once a day, the day's omen if none has come yet). Tests: window.CROW_OMEN. */
@@ -11270,73 +11284,31 @@ abstract class PlayScene extends Phaser.Scene {
   }
   /**
    * Merfolk (rare): one of Triton's children comes up near the boat, far out on a calm open sea, at most once a day.
-   * It watches you, bobbing on the swell; speak to it, and be courteous. It goes down again after a while, or after
-   * you have talked. Tests: window.MER_PCT, MER_NOW.
+   * It watches you, bobbing on the swell; call to it, and be courteous. It lives on that stretch of sea after, about
+   * its own days like the nymphs and satyrs (wildlings). Tests: window.MER_PCT, MER_NOW.
    */
-  mer?: { img: Phaser.GameObjects.Image; x: number; y: number; t: number; life: number; male: boolean; talked: boolean };
   merT = 30;
+  /** (Dec 30) Now someone: the one who came up by your boat lives on this stretch of sea from now on (wildlings). */
   merTick(dt: number) {
-    const M = this.mer, p = this.player, today = G.dayNumber, day = G.data.divine.day;
-    if (!M) {
-      if ((this.merT -= dt) > 0) return; this.merT = 30;
-      const now = (globalThis as { MER_NOW?: boolean }).MER_NOW;
-      if (!this.openSeaHere() || (!now && (day.mer === today || G.data.weather === "rain" || Math.random() >= ((globalThis as { MER_PCT?: number }).MER_PCT ?? 0.04)))) return;
-      let x = 0, y = 0, ok = false;
-      for (let i = 0; i < 20 && !ok; i++) { const a = Math.random() * Math.PI * 2; x = p.x + Math.cos(a) * 70; y = p.y + Math.sin(a) * 50; ok = this.depthAt(x, y) === 2 && x > 20 && y > 20 && x < WW * TILE - 20 && y < WH * TILE - 20; }
-      if (!ok) return;
-      day.mer = today;
-      const male = Math.random() < 0.5, img = this.add.image(x, y, "seafolk", male ? 1 : 0).setOrigin(0.5, 1).setDepth(y).setAlpha(0).setFlipX(p.x < x);
-      this.tweens.add({ targets: img, alpha: 1, duration: 900 }); this.splash(x, y);
-      const M2 = { img, x, y, t: 0, life: 45, male, talked: false }; this.mer = M2;
-      this.targets.push({ get x() { return M2.img.x; }, get y() { return M2.img.y - 8; }, get label() { return M2.img.active && M2.img.alpha > 0.5 && !M2.talked ? `Speak to the ${M2.male ? "merman" : "mermaid"}` : ""; }, act: () => this.merTalk() });
-      G.learnTo("triton", 1);
-      G.say(`Something breaks the water ${compassWord(x - p.x, y - p.y)} of the boat, and it isn't a dolphin: a ${male ? "man" : "woman"} from the waist up, sea-green hair streaming, watching you over the swell. Below the water, a long tail. One of Triton's children.`);
-      return;
-    }
-    M.t += dt; M.life -= dt;
-    M.img.setY(M.y + Math.round(Math.sin(M.t * 1.6) * 1.5)).setFlipX(p.x < M.x); // bobbing on the swell
-    if ((M.life <= 0 || !this.boat) && M.img.alpha >= 1 && !this.merLeaving) this.merDive();
+    if (!(this instanceof WildScene)) return;
+    const p = this.player, today = G.dayNumber, day = G.data.divine.day;
+    if ((this.merT -= dt) > 0) return; this.merT = 30;
+    const now = (globalThis as { MER_NOW?: boolean }).MER_NOW;
+    if (!this.openSeaHere() || (!now && (day.mer === today || G.data.weather === "rain" || Math.random() >= ((globalThis as { MER_PCT?: number }).MER_PCT ?? 0.04)))) return;
+    if (!now && Object.values(G.data.wild ?? {}).some((w) => w.kind === "merfolk" && w.home === this.key)) return; /* (this sea has its own already) */
+    let x = 0, y = 0, ok = false;
+    for (let i = 0; i < 20 && !ok; i++) { const a = Math.random() * Math.PI * 2; x = p.x + Math.cos(a) * 70; y = p.y + Math.sin(a) * 50; ok = this.depthAt(x, y) === 2 && x > 20 && y > 20 && x < WW * TILE - 20 && y < WH * TILE - 20; }
+    if (!ok) return;
+    day.mer = today;
+    const seed = Math.floor(Math.random() * 1e9), sat = newMer(seed);
+    const w = this.wildAdd({ id: `s${seed}`, kind: "merfolk", src: "inline", sat, home: this.key, place: "sea", hx: x, hy: y } as WildOne);
+    const ws = this.wildSpawn(w, "swim", false, [x, y]); if (!ws) return;
+    this.mer = ws; this.splash(x, y);
+    G.learnTo("triton", 1);
+    G.say(`Something breaks the water ${compassWord(x - p.x, y - p.y)} of the boat, and it isn't a dolphin: a ${sat.female ? "woman" : "man"} from the waist up, sea-green hair streaming, watching you over the swell. Below the water, a long tail. One of Triton's children.`);
   }
-  merLeaving = false;
-  merDive(words?: string) {
-    const M = this.mer; if (!M || this.merLeaving) return; this.merLeaving = true;
-    if (words) G.say(words);
-    this.splash(M.x, M.y); this.tweens.add({ targets: M.img, alpha: 0, y: M.y + 6, duration: 900, onComplete: () => { M.img.destroy(); if (this.mer === M) { this.mer = undefined; this.merLeaving = false; } } });
-  }
-  /** Talking with one of the merfolk: wine, a song, a question about the sea; or a hand laid on them, which is a mistake. */
-  merTalk(said?: string) {
-    const M = this.mer; if (!M) return;
-    const u = ui(this), who = M.male ? "A merman" : "A mermaid", he = M.male ? "he" : "she", him = M.male ? "him" : "her", his = M.male ? "his" : "her", He = M.male ? "He" : "She";
-    const end = (t: string) => { M.talked = true; u.showTalk(who, "one of Triton's children", t, []); this.time.delayedCall(400, () => { if (this.mer === M) this.merDive(); }); };
-    const opts: { label: string; fn: () => void }[] = [];
-    if (G.count("Wine") > 0) opts.push({ label: "Pour out some wine for them", fn: () => {
-      G.removeItem("Wine", 1); G.addFavor("Poseidon", 1); const two = Math.random() < 0.3; G.addOrDrop("Pearl", two ? 2 : 1); G.learnTo("triton", 2);
-      end(`You pour the wine over the side, a dark red cloud in the water, and ${he} laughs, and puts ${his} face down into it like a child at a fountain. When ${he} comes up ${he} has something in ${his} hand, and tosses it into the boat: ${two ? "two pearls, as big as chickpeas" : "a pearl, as big as a chickpea"}. "From the bottom," ${he} says. "Poseidon's cellar is deep, but it has no wine in it." (Poseidon: favor +1)`);
-    } });
-    opts.push({ label: "Sing to them (Pneuma)", fn: () => {
-      const inst = curInstrument(), need = Math.max(1, Math.min(11, (G.data.aretai.Pneuma ?? 3) + G.ex("music") + inst.power + (G.lore("triton") >= 2 ? 1 : 0) - wk())), roll = d12(); G.practice("music", 3);
-      if (roll <= need) { G.data.songBuff.row = G.absHour + 5; G.learnTo("triton", 2); end(`You sing ${inst.power ? `to the ${inst.name}` : "what you know"}, out over the water, and ${he} listens with ${his} head on one side. Then ${he} answers: a song with no words, that rises and falls like the swell itself, and the sea seems to settle and lean the way you're going. "There," ${he} says. "It'll carry you, for a while." (The sea runs with your oars for five hours. Pneuma d12 ${roll}, needed 1–${need})`); }
-      else end(`You sing, and ${he} winces, and laughs, and goes under in a flick of tail. (Pneuma d12 ${roll}, needed 1–${need})`);
-    } });
-    opts.push({ label: "Ask where the islands lie", fn: () => {
-      G.learnTo("triton", 2);
-      const n = merIsleCount(); if (!n) { end(`${He} looks at you a long moment, and ${his} face closes. "Poseidon has no love for you. Why should we?" ${He} is gone in a flick of tail.`); return; }
-      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1);
-      end(told ? (n > 1 ? `${He} laughs at the question, as if you'd asked where the sky is. But ${he} answers, pointing with a webbed hand, one way and another: "${cap1(told)}." Then ${he} looks at you sidelong. "Don't tell the fishermen." (On your map, M.)` : `${He} considers you, and then points, just once. "${cap1(told)}. That one you may have." (On your map, M.)`) : `"You've found them all, or been told them all. The rest are ours." ${He} grins, and is gone.`);
-    } });
-    opts.push({ label: "Ask what the sea has to say", fn: () => {
-      G.learnTo("triton", 2);
-      end(`"The sea says a great deal. Mostly about the wind." ${He} tilts ${his} head toward the horizon. "Tomorrow: ${tomorrowWords()}. And the ketos is about, the big one, who comes up under boats. When the water boils, row." ${He} looks at you a moment longer, curious. Then ${he}'s gone.`);
-    } });
-    opts.push({ label: `Reach out and catch hold of ${him}`, fn: () => {
-      G.addFavor("Poseidon", -2); G.earn("Hubris", 1, "you laid hands on one of Triton's children");
-      M.talked = true; u.closeTalk(); this.merDive();
-      if (this.boat) this.capsize(M.x, M.y, `Your hand closes on a cold arm, and ${he} twists like a fish, and is gone; and then the whole sea heaves under you, and the boat goes over. (Poseidon: favor −2; Hubris +1)`);
-    } });
-    opts.push({ label: "Leave them be", fn: () => { M.talked = true; u.closeTalk(); this.merDive(`${He} watches you row away, and then ${he}'s gone, with hardly a ripple.`); } });
-    TALKING.name = who; TALKING.rel = undefined;
-    u.showTalk(who, "one of Triton's children", said ?? `${He} rests ${his} arms on the swell as if it were a table, and looks you over with eyes the color of deep water. "A boat," ${he} says, in a voice like water over pebbles. "Where are you going, in your little boat?"`, opts);
-  }
+  /** (tests) the last one of the sea-folk who came up by the boat */
+  mer?: WildScene["wildHere"][number];
   /** The whale goes down and away. */
   whaleGone() { const W = this.whale; if (!W) return; W.up?.destroy(); this.tweens.add({ targets: W.sh, alpha: 0, duration: 1200, onComplete: () => W.sh.destroy() }); this.whale = undefined; }
   /** A whale's spout: a white plume, up and gone. */
@@ -20070,7 +20042,7 @@ class WildScene extends PlayScene {
     const reg = (G.data.wild ??= {});
     if (reg[w.id]) return reg[w.id];
     const r = (reg[w.id] = w), n = nymOf(r), s = satOf(r);
-    if (s) kinTastes(s, "satyr", hashStr(r.id));
+    if (s) kinTastes(s, r.kind === "merfolk" ? "merfolk" : "satyr", hashStr(r.id));
     wildPerson(r, hashStr(r.id), n?.hates ?? s?.hates ?? []);
     return r;
   }
@@ -20081,13 +20053,14 @@ class WildScene extends PlayScene {
     for (const w of Object.values(G.data.wild ?? {})) {
       const where = wildWhere(w, today, G.data.clock, G.daylight, wildNeighbours);
       if (where.key !== this.key || w.goneDay === today || wildGone(w) || this.wildHere.some((x) => x.w === w)) continue;
-      if (w.kind === "nymph" && where.doing === "asleep") continue;
+      if (wildHidden(w, where.doing)) continue;
       this.wildSpawn(w, where.doing, w.home !== this.key);
     }
   }
   /** One of them, on the map: at home by their place (or its water), or, visiting, somewhere open away from you. */
   wildSpawn(w: WildOne, doing: WildDoing, visiting: boolean, at?: [number, number]) {
     let x = w.hx, y = w.hy;
+    if (w.kind === "merfolk") return this.merSpawn(w, doing, visiting, at);
     if (at) [x, y] = at;
     else if (visiting) { const p = this.folkLand(90) ?? this.folkLand(40); if (!p) return; [x, y] = p; y += 8; }
     else if (doing === "bathe" && w.water) [x, y] = [w.water[0], w.water[1] + 6];
@@ -20109,6 +20082,7 @@ class WildScene extends PlayScene {
   /** What you can do with one of them from here, if anything. */
   wildLabel(ws: WildScene["wildHere"][number]): string {
     const w = ws.w; if (!ws.img.active || ws.going || !ws.img.visible) return "";
+    if (w.kind === "merfolk") return this.merLabel(ws);
     if (w.kind === "nymph") {
       const nh = ws.nh!, rec = nh.rec, d = Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y);
       if (ws.img.alpha < 0.3) return "";
@@ -20129,6 +20103,7 @@ class WildScene extends PlayScene {
   /** Going up to one of them: their attention first, then talk. */
   wildApproach(ws: WildScene["wildHere"][number]) {
     const w = ws.w, today = G.dayNumber;
+    if (w.kind === "merfolk") { this.merApproach(ws); return; }
     if (w.kind === "nymph") {
       const nh = ws.nh!, rec = nh.rec, d = Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y);
       if (elusive(rec) && !lures(rec, G.selectedItem?.id)) {
@@ -20183,12 +20158,13 @@ class WildScene extends PlayScene {
     const w = ws.w; ws.att = true;
     if (w.kind === "nymph") { this.nymphHere = ws.nh; this.talkNymph(said); return; }
     const fr = satOf(w)!;
-    const where = w.place === "jar" ? "the revel" : w.place === "den" ? "the den" : "the wild country";
-    this.talkKin("satyr", fr, said, { lair: (ws as unknown as { lair?: { id: LairId; seed: number; wineDay?: number } }).lair ??= { id: "den", seed: hashStr(w.id) }, where, extra: (again) => this.wildOpts(ws, again) });
+    if (w.kind === "merfolk" && w.special === "netted" && !w.specialDone) { this.merNetted(ws, said); return; }
+    const where = w.kind === "merfolk" ? "the sea" : w.place === "jar" ? "the revel" : w.place === "den" ? "the den" : "the wild country";
+    this.talkKin(w.kind === "merfolk" ? "merfolk" : "satyr", fr, said, { lair: (ws as unknown as { lair?: { id: LairId; seed: number; wineDay?: number } }).lair ??= { id: w.kind === "merfolk" ? "seacave" : "den", seed: hashStr(w.id) }, where, extra: (again) => this.wildOpts(ws, again) });
   }
   /** What every one of them can be talked to about: the things they care for, themselves, what they wish for; and their own wild ways. */
   wildOpts(ws: WildScene["wildHere"][number], again: (t: string) => void): { label: string; fn: () => void }[] {
-    const w = ws.w, today = G.dayNumber, nym = w.kind === "nymph", rec = nymOf(w), fr = satOf(w);
+    const w = ws.w, today = G.dayNumber, nym = w.kind === "nymph", mer = w.kind === "merfolk", rec = nymOf(w), fr = satOf(w);
     const relOf = () => (nym ? rec!.rel : fr!.rel), addRel = (n: number) => { if (nym) rec!.rel = Math.max(0, Math.min(12, rec!.rel + n)); else fr!.rel = Math.min(KIN_WED, fr!.rel + n); };
     const he = nym || fr?.female ? "she" : "he", He = nym || fr?.female ? "She" : "He", him = nym || fr?.female ? "her" : "him", his = nym || fr?.female ? "her" : "his";
     const fill = (t: string) => (!nym && fr?.female ? t.replace(/\bhe\b/g, "she").replace(/\bHe\b/g, "She").replace(/\bhis\b/g, "her").replace(/\bhim\b/g, "her") : t); /* (a satyress) */
@@ -20201,6 +20177,12 @@ class WildScene extends PlayScene {
         if (r < 0.4) { ui(this).closeTalk(); if (ws.nh) this.nymphVanish(ws.nh); G.say(`${t} And then she laughs at nothing, and she's gone in a flicker of light, and there she is, farther off, dancing. (Nymphs are like that.)`); return; }
         if (r < 0.7) { G.addFatigue(-5); again(`${t}\n\nShe catches both your hands and whirls you round and round until the trees spin, and lets go, and you sit down hard in the grass. (+5 Energy)`); return; }
         again(`${t}\n\nWhile you weren't looking she's woven flowers into your hair. You'll find them there tonight.`); return;
+      }
+      if (mer) {
+        const r = Math.random();
+        if (r < 0.35) { ui(this).closeTalk(); this.merDiveOff(ws, `${t} And then ${he} laughs, and goes under in a flick of tail, and comes up a long way off, and waves.`); return; }
+        if (r < 0.7) { const [it, n] = pick([["Murex", 1], ["Coral", 1], ["Salt", 1]] as [string, number][]); again(`${t}\n\n${He} dives without a word, and is gone so long you start to worry, and comes up with something for you. (${give(it, n)})`); return; }
+        again(`${t}\n\n${He} slaps the water with ${his} tail and soaks you to the skin, and laughs at your face.`); return;
       }
       const r = Math.random();
       if (r < 0.35 && G.data.silver > 0) { const n = Math.min(G.data.silver, 1 + Math.floor(Math.random() * 3)); G.data.silver -= n; again(`${t}\n\nYou feel a tug, and ${he}'s holding up your purse, ${n} silver lighter, grinning. "A fee. For my wisdom." (−${n} silver)`); return; }
@@ -20217,18 +20199,18 @@ class WildScene extends PlayScene {
       if (w.interests.includes(t)) {
         const lines = TOPIC_LOVED[w.kind][t], line = lines[(today + hashStr(w.id)) % lines.length];
         const known = (w.topicDay[`knew:${t}`] ?? -1) >= 0; w.topicDay[`knew:${t}`] = today;
-        addRel(nym ? (stranger ? 0.5 : 0.75) : 1); G.practice(nym ? "music" : "dance", 1);
+        addRel(nym ? (stranger ? 0.5 : 0.75) : 1); G.practice(nym ? "music" : mer ? "swimming" : "dance", 1);
         wild(`${fill(line)}${known ? "" : ` (${He} loves to talk about ${t}.)`}`);
       } else {
         const lines = TOPIC_BORED[w.kind]; const line = lines[(today + hashStr(w.id + t)) % lines.length];
-        if (!nym && w.temper === "boastful") addRel(-0.5);
+        if (!nym && (w.temper === "boastful" || w.temper === "proud")) addRel(-0.5);
         wild(fill(line));
       }
     } });
     // Themselves: a piece a day of where they came from, what they want, what they fear.
     if (w.story < 3 && w.topicDay.story !== today) opts.push({ label: `Ask about ${him}self`, fn: () => {
       w.topicDay.story = today;
-      if (stranger) { again(nym ? "\"Why would I tell you that?\" she says, not unkindly. \"I don't know you.\"" : `"Me? I'm the most interesting satyr in the world. Bring wine and I'll prove it."`); return; }
+      if (stranger) { again(nym ? "\"Why would I tell you that?\" she says, not unkindly. \"I don't know you.\"" : mer ? fill(`He looks at you a long moment, and sinks a little lower in the water. "Ask me again when I know you, land-walker."`) : `"Me? I'm the most interesting satyr in the world. Bring wine and I'll prove it."`); return; }
       const line = storyLine(w, hashStr(w.id)); w.story++; addRel(0.5);
       again(fill(line));
     } });
@@ -20237,8 +20219,8 @@ class WildScene extends PlayScene {
     if (wish && !w.wishDone) {
       if (!w.wishTold && relOf() >= 2) opts.push({ label: `Ask what ${he} wishes for`, fn: () => { w.wishTold = true; again(nym ? `She thinks for a long time. "${ITEMS[wish].name}," she says at last. "I've always wanted one, and never had one. Isn't that silly?"` : `"${ITEMS[wish].name}," he says at once, as if he'd been waiting all his life to be asked. "${ITEMS[wish].name}! Can you imagine?"`.replace(/\bhe\b/, he)); } });
       if (w.wishTold && G.count(wish)) opts.push({ label: `Give ${him} the ${ITEMS[wish].name.toLowerCase()} ${he} wished for`, fn: () => {
-        G.removeItem(wish, 1); w.wishDone = true; addRel(2); const god = nym ? NYMPHS[rec!.kind].god : "Dionysus", v = G.addFavor(god, 1, 9); G.moved(0.25, "you gave someone their wish");
-        again(nym ? `She takes it in both hands and doesn't say anything at all, for so long you think something's wrong. Then she kisses you on the forehead, quick as a bird. (${favorNow(god, v)})` : `${He} lets out a yell that sends birds up out of every tree for a stadion, and hugs you, and won't let go. (${favorNow(god, v)})`);
+        G.removeItem(wish, 1); w.wishDone = true; addRel(2); const god = nym ? NYMPHS[rec!.kind].god : mer ? "Poseidon" : "Dionysus", v = G.addFavor(god, 1, 9); G.moved(0.25, "you gave someone their wish");
+        again(nym ? `She takes it in both hands and doesn't say anything at all, for so long you think something's wrong. Then she kisses you on the forehead, quick as a bird. (${favorNow(god, v)})` : mer ? `${He} holds it up to the light, turning it, and the sea goes quite still round ${him}. Then ${he} dives with it, and comes up again just to look at you. (${favorNow(god, v)})` : `${He} lets out a yell that sends birds up out of every tree for a stadion, and hugs you, and won't let go. (${favorNow(god, v)})`);
       } });
     }
     // Their old ways, met by chance: the dryad's ivy, the oread's echo, the piper's contest.
@@ -20253,17 +20235,157 @@ class WildScene extends PlayScene {
       if (roll <= need) { addRel(1); const [it, n] = pick([["RockCrystal", 1], ["MountainTea", 3], ["Marble", 1], ["Thyme", 3]] as [string, number][]); again(`You call something clever, and the crags call it back, cleverer, and she laughs and calls back something better. Then she points: there, under that ledge. (${give(it, n)}; Logos d12 ${roll}, needed 1–${need})`); }
       else again(`You call, and the crags call it back, and it sounds very stupid the third time. She smiles politely. (Logos d12 ${roll}, needed 1–${need})`);
     } });
-    if (!nym && (ws.doing === "pipe" || w.special === "piper") && w.topicDay.contest !== today) opts.push({ label: `Answer ${his} pipes with a tune of your own (music)`, fn: () => {
+    if (!nym && !mer && (ws.doing === "pipe" || w.special === "piper") && w.topicDay.contest !== today) opts.push({ label: `Answer ${his} pipes with a tune of your own (music)`, fn: () => {
       w.topicDay.contest = today; const need = Math.max(1, (G.data.aretai.Pneuma ?? 3) + G.ex("music") + curInstrument().power - 1 - wk()), roll = d12(); G.practice("music", 2);
       if (roll <= need) { addRel(1.5); again(`You play, and ${he} stops scoffing halfway through and listens, and at the end ${he} throws ${his} pipes in the air. "AGAIN! No, my turn! Then you again!" (${give("Wine", 1)}; Pneuma d12 ${roll}, needed 1–${need})`); }
       else { addRel(-0.5); again(`${He} laughs till ${he} cries. "Marsyas would have had you skinned for that. Apollo would have had you skinned for that. Here, hold them like THIS." (Pneuma d12 ${roll}, needed 1–${need})`); }
     } });
-    if (!nym && w.temper === "boastful" && w.topicDay.leap !== today) opts.push({ label: `Leap ${him} for it (Aiolos)`, fn: () => {
+    if (mer) opts.push(...this.merOpts(ws, again, addRel, { he, He, him, his }));
+    if (!nym && !mer && w.temper === "boastful" && w.topicDay.leap !== today) opts.push({ label: `Leap ${him} for it (Aiolos)`, fn: () => {
       w.topicDay.leap = today; const need = (G.data.aretai.Aiolos ?? 3) + G.ex("sprint") - wk(), roll = d12(); G.addFatigue(4);
       if (roll <= need) { addRel(1.5); again(`You take a run and clear the bush, and ${his} jaw drops, and then ${he} slaps you on the back so hard you nearly go over again. "Ha! A mortal with legs!" (Aiolos d12 ${roll}, needed 1–${need})`); }
       else again(`You land in the middle of the bush. ${He} has to lie down. (Aiolos d12 ${roll}, needed 1–${need})`);
     } });
     return opts;
+  }
+  // ---------------------------------------------------------------- the sea-folk (Dec 30, George: like the nymphs and satyrs)
+  /** Somewhere in the water for one of the sea-folk: deep water by preference, away from you if you like. */
+  merWater(far = 0): [number, number] | null {
+    const ws = [...this.water].sort(() => Math.random() - 0.5), p = this.player;
+    let best: [number, number] | null = null;
+    for (const [x, y] of ws) {
+      if (x < 2 || y < 2 || x > WW - 3 || y > WH - 3) continue;
+      const px = x * TILE + 8, py = y * TILE + 12;
+      if (far && Math.hypot(px - p.x, py - p.y) < far) continue;
+      if (this.depthAt(px, py) === 2) return [px, py];
+      best ??= [px, py];
+    }
+    return best;
+  }
+  /** One of the sea-folk, on the map: at home in their water (or on a rock at its edge), or visiting, out in the water away from you. */
+  merSpawn(w: WildOne, doing: WildDoing, visiting: boolean, at?: [number, number]) {
+    let x = w.hx, y = w.hy;
+    if (at) [x, y] = at;
+    else if (visiting || (!(w.special === "netted" && !w.specialDone) && !waterKind(this.objects.getTileAt(Math.floor(x / TILE), Math.floor((y - 4) / TILE))?.index))) { const p = this.merWater(90) ?? this.merWater(); if (!p) return; [x, y] = p; }
+    const fr = satOf(w)!, img = this.add.sprite(x, y, wildTex(w, doing), wildFrame(w, fr.female, doing)).setOrigin(0.5, 1).setDepth(y + 4).setAlpha(0);
+    this.tweens.add({ targets: img, alpha: 1, duration: 900 });
+    const ws: WildScene["wildHere"][number] = { w, img, doing, bx: x, by: y, gx: x, gy: y, t: Math.random() * 3, att: false };
+    this.wildHere.push(ws);
+    const sc = this;
+    this.targets.push({ get x() { return ws.img.x; }, get y() { return ws.img.y - 6; }, get label() { return sc.wildLabel(ws); }, act: () => sc.wildApproach(ws) });
+    return ws;
+  }
+  merName(w: WildOne) { const fr = satOf(w)!; return fr.met ? fr.name : `the ${this.kinNoun("merfolk", fr)}`; }
+  merLabel(ws: WildScene["wildHere"][number]): string {
+    const w = ws.w, fr = satOf(w)!, nm = this.merName(w);
+    if (ws.img.alpha < 0.5 || fr.rel <= WILD_REL) return "";
+    if (ws.doing === "netted") return `Go to ${nm} in the net`;
+    const held = G.selectedItem?.id;
+    if (ws.att || (fr.met && fr.rel >= KIN_FRIEND) || (held && (held === "Wine" || fr.loves?.includes(held) || fr.likes?.includes(held)))) return `Speak with ${nm}`;
+    return `Call to ${nm} (Pneuma)`;
+  }
+  /** Going down to the water to one of them: wary things; they need calling, or something they like held out. */
+  merApproach(ws: WildScene["wildHere"][number]) {
+    const w = ws.w, fr = satOf(w)!, He = fr.female ? "She" : "He", he = fr.female ? "she" : "he", his = fr.female ? "her" : "his";
+    if (ws.doing === "netted") { this.wildTalk(ws); return; }
+    if (ws.att || (fr.met && fr.rel >= KIN_FRIEND)) { ws.att = true; this.wildTalk(ws); return; }
+    const held = G.selectedItem?.id;
+    if (held && (held === "Wine" || fr.loves?.includes(held) || fr.likes?.includes(held))) { ws.att = true; this.wildTalk(ws, `${He} sees what you're holding, and comes in close through the water, curious, ${his} eyes on it. "What's that? Is it for the sea?"`); return; }
+    // A call over the water: easier from a boat, or in the water with them, or when they're singing.
+    const why: string[] = [];
+    let need = (G.data.aretai.Pneuma ?? 3) + 1 + (fr.rel > 0 ? 1 : 0) - temperOf(w).shy - wk();
+    if (this.boat) { need += 2; why.push("from a boat"); } else if (this.swimming) { need += 1; why.push("in the water"); }
+    if (ws.doing === "sing") { need += 1; why.push("while they sing"); }
+    need = Math.max(1, Math.min(11, need)); const roll = d12(), odds = `(Pneuma d12 ${roll}, needed 1–${need}${why.length ? `: ${why.join(", ")}` : ""})`;
+    if (roll <= need || (globalThis as { WILD_CALM?: boolean }).WILD_CALM) { ws.att = true; this.wildTalk(ws, `${He} hears you, and turns in the water, and looks at you a long moment. Then ${he} comes in, close enough to talk. "You called? Me? What does a land-walker want with me?" ${odds}`); return; }
+    if (w.temper === "playful") { G.say(`${He} slaps the water with ${his} tail, soaking you, and dives, laughing. ${odds}`); this.merDiveOff(ws); return; }
+    if (w.temper === "proud") { G.say(`${He} hears you well enough, and turns ${his} back, and goes on looking out to sea. ${odds}`); return; }
+    G.say(`${He} goes under at the sound of your voice, and comes up farther off, watching. ${odds}`); this.merDiveOff(ws);
+  }
+  /** Under and away: up again somewhere farther off in the water, a little later. */
+  merDiveOff(ws: WildScene["wildHere"][number], words?: string) {
+    if (words) G.say(words);
+    const img = ws.img; ws.att = false; ws.going = true; this.splash(img.x, img.y);
+    this.tweens.add({ targets: img, alpha: 0, duration: 600, onComplete: () => {
+      if (!img.active) return; const p = this.merWater(140) ?? this.merWater(60);
+      this.time.delayedCall(2500 + Math.random() * 3000, () => { if (!img.active) return; if (p) { ws.bx = ws.gx = p[0]; ws.by = ws.gy = p[1]; img.setPosition(p[0], p[1]); } ws.going = false; this.splash(img.x, img.y); this.tweens.add({ targets: img, alpha: 1, duration: 700 }); });
+    } });
+  }
+  /** The netted one: caught in a fisherman's net on the beach, and frightened. Free him and he's yours for a friend. */
+  merNetted(ws: WildScene["wildHere"][number], said?: string) {
+    const w = ws.w, fr = satOf(w)!, u = ui(this), opts: { label: string; fn: () => void }[] = [];
+    const end = (t: string) => u.showTalk("A triton", "caught in a net", t, [{ label: "Back", fn: () => u.closeTalk() }]);
+    const again = (t: string) => this.merNetted(ws, t);
+    const freed = (how: string) => {
+      w.specialDone = true; ws.doing = "swim"; fr.rel = Math.max(fr.rel, 3); fr.met = true; ws.att = true; ws.img.setTexture(wildTex(w, "swim"), wildFrame(w, false, "swim"));
+      const p = this.merWater(0); if (p) { ws.bx = ws.gx = p[0]; ws.by = ws.gy = p[1]; this.tweens.add({ targets: ws.img, x: p[0], y: p[1], duration: 900 }); }
+      const v = G.addFavor("Poseidon", 2, 8); G.earn("Kleos", 1, "you freed a triton"); loreTo("triton", 2);
+      end(`${how} He slithers into the sea, and turns, and blows one long note on a conch, and something comes tumbling in on the next wave. "I'm ${fr.name}. I won't forget. Come down to the water, and call me." (${give("Pearl", 1)}; ${favorNow("Poseidon", v)})`);
+    };
+    const blade = ["Knife", "sickle", "Kopis", "SilverDagger", "sword", "axe"].find((b) => G.count(b) > 0);
+    if (blade) opts.push({ label: `Cut him free (${ITEMS[blade]?.name.toLowerCase() ?? blade})`, fn: () => freed("You saw through the cords, careful of his scales.") });
+    opts.push({ label: "Tear the net open (Kratos)", fn: () => {
+      const roll = d12(), need = (G.data.aretai.Kratos ?? 3) + 1 - wk(); G.addFatigue(8);
+      if (roll <= need || (globalThis as { WILD_CALM?: boolean }).WILD_CALM) freed(`The cords give with a crack. (Kratos d12 ${roll}, needed 1–${need}; −8 Energy)`);
+      else again(`The net is good hemp, and holds. He looks at you, and then at the sun. (Kratos d12 ${roll}, needed 1–${need}; −8 Energy)`);
+    } });
+    opts.push({ label: "Leave him for the fishermen", fn: () => { const v = G.addFavor("Poseidon", -1, 12); w.goneDay = G.dayNumber; w.specialDone = true; fr.rel -= 2; u.closeTalk(); /* (the tide frees him in the end; he won't forget who walked by) */ G.say(`You walk away. Behind you he is calling for his mother, over and over, out to sea. (${favorNow("Poseidon", v)})`); } });
+    TALKING.name = "A triton"; TALKING.rel = undefined;
+    u.showTalk("A triton", "caught in a net", said ?? "A young triton is tangled in a fisherman's net at the tide-line, drying in the air, his tail thrashing weakly. He sees you and goes still, the way a caught fish goes still. \"Please,\" he says.", opts);
+  }
+  /** What the sea-folk can do with you that the others can't: the sea's news, its islands, a song, a race; and a hand laid on them. */
+  merOpts(ws: WildScene["wildHere"][number], again: (t: string) => void, addRel: (n: number) => void, p: { he: string; He: string; him: string; his: string }): { label: string; fn: () => void }[] {
+    const w = ws.w, fr = satOf(w)!, today = G.dayNumber, { he, He, him, his } = p, opts: { label: string; fn: () => void }[] = [];
+    if (w.topicDay.isles !== today) opts.push({ label: "Ask where the islands lie", fn: () => {
+      w.topicDay.isles = today; G.learnTo("triton", 2);
+      const n = fr.rel >= KIN_FRIEND ? Math.max(1, merIsleCount()) : merIsleCount();
+      if (!n) { again(`${He} looks at you a long moment, and ${his} face closes. "Poseidon has no love for you. Why should I?"`); return; }
+      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1);
+      again(told ? (n > 1 ? `${He} laughs at the question, as if you'd asked where the sky is. But ${he} answers, pointing with a webbed hand, one way and another: "${cap1(told)}." Then ${he} looks at you sidelong. "Don't tell the fishermen." (On your map, M.)` : `${He} considers you, and then points, just once. "${cap1(told)}. That one you may have." (On your map, M.)`) : `"You've found them all, or been told them all. The rest are ours." ${He} grins.`);
+    } });
+    if (w.topicDay.seasay !== today) opts.push({ label: "Ask what the sea has to say", fn: () => {
+      w.topicDay.seasay = today; G.learnTo("triton", 2);
+      again(`"The sea says a great deal. Mostly about the wind." ${He} tilts ${his} head toward the horizon. "Tomorrow: ${tomorrowWords()}. And the ketos is about, the big one, who comes up under boats. When the water boils, row."`);
+    } });
+    if (w.topicDay.sang !== today) opts.push({ label: `Sing with ${him} (Pneuma)`, fn: () => {
+      w.topicDay.sang = today;
+      const inst = curInstrument(), need = Math.max(1, Math.min(11, (G.data.aretai.Pneuma ?? 3) + G.ex("music") + inst.power + (G.lore("triton") >= 2 ? 1 : 0) + (ws.doing === "sing" ? 1 : 0) - wk())), roll = d12(); G.practice("music", 3);
+      if (roll <= need) { addRel(1); G.data.songBuff.row = G.absHour + 5; G.learnTo("triton", 2); again(`You sing ${inst.power ? `to the ${inst.name}` : "what you know"}, out over the water, and ${he} listens with ${his} head on one side. Then ${he} answers: a song with no words, that rises and falls like the swell itself, and the sea seems to settle and lean the way you're going. "There. It'll carry you, for a while." (The sea runs with your oars for five hours. Pneuma d12 ${roll}, needed 1–${need})`); }
+      else again(`You sing, and ${he} winces, and laughs, and puts ${his} hands over ${his} ears. "Land songs!" (Pneuma d12 ${roll}, needed 1–${need})`);
+    } });
+    if (w.special === "race" && w.topicDay.race !== today) opts.push({ label: `Race ${him} along the shore (Aiolos)`, fn: () => {
+      w.topicDay.race = today; const need = (G.data.aretai.Aiolos ?? 3) + G.ex("sprint") + 1 - wk(), roll = d12(); G.addFatigue(10); G.practice("sprint", 2);
+      if (roll <= need) { addRel(1.5); G.earn("Kleos", 1, "you outran a triton"); again(`You pound along the wet sand and touch the far rock a stroke ahead of ${him}. ${He} laughs and blows ${his} conch till your ears ring. "Again tomorrow! And take this, you've earned it." (${give("Coral", 1)}; Aiolos d12 ${roll}, needed 1–${need}; −10 Energy)`); }
+      else again(`${He}'s there and back before you're halfway, and splashes you as ${he} goes by. "Dry legs!" (Aiolos d12 ${roll}, needed 1–${need}; −10 Energy)`);
+    } });
+    if (fr.rel < KIN_FOND) opts.push({ label: `Reach out and catch hold of ${him}`, fn: () => {
+      G.addFavor("Poseidon", -2); G.earn("Hubris", 1, "you laid hands on one of Triton's children"); fr.rel -= 3; w.goneDay = today;
+      ui(this).closeTalk(); this.wildLeave(ws);
+      if (this.boat) this.capsize(ws.img.x, ws.img.y, `Your hand closes on a cold arm, and ${he} twists like a fish, and is gone; and then the whole sea heaves under you, and the boat goes over. (Poseidon: favor −2; Hubris +1)`);
+      else G.say(`Your hand closes on a cold arm, and ${he} twists like a fish and is gone, and a wave you never saw coming knocks you flat. (Poseidon: favor −2; Hubris +1)`);
+    } });
+    return opts;
+  }
+  /** One of the sea-folk's moments: basking on the rock, swimming about, singing at dusk, struggling in the net; diving if you rush them. */
+  wildMer(ws: WildScene["wildHere"][number], dt: number) {
+    const s = ws.img, fr = satOf(ws.w)!, p = this.player, now = this.time.now / 1000, i = hashStr(ws.w.id) % 7;
+    if (this.paused || ws.going || !s.active) return;
+    ws.t -= dt;
+    const d = Math.hypot(ws.bx - p.x, ws.by - p.y);
+    s.setFlipX(p.x < ws.bx);
+    if (ws.doing === "netted") { s.setPosition(Math.round(ws.bx + (Math.floor(now * 3) % 2)), ws.by); return; }
+    // Wary: angry, they keep well off; strangers go under if you come at them fast (not from a boat, which they're used to).
+    const fast = !this.boat && Math.hypot(p.body?.velocity.x ?? 0, p.body?.velocity.y ?? 0) > 70;
+    if (fr.rel <= WILD_REL ? d < 90 : !ws.att && fr.rel < KIN_FRIEND && fast && d < 50 && !(globalThis as { WILD_CALM?: boolean }).WILD_CALM) { this.merDiveOff(ws); return; }
+    if (ws.att) {
+      if (d > 200) ws.att = false;
+      if (d > 34) { const k = Math.min(1, (28 * dt) / d); const nx = ws.bx + (p.x - ws.bx) * k, ny = ws.by + (p.y - ws.by) * k; if (waterKind(this.objects.getTileAt(Math.floor(nx / TILE), Math.floor((ny - 4) / TILE))?.index)) { ws.bx = nx; ws.by = ny; } }
+    } else if (ws.doing === "swim") {
+      if (ws.t <= 0) { ws.t = 3 + Math.random() * 4; const a = Math.random() * Math.PI * 2, gx = ws.bx + Math.cos(a) * 50, gy = ws.by + Math.sin(a) * 30; if (waterKind(this.objects.getTileAt(Math.floor(gx / TILE), Math.floor((gy - 4) / TILE))?.index)) { ws.gx = gx; ws.gy = gy; } }
+      const dd = Math.hypot(ws.gx - ws.bx, ws.gy - ws.by); if (dd > 1) { const k = Math.min(dd, 18 * dt) / dd; ws.bx += (ws.gx - ws.bx) * k; ws.by += (ws.gy - ws.by) * k; }
+    } else if (ws.doing === "sing" && !ws.heard && d < 220) { ws.heard = 1; G.say(`Singing, out over the water: a voice with no words in it, rising and falling like the swell. One of the sea-folk${fr.met ? `: ${fr.name}` : ""}.`); }
+    const bob = ws.doing === "bask" ? 0 : Math.round(Math.sin(now * 1.6 + i) * 1.5);
+    s.setPosition(Math.round(ws.bx), Math.round(ws.by + bob)).setDepth(ws.by + 4);
   }
   /** A song played near them: nymphs stop to listen (and let you come near); satyrs come dancing. */
   wildHearMusic(strong: boolean): string {
@@ -20271,6 +20393,7 @@ class WildScene extends PlayScene {
     for (const ws of this.wildHere) {
       if (!ws.img.active || ws.going || Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y) > 230) continue;
       if (ws.w.kind === "nymph" && ws.nh) { ws.nh.listen = this.time.now + (strong ? 40000 : 20000); ws.nh.seenUntil = this.time.now + 30000; out.push(`${ws.nh.rec.rel >= AT_EASE ? ws.nh.rec.name : `A ${NYMPHS[ws.nh.rec.kind].title.toLowerCase()}`} stops still to listen`); }
+      else if (ws.w.kind === "merfolk") { const fr = satOf(ws.w)!; if (ws.doing === "netted" || fr.rel <= WILD_REL) continue; ws.att = true; ws.gx = this.player.x; ws.gy = this.player.y; out.push(`${fr.met ? fr.name : `One of the sea-folk`} comes up out of the water to listen`); }
       else if (ws.w.kind === "satyr") { ws.att = true; if (ws.doing === "nap" || ws.doing === "asleep") ws.img.setTexture("satyr", 0); ws.doing = "dance"; ws.gx = this.player.x + 18; ws.gy = this.player.y + 10; out.push(`${satOf(ws.w)!.met ? satOf(ws.w)!.name : "A satyr"} comes capering over to dance to it`); }
     }
     return out.length ? `${out.join("; ")}.` : "";
@@ -20283,7 +20406,7 @@ class WildScene extends PlayScene {
       if (!ws.img.active) continue;
       if (wildGone(ws.w)) { if (ws.img.visible) this.tweens.add({ targets: ws.img, alpha: 0, duration: 900, onComplete: () => ws.img.setVisible(false) }); ws.going = true; continue; }
       if (ws.w.kind === "nymph") { if (ws.nh && !ws.going) { ws.nh.doing = ws.doing; if (elusive(ws.nh.rec)) this.nymphElusive(ws.nh, dt, Math.hypot(ws.img.x - this.player.x, ws.img.y - this.player.y)); else this.nymphTick(dt, ws.nh); } continue; }
-      this.wildSatyr(ws, dt);
+      if (ws.w.kind === "merfolk") this.wildMer(ws, dt); else this.wildSatyr(ws, dt);
     }
   }
   /** One satyr's moment: jigging, piping, drinking, sleeping, roaming, coming after your pack, or wild with you. */
@@ -20347,13 +20470,13 @@ class WildScene extends PlayScene {
     for (const ws of this.wildHere) {
       if (ws.going || !ws.img.active || ws.att || ws.stole) continue;
       const where = wildWhere(ws.w, today, G.data.clock, G.daylight, wildNeighbours);
-      if (where.key !== this.key || (ws.w.kind === "nymph" && where.doing === "asleep")) { this.wildLeave(ws); continue; }
-      if (where.doing !== ws.doing && ws.doing !== "thief") { ws.doing = where.doing; ws.img.setTexture(wildTex(ws.w, where.doing), 0); if (where.doing === "revel" && ws.w.home === this.key) { ws.bx = ws.w.hx + (hashStr(ws.w.id) % 30) - 15; ws.by = ws.w.hy + (hashStr(ws.w.id + "y") % 14) - 4; } }
+      if (where.key !== this.key || wildHidden(ws.w, where.doing)) { this.wildLeave(ws); continue; }
+      if (where.doing !== ws.doing && ws.doing !== "thief") { ws.doing = where.doing; ws.img.setTexture(wildTex(ws.w, where.doing), wildFrame(ws.w, satOf(ws.w)?.female, where.doing)); if (where.doing === "revel" && ws.w.home === this.key) { ws.bx = ws.w.hx + (hashStr(ws.w.id) % 30) - 15; ws.by = ws.w.hy + (hashStr(ws.w.id + "y") % 14) - 4; } }
     }
     for (const w of Object.values(G.data.wild ?? {})) {
       if (this.wildHere.some((x) => x.w === w && !x.going) || w.goneDay === today || wildGone(w)) continue;
       const where = wildWhere(w, today, G.data.clock, G.daylight, wildNeighbours);
-      if (where.key !== this.key || (w.kind === "nymph" && where.doing === "asleep")) continue;
+      if (where.key !== this.key || wildHidden(w, where.doing)) continue;
       // Coming in: a satyr from the edge of the map, a nymph in a flicker of light somewhere off.
       const W = this.physics.world.bounds, edge = Math.random() < 0.5;
       const at: [number, number] | undefined = w.kind === "satyr" ? [edge ? 12 : W.width - 12, 80 + Math.random() * (W.height - 160)] : undefined;
@@ -20365,19 +20488,30 @@ class WildScene extends PlayScene {
   wildLeave(ws: WildScene["wildHere"][number]) {
     ws.going = true;
     if (ws.w.kind === "nymph") { this.sparkle(ws.img.x, ws.img.y - 8); ws.img.destroy(); }
+    else if (ws.w.kind === "merfolk") { const img = ws.img; this.splash(img.x, img.y); this.tweens.add({ targets: img, alpha: 0, y: img.y + 6, duration: 900, onComplete: () => img.destroy() }); }
     else if (ws.img.texture.key !== "satyr") ws.img.setTexture("satyr", 0);
   }
   /** A chance meeting with a nymph or satyr: they make their home here from now on, and you come on them at what they do. */
   meetWildling(m: Meeting) {
     const seed = Math.floor(Math.random() * 1e9), id = `m${seed}`;
-    const special = ({ dryad: "ivy", oread: "echo", bathers: "bathe", piper: "piper", thief: "thief", sleeper: "sleeper" } as Record<string, WildOne["special"]>)[m.id];
-    const doing: WildDoing = ({ ivy: "ivy", echo: "echo", bathe: "bathe", piper: "pipe", thief: "thief", sleeper: "nap" } as Record<string, WildDoing>)[special ?? "ivy"] ?? "wander";
+    const special = ({ dryad: "ivy", oread: "echo", bathers: "bathe", piper: "piper", thief: "thief", sleeper: "sleeper", triton: "race", netted: "netted" } as Record<string, WildOne["special"]>)[m.id];
+    const doing: WildDoing = m.id === "nereid" ? "bathe" : ({ ivy: "ivy", echo: "echo", bathe: "bathe", piper: "pipe", thief: "thief", sleeper: "nap", race: "bask", netted: "netted" } as Record<string, WildDoing>)[special ?? "ivy"] ?? "wander";
     const made: WildOne[] = [];
     if (m.id === "dryad" || m.id === "oread") {
       const tree = m.id === "dryad", at = this.clearPatch(tree ? 5 : 4, tree ? 5 : 3); if (!at) return;
       const tx = at[0] + 2, ty = at[1] + (tree ? 3 : 1), bx = tx * TILE + 8, by = ty * TILE + 16;
       const nym = newNymph(m.id, seed, tx, ty);
       made.push(this.wildAdd({ id, kind: "nymph", src: "inline", nym, nymKind: m.id, home: this.key, place: tree ? "tree" : "crag", hx: bx + (tree ? 20 : 4), hy: by + (tree ? 6 : 12), special } as WildOne));
+    } else if (m.id === "nereid") {
+      // (Dec 30) The nereid on her rock: a sea-nymph, living on this shore now.
+      const at = this.folkShore(); if (!at) return;
+      const nym = newNymph("nereid", seed, Math.floor(at.dx / TILE), Math.floor(at.dy / TILE), [Math.floor(at.wx / TILE), Math.floor(at.wy / TILE)]);
+      made.push(this.wildAdd({ id, kind: "nymph", src: "inline", nym, nymKind: "nereid", home: this.key, place: "shallows", hx: at.dx, hy: at.dy, water: [at.wx, at.wy] } as WildOne));
+    } else if (m.kind === "merfolk") {
+      // The triton who races, and the one caught in the net: sea-folk of this shore.
+      const at = this.folkShore(); if (!at) return;
+      const x = m.id === "netted" ? (at.wx + at.dx) / 2 : at.wx, y = (m.id === "netted" ? (at.wy + at.dy) / 2 : at.wy) + 6;
+      made.push(this.wildAdd({ id, kind: "merfolk", src: "inline", sat: newMer(seed, true), home: this.key, place: "sea", hx: x, hy: y, special } as WildOne));
     } else if (m.id === "bathers") {
       const at = this.folkShore(); if (!at) return;
       for (const k of [0, 1]) { const nym = newNymph("naiad", seed + k, Math.floor(at.dx / TILE), Math.floor(at.dy / TILE), [Math.floor(at.wx / TILE), Math.floor(at.wy / TILE)]); made.push(this.wildAdd({ id: `${id}_${k}`, kind: "nymph", src: "inline", nym, nymKind: "naiad", home: this.key, place: "spring", hx: at.dx + k * 14, hy: at.dy, water: [at.wx + k * 12 - 6, at.wy], special } as WildOne)); }
@@ -20388,7 +20522,7 @@ class WildScene extends PlayScene {
     }
     this.setupWildlings(true);
     for (const w of made) if (!this.wildHere.some((x) => x.w === w)) this.wildSpawn(w, doing, false);
-    for (const ws of this.wildHere) if (made.includes(ws.w)) { ws.doing = doing; ws.img.setTexture(wildTex(ws.w, doing), 0); if (ws.nh) ws.nh.doing = doing; }
+    for (const ws of this.wildHere) if (made.includes(ws.w)) { ws.doing = doing; ws.img.setTexture(wildTex(ws.w, doing), wildFrame(ws.w, satOf(ws.w)?.female, doing)); if (ws.nh) ws.nh.doing = doing; }
     this.time.delayedCall(1000, () => G.say(m.seen));
     this.wildMet = true;
   }
@@ -20453,7 +20587,7 @@ class WildScene extends PlayScene {
     let r = Math.random() * fits.reduce((t, m) => t + m.weight, 0), m = fits[0];
     for (const f of fits) { if ((r -= f.weight) < 0) { m = f; break; } }
     // (Dec 30, George) A nymph or satyr met by chance is someone now: they live here, and you can find them again.
-    if (m.kind === "nymph" || m.kind === "satyr") { this.meetWildling(m); return; }
+    if (m.kind === "nymph" || m.kind === "satyr" || m.kind === "merfolk") { this.meetWildling(m); return; }
     const imgs: Phaser.GameObjects.Image[] = [];
     let tx = 0, ty = 0; // where you stand to speak
     if (m.kind === "merfolk" || m.id === "bathers") {
@@ -20915,7 +21049,15 @@ class WildScene extends PlayScene {
         }
         continue;
       }
-      if (lair.id === "seacave") { const fx = mx + ox, fy = my + 4 + r() * 6; this.lairFolk.push(this.add.image(fx, fy, "merfolk", i % 2).setDepth(fy + 4)); continue; }
+      if (lair.id === "seacave") {
+        // (Dec 30) The sea-cave's folk are wildlings too: its Nereids, sea-nymphs, and a triton or two of the sea-folk.
+        const fx = mx + ox, fy = my + 4 + r() * 6, id = `c${lair.seed}_${i}`;
+        if (!G.data.wild?.[id]) {
+          if (i % 2 === 0) { const nym = newNymph("nereid", (lair.seed + i * 7919) >>> 0, Math.round(fx / TILE), Math.round(fy / TILE), [Math.round(fx / TILE), Math.round(fy / TILE)]); this.wildAdd({ id, kind: "nymph", src: "inline", nym, nymKind: "nereid", home: this.key, place: "seacave", hx: fx, hy: fy + 6, water: [fx, fy] } as WildOne); }
+          else this.wildAdd({ id, kind: "merfolk", src: "inline", sat: newMer((lair.seed + i * 7919) >>> 0, true), home: this.key, place: "seacave", hx: fx, hy: fy + 6 } as WildOne);
+        }
+        continue;
+      }
       const fx = lair.id === "camp" ? img.x - 10 - i * 14 + def.w * (i % 2) + (i % 2 ? 20 : 0) : mx + ox, fy = my + 8 + r() * 10;
       const cfr = lair.id === "camp" ? lair.folk?.[i] : undefined;
       if (cfr && (cfr.wed || cfr.slain)) continue;
@@ -28027,10 +28169,10 @@ ${s.title.toUpperCase()}
     }));
     // (Dec 30) The other nymphs and the satyrs you've met: where they live, how they feel about you, what you know of them.
     add("WILD FOLK", Object.values(G.data.wild ?? {}).filter((w) => w.src !== "screen" && !wildGone(w) && (w.kind === "nymph" ? nymOf(w)?.met : satOf(w)?.met)).map((w) => {
-      const [wx, wy] = w.home.split(",").map(Number), d = Math.max(Math.abs(wx), Math.abs(wy)), where = `${d} stadi${d === 1 ? "on" : "a"} out${w.place === "jar" ? ", at the revel" : w.place === "den" ? ", of the den" : w.place === "grotto" ? ", of the grotto" : ""}`;
+      const [wx, wy] = w.home.split(",").map(Number), d = Math.max(Math.abs(wx), Math.abs(wy)), where = `${d} stadi${d === 1 ? "on" : "a"} out${w.place === "jar" ? ", at the revel" : w.place === "den" ? ", of the den" : w.place === "grotto" ? ", of the grotto" : w.place === "seacave" ? ", of the sea-cave" : w.kind === "merfolk" ? ", in the sea" : ""}`;
       const cares = w.interests.filter((t) => (w.topicDay[`knew:${t}`] ?? -1) >= 0), wish = w.wishTold && !w.wishDone && w.wish ? ` Wishes for ${ITEMS[w.wish]?.name.toLowerCase() ?? w.wish}.` : "";
       if (w.kind === "nymph") { const n = nymOf(w)!; return `• ${n.rel >= AT_EASE ? `${n.name} the ` : "A "}${NYMPHS[n.kind].title.toLowerCase()}, ${where}: ${heartWord(n.rel)} (heart ${Math.floor(n.rel * 2) / 2} of ${WED_HEART}), ${temperOf(w).word}.${cares.length ? ` Loves to talk of ${cares.join(" and ")}.` : ""}${wish}`; }
-      const f = satOf(w)!; return `• ${f.name} the ${f.female ? "satyress" : "satyr"}, ${where}: ${kinWord(f.rel)} (heart ${Math.floor(f.rel * 2) / 2} of ${KIN_WED}), ${temperOf(w).word}.${cares.length ? ` Loves to talk of ${cares.join(" and ")}.` : ""}${wish}`;
+      const f = satOf(w)!; return `• ${f.name} the ${w.kind === "merfolk" ? (f.female ? "mermaid" : f.triton ? "triton" : "merman") : f.female ? "satyress" : "satyr"}, ${where}: ${kinWord(f.rel)} (heart ${Math.floor(f.rel * 2) / 2} of ${KIN_WED}), ${temperOf(w).word}.${cares.length ? ` Loves to talk of ${cares.join(" and ")}.` : ""}${wish}`;
     }));
     add("THE DEAD WHO ASKED", (G.data.ghostPleas ?? []).filter((pl) => pl.state === "asked" || pl.state === "failed").map((pl) => {
       const where = pleaPlace(pl.key), left = pl.due - G.dayNumber, place = where ? `, ${where[0] === 0 && where[1] === 0 ? "on your farm" : where[0] === 0 && where[1] === 1 ? "in the village" : directions(where[0], where[1])}` : "";

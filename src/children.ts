@@ -22,7 +22,7 @@ export interface ChildRec {
   born: number; foundAge?: number;
   look: Folk["look"]; extras: Folk["extras"];
   /** The other parent's name, if any; how they came: born to you, a nymph's or a satyr's or a centaur's child, or a foundling. */
-  other?: string; kind: "born" | "nymph" | "satyr" | "centaur" | "found";
+  other?: string; kind: "born" | "nymph" | "satyr" | "centaur" | "merfolk" | "found";
   /** The first days' rites: the Amphidromia (round the hearth) and the naming. */
   amphi?: boolean; named?: boolean;
   /** Ill: since (day), how bad (1 mild, 2 bad, 3 grave, 4 at death's door), what, and the last day you tended them. */
@@ -92,7 +92,7 @@ export function childDawn(g: GameState, atHome: boolean): string[] {
   if (ex && today >= ex.due) {
     d.expecting = undefined;
     const k = newChild(g, ex.kind, ex.other); kids(g).push(k);
-    notes.push(`In the night your child was born: a ${k.female ? "daughter" : "son"}${ex.kind === "nymph" ? `, with ${ex.other}'s green-gold eyes` : ex.kind === "satyr" ? ", with two tiny bumps on the brow where horns will be" : ex.kind === "centaur" ? ", strong-legged and kicking" : ""}, small and red and loud. The midwife says all is well. On the fifth day carry the baby round the hearth (the Amphidromia); on the tenth, give the child a name. (Talk to ${ex.other}, or look in the cradle.)`);
+    notes.push(`In the night your child was born: a ${k.female ? "daughter" : "son"}${ex.kind === "nymph" ? `, with ${ex.other}'s green-gold eyes` : ex.kind === "satyr" ? ", with two tiny bumps on the brow where horns will be" : ex.kind === "centaur" ? ", strong-legged and kicking" : ex.kind === "merfolk" ? ", with a faint pattern like scales on the backs of the hands, and the sea in the eyes" : ""}, small and red and loud. The midwife says all is well. On the fifth day carry the baby round the hearth (the Amphidromia); on the tenth, give the child a name. (Talk to ${ex.other}, or look in the cradle.)`);
   }
   for (const k of living(g)) {
     const age = ageOf(g, k), st = stageOf(g, k);

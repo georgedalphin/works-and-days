@@ -34,10 +34,10 @@ async def main():
         await pg.evaluate(f"""(()=>{{ const s={Wd}; const p0 = G.data.placed.filter(q=>q && q.id==='Boat' && q.where===s.placeKey()).pop(); if (!s.boat && p0) {{ s.spawnPlaced?.(p0); const bo=s.placedObjs.find(q=>q.p===p0); if (bo) s.boardBoat(bo, true); }} s.player.setPosition(20*16+8, 15*16+3); window.MER_NOW=true; G.data.divine.day.mer=-1; s.merT=0; }})()""")
         await pg.wait_for_timeout(1500)
         for fav, want in [(-2, 0), (1, 1), (6, 3)]:
-            await pg.evaluate(f"(()=>{{ G.data.favor.Poseidon = {fav}; G.data.divine.day.mer=-1; const s={Wd}; if (s.mer) {{ s.mer.img.destroy(); s.mer=undefined; s.merLeaving=false; s.tweens.killAll(); }} s.merT=0; {U}.closeTalk(); }})()")
+            await pg.evaluate(f"(()=>{{ G.data.favor.Poseidon = {fav}; G.data.divine.day.mer=-1; const s={Wd}; if (s.mer) {{ s.mer.img.destroy(); s.wildHere = s.wildHere.filter(x=>x!==s.mer); delete G.data.wild[s.mer.w.id]; s.mer=undefined; s.tweens.killAll(); }} s.merT=0; {U}.closeTalk(); }})()")
             await pg.wait_for_timeout(1500)
             n0 = await pg.evaluate("Object.keys(G.data.isleTold ?? {}).length")
-            m = await pg.evaluate(f"""(()=>{{ const s={Wd}; if (!s.mer) return 'no merfolk'; s.merTalk(); const o = {U}.talkOpts.find(o=>o.label.startsWith('Ask where the islands')); if (!o) return 'no option'; o.fn(); return {U}.talkLast.text; }})()""")
+            m = await pg.evaluate(f"""(()=>{{ const s={Wd}; if (!s.mer) return 'no merfolk'; s.wildTalk(s.mer); const o = {U}.talkOpts.find(o=>o.label.startsWith('Ask where the islands')); if (!o) return 'no option'; o.fn(); return {U}.talkLast.text; }})()""")
             n1 = await pg.evaluate("Object.keys(G.data.isleTold ?? {}).length")
             print(f"merfolk at Poseidon {fav}:", m[:200], "| told", n1 - n0)
             if n1 - n0 != want: bad.append(f"Poseidon {fav}: told {n1 - n0}, wanted {want}")

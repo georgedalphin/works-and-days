@@ -12,7 +12,7 @@ import { threadDawn, type ThreadRec, type ThreadLog } from "./godthreads";
 import { KEEP_EX } from "./threadkit";
 import { dreamFor } from "./dreams";
 import { kataWants, makeSeek, dreamText, FATHER_NAMES, type KataRec } from "./katabasis";
-import { SATYR_GIFTS } from "./wildfolk";
+import { SATYR_GIFTS, SEA_GIFTS } from "./wildfolk";
 import { WEARS, wears, RECIPES_MADE } from "./wear";
 import { flawNote, flawDawn, weakNow, astheneiaExtra, type FlawData } from "./flaws";
 import { EX, EX_EVENTS, EX_DAY, exNeed, newEx } from "./expertise";
@@ -1433,7 +1433,12 @@ export class GameState {
       if (f.wildkin) { // a satyr or centaur spouse: their own mornings, generous and not always tidy
         this.heal(1);
         const he = f.female ? "she" : "he", He = f.female ? "She" : "He";
-        if (f.wildkin === "satyr") {
+        if (f.wildkin === "merfolk") {
+          // (Dec 30) A spouse of the sea-folk: two days a week back in the sea, and always something from it.
+          if (this.dayNumber % 7 >= 5) notes.push(`${f.name} is out in the sea today, as ${he} must be two days in the seven. ${He}'ll be back.`);
+          else if (Math.random() < 0.6) { const [id, n] = SEA_GIFTS[Math.floor(Math.random() * SEA_GIFTS.length)]; const left = this.addOrDrop(id, n); notes.push(`${f.name} came up from the shore at dawn, wet-haired, with something for you: +${n} ${ITEMS[id].name.toLowerCase()}${left ? " (by your feet)" : ""}.`); }
+          else notes.push(`${f.name} sang at the well before dawn. The water in it tastes faintly of the sea now.`);
+        } else if (f.wildkin === "satyr") {
           if (Math.random() < 0.15 && this.count("Wine") > 0) { this.removeItem("Wine", 1); notes.push(`${f.name} found the wine you were keeping. ${He}'s asleep in the vines, smiling. (−1 wine)`); }
           else if (Math.random() < 0.5) { const [id, n] = SATYR_GIFTS[Math.floor(Math.random() * SATYR_GIFTS.length)]; const left = this.addOrDrop(id, n); notes.push(`${f.name} came home at dawn with something for you, and wouldn't say where from: +${n} ${ITEMS[id].name.toLowerCase()}${left ? " (by your feet)" : ""}.`); }
           else notes.push(`${f.name} danced the sun up in the yard. The goats watched.`);
