@@ -86,7 +86,7 @@ const MERIT_KILL: Record<string, [number, string, string?]> = {
   gorgon: [10, "the Gorgon you slew", "Athena"], empousa: [5, "the monster you slew", "Hecate"], strix: [3, "the night-bird you slew", "Artemis"], stymphalian: [4, "the bronze bird you slew", "Ares"],
   siren: [5, "the siren you overcame", "Poseidon"], lion: [4, "the lion you slew", "Zeus"], skeleton: [2, "the restless dead you laid down", "Hades"],
   basilisk: [6, "the king of serpents you overcame", "Apollo"], osteoborax: [3, "the bone-eater you slew", "Hades"], harpy: [2, "the snatcher you brought down", "Zeus"],
-  gryphon: [8, "the gryphon you slew", "Zeus"], lamia: [5, "the lamia you slew", "Hera"], panoplite: [3, "the empty armor you laid down", "Ares"],
+  gryphon: [8, "the gryphon you slew", "Zeus"], geryon: [10, "three-bodied Geryon you slew", "Zeus"], orthros: [4, "the two-headed hound you slew", "Zeus"], lamia: [5, "the lamia you slew", "Hera"], panoplite: [3, "the empty armor you laid down", "Ares"],
 };
 const MERIT_MEET: [number, string, string?] = [2, "your reverence among the divine folk", "Dionysus"];
 /**
@@ -113,7 +113,7 @@ export function deedRarity(n: number) { return n >= 8 ? 5 : n >= 5 ? 4 : n >= 3 
 export const SLIGHT_MONTH = 1;
 /** In a month passed by the gnomon, how fast favor eases back toward nothing (the libations at home every day): half. */
 export const AION_DRIFT = 0.5;
-export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, basilisk: 2, osteoborax: 1, harpy: 0.5, gryphon: 3, lamia: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
+export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, geryon: 4, orthros: 1, basilisk: 2, osteoborax: 1, harpy: 0.5, gryphon: 3, lamia: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];
@@ -605,6 +605,8 @@ export class GameState {
   get troughMax() { return TROUGH_MAX + 6 * this.data.placed.filter((p) => p.id === "WaterTrough").length; }
   /** How many goats and sheep the farm can hold: the old pen's six, and what your enclosures add (worked out on the farm). */
   get flockMax() { return FLOCK_MAX + (this.data.penRoom ?? 0); }
+  /** (Dec 31) The room your flock and herd take: a goat or a sheep one head, one of the cattle two. */
+  get flockUsed() { return this.data.goats.reduce((n, g) => n + (g.cow ? 2 : 1), 0); }
   get vitalityMax() { return Math.max(6, 6 * Math.max(2, this.data.health) + this.stage.vit) + (this.data.champ?.Ares?.home ? 6 : 0); } // (Ares' helmet on your altar)
   /** Your Life Stage, and how old you are now (a year older every new year). */
   get stage() { return LIFE_STAGES[this.data.lifeStage] ?? LIFE_STAGES[DEFAULT_STAGE]; }
@@ -1644,9 +1646,9 @@ export class GameState {
     // out on the farm today needs only water.
     const today = this.dayNumber;
     for (const g of this.data.goats) {
-      const grazed = g.grazedDay !== undefined && today - g.grazedDay <= 1;
-      if (grazed && this.data.trough >= 1) { this.data.trough--; g.fed = true; }
-      else if (this.data.manger >= 1 && this.data.trough >= 1) { this.data.manger--; this.data.trough--; g.fed = true; }
+      const grazed = g.grazedDay !== undefined && today - g.grazedDay <= 1, k = g.cow ? 2 : 1; // (cattle eat and drink twice what a goat does)
+      if (grazed && this.data.trough >= k) { this.data.trough -= k; g.fed = true; }
+      else if (this.data.manger >= k && this.data.trough >= k) { this.data.manger -= k; this.data.trough -= k; g.fed = true; }
       else if (this.warded("Hera")) { g.fed = true; } // Hera keeps the household fed
       else { g.fed = false; g.affection = Math.max(0, g.affection - 1); hungryN++; notes.push(`${g.name} went hungry or thirsty in the night.`); }
     }
@@ -1662,9 +1664,20 @@ export class GameState {
       notes.push(back.length ? `${back.join(" and ")} came home in the night, and stand${back.length > 1 ? "" : "s"} in the barn with the fiber you left.` : "The fiber you left at the barn is untouched: no horse of yours was out to come home.");
     }
     // The young grow up; in spring a well-kept ewe or nanny bears a lamb or a kid, if there is room in the flock.
-    for (const g of this.data.goats) if (g.born !== undefined && today - g.born === GROW_DAYS) notes.push(`${g.name} is grown now: ${g.sheep ? "a young ewe" : "a young nanny"}, with a place of her own in the flock.`);
+    for (const g of this.data.goats) if (g.born !== undefined && today - g.born === GROW_DAYS) notes.push(g.cow ? `${g.name} is grown now: ${g.male ? "a young bull" : "a young heifer"}, with a place of ${g.male ? "his" : "her"} own in the herd.` : `${g.name} is grown now: ${g.sheep ? "a young ewe" : "a young nanny"}, with a place of her own in the flock.`);
+    const bull = this.data.goats.some((g) => g.cow && g.male && (g.born === undefined || today - g.born >= GROW_DAYS));
     if (this.month.season === "Spring") for (const g of [...this.data.goats]) {
-      if (this.data.goats.length >= this.flockMax) break;
+      if (this.flockUsed >= this.flockMax - (g.cow ? 1 : 0)) continue;
+      if (g.cow) {
+        // A cow calves in spring if there's a grown bull in the herd: a heifer or a bull calf.
+        if (g.male || !bull || (g.born !== undefined && today - g.born < GROW_DAYS * 3) || g.bredYear === this.data.year || !g.fed || g.affection < 3 || Math.random() > 0.06) continue;
+        g.bredYear = this.data.year; g.kiddedDay = today;
+        const male = Math.random() < 0.5, pool = (male ? ["Moschos", "Tauriskos", "Boukolion", "Keraon"] : ["Damalis", "Moschion", "Portis", "Boidion"]).filter((n) => !this.data.goats.some((o) => o.name === n));
+        const name = pool[Math.floor(Math.random() * pool.length)] ?? (male ? "Moschos" : "Damalis");
+        this.data.goats.push({ name, tint: g.tint, affection: Math.min(10, g.affection - 1), fed: true, pettedDay: -1, milkedDay: -1, cow: true, male, red: g.red, born: today, dam: g.name });
+        notes.push(`In the night ${g.name} calved: a ${male ? "bull calf" : "heifer"}, up on her long legs by morning and nosing at her mother. You call ${male ? "him" : "her"} ${name}.`);
+        continue;
+      }
       if ((g.born !== undefined && today - g.born < GROW_DAYS * 3) || g.bredYear === this.data.year || !g.fed || g.affection < 3) continue;
       if (Math.random() > 0.07 + (this.blessed("flock") ? 0.05 : 0)) continue;
       g.bredYear = this.data.year; g.kiddedDay = today;

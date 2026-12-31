@@ -14,7 +14,7 @@ export const SW = 40, SH = 30; // a screen, in tiles
 export type SiteKind = "fortress" | "isle" | "delphi" | "knossos";
 /** What holds a citadel now: a living city under its king, brigands, a beast, or the restless dead. */
 export type Fate = "thriving" | "brigands" | "beast" | "haunted";
-export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete" | "nekyia";
+export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete" | "nekyia" | "erytheia" | "thrinacia";
 export type Side = "N" | "S" | "E" | "W";
 
 /** What the seed says is at a place: pure, the same every time it is asked. */
@@ -411,13 +411,16 @@ export function setIsleSea(f: (x: number, y: number) => boolean, key: () => stri
 let isleFound: (x: number, y: number) => SiteInfo | null = () => null;
 export function setIsleFound(f: (x: number, y: number) => SiteInfo | null) { isleFound = f; }
 /** The isles of the stories: kind, name, size, and the chance one is in any given world. */
-export const NAMED_ISLES: { isle: IsleType; name: string; w: number; h: number; chance: number }[] = [
+export const NAMED_ISLES: { isle: IsleType; name: string; w: number; h: number; chance: number; dist?: [number, number]; west?: boolean }[] = [
   { isle: "nymph", name: "Aiaia", w: 2, h: 2, chance: 0.5 },
   { isle: "nymph", name: "Ogygia", w: 2, h: 1, chance: 0.5 },
   { isle: "sacred", name: "Delos", w: 1, h: 1, chance: 0.6 },
   { isle: "sirens", name: "Anthemoessa", w: 1, h: 1, chance: 0.5 },
   { isle: "forge", name: "Lemnos", w: 2, h: 2, chance: 0.45 },
   { isle: "goats", name: "Goat Isle", w: 2, h: 1, chance: 0.55 },
+  // (Dec 31, George) Geryon's red island at the far west of the world, and the Sun's island with his cattle: in every world.
+  { isle: "erytheia", name: "Erytheia", w: 2, h: 2, chance: 1, dist: [26, 40], west: true },
+  { isle: "thrinacia", name: "Thrinacia", w: 2, h: 1, chance: 1, dist: [12, 30] },
 ];
 let namedCache: { key: string; list: SiteInfo[] } | null = null;
 /** This world's isles of the stories, where they are. */
@@ -429,7 +432,7 @@ export function namedIsles(seed: number): SiteInfo[] {
     const r = rng(hash(seed, i, 41, 0x1d5a));
     if (r() >= d.chance) return;
     for (let t = 0; t < 400; t++) {
-      const dist = 9 + r() * 34, a = r() * Math.PI * 2, x0 = Math.round(Math.cos(a) * dist), y0 = Math.round(Math.sin(a) * dist);
+      const dist = d.dist ? d.dist[0] + r() * (d.dist[1] - d.dist[0]) : 9 + r() * 34, a = d.west ? Math.PI + (r() - 0.5) * (t < 200 ? 1.2 : 2.4) : r() * Math.PI * 2, x0 = Math.round(Math.cos(a) * dist), y0 = Math.round(Math.sin(a) * dist);
       let ok = true;
       for (let y = y0 - 1; y <= y0 + d.h && ok; y++) for (let x = x0 - 1; x <= x0 + d.w && ok; x++) if (!isleSea(x, y)) ok = false; // open water all round
       if (!ok || list.some((o) => rectGap(o, { x0, y0, w: d.w, h: d.h }) < 5)) continue;
@@ -464,6 +467,8 @@ export const ISLES: Record<IsleType, { names: string[]; god: string; land: numbe
   forge: { names: ["Lemnos"], god: "Hephaestus", land: 11, line: "Lemnos, where Hephaestus fell from heaven and kept his forge. The ground is warm, and smoke rises from cracks in it." },
   reef: { names: ["a nameless reef"], god: "Poseidon", land: 7, line: "A low reef of sand and rock, a ship's ribs bleaching on it." },
   nekyia: { names: ["the Isle of Cypresses"], god: "Hades", land: 12, line: "A small dark island a little off the coast, ringed with cypresses, where no birds sing. In the middle of it a cleft goes down into the dark: the way to the dead." },
+  erytheia: { names: ["Erytheia"], god: "Ares", land: 10, line: "Erytheia, the red island at the edge of the world where the sun goes down: deep grass, red cliffs, and red cattle grazing, more than you can count." },
+  thrinacia: { names: ["Thrinacia"], god: "Apollo", land: 1, line: "Thrinacia, the island of the Sun: three-cornered and bright, and on every meadow the Sun's white cattle graze, their horns gilded, as they have since the world was young." },
   crete: { names: ["Crete"], god: "Zeus", land: 3, line: "Crete of the hundred cities, out in the wine-dark sea: Minos' island, where Zeus was born in a cave on Ida. Somewhere on it stands Knossos." },
 };
 

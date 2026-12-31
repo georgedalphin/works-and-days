@@ -167,11 +167,13 @@ export function rustleDawn(G: GameState): string[] {
   for (const [screen, r] of Object.entries(theftOf(G).rustled)) {
     if (r.settled || G.dayNumber - r.day < 1) continue;
     r.settled = true;
-    const mine = G.data.goats.filter((g) => g.stolen === screen);
-    if (!mine.length || Math.random() >= TRAIL_FOLLOWED[Math.min(3, r.plain)]) continue;
-    G.data.goats = G.data.goats.filter((g) => g.stolen !== screen);
-    const t = caught(G, { place: `wild:${screen}`, worth: 20 * mine.length, who: "the farmer" });
-    out.push(`At first light the farmer and his sons come up your track, following the trail of hooves from their fold to yours. They take back their ${mine.length > 1 ? `${mine.length} beasts` : "beast"}. ${t}`);
+    // (Dec 31) Cattle too ("cattle:x,y"): those home in your herd, or waiting at the farm for room. One still on the road with you isn't at your door yet.
+    const mine = G.data.goats.filter((g) => g.stolen === screen), led = G.data.beasts.filter((b) => b.stolen === screen && !b.follow && !b.wait);
+    if ((!mine.length && !led.length) || Math.random() >= TRAIL_FOLLOWED[Math.min(3, r.plain)]) continue;
+    G.data.goats = G.data.goats.filter((g) => g.stolen !== screen); G.data.beasts = G.data.beasts.filter((b) => !led.includes(b));
+    const n = mine.length + led.length, cattle = screen.startsWith("cattle:");
+    const t = caught(G, { place: `wild:${screen.replace(/^cattle:/, "")}`, worth: (cattle ? 60 : 20) * n, who: "the farmer" });
+    out.push(`At first light the farmer and his sons come up your track, following the trail of hooves from their fold to yours. They take back their ${cattle ? (n > 1 ? `${n} cattle` : "cow") : n > 1 ? `${n} beasts` : "beast"}. ${t}`);
   }
   return out;
 }

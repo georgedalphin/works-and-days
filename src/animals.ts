@@ -6,7 +6,8 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
   | "cerberus" | "kampe" | "poine" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock"
-  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite";
+  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite"
+  | "cow" | "suncow" | "geryon" | "orthros";
 
 /**
  * How well each creature hides in cover (brush, reeds, thorn, trees, rocks), against your Ourania. Big beasts hide
@@ -123,6 +124,11 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   bustard: { name: "bustard", walk: 14, flee: 92, scare: 52, idle: [1, 3], body: [8, 4, 4, 11], frameRate: 8, aggression: 0, charge: 0, damage: 0 },
   // More wandering monsters (AEGIS Terata).
   siren: { name: "siren", walk: 0, flee: 0, scare: 0, idle: [2, 5], body: [8, 5, 4, 11], frameRate: 4, aggression: 5, charge: 60, damage: 12, notice: 150, giveUp: 260, temper: "hunter" },
+  // (Dec 31, George) Cattle: wild kine that keep near the bulls, a farmstead's, your own; the Sun's on Thrinacia; Geryon and his hound.
+  cow: { name: "cow", walk: 10, flee: 64, scare: 44, idle: [2, 6], body: [13, 5, 2, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0, notice: 60 },
+  suncow: { name: "cow of the Sun", walk: 9, flee: 40, scare: 28, idle: [2, 6], body: [13, 5, 2, 10], frameRate: 4, aggression: 0, charge: 0, damage: 0, notice: 50 },
+  geryon: { name: "Geryon", walk: 14, flee: 0, scare: 0, idle: [2, 5], body: [18, 8, 7, 22], frameRate: 4, aggression: 0, charge: 96, damage: 26, notice: 200, giveUp: 520, temper: "defender" },
+  orthros: { name: "two-headed hound", walk: 30, flee: 0, scare: 0, idle: [1, 3], body: [12, 5, 2, 10], frameRate: 8, aggression: 0, charge: 150, damage: 14, notice: 150, giveUp: 420, temper: "defender" },
   // (Dec 30, George: more of the Terata) The basilisk: small, slow, and you mustn't look at it (main.ts teraTick).
   basilisk: { name: "basilisk", walk: 8, flee: 0, scare: 0, idle: [2, 5], body: [8, 3, 4, 12], frameRate: 5, aggression: 7, charge: 70, damage: 12, notice: 60, giveUp: 200, temper: "defender" },
   // The bone-eater of the battlefields: it goes from bone-heap to bone-heap, and grows bolder with each.
@@ -186,7 +192,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Creatures that fly, float or belong to the water: the ground does not slow them, and they do not drown. */
 export const SURE_FOOTED = new Set<string>(["poine", "swan", "dolphin", "frog", "erinys", "eidolon", "lampad", "skiophos", "bat", "strix", "stymphalian", "siren", "crab", "gcrab", "hydrahead", "harpy", "gryphon"]);
 /** Things that do not breathe: slowed by the water, but it cannot drown them. */
-export const BREATHLESS = new Set<string>(["skeleton", "minotaur", "panoplite"]);
+export const BREATHLESS = new Set<string>(["skeleton", "minotaur", "panoplite", "geryon"]);
 
 /**
  * How a creature fights: it closes to its ring, makes a few feints (circling you, darting in and out, or a display:
@@ -204,7 +210,7 @@ const STYLE = (feints: [number, number], moves: FightStyle["moves"], windup: num
 const FLURRY: Record<string, [number, number]> = {
   wolf: [2, 3], madhound: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
   snake: [2, 3], scorpion: [2, 3], // (Dec 25: quick, repeated strikes)
-  osteoborax: [2, 3], harpy: [2, 2], gryphon: [2, 2], lamia: [2, 2], basilisk: [2, 3],
+  geryon: [1, 2], orthros: [2, 3], osteoborax: [2, 3], harpy: [2, 2], gryphon: [2, 2], lamia: [2, 2], basilisk: [2, 3],
   erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
 };
 const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;

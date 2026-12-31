@@ -342,7 +342,8 @@ export const HIVE_DAYS = 4; // (old: days for new comb; honey now comes by the s
 export const HONEY_YIELD: Record<string, number> = { Summer: 4, Autumn: 2 };
 /** Days a newly hived swarm needs to build comb worth taking. */
 export const HIVE_SETTLE = 30;
-export interface Goat { /** driven off from a farmstead (theft.ts): its screen key */ stolen?: string; name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number;
+export interface Goat { /** driven off from a farmstead (theft.ts): its screen key */ stolen?: string;
+  /** (Dec 31) One of the cattle: a cow (or a bull, male), two head of room; red, one of Geryon's red kine. */ cow?: boolean; male?: boolean; red?: boolean; name: string; tint: number; affection: number; fed: boolean; pettedDay: number; milkedDay: number; songDay?: number; /** A ewe rather than a goat: sheared for wool every few weeks, and a little milk. */ sheep?: boolean; shornDay?: number;
   /** Born on the farm (dayNumber): young until GROW_DAYS have passed, following her mother; dam is the mother's name. */
   born?: number; dam?: string;
   /** The year she last bore young (one lamb or kid a spring), and the day. */
@@ -534,6 +535,10 @@ export const QUARRY: Record<string, { hp: number; size: number; drops: [string, 
   chimaera: { hp: 72, size: 13, drops: [["ChimaeraGland", 1], ["LionPelt", 1], ["Horn", 2], ["SnakeSkin", 1]] },
   stymphalian: { hp: 8, size: 6, drops: [["Copper", 1], ["StymphalianFeather", 1], ["Feather", 1]] },
   basilisk: { hp: 10, size: 5, drops: [["BasiliskCrest", 1], ["SnakeSkin", 1]] },
+  cow: { hp: 14, size: 9, drops: [["Meat", 4], ["Hide", 2]] },
+  suncow: { hp: 14, size: 9, drops: [["Meat", 4], ["Hide", 2]] },
+  geryon: { hp: 120, size: 14, drops: [["Hide", 3]] },
+  orthros: { hp: 32, size: 8, drops: [["Hide", 2]] },
   osteoborax: { hp: 30, size: 8, drops: [["Hide", 1], ["Horn", 1]] },
   harpy: { hp: 12, size: 6, drops: [["Feather", 3]] },
   gryphon: { hp: 64, size: 12, drops: [["GryphonFeather", 2], ["Feather", 4]] },

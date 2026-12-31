@@ -61,7 +61,7 @@ import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROU
   CROPS, seedId, QUALITY, QUALITY_MULT, money, TERRAINS, CAVE_KINDS, CAVE_LEVELS, type CaveType, VAT_REPAIR, GRAPES_PER_MUST, FERMENT_DAYS, VINE_BEARS_AFTER, YOUNG_VINE_YIELD, BOW_RANGE, ARROW_SPEED, QUARRY, ARCHERY, RECIPES, PEACE_FOOD, MELEE, MELEE_REACH, WEAPONS, SPEAR_THROW, SWORD_ORDER, SLICE_TERRAINS } from "./data";
 import type { CropRec, HintRec, PersesRec, PersesLeg, HollowRec, GhostPlea } from "./state";
 import { LORE, TIERS, TIER_MOD, RARITY_MOD, HERA_HOUR_BONUS, MAX_PERSEVERANCE, loreLines } from "./lore";
-import { BEASTS, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
+import { BEASTS, BEAST_NAMES, OX_DAY, newBeast, type Beast, type BeastKind } from "./herd";
 import { WONDERS, WONDER_ORDER, WORKSHOP, WARD_KINDS, fits, successes, type Wonder, type WonderId, type WonderCtx, type Ench, type Workshop } from "./wonders";
 import { PURSUIT, Animal, SPECIES, SURE_FOOTED, BREATHLESS, PREY, stealthOf, FIGHT, FIGHT_DEFAULT, type Species } from "./animals";
 import { makeVillageProps } from "./villageprops";
@@ -256,6 +256,7 @@ const HOLY_BEASTS: Record<string, { gods: [string, number][]; said: string; hubr
   swan: { gods: [["Apollo", -1]], said: "A swan, Apollo's bird. The god will not love you for it." },
   owl: { gods: [["Athena", -2]], said: "Athena's own bird, dead by your hand. The grey-eyed goddess will remember." },
   peacock: { gods: [["Hera", -2]], said: "Hera's bird, the eyes of Argos in its tail, dead in the grass. Hera is not a goddess who forgives." },
+  suncow: { gods: [["Zeus", -2]], hubris: 2, /* (Apollo's ten: cattleKilled) */ why: "you killed one of the Sun's cattle", said: "The white cow of the Sun lies dead at your feet, and the gilt on her horns is dull. Of all the things a mortal can do under the sky, this is one the Sun sees, and does not forgive." },
   dolphin: { gods: [["Poseidon", -3], ["Apollo", -1]], hubris: 1, why: "you killed a dolphin", said: "No sailor harms a dolphin, and now you know why the sea has gone so quiet. Poseidon is angered, and Apollo Delphinios with him." },
 };
 /** The trees an owl sits out the dusk in. */
@@ -1352,7 +1353,7 @@ function weaponWonder(tool: string, kind: string, base: number): number {
 /** Fire or a ghost blade touches the shades. */
 const touchesDead = (tool: string) => !!(wonderOn(tool, "ghost") || wonderOn(tool, "flame"));
 /** What kind of harm a creature does: beasts', men's weapons, or uncanny. */
-const harmOf = (kind: string): "beast" | "weapon" | "uncanny" => kind === "brigand" ? "weapon" : DEAD_KINDS.includes(kind) || ["empousa", "minotaur", "siren", "sphinx", "stymphalian", "strix", "basilisk", "harpy", "gryphon", "lamia", "panoplite", "osteoborax", "centaur", "lion", "cyclops"].includes(kind) ? "uncanny" : "beast";
+const harmOf = (kind: string): "beast" | "weapon" | "uncanny" => kind === "brigand" ? "weapon" : DEAD_KINDS.includes(kind) || ["empousa", "minotaur", "siren", "sphinx", "stymphalian", "strix", "basilisk", "harpy", "gryphon", "lamia", "panoplite", "osteoborax", "geryon", "orthros", "centaur", "lion", "cyclops"].includes(kind) ? "uncanny" : "beast";
 /** Worn warding or divine protection turning a blow. */
 function armorWard(src: "beast" | "weapon" | "uncanny", dmg: number): number {
   if (dmg <= 0) return dmg;
@@ -4833,7 +4834,7 @@ abstract class PlayScene extends Phaser.Scene {
     const name = loreName(a.kind);
     const how: Record<string, string> = { boar: "lowers its tusks and charges", wolf: "bares its teeth and comes for you", fox: "snarls and darts at you", deer: "lowers its antlers and charges",
       centaur: "throws back its head, laughs, and comes on at the gallop", jackal: "yips and darts in", scorpion: "raises its tail", gorgon: "turns her terrible face toward you, and her hair hisses", bull: "paws the earth, lowers his horns and charges", snake: "rears back and strikes", bear: "rears up roaring and comes on", crab: "snaps its claws at you",
-      basilisk: "rears its crowned head and strikes", osteoborax: "drops the bone it was cracking and comes for you", harpy: "screams with laughter and stoops at you", gryphon: "spreads its wings, screams like an eagle, and comes down on you", lamia: "rears up out of her gown, all coils, and comes for you", panoplite: "levels its spear and comes on, step by drilled step",
+      geryon: "levels three spears and comes on, shaking the ground", orthros: "comes at you with both heads snarling", basilisk: "rears its crowned head and strikes", osteoborax: "drops the bone it was cracking and comes for you", harpy: "screams with laughter and stoops at you", gryphon: "spreads its wings, screams like an eagle, and comes down on you", lamia: "rears up out of her gown, all coils, and comes for you", panoplite: "levels its spear and comes on, step by drilled step",
       lion: "flattens its ears and charges", stymphalian: "screams, bronze feathers rattling, and stoops at you", strix: "shrieks and drops out of the dark at you", sphinx: "springs from the rock", skeleton: "lifts its corroded blade and marches at you", empousa: "shows her true face, a grin too wide for any mouth, and springs at you" };
     const what = a.kind === "skeleton" ? "Run, or break it." : a.kind === "empousa" ? `Run, fight, or ${G.lore("empousa") >= 1 ? "mock her" : "do something"} (E).` : isMonster(a.kind) && !MONSTERS[a.kind].calm ? "Run, or fight." : d.temper === "defender" ? "Back away and it may let you go; or fight, or calm it (E)." : "Run, fight, or calm it (E).";
     G.say(`${name[0].toUpperCase() + name.slice(1)} ${how[a.kind] ?? "comes at you"}!${mates.length ? ` The rest of the pack ${mates.length > 1 ? "come" : "comes"} with it.` : ""} (d12 ${roll}${G.lore(a.kind) >= 2 ? `, Aggression ${agg}` : ""}) ${what}`);
@@ -4892,7 +4893,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.player.setVelocity(Math.cos(ang) * throwV, Math.sin(ang) * throwV); if (a.kind === "centaur") this.knock = 0.35;
     this.cameras.main.shake(140, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
-    const verb: Record<string, string> = { basilisk: "bites", osteoborax: "crunches into", harpy: "rakes", gryphon: "tears at", lamia: "lashes", panoplite: "spears", minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", mormolyke: "claws", spartos: "spears", erinys: "lashes", empousa: "bites", jackal: "bites", scorpion: "stings", gorgon: "lashes you with her serpent hair", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
+    const verb: Record<string, string> = { geryon: "spears", orthros: "savages", basilisk: "bites", osteoborax: "crunches into", harpy: "rakes", gryphon: "tears at", lamia: "lashes", panoplite: "spears", minotaur: "gores", brigand: "clubs", boar: "gores", wolf: "bites", fox: "snaps at", deer: "butts", ram: "butts", ibex: "butts", centaur: "rides you down! Hooves", skeleton: "hacks at", mormolyke: "claws", spartos: "spears", erinys: "lashes", empousa: "bites", jackal: "bites", scorpion: "stings", gorgon: "lashes you with her serpent hair", bull: "tosses", snake: "bites", hydrahead: "bites", bear: "mauls", crab: "pinches", lion: "mauls", stymphalian: "slashes", strix: "rakes", sphinx: "claws", siren: "strikes" };
     if (a.kind === "empousa") { a.hp = Math.min(QUARRY.empousa.hp, (a.hp < 0 ? QUARRY.empousa.hp : a.hp) + UNIT); } // the blood-draught heals her
     if (shifted) G.say("Your living armor shifts under the blow and takes it.");
     G.say(`The ${beast(a.kind)} ${verb[a.kind] ?? "strikes"} you${hit.where}! ${dmg > 0 ? `(−${dmg} Vitality)${this.lowWarn()}` : "(no harm done)"}`);
@@ -7236,7 +7237,9 @@ abstract class PlayScene extends Phaser.Scene {
       if (this.stormFx) { this.stormFx.dark.destroy(); this.stormFx.rain.destroy(); this.stormFx = undefined; }
       if (!open || (this.stormRollT += dt) < 20) return;
       this.stormRollT = 0;
-      const sure = (globalThis as { STORM_SURE?: boolean }).STORM_SURE, wx = G.data.weather as string;
+      const wrath = (G.data as { sunWrath?: number }).sunWrath !== undefined; /* (Dec 31) the Sun's cattle killed: Zeus' storm on the next voyage */
+      const sure = (globalThis as { STORM_SURE?: boolean }).STORM_SURE || wrath, wx = G.data.weather as string;
+      if (wrath) { (G.data as { sunWrath?: number }).sunWrath = undefined; this.time.delayedCall(400, () => G.say("Zeus' storm, for the Sun's cattle: the sky goes black, and the sea stands up.")); }
       const p = ({ rain: 0.1, wind: 0.07, cloudy: 0.025, mist: 0.02 } as Record<string, number>)[wx] ?? 0.006;
       if (!sure && Math.random() >= p * (G.grace("Poseidon") >= 4 ? 0.5 : 1)) return;
       STORM.left = sure ? 150 : 110 + Math.random() * 90; STORM.ang = Math.random() * Math.PI * 2; STORM.hitT = 6;
@@ -8263,6 +8266,7 @@ abstract class PlayScene extends Phaser.Scene {
     const atHome = (!b.follow && this.scene.key === "Farm") || !!b.wait;
     const [x, y] = b.wait ? [b.wait.x, b.wait.y] : atHome ? this.homeSpot(b) : [this.player.x + (Math.random() < 0.5 ? -16 : 16), this.player.y + 8 + Math.random() * 6];
     const sprite = this.add.sprite(x, y, b.kind, 0).setDepth(y);
+    if (b.tint !== undefined) sprite.setTint(b.tint);
     const sc = this;
     const t: Target = { get x() { return sprite.x; }, get y() { return sprite.y + 2; },
       get label() { return sc.riding === b.id ? `Get down from ${b.name}` : sc.yoked === b.id ? `Unyoke ${b.name}` : `${b.name} the ${BEASTS[b.kind].name}`; },
@@ -8309,6 +8313,19 @@ abstract class PlayScene extends Phaser.Scene {
     } });
     if (b.wait) opts.push({ label: `Come with me, ${b.name}`, fn: () => { u.closeTalk(); b.wait = undefined; b.follow = true; G.say(`${b.name} comes to your side again.`); } });
     else if (b.follow && this.scene.key !== "Farm") opts.push({ label: `Wait here for me`, fn: () => { u.closeTalk(); this.leaveBeast(b, h.sprite.x, h.sprite.y); G.say(`${b.name} stays here. ${b.kind === "hound" ? "He'll" : "It'll"} wait till you come back for ${b.kind === "hound" ? "him" : "it"}.`); } });
+    if (b.kind === "cow") {
+      // (Dec 31) A cow on the halter: she goes where you lead her, or waits; or you let her go. (She can't be sent home: walk her there.)
+      if (this.scene.key === "Farm" && G.flockUsed + 2 <= G.flockMax) opts.push({ label: `Lead ${b.male ? "him" : "her"} in with your herd`, fn: () => { u.closeTalk(); this.dropBeast(h, true); b.wait = undefined; b.follow = true; (this as unknown as FarmScene).cattleHome(); G.say("She'll be with the others when you next come home to the farm."); } });
+      opts.push({ label: `Slip the halter and let ${b.male ? "him" : "her"} go`, fn: () => {
+        u.closeTalk(); G.data.beasts = G.data.beasts.filter((x) => x !== b); const x = h.sprite.x, y = h.sprite.y; this.dropBeast(h);
+        if (this instanceof WildScene) { const a = this.makeCreature("cow", x, y); a.sprite.setTint(b.tint ?? 0xffffff); this.cowTarget(a, b.red); }
+        G.say(`You slip the halter off ${b.name}, and ${b.male ? "he" : "she"} wanders off, cropping the grass as if nothing had happened.`);
+      } });
+      const days = G.dayNumber - b.since;
+      u.showTalk(b.name, `on your halter${b.red ? " · one of Geryon's red kine" : ""}${b.stolen ? " · not yours" : ""} · ${days === 0 ? "since today" : `${days} day${days > 1 ? "s" : ""}`}`,
+        `${b.name} ${def.does}. At home she takes two head of room in your enclosures.`, opts);
+      return;
+    }
     if (b.wait) { /* waiting: come with me (above) */ }
     else if (this.scene.key === "Farm" || b.kind === "hound") {
       if (b.follow) opts.push({ label: this.scene.key === "Farm" ? `Leave ${b.name} at home` : `Send ${b.name} home`, fn: () => { u.closeTalk(); b.follow = false; G.say(this.scene.key === "Farm" ? `${b.name} stays home on the farm.` : `${b.name} turns for home. You'll find ${b.kind === "hound" ? "him" : "it"} at the farm.`); if (this.scene.key !== "Farm") this.dropBeast(h, true); } });
@@ -9698,6 +9715,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (a.kind === "deer") { G.data.deerDebt++; this.portionAt(a.sprite.x, a.sprite.y); }
     if (a.kind === "skeleton") this.graveGoods(a.sprite.x, a.sprite.y);
     const holy = HOLY_BEASTS[a.kind];
+    if (this instanceof WildScene) this.cattleKilled(a);
     if (holy) { for (const [god, n] of holy.gods) G.addFavor(god, n); if (holy.hubris) G.earn("Hubris", holy.hubris, holy.why, holy.gods[0][0]); this.time.delayedCall(700, () => G.say(holy.said)); }
     if (a.kind === "pegasus") {
       (G.data.pegasus ??= { state: "wild" }).state = "slain";
@@ -13312,6 +13330,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     // Forage grows in the rough ground at the edges of the homestead.
     this.placeForage(rng(G.data.seed ^ 0x51f0a9e), HOME_TERRAIN, 6, (x, y) =>
       x < MW - 2 && y < MH - 2 && Math.hypot((x - 24) / 1.3, y - 14) > 9 && objs[y][x] === -1 && this.baseGround[y][x] !== T.PATH && !inPen(x, y));
+    this.cattleHome();
     this.spawnAnimals(r, objs);
     this.wallGroup = undefined;
     this.drawPlaced();
@@ -13652,7 +13671,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     // The goats live in the pen.
     const penHome = new Phaser.Geom.Rectangle((PEN.x0 + 1) * TILE + 6, (PEN.y0 + 2) * TILE + 2, (PEN.x1 - PEN.x0 - 1) * TILE - 12, (PEN.y1 - PEN.y0 - 2) * TILE - 10);
     G.data.goats.forEach((g, i) => {
-      const a = new Animal(this, g.sheep ? "sheep" : "goat", penHome.x + 8 + (i % 3) * 26, penHome.y + 6 + (i % 3) * 6 + Math.floor(i / 3) * 16, penHome);
+      const a = new Animal(this, g.cow ? "cow" : g.sheep ? "sheep" : "goat", penHome.x + 8 + (i % 3) * 26, penHome.y + 6 + (i % 3) * 6 + Math.floor(i / 3) * 16, penHome);
       a.sprite.setTint(g.tint);
       if (young(g)) a.sprite.setScale(0.65);
       this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite); this.physics.add.collider(a.sprite, this.gateBodies);
@@ -13728,10 +13747,13 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
       (x, y) => inPen(x, y));
     const ok = this.enclosures.filter((e) => e.ok);
     G.data.penRoom = ok.reduce((n, e) => n + e.room, 0);
-    // The pen keeps the first six; the rest go to the enclosures in turn, as many as each has room for.
-    let i = 0;
-    const homes: (Enclosure | null)[] = G.data.goats.map(() => null);
-    for (let k = FLOCK_MAX; k < G.data.goats.length; k++) { while (i < ok.length && homes.filter((h) => h === ok[i]).length >= ok[i].room) i++; homes[k] = ok[i] ?? null; }
+    // The pen keeps the first six head; the rest go to the enclosures in turn, as many as each has room for (cattle two head each).
+    let i = 0, used = 0;
+    const homes: (Enclosure | null)[] = G.data.goats.map(() => null), head = (k: number) => (G.data.goats[k].cow ? 2 : 1), filled = (e: Enclosure) => homes.reduce((n, h, k) => n + (h === e ? head(k) : 0), 0);
+    for (let k = 0; k < G.data.goats.length; k++) {
+      if (used + head(k) <= FLOCK_MAX) { used += head(k); continue; }
+      while (i < ok.length && filled(ok[i]) + head(k) > ok[i].room) i++; homes[k] = ok[i] ?? null;
+    }
     this.goats.forEach(({ a }, k) => {
       const e = homes[k]; if (!e) { a.home = this.penHome; return; } // (the pen's six share the pen's own rectangle)
       const { x0, y0, x1, y1 } = e.box;
@@ -13745,7 +13767,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
   placedChanged(id: string, at?: [number, number]) {
     if (WALLS.has(id) || id === "Fence" || id === "Gate") this.markWalled();
     const before = G.data.penRoom ?? 0; this.rehomeFlock(); const now = G.data.penRoom ?? 0;
-    if (now !== before) { G.say(now > before ? `Your enclosures can hold ${now - before} more head now: room for ${G.flockMax} goats and sheep in all.` : `Your enclosures hold fewer now: room for ${G.flockMax} goats and sheep in all.`); return; }
+    if (now !== before) { G.say(now > before ? `Your enclosures can hold ${now - before} more head now: room for ${G.flockMax} head in all (a goat or sheep is one, one of the cattle two).` : `Your enclosures hold fewer now: room for ${G.flockMax} head in all.`); return; }
     if (!at || !["Fence", "Gate", "FeedTrough", "WaterTrough"].includes(id)) return;
     // Beside an enclosure that doesn't count yet: say why.
     const near = this.enclosures.find((e) => !e.ok && e.tiles.some(([x, y]) => Math.abs(x - at[0]) <= 1 && Math.abs(y - at[1]) <= 1));
@@ -13824,7 +13846,72 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     return g.name;
   }
 
+  /** (Dec 31, George) One of your cattle: milk, a pat, and what cattle are for besides: the plough, the market, the altar. */
+  tendCow(g: Goat, a: Animal) {
+    const u = ui(this), today = G.dayNumber, he = g.male ? "he" : "she", He = g.male ? "He" : "She", him = g.male ? "him" : "her", his = g.male ? "his" : "her";
+    const grown = !young(g), opts: { label: string; fn: () => void }[] = [], again = (t: string) => { u.closeTalk(); G.say(t); };
+    const desc = `${g.name}${g.red ? ", one of Geryon's red kine" : ""} · ${g.male ? (grown ? "a bull" : "a bull calf") : grown ? "a cow" : "a heifer calf"} · affection ${g.affection}/10 · ${g.fed ? "ate and drank well last night" : "went hungry last night"}`;
+    if (g.pettedDay !== today) opts.push({ label: `Scratch ${his} neck`, fn: () => {
+      const kc = kardiaCheck(-2 + G.ex("husbandry")); g.pettedDay = today; g.affection = Math.min(10, g.affection + 1 + (kc.ok ? 1 : 0) + (G.grace("Hera") >= 4 ? 1 : 0));
+      this.heart(a.sprite.x, a.sprite.y); again(`${g.name} leans ${his} great head into your hands and blows warm breath at you. (Affection ${g.affection}/10${kc.ok ? `; Kardia d12 ${kc.roll}` : ""})`);
+    } });
+    const m = milkNow(g, today, G.month.season);
+    if (!g.male && grown && g.fed && g.milkedDay !== today && m !== "dry" && m !== "young") opts.push({ label: `Milk ${g.name}`, fn: () => {
+      g.milkedDay = today; G.addFatigue(2); G.note("milk");
+      const kc = kardiaCheck(-3 + G.ex("husbandry")), n = 2 + (g.affection >= 6 ? 1 : 0) + (m === "fresh" ? 1 : 0) + (g.red ? 1 : 0) + (kc.ok ? 1 : 0);
+      again(`You sit on a stool at ${poss(g.name)} flank and milk her into the pail, the milk ringing and then hissing as the pail fills: ${give("Milk", n)}${m === "fresh" ? " (fresh from her calving)" : ""}.`);
+    } });
+    if (g.male && grown && !G.data.beasts.some((b) => b.kind === "ox")) opts.push({ label: `Train ${g.name} to the yoke as your plough ox`, fn: () => {
+      const b = labor(EFFORT.station, 30, "Kardia"); if (b === null) return;
+      this.dropStock(g); const ox = newBeast("ox", today, G.data.beasts.map((x) => x.name)); ox.name = g.name; G.data.beasts.push(ox); this.spawnBeast(ox);
+      again(`You gentle ${g.name} under the yoke, day after day, until he stands for it and walks to the word. He is your plough ox now: talk to him to yoke him to the ard.${b}`);
+    } });
+    if (grown) opts.push({ label: `Send ${him} to market with the miller's cart (${money(g.red ? 240 : 90)})`, fn: () => {
+      u.choose(`Sell ${g.name}? The miller's cart takes ${him} at dawn and brings back ${money(g.red ? 240 : 90)}.`, () => {
+        this.dropStock(g); G.data.silver += g.red ? 240 : 90;
+        again(`You put a halter on ${g.name} and hand ${him} up to the miller's lad with his cart. ${g.red ? "The red kine of Erytheia fetch a king's price." : "Cattle are wealth, and wealth is for spending."} (+${money(g.red ? 240 : 90)})`);
+      });
+    } });
+    if (grown && G.data.placed.some((p) => p.id === "Altar" && p.where === "farm")) opts.push({ label: `Sacrifice ${him} at your altar`, fn: () => {
+      const gods = [...TWELVE].sort((x, y) => G.favor(y) - G.favor(x)).slice(0, 6);
+      u.showTalk(`Sacrifice ${g.name}`, "at your altar", `A great sacrifice: the god takes the thigh-bones in the fat and the smoke, and you and your neighbours feast on the rest. To which god?${g.red ? " (One of Geryon's red kine: no god could ask for finer.)" : ""}`, [
+        ...gods.map((god) => ({ label: `${god} (${G.favor(god) >= 0 ? "+" : ""}${G.favor(god)})`, fn: () => {
+          this.dropStock(g); const v = G.addFavor(god, g.red ? 5 : 3, 12); G.earn("Kleos", 1, "you feasted your neighbours at a great sacrifice"); G.moved(0.5, "the great sacrifice");
+          again(`You garland ${g.name} and sprinkle barley on ${his} head, and ${he} nods, as a victim should. The smoke of the thigh-bones goes up to ${god}, and the whole neighbourhood eats beef tonight. (${give("Meat", 3)}, ${give("Hide", 1)}; ${god} ${v})`);
+        } })),
+        { label: "Not today", fn: () => u.closeTalk() },
+      ]);
+    } });
+    opts.push({ label: "Leave be", fn: () => u.closeTalk() });
+    u.showTalk(g.name, g.male ? "your bull" : "your cow", `${desc}. ${He === "He" ? "He" : "She"} chews, and watches you with a great dark eye.`, opts);
+  }
+  /** One of the flock or herd gone from the farm (sold, sacrificed, yoked): off the map and out of the lists. */
+  dropStock(g: Goat) {
+    G.data.goats = G.data.goats.filter((x) => x !== g);
+    const e = this.goats.find((x) => x.g === g); if (!e) return;
+    this.goats = this.goats.filter((x) => x !== e); this.targets = this.targets.filter((t) => t !== e.t);
+    const i = this.animals.indexOf(e.a); if (i >= 0) this.animals.splice(i, 1); e.a.sprite.destroy();
+  }
+  /**
+   * (Dec 31) Cattle led home on the halter go into your enclosures, if there is room (two head each); else they wait by
+   * the pen, grazing from the manger, until you make room.
+   */
+  cattleHome() {
+    const led = G.data.beasts.filter((b) => b.kind === "cow" && (!b.wait || b.wait.place === "Farm") && !b.inBoat);
+    if (!led.length) return;
+    const inn: string[] = [], wait: string[] = [];
+    for (const b of led) {
+      if (G.flockUsed + 2 > G.flockMax) { b.follow = false; b.wait = undefined; wait.push(b.name); continue; }
+      G.data.beasts = G.data.beasts.filter((x) => x !== b);
+      G.data.goats.push({ name: b.name, tint: b.tint ?? 0xffffff, affection: 1, fed: true, pettedDay: -1, milkedDay: -1, cow: true, male: b.male, red: b.red, stolen: b.stolen });
+      inn.push(b.name);
+    }
+    if (inn.length) G.say(`You lead ${inn.join(" and ")} in to ${inn.length > 1 ? "their" : b0(led[0])} new home with the rest of your beasts.`);
+    if (wait.length) G.say(`There's no room in your enclosures for ${wait.join(" and ")} (cattle take two head of room each): ${wait.length > 1 ? "they wait" : "she waits"} by the pen, grazing, until you build more.`);
+    function b0(b: Beast) { return b.male ? "his" : "her"; }
+  }
   tendGoat(g: Goat, a: Animal) {
+    if (g.cow) { this.tendCow(g, a); return; }
     const today = G.dayNumber;
     if (g.pettedDay !== today) {
       const kc = kardiaCheck(-2 + G.ex("husbandry")); // a way with animals (Kardia): they take to you sooner
@@ -15479,7 +15566,7 @@ class WildScene extends PlayScene {
   stampSea(objs: number[][], ground: number[][], gen: () => number) {
     const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle, nm = this.site?.name;
     const land = si ? isleLand(si) : null, ox = si ? (wx - si.x0) * WW : 0, oy = si ? (wy - si.y0) * WH : 0;
-    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS, nekyia: T.ROCKY };
+    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS, nekyia: T.ROCKY, erytheia: T.GRASS, thrinacia: T.MEADOW };
     const inner = (): number => {
       const k = gen();
       switch (type) {
@@ -15493,6 +15580,8 @@ class WildScene extends PlayScene {
         case "islet": return k < 0.1 ? T.TREE : k < 0.18 ? T.BRUSH : k < 0.22 ? T.STONE : k < 0.27 ? T.FLOWERS : -1;
         case "forge": return k < 0.06 ? T.ORE : k < 0.14 ? T.STONE : k < 0.2 ? T.BOULDER : -1;
         case "nekyia": return k < 0.05 ? T.STONE : k < 0.07 ? T.BOULDER : -1;
+        case "erytheia": return k < 0.03 ? T.TREE : k < 0.06 ? T.BRUSH : k < 0.08 ? T.BOULDER : -1; // (open grazing, red rocks)
+        case "thrinacia": return k < 0.03 ? T.OLIVE : k < 0.1 ? T.FLOWERS : k < 0.12 ? T.TREE : -1;
         case "crete": return k < 0.07 ? T.OLIVE : k < 0.13 ? T.TREE : k < 0.17 ? T.BRUSH : k < 0.21 ? T.STONE : k < 0.23 ? T.BOULDER : k < 0.27 ? T.FLOWERS : -1;
         default: return k < 0.06 ? T.STONE : -1;
       }
@@ -15634,6 +15723,7 @@ class WildScene extends PlayScene {
     else if (type === "nymph") { spawnOn("deer", 1); spawnOn("hare", 2); }
     if (type === "sacred") spawnOn("bird", 3);
     if (type === "reef") spawnOn("crab", 2);
+    if (type === "erytheia" || type === "thrinacia") this.setupCattleIsle(type, s, si, f, here, at, land);
     this.sirenTrio = []; this.earsStopped = false;
     if (type === "sirens" && G.isDay && !s.cleared) { // Anthemoessa: three of them together, on the rocks by the heart of the isle, singing as one
       for (let i = 0; i < 3; i++) {
@@ -17133,6 +17223,12 @@ class WildScene extends PlayScene {
           flock.forEach((a) => (a.flock = flock));
         } else {
           this.makeCreature(this.maybeGiant(kind), x, y);
+          // (Dec 31) A wild bull often keeps a few cows: they can be haltered and led home.
+          if (kind === "bull" && gen() < ((globalThis as { COW_PCT?: number }).COW_PCT ?? 0.55)) for (let k = 0; k < 2 + (gen() < 0.4 ? 1 : 0); k++) {
+            const cx = x + (k % 2 ? 30 : -30) + gen() * 10, cy = y + 14 + k * 8;
+            if (!free(cx, cy)) continue;
+            const c = this.makeCreature("cow", cx, cy); c.sprite.setTint(WildScene.COW_COATS[Math.floor(gen() * WildScene.COW_COATS.length)]); this.cowTarget(c);
+          }
           if (kind === "jackal") for (let k = 0; k < 1 + (gen() < 0.5 ? 1 : 0); k++) if (free(x + 20 + k * 18, y + 10)) this.makeCreature("jackal", x + 20 + k * 18, y + 10); // jackals go in twos and threes
           if (kind === "ram" && G.month.season === "Autumn" && gen() < 0.75 && free(x + 48, y + 8)) this.makeCreature("ram", x + 48, y + 8); // in the rut they go in pairs, and fight
         }
@@ -18157,6 +18253,13 @@ class WildScene extends PlayScene {
           const a = this.makeCreature(r() < 0.65 ? "sheep" : "goat", rect.x + r() * rect.width, rect.y + r() * rect.height);
           a.home.setTo(rect.x, rect.y, rect.width, rect.height); a.appeased = true; this.farmGoats.push(a);
         }
+        // (Dec 31) A richer farm keeps a few cattle in the fold too: to be had by night, on a halter, by a bold thief.
+        const ck = `cattle:${this.key}`, cows = r() < ((globalThis as { FARM_COW_PCT?: number }).FARM_COW_PCT ?? 0.3) ? Math.max(0, 2 + Math.floor(r() * 2) - rustledLost(G, ck)) : 0;
+        for (let i = 0; i < cows; i++) {
+          const a = this.makeCreature("cow", rect.x + r() * rect.width, rect.y + r() * rect.height);
+          a.home.setTo(rect.x, rect.y, rect.width, rect.height); a.appeased = true; a.sprite.setTint(WildScene.COW_COATS[Math.floor(r() * WildScene.COW_COATS.length)]);
+          this.cowTarget(a, false, { stolen: ck });
+        }
         break;
       }
       case "herbs": {
@@ -18678,6 +18781,169 @@ class WildScene extends PlayScene {
     if (this.whale && on(this.whale.sh)) out.push({ x: this.whale.sh.x, y: this.whale.sh.y, id: "whale" });
     return out;
   }
+  // ---- Erytheia and Thrinacia (Dec 31, George): Geryon's red kine, and the Sun's white ones
+  /** The two cattle isles: herds on every screen; Geryon, Orthros and Eurytion at Erytheia's heart; the Sun's daughters on Thrinacia. */
+  setupCattleIsle(type: "erytheia" | "thrinacia", s: SiteRec, si: SiteInfo, f: [number, number], here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number], land: (x: number, y: number) => number) {
+    const ox = (G.data.wx - si.x0) * WW, oy = (G.data.wy - si.y0) * WH, sun = type === "thrinacia", marks = s.marks!, sc = this;
+    const spot = (near?: [number, number], r = 6): [number, number] | null => { for (let i = 0; i < 80; i++) {
+      const tx = near ? near[0] - ox + Math.round((Math.random() - 0.5) * r * 2) : 3 + Math.floor(Math.random() * (WW - 6)), ty = near ? near[1] - oy + Math.round((Math.random() - 0.5) * r * 2) : 3 + Math.floor(Math.random() * (WH - 6));
+      const x = tx * TILE + 8, y = ty * TILE + 8;
+      if (tx < 2 || ty < 2 || tx >= WW - 2 || ty >= WH - 2 || land(ox + tx, oy + ty) > 0.8 || !this.free(x, y) || Math.hypot(x - this.player.x, y - this.player.y) < 70) continue;
+      return [x, y];
+    } return null; };
+    const roam = (x: number, y: number) => new Phaser.Geom.Rectangle(x - 70, y - 50, 140, 100), onLand = (px: number, py: number) => this.free(px, py) && land(ox + Math.floor(px / TILE), oy + Math.floor(py / TILE)) < 0.9;
+    // The herd: red kine on Erytheia (fewer, once some are gone), the Sun's white ones on Thrinacia (never fewer).
+    const taken = Number(marks.redTaken ?? 0), n = sun ? 5 + Math.floor(Math.random() * 3) : Math.max(1, 4 - Math.floor(taken / 3));
+    const herd: Animal[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = spot(here(f) ? f : undefined, 9); if (!p) continue;
+      const a = new Animal(this, sun ? "suncow" : "cow", p[0], p[1], roam(p[0], p[1]), onLand);
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite); this.animals.push(a); herd.push(a);
+      if (!sun) a.sprite.setTint(0xd0603c);
+      this.cowTarget(a, !sun, { sun });
+    }
+    this.tera.herd = herd;
+    if (sun) {
+      if (!here(f)) return;
+      // The Sun's daughters, who keep the herds: Lampetie and Phaethusa, bright-haired nymphs.
+      for (const [i, who] of (["Lampetie", "Phaethusa"] as const).entries()) {
+        const [x, y] = at([f[0] - 2 + i * 4, f[1]]), img = this.add.image(x, y + 6, "naiad").setOrigin(0.5, 1).setDepth(footDepth(y + 6)).setTint(0xfff0a0);
+        this.tweens.add({ targets: img, y: y + 5, yoyo: true, repeat: -1, duration: 1500 + i * 200 });
+        this.targets.push({ x, y, label: `Speak with ${who}`, act: () => sc.sunDaughter(who) });
+      }
+      return;
+    }
+    // Erytheia's heart: Eurytion with the herd, Orthros guarding it, Geryon by the byre.
+    const wrath = !!marks.geryonWrath;
+    if (here(f) || (wrath && !marks.geryon)) {
+      if (!marks.geryon) {
+        const p = here(f) ? at([f[0] + 3, f[1] - 2]) : spot(undefined) ?? [WW * 8, WH * 8];
+        const g = new Animal(this, "geryon", p[0], p[1], roam(p[0], p[1]), onLand); this.physics.add.collider(g.sprite, this.objects); this.animals.push(g);
+        g.state = "stalk"; g.sprite.setVelocity(0, 0); this.tera.geryon = g;
+        if (wrath) this.time.delayedCall(800, () => this.geryonRoused("Geryon has followed the trail of his cattle. Three heads turn toward you; three spears come up."));
+      }
+      if (here(f) && !marks.orthros) {
+        const p = at([f[0] - 3, f[1] + 1]), o = new Animal(this, "orthros", p[0], p[1], roam(p[0], p[1]), onLand); this.physics.add.collider(o.sprite, this.objects); this.animals.push(o);
+        o.state = "stalk"; this.tera.orthros = { a: o, checkT: 0, woke: false };
+      }
+      if (here(f) && !marks.geryon && !marks.eurytion) {
+        const look = { tunic: "#8a3a2a", hair: "#3a2a1a", skin: "#b88058" }, ex = { beard: true }, key = folkTexKey("eurytion", look, ex);
+        if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex as FigureExtras);
+        const [x, y] = at([f[0], f[1] + 3]), img = this.add.sprite(x, y, key, 0).setDepth(y);
+        this.tera.eurytion = img;
+        this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { return img.active && img.visible ? "Speak with the herdsman" : ""; }, act: () => sc.eurytionTalk() });
+      }
+      if (here(f) && !marks.geryonSeen) { marks.geryonSeen = 1; loreTo("geryon", 1); this.time.delayedCall(1200, () => G.say("By a byre of red stone stands a giant: three men from the waist up, on one pair of legs, three helmets, three spears. Geryon. A two-headed hound lies by the herd, and both its heads are watching you.")); }
+    }
+  }
+  sunDaughter(who: string) {
+    const u = ui(this); loreTo("suncow", 1);
+    u.showTalk(who, "daughter of the Sun", who === "Lampetie" ? "\"These are our father's cattle,\" she says, \"seven herds of fifty, and seven flocks of sheep. They don't breed and they don't die. Our father sees everything that happens under the sky. Remember that, if you're ever hungry here.\"" : "\"Look at them, but don't touch them,\" she says. \"Once some sailors were stormbound here, and starving, and they killed our father's cows and ate them. The hides crawled, and the meat lowed on the spits. Not one of them came home.\"",
+      [{ label: "Promise to leave the cattle be", fn: () => { u.closeTalk(); const v = G.addFavor("Apollo", 1, 4); G.say(`${who} smiles, and the light is warm on your face for a moment. (Apollo ${v})`); } }]);
+  }
+  eurytionTalk() {
+    const u = ui(this), marks = this.site?.marks; if (!marks) return;
+    loreTo("geryon", 1); loreTo("orthros", 1);
+    u.showTalk("Eurytion", "Geryon's herdsman", "\"Stranger, this is Erytheia, and these are Geryon's cattle, the red kine. My master is the son of Chrysaor, and he has three of everything: three heads, three spears, three tempers. That's Orthros by the herd. Both his heads are awake by day. Go back to your boat while you can.\"", [
+      { label: "Ask about the cattle", fn: () => u.showTalk("Eurytion", "Geryon's herdsman", "\"Red as the sunset, every one, and the best milkers under the sky. A king would give his daughter for one. And everyone who comes for them meets Orthros first, and then my master.\"", [{ label: "Back", fn: () => this.eurytionTalk() }]) },
+      { label: "Ask about Orthros", fn: () => u.showTalk("Eurytion", "Geryon's herdsman", "\"Brother of the hound at Hades' gate. He's never asleep, not all of him: by night one head dozes while the other keeps watch. A careful man might creep past the sleeping side. I've never seen it done.\"", [{ label: "Back", fn: () => this.eurytionTalk() }]) },
+    ]);
+  }
+  /** Geryon comes: for his cattle taken, his hound struck, or an intruder at the herd. */
+  geryonRoused(why: string) {
+    const marks = this.site?.marks; if (marks && this.site?.isle === "erytheia" && !marks.geryon) marks.geryonWrath = 1;
+    const g = this.tera.geryon; if (!g || g.state === "dead" || !g.sprite.active || g.state === "charge") return;
+    G.say(why); g.appeased = false; g.angry = 60; g.charge(120); SOUND.creature("gryphon", 0.6); loreTo("geryon", 1);
+    const e = this.tera.eurytion; if (e?.active) { this.tweens.add({ targets: e, alpha: 0, x: e.x - 60, duration: 1800, onComplete: () => e.setVisible(false) }); }
+  }
+  /** Killing on the cattle isles: Geryon and his hound (the herd is yours), a red cow (Geryon comes), one of the Sun's (ruin). */
+  cattleKilled(a: Animal) {
+    const marks = this.site?.marks;
+    if (a.kind === "suncow") {
+      // The worst offence: Apollo's favor falls ten whole steps at once (not the slow way favor usually moves).
+      const before = G.favor("Apollo"); G.data.favor.Apollo = Math.max(-12, before - 10); G.data.favorPts.Apollo = 0;
+      G.say(`Apollo's favor falls from ${before >= 0 ? "+" : ""}${before} to ${G.data.favor.Apollo >= 0 ? "+" : ""}${G.data.favor.Apollo}.`);
+      (G.data as { sunWrath?: number }).sunWrath = G.dayNumber; this.time.delayedCall(2400, () => G.say("Lampetie runs to tell her father. The hide of the dead cow crawls on the grass, and somewhere the meat is lowing. The sky over the sea to the west goes dark: Zeus will hear of this, on your next voyage.")); return; }
+    if (!marks || this.site?.isle !== "erytheia") return;
+    if (a.kind === "geryon") { marks.geryon = 1; marks.geryonWrath = 0; G.earn("Kleos", 3, "you slew three-bodied Geryon, as Heracles did"); loreTo("geryon", 2); this.time.delayedCall(900, () => G.say("Geryon falls like three trees in one, and the island is quiet. The red cattle lift their heads, and go back to grazing. They have no master now but whoever leads them.")); }
+    if (a.kind === "orthros") { marks.orthros = 1; loreTo("orthros", 2); this.geryonRoused("Across the meadow a great voice roars three times over: Geryon has seen his hound fall."); }
+    if (a.kind === "cow") { marks.redTaken = Number(marks.redTaken ?? 0) + 1; this.geryonRoused("Geryon has seen one of his red kine fall, and comes for you."); }
+  }
+  /** Orthros at the herd: anyone near it by day, or anyone who blunders past it by night, and both heads come. */
+  orthrosTick(dt: number) {
+    const Gy = this.tera.geryon; if (Gy && Gy.state === "stalk" && Gy.hp >= 0 && Gy.hp < QUARRY.geryon.hp * UNIT) this.geryonRoused("Geryon roars with three voices at the blow, and comes.");
+    if (Gy && Gy.state === "stalk") Gy.sprite.setVelocity(0, 0);
+    const O = this.tera.orthros; if (!O) return;
+    if (!O.woke && O.a.hp >= 0 && O.a.hp < QUARRY.orthros.hp * UNIT) { O.woke = true; this.geryonRoused("Geryon hears his hound yelp, and comes."); }
+    const a = O.a, p = this.player; if (a.state === "dead" || !a.sprite.active) return;
+    if (O.woke) { if (a.state !== "charge" && a.state !== "recoil") { a.angry = 30; a.charge(30); } return; }
+    a.sprite.setVelocity(0, 0); a.state = "stalk";
+    const herd = this.tera.herd ?? [], near = Math.min(Math.hypot(a.sprite.x - p.x, a.sprite.y - p.y), ...herd.filter((c) => c.sprite.active).map((c) => Math.hypot(c.sprite.x - p.x, c.sprite.y - p.y) + 30));
+    if (near > 120 || (O.checkT -= dt) > 0) return;
+    if (!G.isDay && SNEAK.on) {
+      O.checkT = 8;
+      const need = (G.data.aretai.Metis ?? 3) + G.ex("stealth") - wk(), roll = d12();
+      if (roll <= need) { G.say(`One of Orthros' heads sleeps; the other stares into the dark the other way. You creep by on the sleeping side. (Metis d12 ${roll}, needed 1–${need})`); return; }
+      G.say(`The watching head turns, and both heads are awake, and both are coming! (Metis d12 ${roll}, needed 1–${need})`);
+    } else G.say(G.isDay ? "Orthros comes up off the grass, both heads snarling, and runs at you." : "Orthros' watching head sees you, and both heads are awake and coming!");
+    O.woke = true; loreTo("orthros", 1); a.appeased = false; a.angry = 30; a.charge(30);
+    this.geryonRoused("Geryon hears his hound, and comes.");
+  }
+  // ---------------------------------------------------------------- cattle on the halter (Dec 31, George)
+  /** The coats wild and farm cattle come in (tints on a pale sprite). */
+  static COW_COATS = [0xffffff, 0xe8c090, 0xb87850, 0x7a5038, 0x4a3a30];
+  /** A cow you might put a halter on: wild ones near a bull, a farmstead's (stolen), Geryon's red kine, the Sun's (never). */
+  cowTarget(a: Animal, red = false, o: { stolen?: string; sun?: boolean } = {}) {
+    const sc = this;
+    this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y; },
+      get label() { return a.state === "dead" || a.state === "gone" || !a.sprite.active || a.state === "flee" ? "" : o.sun ? "Lay a hand on the Sun's cow" : o.stolen ? (G.isDay ? "" : "Halter one of their cattle (Kardia)") : `Halter the ${red ? "red cow" : "cow"} (Kardia)`; },
+      act: () => sc.haltCow(a, red, o) });
+  }
+  haltCow(a: Animal, red: boolean, o: { stolen?: string; sun?: boolean }) {
+    if (a.state === "dead" || !a.sprite.active) return;
+    if (o.sun) { loreTo("suncow", 1); G.say("She lets you touch her, warm and white as milk, and looks at you with a calm, enormous eye; but she won't take a step for you, not for a halter, not for anything. She is the Sun's, and no one else's."); return; }
+    const crook = G.selectedItem?.id === "Crook", today = G.dayNumber;
+    const take = (stolen?: string, plain?: number) => {
+      const i = this.animals.indexOf(a); if (i >= 0) this.animals.splice(i, 1);
+      const x = a.sprite.x, y = a.sprite.y, tint = a.sprite.tintTopLeft || 0xffffff; a.state = "gone"; a.sprite.destroy();
+      const pool = BEAST_NAMES.cow.filter((n) => !G.data.beasts.some((b) => b.name === n) && !G.data.goats.some((g) => g.name === n));
+      const b: Beast = { id: `cow${today}${Math.floor(Math.random() * 1e4)}`, kind: "cow", name: pick(pool.length ? pool : BEAST_NAMES.cow), since: today, follow: true, tint, red: red || undefined, stolen };
+      G.data.beasts.push(b); const h = this.spawnBeast(b); h.sprite.setPosition(x, y);
+      if (stolen) { const t = theftOf(G), r = t.rustled[stolen]; t.rustled[stolen] = { day: today, n: (r && r.day === today ? r.n : 0) + 1, plain: Math.max(plain ?? 3, r && r.day === today ? r.plain : 0) }; }
+      loreTo("cow", 1);
+      return b;
+    };
+    const need = (G.data.aretai.Kardia ?? 3) + G.ex("husbandry") + (SNEAK.on ? 1 : 0) + (crook ? 2 : 0) - (red ? 1 : 0) - wk(), roll = d12(), odds = `Kardia d12 ${roll}, needed 1–${need}${crook ? ", a crook +2" : ""}`;
+    if (o.stolen) {
+      // A farmstead's cow, by night: quiet her (Kardia), then choose the way home; the owners may follow the trail at dawn.
+      const place = this.theftPlace();
+      if (roll > need && Math.random() < 0.5) { this.caughtThief("The fold", `She lows at the strange hand on her, and the farm dog wakes, and then the farmer, with a stick. (${odds})`, { worth: 60, who: "the farmer", night: true }); return; }
+      if (roll > need) { a.bolt(this.player); G.say(`She tosses her head and shies off from the halter. The house stays dark: try again, more gently. (${odds})`); return; }
+      const u = ui(this), route = (plain: number, words: string, hermes = false) => {
+        u.closeTalk(); const b = take(o.stolen, plain);
+        let said = `${words} ${b.name} walks on the halter behind you. Get her home before anyone wakes.` + cleanTheft(G, place, 2);
+        if (hermes) { G.addFavor("Hermes", 1, 12); said += " It is his own trick, with Apollo's own cattle, and Hermes loves you for it."; }
+        G.say(said);
+      };
+      u.showTalk("The fold", "by night", `She lets the halter on without a sound. (${odds})\n\nWhich way home?`, [
+        { label: "Straight home, fast", fn: () => route(3, "You lead her straight off into the dark, hooves and dung all the way.") },
+        { label: "Over the stony ground (Aiolos)", fn: () => { const c = d12(), nd = G.data.aretai.Aiolos ?? 3; route(c <= nd ? 1 : 2, c <= nd ? `You keep her to the rocks, where hooves leave nothing. (Aiolos d12 ${c}, needed 1–${nd})` : `You try to keep to the rocks, but she wanders into the soft ground. (Aiolos d12 ${c}, needed 1–${nd})`); } },
+        { label: "Walk her backward, as Hermes did (Metis)", fn: () => { const c = d12(), nd = (G.data.aretai.Metis ?? 3) + G.boon("Hermes"); route(c <= nd ? 0 : 2, c <= nd ? `You turn her and walk her tail-first out of the fold, so her tracks point back in, as the infant Hermes did with Apollo's cattle. (Metis d12 ${c}, needed 1–${nd})` : `You try to walk her backward, but she won't have it, and half the tracks go the right way. (Metis d12 ${c}, needed 1–${nd})`, c <= nd); } },
+      ]);
+      return;
+    }
+    if (a.state === "charge" || a.state === "flee") { G.say("She's too wild just now. Let her settle."); return; }
+    if (roll <= need) {
+      const b = take();
+      G.say(`You come up on her slowly, talking low, and slip the halter over her horns before she knows it. ${b.name}${red ? ", one of Geryon's red kine," : ""} comes with you on the halter. (${odds}) ${G.flockUsed + 2 > G.flockMax ? "Your enclosures at home have no room for her yet: build more before you get her there." : "Lead her home to your enclosure."}`);
+      if (red) { const m = this.site?.marks; if (m) m.redTaken = Number(m.redTaken ?? 0) + 1; loreTo("geryon", 1); if (m && !m.geryon) this.geryonRoused("Eurytion's horn sounds across the island: someone is taking the red cattle. Geryon is coming."); }
+      return;
+    }
+    a.bolt(this.player);
+    G.say(`She throws up her head and lumbers off, out of reach. (${odds})`);
+    const bull = this.animals.find((x) => x.kind === "bull" && x.state !== "dead" && Math.hypot(x.sprite.x - a.sprite.x, x.sprite.y - a.sprite.y) < 200);
+    if (bull) { bull.appeased = false; bull.angry = 20; bull.charge(20); G.say("Her bull has seen you. He lowers his head and comes at you!"); }
+  }
   // ---------------------------------------------------------------- more of the Terata (Dec 30, George)
   tera = WildScene.teraBlank();
   static teraBlank() {
@@ -18690,6 +18956,7 @@ class WildScene extends PlayScene {
       carry: new Map<Animal, { id: string; qty: number; q?: number; img: Phaser.GameObjects.Image; hp: number }>(),
       bytho: undefined as { img: Phaser.GameObjects.Image; arms: Phaser.GameObjects.Sprite; x: number; y: number; gx: number; gy: number; t: number; hold: number; laid: boolean; cool: number; hurtT: number } | undefined,
       hippo: undefined as { img: Phaser.GameObjects.Sprite; t: number; vx: number; follow: boolean; asked: boolean } | undefined, hippoT: 20,
+      herd: undefined as Animal[] | undefined, geryon: undefined as Animal | undefined, orthros: undefined as { a: Animal; checkT: number; woke: boolean } | undefined, eurytion: undefined as Phaser.GameObjects.Sprite | undefined,
       kraken: undefined as { cx: number; cy: number; boil: number; arms: { img: Phaser.GameObjects.Sprite; hp: number; t: number; cut: boolean; slam: number }[]; cut: number; gone: boolean } | undefined, krakenT: 20 };
   }
   teraHurt(n: number, what: string, cause: string) {
@@ -18845,7 +19112,7 @@ class WildScene extends PlayScene {
     if (!nearBas && T.witherT > 0) T.witherT = Math.max(0, T.witherT - dt);
     if (T.witherT > 0.05) { const k = Math.min(1, T.witherT / 1.8), cc = Math.round(255 - k * 90); p.setTint(Phaser.Display.Color.GetColor(Math.round(cc * 0.95), cc, Math.round(cc * 0.8))); }
     this.lamiaHoldTick(dt);
-    this.bythoTick(dt); this.hippoTick(dt); this.krakenTick(dt);
+    this.bythoTick(dt); this.hippoTick(dt); this.krakenTick(dt); this.orthrosTick(dt);
   }
   teraBasiliskSeesItself(a: Animal) {
     G.say("In the bronze it meets its own eyes, and the death in them goes back into it. The king of serpents shrivels where it lies, and is still.");
@@ -22125,7 +22392,7 @@ class WildScene extends PlayScene {
     if (G.isDay) { G.say("Not by daylight."); return; }
     if (POCKETED.day !== today) { POCKETED.day = today; POCKETED.keys.clear(); }
     if (POCKETED.keys.has(key)) { G.say("Once a night is all the luck a rustler gets at one fold."); return; }
-    const beasts = this.farmGoats.filter((a) => a.sprite.active), room = G.flockMax - G.data.goats.length;
+    const beasts = this.farmGoats.filter((a) => a.sprite.active), room = G.flockMax - G.flockUsed;
     if (!beasts.length) { G.say("The fold is empty."); return; }
     if (room <= 0) { G.say("Your own fold at home is full: you'd have nowhere to keep them."); return; }
     const most = Math.min(3, room, beasts.length);
@@ -27784,8 +28051,8 @@ class UIScene extends Phaser.Scene {
       if (G.addItem("Ard", 1)) { this.livestock(v, "\"Your pack's full.\""); return; }
       G.data.silver -= p; this.livestock(v, `"Ash for the beam, oak for the stilt, and a good bronze share. Yoke him, walk where you want your field, and let him do the work." (You have an ard. −${money(p)})`);
     } });
-    if (G.data.goats.length >= G.flockMax) opts.push({ label: `Buy a ewe (your flock is full: ${G.data.goats.length} of ${G.flockMax})`, fn: () => this.livestock(v, `"Where would you put her? You've ${G.data.goats.length} head and room for ${G.flockMax}." (Room comes from fenced ground: an enclosure with a feed and a water trough holds one head for every six open squares inside it. More troughs hold more feed, but not more animals.)`) });
-    if (G.data.goats.length < G.flockMax) opts.push({ label: `Buy a ewe for your flock (${money(EWE_PRICE)})`, fn: () => {
+    if (G.flockUsed >= G.flockMax) opts.push({ label: `Buy a ewe (your flock is full: ${G.flockUsed} of ${G.flockMax} head)`, fn: () => this.livestock(v, `"Where would you put her? You've ${G.data.goats.length} head and room for ${G.flockMax}." (Room comes from fenced ground: an enclosure with a feed and a water trough holds one head for every six open squares inside it. More troughs hold more feed, but not more animals.)`) });
+    if (G.flockUsed < G.flockMax) opts.push({ label: `Buy a ewe for your flock (${money(EWE_PRICE)})`, fn: () => {
       if (G.data.silver < EWE_PRICE) { this.livestock(v, `"${money(EWE_PRICE)} a ewe. Come back when you have it."`); return; }
       G.data.silver -= EWE_PRICE; SOUND.sfx("pickup");
       const name = SHEEP_NAMES.find((n) => !G.data.goats.some((g) => g.name === n)) ?? `Ewe ${G.data.goats.length + 1}`;

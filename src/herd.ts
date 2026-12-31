@@ -6,7 +6,7 @@
 import type { Slot } from "./state";
 import { ITEMS } from "./data";
 
-export type BeastKind = "hound" | "ox" | "donkey" | "steed";
+export type BeastKind = "hound" | "ox" | "donkey" | "steed" | "cow";
 
 export interface Beast {
   id: string; kind: BeastKind; name: string; since: number;
@@ -28,6 +28,8 @@ export interface Beast {
   meatDay?: number;
   /** You're on its back (the horse). */
   riding?: boolean;
+  /** (Dec 31) A cow on a halter, being led home to your enclosure: her color; a bull; one of Geryon's red kine; from a farmstead's fold (its screen key). */
+  tint?: number; male?: boolean; red?: boolean; stolen?: string;
 }
 
 export interface BeastDef {
@@ -49,6 +51,8 @@ export const BEASTS: Record<BeastKind, BeastDef> = {
     does: "carries ten loads in its panniers, and takes what your pack has no room for" },
   steed: { name: "horse", price: 400, walk: 26, frameRate: 8, grazes: true,
     does: "carries you, nearly twice as fast as you walk. It is a riding horse, not a warhorse: a beast charging at it may make it rear" },
+  cow: { name: "cow", price: 90, walk: 13, frameRate: 4, grazes: true,
+    does: "walks on her halter where you lead her, to your enclosure at home; a rowing boat won't take her, but a ship will" },
 };
 
 export const BEAST_NAMES: Record<BeastKind, string[]> = {
@@ -56,7 +60,10 @@ export const BEAST_NAMES: Record<BeastKind, string[]> = {
   ox: ["Podargos", "Kallikeros", "Xanthos", "Leukos", "Boukolos", "Karpos", "Melas", "Glaukos"],
   donkey: ["Onos", "Kanthon", "Silenos", "Gaster", "Philoponos", "Mylon", "Bromios"],
   steed: ["Aithon", "Balios", "Podarge", "Lampos", "Phaethon", "Kyllaros", "Arion", "Xanthe"],
+  cow: ["Boopis", "Kallirhoe", "Polyboia", "Eriboia", "Leukippe", "Xanthe", "Melaina", "Phaenna", "Euboia", "Tauropis", "Aglaia", "Boidion"],
 };
+/** A bull's names, for the males of the herd. */
+export const BULL_NAMES = ["Tauros", "Keraos", "Boukeros", "Argos", "Aithon", "Megas", "Podargos", "Phobos"];
 
 export const PANNIER_SIZE = 10;
 /** How many furrows an ox draws in a day before it must rest. */

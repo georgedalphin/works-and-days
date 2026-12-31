@@ -1430,6 +1430,40 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   flyer("stymphalian", "#a87a3a", "#d8a850", "#8a5a2a", "#e8d070", 2);
   flyer("strix", "#4a3a3a", "#2a2026", "#6a5048", "#e8d040", 1);
+  // (Dec 31, George) Cattle (light, for tinting to a coat), the Sun's white kine with gilded horns, Geryon and Orthros.
+  for (const [key, sun] of [["cow", false], ["suncow", true]] as [string, boolean][]) strip(key, (c, o, f) => {
+    px(c, o + 1, 14, 14, 2, "rgba(0,0,0,0.22)"); const B = sun ? "#fbf6ea" : "#e8e0d4", D = sun ? "#d8ccb8" : "#b8ac9c", L = "#fff8f0", H = sun ? "#e8c040" : "#e0d4bc";
+    if (f === 0) { px(c, o + 3, 11, 2, 3, D); px(c, o + 5, 11, 1, 3, D); px(c, o + 10, 11, 2, 3, D); px(c, o + 12, 11, 1, 3, D); }
+    else { px(c, o + 2, 11, 2, 3, D); px(c, o + 6, 11, 1, 3, D); px(c, o + 9, 11, 2, 3, D); px(c, o + 13, 11, 1, 3, D); }
+    px(c, o + 2, 6, 11, 6, B); px(c, o + 3, 6, 8, 1, L); px(c, o + 2, 11, 11, 1, D); px(c, o + 7, 11, 2, 1, "#e8b0a8"); // body (no hump), the udder
+    px(c, o + 12, 5, 3, 5, B); px(c, o + 14, 8, 2, 2, D); px(c, o + 15, 8, 1, 1, "#7a5a52"); px(c, o + 13, 6, 1, 1, "#2a1e18"); // a long gentle face
+    px(c, o + 12, 4, 1, 1, H); px(c, o + 14, 4, 1, 1, H); px(c, o + 11, 3, 1, 1, H); px(c, o + 15, 3, 1, 1, H); // small horns (gilded, the Sun's)
+    px(c, o + 1, 6 + f, 1, 4, D); px(c, o + 0, 9 + f, 1, 2, D);
+    if (sun) { px(c, o + 4, 8, 2, 2, "#f0d880"); px(c, o + 9, 7, 1, 1, "#f0d880"); } // a little sun on her flank
+  });
+  const ger = canvasTex(scene, "geryon", 64, 32, (c) => { // three men from the waist up, on one pair of giant's legs
+    for (const o of [0, 32]) { const f = o ? 1 : 0, S = "#c08a62", Sd = "#8a5a3a", Bz = "#b08a48", Bd = "#6a4a22", R = "#8a2a22";
+      px(c, o + 6, 29, 20, 3, "rgba(0,0,0,0.3)");
+      px(c, o + 11 - f, 22, 4, 7, Sd); px(c, o + 17 + f, 22, 4, 7, Sd); px(c, o + 10 - f, 28, 5, 2, Bd); px(c, o + 17 + f, 28, 5, 2, Bd); // legs
+      px(c, o + 8, 19, 16, 4, R); px(c, o + 8, 22, 16, 1, "#5a1a14"); // one kilt round the joined waist
+      for (const [x, dy] of [[4, 2], [13, 0], [22, 2]] as [number, number][]) {
+        px(c, o + x, 10 + dy, 7, 9 - dy, Bz); px(c, o + x + 1, 12 + dy, 5, 1, Bd); px(c, o + x + 1, 15 + dy, 5, 1, Bd); // corselet
+        px(c, o + x + 2, 4 + dy, 4, 5, S); px(c, o + x + 1, 2 + dy, 6, 3, Bz); px(c, o + x + 3, 0 + dy, 2, 2, R); px(c, o + x + 3, 5 + dy, 1, 1, "#1a1008"); // head, helmet, crest
+      }
+      px(c, o + 2, 1 + f, 1, 20, "#6a4a2a"); px(c, o + 2, 0 + f, 1, 2, "#d8d0c0"); // a spear (left)
+      px(c, o + 27, 11, 5, 7, "#c8a050"); px(c, o + 28, 12, 3, 5, Bd); // a shield (right)
+      px(c, o + 12, 9 + f, 1, 2, S); px(c, o + 20, 9 - f, 1, 2, S);
+    }
+  });
+  ger.add(0, 0, 0, 0, 32, 32); ger.add(1, 0, 32, 0, 32, 32);
+  strip("orthros", (c, o, f) => { // a great two-headed hound
+    px(c, o + 1, 14, 14, 2, "rgba(0,0,0,0.25)"); const B = "#4a3a32", D = "#2a201c", E = "#e8a020";
+    if (f === 0) { px(c, o + 3, 11, 1, 3, D); px(c, o + 5, 11, 1, 3, D); px(c, o + 9, 11, 1, 3, D); px(c, o + 11, 11, 1, 3, D); }
+    else { px(c, o + 2, 11, 1, 3, D); px(c, o + 6, 11, 1, 2, D); px(c, o + 8, 11, 1, 2, D); px(c, o + 12, 11, 1, 3, D); }
+    px(c, o + 2, 7, 10, 5, B); px(c, o + 0, 6, 2, 2, D); px(c, o + 1, 5, 1, 1, D); // body, tail up
+    px(c, o + 11, 3, 4, 4, B); px(c, o + 14, 5, 2, 2, D); px(c, o + 12, 4, 1, 1, E); px(c, o + 11, 2, 1, 1, D); // the upper head
+    px(c, o + 11, 7, 4, 3, B); px(c, o + 14, 8, 2, 2, D); px(c, o + 12, 8, 1, 1, E); px(c, o + 15, 9, 1, 1, "#c03030"); // the lower head, teeth bared
+  });
   // (Dec 30, George) More of the Terata.
   strip("basilisk", (c, o, f) => { // a small crowned serpent, head raised; frame 1 mid-slither
     px(c, o + 2, 14, 12, 1, "rgba(0,0,0,0.22)"); const B = "#5a6a3a", D = "#3a4626", P = "#e8e0c0";
