@@ -1670,12 +1670,12 @@ let shieldTold = false;
 const BLOW: Record<string, number> = { bear: 5, lion: 5, bull: 5, gorgon: 5, sphinx: 5, centaur: 4, cyclops: 6, minotaur: 5, brigand: 2, skeleton: 2, empousa: 3, myrmex: 3, siren: 2, hydrahead: 3, melankyos: 2 };
 /**
  * (Dec 31, George) A creature's Armor (the Terata's figures): it turns only weak blows (a glancing blow, or one with little
- * strength behind it), taking its rating off them. A clean or strong blow goes through. Ordinary beasts are 1 or 2.
+ * strength behind it), taking its rating off them. A clean or strong blow goes through. Ordinary beasts are 1 or 2; the tortoise, in its shell, 3.
  */
 const FOE_ARMOR: Record<string, number> = { boar: 2, wolf: 1, centaur: 1, cyclops: 3, minotaur: 2, bear: 2, bull: 2, python: 3, talos: 6, cerberus: 4, gorgon: 3, siren: 1,
   sphinx: 2, lion: 2, drakon: 4, ladon: 4, basilisk: 3, osteoborax: 3, harpy: 1, phoenix: 1, gryphon: 4, lamia: 2, panoplite: 5, mormolyke: 1, melankyos: 2, skeleton: 2,
   empousa: 1, pegasus: 2, chimaera: 4, ketos: 4, orthros: 2, myrmex: 3, stymphalian: 3, madhound: 1, lykaon: 1, porphyrion: 4, spartos: 4, erinys: 2, eagle: 2,
-  scorpion: 2, tortoise: 2, horse: 1, /* (George: ordinary beasts 1 or 2) */ dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
+  scorpion: 2, tortoise: 3, horse: 1, /* (George: ordinary beasts 1 or 2; the tortoise alone 3) */ dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
 const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Species]?.damage ?? 3);
 /** How many blows during its wind-up break a creature off (a strong or heavy blow counts two). */
 /** The giants of the lesser kinds: which little creature each is a giant of, how rarely one of those is a giant, and how far out. */
