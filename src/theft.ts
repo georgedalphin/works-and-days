@@ -90,8 +90,8 @@ export function caught(G: GameState, o: { place: string; worth: number; who: str
   G.data.silver -= paid;
   const out: string[] = [];
   out.push(paid ? `You pay back twice its worth, ${paid} silver${short ? `, all you have` : ""}.` : "You have nothing to pay it back with.");
-  if (short > 0) { const lash = Math.min(4, 1 + Math.ceil(short / 8)); G.data.vitality = Math.max(1, G.data.vitality - lash); G.addFatigue(15); out.push(`For the rest, they flog you in front of everyone. (Vitality −${lash})`); }
-  if (o.night) { G.data.vitality = Math.max(1, G.data.vitality - 3); out.push("A thief caught in a house by night may lawfully be killed. They beat you instead, and throw you out into the dark. (Vitality −3)"); }
+  if (short > 0) { const lash = Math.min(2, 1 + Math.floor(short / 16)); G.data.vitality = Math.max(1, G.data.vitality - lash); G.addFatigue(15); out.push(`For the rest, they flog you in front of everyone. (Vitality −${lash})`); }
+  if (o.night) { G.data.vitality = Math.max(1, G.data.vitality - 2); out.push("A thief caught in a house by night may lawfully be killed. They beat you instead, and throw you out into the dark. (Vitality −3)"); }
   const days = o.village || o.place === "village" ? BAN_DAYS.village : BAN_DAYS.other;
   t.banned[o.place] = G.dayNumber + days;
   raiseSus(G, o.place, 4);

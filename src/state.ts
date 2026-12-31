@@ -444,6 +444,8 @@ export interface SaveData {
   flaw?: FlawData;
   /** When you last ate (absolute hours): Meals and blades. */
   ateAt?: number;
+  /** (Dec 31) A good meal's bump to your Health (and greatest Vitality), until absHour `until`. */
+  fed?: { n: number; until: number };
   /** Natural Thaumatai (thaumata.ts): known, resting, running. */
   thaum?: import("./thaumata").ThaumData;
   /** Days of weather already read ahead (Weather Prophet, Analytical Sight): tomorrow's comes first. */
@@ -612,7 +614,9 @@ export class GameState {
   /** (Dec 31) The room your flock and herd take: a goat or a sheep one head, one of the cattle two. */
   get flockUsed() { return this.data.goats.reduce((n, g) => n + (g.cow ? 2 : 1), 0); }
   /** (Dec 31, George: the core rules) Kardia + Aiolos + Kratos + Health, and your Life Stage's share. */
-  get vitalityMax() { const A = this.data.aretai; return Math.max(6, (A.Kardia ?? 3) + (A.Aiolos ?? 3) + (A.Kratos ?? 3) + this.data.health + this.stage.vit) + (this.data.champ?.Ares?.home ? 3 : 0); } // (Ares' helmet on your altar)
+  get vitalityMax() { const A = this.data.aretai; return Math.max(6, (A.Kardia ?? 3) + (A.Aiolos ?? 3) + (A.Kratos ?? 3) + this.data.health + this.fedHealth + this.stage.vit) + (this.data.champ?.Ares?.home ? 3 : 0); }
+  /** A good meal's Health, while it lasts. */
+  get fedHealth() { const f = this.data.fed; return f && this.absHour < f.until ? f.n : 0; } // (Ares' helmet on your altar)
   /** Your Life Stage, and how old you are now (a year older every new year). */
   get stage() { return LIFE_STAGES[this.data.lifeStage] ?? LIFE_STAGES[DEFAULT_STAGE]; }
   get age() { return this.data.startAge + this.data.year - 1; }
@@ -1116,7 +1120,7 @@ export class GameState {
       case "Hermes": { const n = Math.max(3, Math.round(d.silver * 0.12)); d.silver = Math.max(0, d.silver - n); return `Someone was in the house in the night: your purse is lighter (-${n} silver). ${at}`; }
       case "Ares": d.currencies.Kleos = Math.max(0, d.currencies.Kleos - 1); this.addFatigue(10); return `Men in the village were laughing at your name last night, and someone cut your door-post with a blade (-1 Kleos). ${at}`;
       case "Zeus": { d.weather = "rain"; const live = Object.values(d.crops).filter((c) => !c.withered && c.growth > 0); for (const c of live.slice(0, 2)) c.growth = Math.max(0, c.growth - 2); return `Hail in the night: ${live.length ? "your crops are beaten down" : "the yard is strewn with broken branches"}, and the rain has not stopped. ${at}`; }
-      case "Hades": d.vitality = Math.max(1, d.vitality - 2); return `You dreamed you were laid out on a bier, and wake cold to the bone (-2 Vitality). ${at}`;
+      case "Hades": d.vitality = Math.max(1, d.vitality - 1); return `You dreamed you were laid out on a bier, and wake cold to the bone (-1 Vitality). ${at}`;
       case "Hecate": this.addFatigue(15); return `Dogs howled at your door all night where no dogs were, and something scratched at the threshold (−15 Energy). ${at}`;
     }
     return "";
@@ -1489,7 +1493,7 @@ export class GameState {
     this.data.fatigue -= recovered;
     /* Venom still in you runs its course while you sleep: what's left of it bites, but never to the death. */
     const ven = this.data.envenom; let venNote = "";
-    if (ven?.left) { const hurt = Math.min(ven.left * 3, Math.max(0, this.data.vitality - 1)); this.data.vitality -= hurt; this.data.envenom = undefined; venNote = `The ${ven.name} burned through you in the night${hurt ? ` (−${hurt} Vitality)` : ""}; by morning it has run its course.`; }
+    if (ven?.left) { const hurt = Math.min(ven.left, Math.max(0, this.data.vitality - 1)); this.data.vitality -= hurt; this.data.envenom = undefined; venNote = `The ${ven.name} burned through you in the night${hurt ? ` (−${hurt} Vitality)` : ""}; by morning it has run its course.`; }
     const v0 = this.data.vitality;
     if (this.data.scene === "House" && !collapsed && !rough && this.grace("Hera") >= 7) this.heal(this.vitalityMax); // Hera's own bed
     /* A night's sleep closes your wounds only a little (1 Vitality; twice that in Apollo's light, or in a bed Hera keeps): healing is the work of remedies, the healer's kit, and dishes that mend. */

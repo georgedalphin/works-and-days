@@ -26,12 +26,29 @@ async def main():
         # Armor turns a weak blow on a lion; a strong one goes through.
         r = await pg.evaluate(f"""(()=>{{ const s={Wd}; const a=s.makeCreatureAt('lion', s.player.x+18, s.player.y); a.hp=QUARRY.lion.hp; window.KRATOS_SURE='weak';
           const out=[]; G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='sword'); if (G.data.selected<0) {{ G.addItem('sword',1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='sword'); }}
-          s.facing=2; s.hitOne(a,'sword',false,{{knock:0}}); out.push(a.hp); window.KRATOS_SURE=undefined; a.hp=QUARRY.lion.hp; a.reeling=true; a.fightPhase='reel'; s.hitOne(a,'sword',false,{{knock:0}}); out.push(a.hp); a.sprite.destroy(); s.animals.splice(s.animals.indexOf(a),1); return out; }})()""")
-        print(" lion: after a weak sword blow", r[0], "| after a strong one", r[1], "|", await log(pg, 2))
-        if not (r[0] == 52 or r[0] >= 50) or not (r[1] < 52): bad.append("armor vs weak/strong blows")
+          s.facing=2; let turned=0; for (let i=0;i<8;i++) {{ a.hp=QUARRY.lion.hp; a.fightPhase='close'; a.fightT=0; a.state='idle'; a.sleepT=0; s.hitOne(a,'sword',false,{{knock:0}}); if (a.hp===QUARRY.lion.hp) turned++; }} out.push(turned); window.KRATOS_SURE=undefined; a.hp=QUARRY.lion.hp; a.reeling=true; a.fightPhase='reel'; s.hitOne(a,'sword',false,{{knock:0}}); out.push(a.hp); a.sprite.destroy(); s.animals.splice(s.animals.indexOf(a),1); return out; }})()""")
+        print(" lion: weak sword blows turned (of 8):", r[0], "| after a strong one", r[1], "|", await log(pg, 2))
+        if not (r[0] >= 1) or not (r[1] < 52): bad.append("armor vs weak/strong blows")
         # A lion's blow: halved.
         bl = await pg.evaluate("[creatureBlow('lion'), creatureBlow('wolf'), creatureBlow('cyclops')]") if await pg.evaluate("typeof creatureBlow==='function'") else None
         print(" blows lion/wolf/cyclops:", bl)
+        # Meals: a Health bump (greatest Vitality up a while); one meal an hour.
+        f = await pg.evaluate("""(()=>{ G.data.ateAt=-99; G.data.fed=undefined; G.data.vitality=G.vitalityMax; const m0=G.vitalityMax; G.addItem('dish_sagemeat',2,1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='dish_sagemeat');
+          const u=game.scene.getScene('Wild'); u.useItem ? 0 : 0; return m0; })()""")
+        await pg.evaluate(f"{Wd}.player.setPosition({Wd}.player.x, {Wd}.player.y); 0")
+        await pg.evaluate("(()=>{ const s=G.data.slots[G.data.selected]; window.__eat ? __eat() : 0; })()")
+        r1 = await pg.evaluate(f"(()=>{{ const s={Wd}; s.useNow(); return [G.vitalityMax, G.data.vitality, G.count('dish_sagemeat')]; }})()"); l1 = await log(pg, 1)
+        r2 = await pg.evaluate(f"(()=>{{ const s={Wd}; s.useNow(); return [G.vitalityMax, G.count('dish_sagemeat')]; }})()"); l2 = await log(pg, 1)
+        print(" meal: max", f, "->", r1, "|", l1); print(" again at once:", r2, "|", l2)
+        fh = await pg.evaluate('G.fedHealth')
+        if not (fh == 2 and r1[0] >= f + 2 and r1[2] == 1 and r2[1] == 1): bad.append("meal health bump / one an hour")
+        exp = await pg.evaluate("(()=>{ G.data.fed.until = G.absHour - 0.01; return G.vitalityMax; })()"); await pg.wait_for_timeout(300)
+        print(" bump over: max", exp, "vitality", await pg.evaluate("G.data.vitality"))
+        if await pg.evaluate("G.fedHealth") != 0 or exp != r1[0] - 2: bad.append("bump didn't end")
+        # Special damage on the new scale: the Chimaera's fire (15 -> 3).
+        v0 = await pg.evaluate("G.data.vitality=G.vitalityMax"); await pg.evaluate(f"{Wd}.harm(15, 'test fire', 'fire', true); 0"); v1 = await pg.evaluate("G.data.vitality"); print(" chimaera fire:", v0, "->", v1)
+        if v0 - v1 != 3: bad.append("body harm not rescaled")
+        await pg.evaluate("G.data.vitality=G.vitalityMax; 0")
         # Struck down on land: wake here, hours later, Vitality = Kardia, threats gone.
         await pg.evaluate(f"""(()=>{{ const s={Wd}; s.makeCreatureAt('wolf', s.player.x+40, s.player.y).state='charge'; window.KO_HOURS=6; window._t0=[G.dayNumber, G.data.clock, G.data.lifeThread, G.data.wx, G.data.wy, Math.round(s.player.x), Math.round(s.player.y)]; s.struckDown('a test blow'); }})()""")
         await pg.screenshot(path=SHOT + "corevit_ko.png")

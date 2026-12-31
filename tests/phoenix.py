@@ -64,7 +64,7 @@ async def main():
         if not (h1 <= 33): bad.append("sword blow too weak")
         v0 = await pg.evaluate("G.data.vitality"); await pg.evaluate(f"{Wd}.tera.phoenix.pyreT=0; 0"); await pg.wait_for_timeout(300)
         h2 = await hp(); v1 = await pg.evaluate("G.data.vitality"); gap = await pg.evaluate(f"{Wd}.tera.phoenix.pyreT"); print(" pyre:", h1, "->", h2, "| you", v0, "->", v1, "| next in", round(gap, 1), "s |", await log(pg, 1))
-        if not (h2 == min(36, h1 + 5) and v0 - v1 >= 5 and 16 < gap < 24): bad.append("pyre wrong")
+        if not (h2 == min(36, h1 + 5) and v0 - v1 >= 3 and 16 < gap < 24): bad.append("pyre wrong")
         a0 = await pg.evaluate("G.favor('Apollo')"); f0 = await pg.evaluate("G.count('PhoenixFeather')")
         for i in range(80):
             await pg.evaluate(f"G.data.vitality=G.vitalityMax; G.data.lifeThread=G.data.threadMax; G.addFatigue(-100); for (const k in G.essence) G.essence[k]=G.essenceMax[k]; 0"); await to(pg, -18)

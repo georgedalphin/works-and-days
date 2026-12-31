@@ -256,3 +256,17 @@ export function cookResult(pot: string[]): { id: string; tier: number; score: nu
 
 /** The god whose dish this is, for offerings. */
 export const DISH_GOD: Record<string, string> = Object.fromEntries(NAMED.map((n) => [recipeOut(n), n.god]));
+
+/**
+ * (Dec 31, George) A good meal is a brief bump to your Health, and so to your greatest Vitality: hearty food (meat, fish,
+ * milk and cheese, pulses) +2, anything else cooked +1; +1 more for the best. It lasts a few hours (4, 6, 8 by quality),
+ * and doesn't stack: the bigger bump wins.
+ */
+const HEARTY = new Set(["Meat", "Milk", "Cheese", "Chickpeas", "Octopus"]);
+export function dishHealth(id: string, q: number): { n: number; hours: number } {
+  const r = recipeByOut(id), flat = r ? r.needs.flat() : [];
+  const fishy = flat.some((x) => typeof x === "string" && /fish|Mullet|Tuna|Bonito|Grouper|Octopus|Sardine|Anchov|Bream|Mackerel/i.test(x));
+  const hearty = !!r && (fishy || flat.some((x) => HEARTY.has(x as string)));
+  const n = (id === PLAIN_FARE ? 1 : hearty ? 2 : 1) + (q >= 3 ? 1 : 0);
+  return { n, hours: q >= 3 ? 8 : q >= 2 ? 6 : 4 };
+}

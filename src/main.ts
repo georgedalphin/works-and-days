@@ -53,7 +53,7 @@ import { newFamily, underRoof, curfewAfterDark, choreProgress, choreDef, choreAs
 import { fishHere, fishDef, type FishDef } from "./fishing";
 import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festivals";
 import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_SONGS, type Melody } from "./music";
-import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
+import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, dishHealth, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
 import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, CROW_OMEN, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
@@ -1670,12 +1670,12 @@ let shieldTold = false;
 const BLOW: Record<string, number> = { bear: 5, lion: 5, bull: 5, gorgon: 5, sphinx: 5, centaur: 4, cyclops: 6, minotaur: 5, brigand: 2, skeleton: 2, empousa: 3, myrmex: 3, siren: 2, hydrahead: 3, melankyos: 2 };
 /**
  * (Dec 31, George) A creature's Armor (the Terata's figures): it turns only weak blows (a glancing blow, or one with little
- * strength behind it), taking its rating off them. A clean or strong blow goes through.
+ * strength behind it), taking its rating off them. A clean or strong blow goes through. Ordinary beasts are 1 or 2.
  */
-const FOE_ARMOR: Record<string, number> = { boar: 2, wolf: 1, centaur: 1, cyclops: 3, minotaur: 2, bear: 2, bull: 3, python: 3, talos: 6, cerberus: 4, gorgon: 3, siren: 1,
-  sphinx: 2, lion: 3, drakon: 4, ladon: 4, basilisk: 3, osteoborax: 3, harpy: 1, phoenix: 1, gryphon: 4, lamia: 2, panoplite: 5, mormolyke: 1, melankyos: 2, skeleton: 2,
+const FOE_ARMOR: Record<string, number> = { boar: 2, wolf: 1, centaur: 1, cyclops: 3, minotaur: 2, bear: 2, bull: 2, python: 3, talos: 6, cerberus: 4, gorgon: 3, siren: 1,
+  sphinx: 2, lion: 2, drakon: 4, ladon: 4, basilisk: 3, osteoborax: 3, harpy: 1, phoenix: 1, gryphon: 4, lamia: 2, panoplite: 5, mormolyke: 1, melankyos: 2, skeleton: 2,
   empousa: 1, pegasus: 2, chimaera: 4, ketos: 4, orthros: 2, myrmex: 3, stymphalian: 3, madhound: 1, lykaon: 1, porphyrion: 4, spartos: 4, erinys: 2, eagle: 2,
-  scorpion: 5, tortoise: 5, horse: 1, dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
+  scorpion: 2, tortoise: 2, horse: 1, /* (George: ordinary beasts 1 or 2) */ dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
 const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Species]?.damage ?? 3);
 /** How many blows during its wind-up break a creature off (a strong or heavy blow counts two). */
 /** The giants of the lesser kinds: which little creature each is a giant of, how rarely one of those is a giant, and how far out. */
@@ -1870,18 +1870,25 @@ const lowerName = (id: string) => /^(Hecate|Prometheus|Kykeon|Kakavia|Melikraton
 const effectText = (e: { ar?: string; god?: string; n: number; hours: number }) => e.god ? `${poss(e.god)} favor counts as ${e.n} higher for ${e.hours} hours` : e.n ? `${e.ar} +${e.n} for ${e.hours} hours` : "it fills you, nothing more";
 /** Eat the dish in your hand. */
 /** The dishes that mend (Vitality, +1 a quality step): broths, herbs, honey and milk, the healer's own fare. Most food only strengthens. */
-const MEND_DISH: Record<string, number> = { dish_dittany: 5, dish_tisane: 3, dish_rosehips: 2, dish_melikraton: 2, dish_kakavia: 2, dish_sagemeat: 2, dish_kykeon: 2, dish_blackbroth: 2, dish_heroroast: 2, dish_chickfennel: 2, dish_breadmilk: 1, dish_oinomeli: 1, dish_venison: 1 };
+/* (Dec 31: the core rules' scale) */ const MEND_DISH: Record<string, number> = { dish_dittany: 3, dish_tisane: 2, dish_rosehips: 1, dish_melikraton: 1, dish_kakavia: 1, dish_sagemeat: 1, dish_kykeon: 1, dish_blackbroth: 1, dish_heroroast: 1, dish_chickfennel: 1, dish_breadmilk: 1, dish_oinomeli: 1, dish_venison: 1 };
 function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
+  // (Dec 31, George) one meal an hour
+  const since = G.absHour - (G.data.ateAt ?? -99);
+  if (since < 1 && !DEAD_FOOD.has(id)) { const m = Math.max(1, Math.ceil((1 - since) * 60)); G.say(`You're still full from your last meal. (One meal an hour: about ${m} more minute${m > 1 ? "s" : ""}.)`); return; }
   s.qty--; if (s.qty <= 0) G.data.slots[i] = null; G.data.ateAt = G.absHour;
   if (DEAD_FOOD.has(id)) { const k = (G.data.kata ??= { stage: 4 }); k.bound = id; G.note("deadfood"); G.deeply(1, "the food of the dead"); G.addFatigue(-100); G.say("Sweeter than anything you have ever eaten. And as you swallow you feel the ground of this place take hold of your feet, the way a field holds a stone. You have eaten the food of the dead: Charon will not carry you back. (Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.)"); return; }
   /* Food is for strength (two good meals see you through a day's work); a few dishes also mend, a little (MEND_DISH). */
   const plain = ["Bread", "Cheese", "Maza", "meal_plain", "dish_rations", "dish_roadbread"].includes(id), energy = plain ? 15 + 5 * q : 22 + 8 * q;
-  const v0 = G.data.vitality; if (MEND_DISH[id]) G.heal(MEND_DISH[id] + (q - 1));
-  if (e.n) G.eatMeal(id, e); G.addFatigue(-energy); SOUND.sfx("pickup");
+  const v0 = G.data.vitality;
+  if (e.n) G.eatMeal(id, e);
+  // A good meal bumps your Health a while: your greatest Vitality rises, and you feel the strength of it at once.
+  const fh = dishHealth(id, q), had = G.fedHealth; let fedWords = "";
+  if (fh.n >= had) { G.data.fed = { n: fh.n, until: G.absHour + fh.hours }; if (fh.n > had) G.heal(fh.n - had); fedWords = `Health +${fh.n} for ${fh.hours} hours (Vitality up to ${G.vitalityMax}); `; }
+  if (MEND_DISH[id]) G.heal(MEND_DISH[id] + (q - 1)); G.addFatigue(-energy); SOUND.sfx("pickup");
   if (th("nourish")) for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = Math.min(G.essenceMax[k], G.essence[k] + 2); // Nourishing Presence
-  G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${energy}.)`);
+  G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${fedWords}${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${energy}.)`);
 }
 
 function give(id: string, qty: number, q?: number, sound: "pickup" | "grab" = "pickup"): string {
@@ -3670,7 +3677,7 @@ abstract class PlayScene extends Phaser.Scene {
     this.cameras.main.shake(160, 0.006);
     this.player.setTint(0xff7070); this.time.delayedCall(220, () => this.player.clearTint());
     if (body) { // wounds to the body: lightning, falling rock, drowning, stings
-      let v = Math.max(1, Math.round(dmg / 3 / (cause === "lightning" && G.crownHas("oak") ? 2 : 1))); // Zeus' oak: lightning hurts the crowned half as much
+      let v = Math.max(1, Math.round(dmg / 6 / (cause === "lightning" && G.crownHas("oak") ? 2 : 1))); /* (Dec 31: the core rules' scale) */ // Zeus' oak: lightning hurts the crowned half as much
       if (UNCANNY_CAUSES.includes(cause)) v = Math.max(0, armorWard("uncanny", v)); // divine protection
       G.heal(-v);
       G.say(`${what} (−${v} Vitality)${this.lowWarn()}`);
@@ -4268,7 +4275,7 @@ abstract class PlayScene extends Phaser.Scene {
   /** A rite has gone badly wrong. */
   artFailed(id: string) {
     switch (id) {
-      case "flight": G.heal(-4); break;
+      case "flight": G.heal(-2); break;
       case "invisibility": for (const a of this.animals) if (a.state !== "dead" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 220 && !a.appeased) this.aggressionRoll(a, 4); break;
       case "shapeshift": G.addFatigue(40); G.data.currencies.Hubris += 1; G.data.clock = Math.min(G.data.clock + 3, 23.5); break;
       case "prophecy": G.addFatigue(30); break;
@@ -7445,7 +7452,7 @@ abstract class PlayScene extends Phaser.Scene {
         this.hurtBoat(6, `They come at you over the rail, and you meet them there. Two go back into the sea; the rest lose heart and cut loose. You take what they left on your deck: ${loot} silver. (Kratos d12 ${roll}, needed 1–${need}; Kleos +1)`);
         away("The pirate ship pulls off, her oars all anyhow.");
       } else {
-        const lost = Math.round(G.data.silver * 0.4); G.data.silver -= lost; const hit = landBlow(5); G.heal(-hit.dmg);
+        const lost = Math.round(G.data.silver * 0.4); G.data.silver -= lost; const hit = landBlow(3); G.heal(-hit.dmg);
         this.hurtBoat(18, `They swarm over the rail. You fight, and are knocked down${hit.where} (−${hit.dmg} Vitality), and they strip the boat of what they want: ${lost} silver. (Kratos d12 ${roll}, needed 1–${need})`);
         away("Laughing, they push off and are away under their dark sail.");
         if (G.data.vitality <= 0) this.struckDown({ kind: "brigand" } as unknown as Animal);
@@ -7487,7 +7494,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (S.phase === "draw" && d < 22 && S.hitT <= 0) {
       S.hitT = 3;
       if (this.boat) this.hurtBoat(28, "Charybdis has you. The boat spins down the wall of water into the dark, and is flung out again, half full.");
-      else { G.heal(-3); G.addFatigue(8); G.say("Charybdis takes you down, round and round in the dark, and throws you out again. (−3 Vitality, Energy −8)"); }
+      else { G.heal(-2); G.addFatigue(8); G.say("Charybdis takes you down, round and round in the dark, and throws you out again. (−2 Vitality, Energy −8)"); }
       const a = Math.random() * Math.PI * 2; p.setPosition(S.cx + Math.cos(a) * 70, S.cy + Math.sin(a) * 50);
     }
     // Scylla: one long neck out of the cave, and a head that comes down on whatever passes in reach.
@@ -7501,7 +7508,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (S.st_t >= 0.3) {
         S.st = "back"; S.st_t = 0; S.cool = 3.2;
         if (Math.hypot(p.x - S.hx, p.y - S.hy) < 22 && this.invuln <= 0) {
-          const hit = landBlow(this.boat ? 4 : 6); G.heal(-hit.dmg); this.invuln = 1; this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
+          const hit = landBlow(this.boat ? 2 : 3); G.heal(-hit.dmg); this.invuln = 1; this.player.setTint(0xff7070); this.time.delayedCall(200, () => this.player.clearTint());
           if (this.boat) this.hurtBoat(8, `Scylla's head comes down on you, all teeth: it strikes you${hit.where} (−${hit.dmg} Vitality) and tears a plank out of the boat as it goes back up.`);
           else G.say(`Scylla's head comes down on you in the water: it strikes you${hit.where}. (−${hit.dmg} Vitality)`);
           if (G.data.vitality <= 0) this.struckDown({ kind: "scylla" } as unknown as Animal);
@@ -10415,7 +10422,7 @@ abstract class PlayScene extends Phaser.Scene {
       const rolls = c.bouts ? [d12(), d12(), d12()] : [d12()], wins = rolls.filter((x) => x <= need).length, ok = c.bouts ? wins >= 2 : wins === 1;
       if (c.ex) G.practice(c.ex, 3);
       const words = c.bouts ? `${c.arete} d12 ${rolls.join(", ")}, needed ${need} or under for each: ${wins} of 3` : `${c.arete} d12 ${rolls[0]}, needed ${need} or under`;
-      if (!ok) { r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; if (c.hurt) G.data.vitality = Math.max(1, G.data.vitality - c.hurt); if (c.lose) take(); show(`${f(c.fail)} (${words}. Each try makes the next a little easier.)`); return; }
+      if (!ok) { r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; if (c.hurt) G.data.vitality = Math.max(1, G.data.vitality - Math.ceil(c.hurt / 2)); if (c.lose) take(); show(`${f(c.fail)} (${words}. Each try makes the next a little easier.)`); return; }
       note = ` (${words}.)`;
     }
     take(); if (st.give) G.addOrDrop(st.give, 1);
@@ -10499,7 +10506,7 @@ abstract class PlayScene extends Phaser.Scene {
             if (!a.sprite.active || a.state === "dead") return;
             const need = (G.data.aretai.Metis ?? 3) + 2 + (SNEAK.on ? 2 : 0) + (["recoil", "stagger", "reel"].includes(String(a.state)) || a.fightPhase === "back" ? 3 : 0), r = d12();
             if (r <= need) { G.say(`You get your fingers on the nail at its heel and wrench it out. Ichor runs from the hole like molten lead, golden and smoking, and the bronze man sways... (Metis: d12 ${r}, needed 1–${need})`); this.slay(a); }
-            else { G.data.vitality = Math.max(1, G.data.vitality - 3); G.say(`Your hand closes on the nail, but it kicks, and a bronze heel sends you sprawling. (Vitality −3; Metis: d12 ${r}, needed 1–${need}) Come at it from behind, or while it's off balance.`); }
+            else { G.data.vitality = Math.max(1, G.data.vitality - 2); G.say(`Your hand closes on the nail, but it kicks, and a bronze heel sends you sprawling. (Vitality −2; Metis: d12 ${r}, needed 1–${need}) Come at it from behind, or while it's off balance.`); }
           } });
         }
       }
@@ -10784,7 +10791,7 @@ abstract class PlayScene extends Phaser.Scene {
       const words = c.bouts ? `${c.arete} d12 ${rolls.join(", ")}, needed ${need} or under for each: ${wins} of 3` : `${c.arete} d12 ${rolls[0]}, needed ${need} or under`;
       if (!ok) {
         r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1;
-        if (c.hurt) G.data.vitality = Math.max(1, G.data.vitality - c.hurt);
+        if (c.hurt) G.data.vitality = Math.max(1, G.data.vitality - Math.ceil(c.hurt / 2));
         if (c.lose) take();
         show(`${f(c.fail)} (${words}. Each try makes the next a little easier.)`); return;
       }
@@ -11055,7 +11062,7 @@ abstract class PlayScene extends Phaser.Scene {
     TALKING.name = name;
     const opts: { label: string; fn: () => void }[] = [];
     const lost = (how: string) => {
-      r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; G.data.vitality = Math.max(1, G.data.vitality - 4);
+      r.tries = (r.tries ?? 0) + 1; r.gate = G.dayNumber + 1; G.data.vitality = Math.max(1, G.data.vitality - 2);
       u.showTalk(name, sub, `${how}\n\nThe guards drag you out and throw you down the steps. Your friends in the town will hide you tonight. Tomorrow, try again. (Vitality −4)`, [{ label: "Go", fn: () => u.closeTalk() }]);
     };
     const won = (how: string) => {
@@ -11075,7 +11082,7 @@ abstract class PlayScene extends Phaser.Scene {
       } });
       opts.push({ label: "Challenge him to single combat (Thymos)", fn: () => {
         const need = Math.max(1, Math.min(12, (G.data.aretai.Thymos ?? 3) + 2 + (r.tries ?? 0) + (G.count("AresSpearhead") ? 1 : 0) - wk()));
-        const rolls = [d12(), d12(), d12()], wins = rolls.filter((x) => x <= need).length; G.data.vitality = Math.max(1, G.data.vitality - 2 * (3 - wins));
+        const rolls = [d12(), d12(), d12()], wins = rolls.filter((x) => x <= need).length; G.data.vitality = Math.max(1, G.data.vitality - (3 - wins));
         if (wins < 2) { lost(`In the courtyard, with the whole town on the walls: three bouts, shield to shield. He's strong, and he fights dirty, and he puts you down twice. (Thymos d12 ${rolls.join(", ")}, needed ${need} or under for each; you won ${wins} of 3.)`); return; }
         won(`In the courtyard, with the whole town on the walls: three bouts, shield to shield. He's strong, but you are stronger, and when he goes down the second time he doesn't get up, only lies there with your spear at his throat, and begs, and is let go, to run east to the sea. (Thymos d12 ${rolls.join(", ")}: you won ${wins} of 3.)`);
       } });
@@ -19050,7 +19057,7 @@ class WildScene extends PlayScene {
         this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { return h.gone || !img.visible ? "" : "Bury the bones (Oikos)"; }, act: () => sc.teraBury(h) });
       }
       a.state = "stalk";
-      a.strikes = (c) => { const v0 = G.data.vitality; this.struck(c); if (T.fed > 0 && G.data.vitality < v0 && G.data.vitality > 0) this.teraHurt(Math.min(4, T.fed), "Its jaws crack down like a bone-breaker's: it has fed well tonight.", "the bone-eater"); };
+      a.strikes = (c) => { const v0 = G.data.vitality; this.struck(c); if (T.fed > 0 && G.data.vitality < v0 && G.data.vitality > 0) this.teraHurt(Math.min(2, Math.ceil(T.fed / 2)), "Its jaws crack down like a bone-breaker's: it has fed well tonight.", "the bone-eater"); };
     }
     if (kind === "harpy") for (const b of this.animals) if (b.kind === "harpy") { b.strikes = (c) => { this.struck(c); this.harpySnatch(c); }; }
     if (kind === "gryphon") {
@@ -19163,7 +19170,7 @@ class WildScene extends PlayScene {
         if (looking) T.witherT += dt * (mirror ? 0.25 : 1); else T.witherT = Math.max(0, T.witherT - dt * 0.6);
         T.witherWarn -= dt;
         if (looking && T.witherT > 0.35 && T.witherWarn <= 0) { T.witherWarn = 6; G.say(G.lore("basilisk") >= 1 ? "Its eyes are on you, and you feel yourself drying like a leaf. Look away from it!" : "Where its eyes touch you, you go cold and dry, like a leaf in winter. Look away!"); loreTo("basilisk", 1); }
-        if (T.witherT >= 1.8) { T.witherT = 0.6; this.teraHurt(4, "Its gaze goes through you, and something in you withers.", "the basilisk's gaze"); }
+        if (T.witherT >= 1.8) { T.witherT = 0.6; this.teraHurt(2, "Its gaze goes through you, and something in you withers.", "the basilisk's gaze"); }
       }
       if (a.kind === "osteoborax") this.osteoTick(a, dt, d);
       if (a.kind === "lamia") this.lamiaTick(a, dt, d);
@@ -19271,7 +19278,7 @@ class WildScene extends PlayScene {
     if (a.state === "dead" || !a.sprite.active) { this.tera.hold = undefined; return; }
     this.player.setVelocity(0, 0); a.sprite.setPosition(this.player.x + 6, this.player.y + 2).setVelocity(0, 0);
     if (a.hp >= 0 && a.hp < QUARRY.lamia.hp * UNIT * 0.7) { this.tera.hold = undefined; this.lamiaUnmask(a, "Your blows tell: the coils loosen and she lets you go, hissing."); return; }
-    if ((h.t -= dt) <= 0) { h.t = 2; this.teraHurt(2, "Her coils tighten around you.", "the lamia's coils"); }
+    if ((h.t -= dt) <= 0) { h.t = 2; this.teraHurt(1, "Her coils tighten around you.", "the lamia's coils"); }
   }
   // ---- the water's Terata: the drowner in the deep pool, the sea-gods' horses, the kraken (Dec 30, George)
   /** A deep pool on a marsh (seldom, a sea's edge) may have a drowner in it: fixed for the ground, until laid. */
@@ -19332,7 +19339,7 @@ class WildScene extends PlayScene {
       a.hp = Math.min(QUARRY.phoenix.hp, a.hp + PHOENIX_PYRE_HEAL); this.showHp(a);
       img.setTexture("phoenixPyre", 0); this.time.delayedCall(700, () => img.active && a.state !== "dead" && img.setTexture("phoenix", 0));
       this.cameras.main.flash(300, 255, 140, 40); SOUND.sfx("sign");
-      if (d < 48) this.teraHurt(PHOENIX_PYRE_HEAL, "It bursts into flame where it stands, and the fire washes over you, smelling of cinnamon. Its wounds close in the burning.", "the Phoenix's pyre");
+      if (d < 48) this.teraHurt(PHOENIX_PYRE_BURN, "It bursts into flame where it stands, and the fire washes over you, smelling of cinnamon. Its wounds close in the burning.", "the Phoenix's pyre");
       else G.say("The Phoenix bursts into flame where it stands, and its wounds close in the burning.");
     }
   }
@@ -19420,7 +19427,7 @@ class WildScene extends PlayScene {
       const dx = b.img.x - p.x, dy = b.img.y - p.y; p.setVelocity(dx * 1.2, dy * 1.2);
       G.essence.Air = 0; b.arms.setVisible(true).setPosition(p.x, p.y + 6).setDepth(p.y + 9).setFrame(Math.floor(this.time.now / 300) % 2);
       if (!this.swimming) { b.hold = 0; b.arms.setVisible(false); return; }
-      if ((b.hurtT -= dt) <= 0) { b.hurtT = 1.3; this.teraHurt(2, "Cold hands drag you down, and water fills your mouth.", "the drowner"); }
+      if ((b.hurtT -= dt) <= 0) { b.hurtT = 1.3; this.teraHurt(1, "Cold hands drag you down, and water fills your mouth.", "the drowner"); }
       return;
     }
     // It drifts about its pool, now darker, now hardly there.
@@ -21838,7 +21845,7 @@ class WildScene extends PlayScene {
         opts.push({ label: "Pull the ivy off her tree (Oikos)", fn: () => {
           const o = G.data.aretai.Oikos ?? 3, roll = d12(), need = o + 2; G.addFatigue(12);
           if (roll <= need) { const [it, n] = NYMPH_GIFTS[Math.floor(Math.random() * NYMPH_GIFTS.length)]; const v = G.addFavor("Artemis", 1, 6); loreTo("dryad", 2); end(`You work the ivy loose, root and runner, until the old oak stands clear. ${fm.name} lays her cheek against the bark and breathes. "Live long, mortal. Longer than you'd think." (${give(it, n)}; ${favorNow("Artemis", v)}; d12 ${roll}, needed 1–${need}; −12 Energy)`); }
-          else { G.heal(-2); end(`The ivy holds like iron, and tears your hands. She sighs, and the oak swallows her again. (d12 ${roll}, needed 1–${need}; −2 Vitality, −12 Energy)`); }
+          else { G.heal(-1); end(`The ivy holds like iron, and tears your hands. She sighs, and the oak swallows her again. (d12 ${roll}, needed 1–${need}; −1 Vitality, −12 Energy)`); }
         } });
         break;
       case "oread":
@@ -22029,7 +22036,7 @@ class WildScene extends PlayScene {
 
   /** Seduced: she feeds, and you wake alone among the flowers. */
   drained(a: Animal) {
-    G.addFatigue(20); G.heal(-8);
+    G.addFatigue(20); G.heal(-4);
     this.tweens.add({ targets: a.sprite, alpha: 0, duration: 800, onComplete: () => { a.state = "dead"; a.sprite.destroy(); this.animals.splice(this.animals.indexOf(a), 1); } });
     this.cameras.main.flash(500, 120, 20, 30);
     G.say(`You wake alone among the trampled flowers, cold and weak, with two small wounds at your throat. (−8 Vitality, −20 Energy)${G.lore("empousa") < 1 ? "" : " An empousa."}`);
@@ -22594,7 +22601,7 @@ class WildScene extends PlayScene {
   wrathYield() {
     const owe = Math.max(2, Math.round(this.wrathWorth * 2)), paid = Math.min(G.data.silver, owe), short = owe - paid; G.data.silver -= paid;
     let words = paid ? `You throw down your purse: ${paid} silver${short ? ", all you have" : ""}.` : "You have nothing to give them.";
-    if (short > 0) { const lash = Math.min(5, 2 + Math.ceil(short / 10)); G.data.vitality = Math.max(1, G.data.vitality - lash); words += ` For the rest they beat you with their sticks until they're tired of it. (Vitality −${lash})`; }
+    if (short > 0) { const lash = Math.min(3, 1 + Math.ceil(short / 20)); G.data.vitality = Math.max(1, G.data.vitality - lash); words += ` For the rest they beat you with their sticks until they're tired of it. (Vitality −${lash})`; }
     for (const a of this.wrathFoes) if (a.state !== "dead" && a.sprite.active) { a.appeased = true; a.routed = true; a.state = "walk"; a.sprite.setVelocity(0, 0); this.tweens.add({ targets: a.sprite, alpha: 0, delay: 1500, duration: 1200, onComplete: () => a.sprite.setVisible(false) }); }
     this.wrathWorth = 0;
     G.say(`${words} "Now get off our land, thief. Show your face here again and we'll set the dogs on you."`);
@@ -22662,7 +22669,7 @@ class WildScene extends PlayScene {
       g.done.robbed = G.dayNumber;
       const r = d12(), words = `(${stat}: d12 ${r}, needed 1–${need})`;
       if (r > need) {
-        if (d.id === "soldiers" || (d.id === "hunter" && Math.random() < 0.5)) { G.data.vitality = Math.max(1, G.data.vitality - 3); this.wayFear(g, this.player, "brigands", "you"); raiseSus(G, place, 3); back(`${w.folk.name} laughs in your face, and they knock you down and leave you in the road. (Vitality −3) ${words}`); return; }
+        if (d.id === "soldiers" || (d.id === "hunter" && Math.random() < 0.5)) { G.data.vitality = Math.max(1, G.data.vitality - 2); this.wayFear(g, this.player, "brigands", "you"); raiseSus(G, place, 3); back(`${w.folk.name} laughs in your face, and they knock you down and leave you in the road. (Vitality −3) ${words}`); return; }
         this.wayFear(g, this.player, "brigands", "you"); raiseSus(G, place, 3);
         back(`"Robber! Run!" They scatter off the road, and they'll tell everyone they meet. ${words}`); return;
       }
@@ -24411,7 +24418,7 @@ class WildScene extends PlayScene {
 
 
 /** The Phoenix's flaming-up: every PHOENIX_PYRE_GAP seconds (±15%) once struck, healing it and burning you (within 48 px) this much. */
-const PHOENIX_PYRE_GAP = 20, PHOENIX_PYRE_HEAL = 5;
+const PHOENIX_PYRE_GAP = 20, PHOENIX_PYRE_HEAL = 5, PHOENIX_PYRE_BURN = 3;
 /** How far out the great sanctuaries lie (in screens from the homestead, the larger of east-west and north-south). */
 const DELPHI_FAR = 16, KNOSSOS_FAR = 22;
 // ------------------------------------------------------------------ the Labyrinth
@@ -25255,7 +25262,7 @@ class CaveScene extends PlayScene {
       u.contest({ kind: "wrestle", title: "Cerberus", sub: "at the gate of the dead", foes: [{ name: "Cerberus", lv: pelt ? 9 : 11 }], crowd: 0, stakes: `Three heads, and the weight of a bull. Throw him and he is yours to pass, now and after.${pelt ? " The lion's pelt on your back: his teeth will not go through it." : ""}` }, (r) => {
         if (!r) { this.cerbTalk("You think better of it."); return; }
         if (r.win) { k.cerberus = "wrestled"; this.cerbLook(); G.note("cerberus"); G.deeply(1, "Cerberus, beaten, whining under your arms"); G.earn("Kleos", 3, "you wrestled Cerberus"); G.addFavor("Hades", 1); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nYou have him down, your arms round all three necks, and you hold him till the snakes of his mane go slack and he whines. When you let him up he lies down by the gate and watches you, and does not stop you. He'll know you, after this.`, [{ label: "Go on", fn: () => u.closeTalk() }]); }
-        else { G.data.vitality = Math.max(1, G.data.vitality - (pelt ? 3 : 6)); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nHe throws you off like a dog shakes off water, and a head gets its teeth in you before you roll clear. (−${pelt ? 3 : 6} Vitality)`, [{ label: "Back away", fn: () => u.closeTalk() }]); }
+        else { G.data.vitality = Math.max(1, G.data.vitality - (pelt ? 2 : 3)); u.showTalk("Cerberus", "the hound of Hades", `${r.words}\n\nHe throws you off like a dog shakes off water, and a head gets its teeth in you before you roll clear. (−${pelt ? 3 : 6} Vitality)`, [{ label: "Back away", fn: () => u.closeTalk() }]); }
       });
     } });
     opts.push({ label: "Fight him", fn: () => { u.closeTalk(); a.held = 0; a.appeased = false; a.rolled = true; a.charge(999); G.say("You raise your hand against the hound of Hades. All three heads come down, and he comes."); } });
@@ -25978,7 +25985,7 @@ class UnderworldScene extends PlayScene {
   pours(fn: (what: string) => void): { label: string; fn: () => void }[] {
     const out: { label: string; fn: () => void }[] = [];
     for (const [id, w] of [["Honey", "honey"], ["Milk", "milk"], ["Wine", "wine"]]) if (G.count(id)) out.push({ label: `Pour out ${w} for it (you have ${G.count(id)})`, fn: () => { G.removeItem(id, 1); fn(w); } });
-    if (G.data.vitality > 4) out.push({ label: "Cut your palm and let it drink your blood (−3 Vitality)", fn: () => { G.data.vitality -= 3; fn("blood"); } });
+    if (G.data.vitality > 2) out.push({ label: "Cut your palm and let it drink your blood (−2 Vitality)", fn: () => { G.data.vitality -= 2; fn("blood"); } });
     return out;
   }
   drink(sh: UwShade, what: string) {
@@ -26054,7 +26061,7 @@ class UnderworldScene extends PlayScene {
     if (id === "sisyphus" && !(k.did ?? []).includes("sisyphus")) opts.push({ label: "Hold the stone for him (Kratos)", fn: () => {
       this.mark("sisyphus"); G.deeply(1, "the weight of Sisyphus' stone"); const roll = d12(), need = (G.data.aretai.Kratos ?? 3) - 1;
       if (roll <= need) { G.practice("heavy", 6); back(`You set your shoulder to it beside his, and the weight of it is not a stone's weight: it is the weight of a sentence. You hold it. He sits on the slope, breathing. Then he stands, and takes it back, and grins. "You see? A trick or two still. Even here." Then it turns under both your hands and goes down. (Kratos d12 ${roll}, needed 1–${need})`); }
-      else { G.data.vitality = Math.max(1, G.data.vitality - 4); back(`You get your shoulder under it, and it rolls over you like a cart, and on down the hill. He is already walking down after it, laughing. (Kratos d12 ${roll}, needed 1–${need}; −4 Vitality)`); }
+      else { G.data.vitality = Math.max(1, G.data.vitality - 2); back(`You get your shoulder under it, and it rolls over you like a cart, and on down the hill. He is already walking down after it, laughing. (Kratos d12 ${roll}, needed 1–${need}; −4 Vitality)`); }
     } });
     if (id === "tantalus") {
       if (!(k.did ?? []).includes("tantalus")) opts.push({ label: "Reach up and pick him a pear", fn: () => { this.mark("tantalus"); back(`The branch doesn't lift away from you: you're not him. The pear comes off in your hand, heavy and gold and smelling of every summer you remember. (${give("TantalusPear", 1)})\n\n"Give it to me. Give it here."`); } });
@@ -30333,7 +30340,7 @@ ${s.title.toUpperCase()}
   static compTake(it: string) {
     if (it === "@water") { if (G.data.jarWater > 0 && G.count("jar") > 0) G.data.jarWater--; else G.data.skin = Math.max(0, (G.data.skin ?? 0) - 1); }
     else if (it === "@springwater") G.data.jarWater--;
-    else if (it === "@blood") G.heal(-2);
+    else if (it === "@blood") G.heal(-1);
     else if (it === "@coin") G.data.silver -= 1;
     else if (!it.startsWith("@")) UIScene.takeNear(it, 1);
   }
@@ -31403,7 +31410,7 @@ ${s.title.toUpperCase()}
     const learnt = newHerbs.length ? ` You learn what ${newHerbs.map((id) => ITEMS[id].name.toLowerCase()).join(", ")} ${newHerbs.length > 1 ? "do" : "does"}: ${newHerbs.map((id) => `${ITEMS[id].name} (${UIScene.aspectText(id)})`).join("; ")}.` : "";
     if (!tier) {
       let fumes = "";
-      if (b.toxic && d12() <= 4) { G.addFatigue(15); G.heal(-2); fumes = " Bitter fumes come off the mess and make your head swim. (−15 Energy, −2 Vitality)"; }
+      if (b.toxic && d12() <= 4) { G.addFatigue(15); G.heal(-1); fumes = " Bitter fumes come off the mess and make your head swim. (−15 Energy, −1 Vitality)"; }
       SOUND.sfx("hurt");
       G.say(`The brew goes wrong: it turns muddy and smells of nothing good. You throw it out. (${shown})${fumes}${learnt}`);
     } else {
