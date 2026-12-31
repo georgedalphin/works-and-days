@@ -1075,9 +1075,11 @@ const PLEA_NIGHTS = 3, GHOST_VENGE = 0.45;
 /** A felled skeleton stands again after SKEL_RISE seconds, its bones shuddering for the last SKEL_SHUDDER. */
 const SKEL_RISE = 10, SKEL_SHUDDER = 5;
 /** The Mormolyke: its chance on a night out of doors (much likelier for a child out past curfew); its terror check every MORMO_DREAD s. */
-const MORMO_NIGHT = 0.05, MORMO_CHILD = 0.4, MORMO_DREAD = 5, MORMO_FREEZE = 1.6;
+/** (Dec 31, George: Rare) */
+const MORMO_NIGHT = 0.02, MORMO_CHILD = 0.12, MORMO_DREAD = 5, MORMO_FREEZE = 1.6;
 /** The Erinyes: their chance on a night out of doors while your Hubris runs past your Drive (more, the farther past), and each lash's Pathos. */
-const FURY_NIGHT = 0.2, FURY_MORE = 0.06, FURY_MAX = 0.6, FURY_LASH = 0.3;
+/** (Dec 31, George: Rare) */
+const FURY_NIGHT = 0.05, FURY_MORE = 0.015, FURY_MAX = 0.15, FURY_LASH = 0.3;
 /** Teeth from the drakon; a sown man's rising (s); the share that rise against you; how many will serve at once (Cadmus kept five). */
 const DRAKON_TEETH = 7, SPARTOS_RISE = 3.5, SPARTOS_TURN = 0.4, SPARTOI_MAX = 5;
 const SPARTOI_NAMES = ["Echion", "Oudaios", "Chthonios", "Hyperenor", "Pelor", "Damastor", "Ophion", "Gegenes"];
@@ -1667,6 +1669,8 @@ const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Spec
 /** The giants of the lesser kinds: which little creature each is a giant of, how rarely one of those is a giant, and how far out. */
 const GIANT_OF: Partial<Record<Species, Species>> = { crab: "gcrab", scorpion: "gscorpion", snake: "gsnake" };
 const GIANT_CHANCE = 0.01, GIANT_DEPTH = 4;
+/** (Dec 31, George: ghosts are Rare) The restless dead at their landmarks and tombs come about a seventh as often as they did. */
+const GHOST_RARE = 0.15;
 const isGiant = (k: string) => k === "gcrab" || k === "gscorpion" || k === "gsnake";
 const GIANT_SIGN: Record<string, string> = {
   gcrab: "Tracks in the wet sand, each as wide as your hand, and a gull's carcass cut clean in two. Something big lives on this shore.",
@@ -14548,7 +14552,7 @@ Object.assign(PROFILES, {
 } as Record<number, Profile>);
 const profile = (t: number) => PROFILES[t] ?? PROFILES[1];
 /** How much less often the scarcer plants turn up on a stretch of country. */
-const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.2, Rare: 0.05 };
+const RARITY_PICK: Record<string, number> = { Common: 1, Uncommon: 0.2, Rare: 0.05, "Very rare": 0.01 };
 const SPRING = { x: 28, y: 9 }, REVEL = { x: 12, y: 20 }, CAVE_AT = { x: 9, y: 7 }, CYC = { x: 26, y: 6 }, DEEP_AT = { x: 20, y: 8 }, BOUGH_AT = { x: 30, y: 15 };
 /**
  * (Dec 21, George) The way down is an isle of its own, ringed with cypresses, a little off the coast: the nearest open
@@ -16275,7 +16279,7 @@ class WildScene extends PlayScene {
     const s = this.site!; if (s.marks!.tholos) return;
     s.marks!.tholos = G.dayNumber; this.gesture("act");
     G.say(`You crawl in under the great lintel. The beehive dome closes over you, every stone ring smaller than the one below. In the floor, a shaft grave: ${[give("Amber", 2), give("OldCoin", 2), give("Figurine", 1)].join(", ")}.`);
-    if ((s.fate === "haunted" && !s.cleared) || (!G.isDay && Math.random() < 0.4)) { this.time.delayedCall(900, () => G.say("Something stirs behind you, in the dark of the dome.")); this.summon("eidolon", 1); }
+    if ((s.fate === "haunted" && !s.cleared) || (!G.isDay && Math.random() < 0.4 * GHOST_RARE)) { this.time.delayedCall(900, () => G.say("Something stirs behind you, in the dark of the dome.")); this.summon("eidolon", 1); }
   }
   layToRest() {
     const s = this.site!; if (s.cleared) return;
@@ -16945,7 +16949,7 @@ class WildScene extends PlayScene {
       if (dg.kind !== "hazard" && dg.when && (dg.when === "night") === G.isDay) continue;
       if (dg.kind === "hazard" && dg.rain && !rain) continue;
       if (dg.kind === "hazard" && dg.cause === "bees" && on === "search" && heldLight() === "Torch") { G.say("You hold the torch to the hollow: the smoke sends the bees drowsy."); continue; }
-      if (Math.random() >= dg.chance * (dg.kind === "beast" && dg.species === "eidolon" ? (this.laidHere() ? 0 : 0.6) : 1)) continue; // the dead walk less often (and not at all where they were laid to rest)
+      if (Math.random() >= dg.chance * (dg.kind === "beast" && dg.species === "eidolon" ? (this.laidHere() ? 0 : 0.6 * GHOST_RARE) : 1)) continue; // the dead walk less often (and not at all where they were laid to rest)
       if (dg.kind === "hazard") { this.harm(dg.dmg, dg.text, dg.cause, true); continue; }
       if (on === "enter" && this.lmGuards.length) continue; // they've already come for you this visit
       G.say(dg.text);
@@ -17350,7 +17354,7 @@ class WildScene extends PlayScene {
       return flock;
     };
     // Swans: a pair (they mate for life), now and then a lone one, on still water: not the open sea.
-    if (water.length >= 30 && t !== 7 && odds("swan", t === 5 ? 0.3 : 0.12)) { const at = pickOf(water); if (at) flockOf("swan", gen() < 0.3 ? 1 : 2, at); }
+    if (water.length >= 30 && t !== 7 && odds("swan", t === 5 ? 0.08 : 0.035)) /* (Dec 31, George: Rare) */ { const at = pickOf(water); if (at) flockOf("swan", gen() < 0.3 ? 1 : 2, at); }
     // An owl on a branch, from dusk till the sun is up.
     const dusk = G.data.clock >= G.daylight - 1.2 || !G.isDay;
     if (dusk && trees.length >= 3 && [1, 2, 3, 9, 12].includes(t) && odds("owl", t === 2 ? 0.45 : 0.25)) { const at = pickOf(trees); if (at) { const a = new Animal(this, "owl", at[0], at[1], new Phaser.Geom.Rectangle(at[0] - 160, at[1] - 120, 320, 240), this.freeFor("owl")); this.animals.push(a);
@@ -18479,7 +18483,7 @@ class WildScene extends PlayScene {
     if (this.depth < WANDER_MIN_DEPTH || !this.monsterHour(m.when) || this.hasCyclops) return;
     const roll = 1 + Math.floor(Math.random() * 12);
     if (roll < wanderTarget(this.depth)) return;
-    if (m.rare !== undefined && Math.random() >= m.rare) return; // (sirens: a quarter as often; about one far coast in 30 to 50)
+    if (m.rare !== undefined && Math.random() >= m.rare) return; // (each its own rarity: sirens and the lamia Very rare, about one in 150 of their screens)
     this.spawnMonster(m.kind);
   }
 
@@ -18919,7 +18923,7 @@ class WildScene extends PlayScene {
   setupBytho() {
     const r = this.rec as ScreenRec & { bythoLaid?: boolean }, T = this.tera;
     if (r.bythoLaid || this.isSea || this.depth < 2) return;
-    const pct = (globalThis as { BYTHO_PCT?: number }).BYTHO_PCT ?? (r.terrain === 5 ? 0.18 : r.terrain === 7 ? 0.05 : 0);
+    const pct = (globalThis as { BYTHO_PCT?: number }).BYTHO_PCT ?? (r.terrain === 5 ? 0.035 : r.terrain === 7 ? 0.01 : 0);
     if (rng(screenSeed(G.data.wx, G.data.wy) ^ 0xb7740) () >= pct) return;
     const deep = this.water.filter(([tx, ty]) => this.depthAt(tx * TILE + 8, ty * TILE + 8) === 2);
     if (deep.length < 6) return;

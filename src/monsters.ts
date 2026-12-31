@@ -46,13 +46,13 @@ export const MONSTERS = {
     calm: "",
   },
   empousa: {
-    kind: "empousa", terrains: [1], when: "dusk", patron: "Hecate",
+    kind: "empousa", terrains: [1], when: "dusk", patron: "Hecate", rare: 0.4, /* (Dec 31, George: Rare) */
     first: "A beautiful stranger meets you in the meadow at dusk, all warmth and invitation.",
     again: "Someone lovely is walking toward you through the flowers in the failing light.",
     calm: "Mock her",
   },
   siren: {
-    kind: "siren", terrains: [7], when: "day", patron: "Apollo", rare: 0.25,
+    kind: "siren", terrains: [7], when: "day", patron: "Apollo", rare: 0.08, /* (Dec 31, George: Very rare) */
     first: "A song comes over the rocks, so sweet it hurts: a voice that knows your name, and everything you ever wanted to hear.",
     again: "That song again, over the rocks.",
     calm: "",
@@ -76,7 +76,7 @@ export const MONSTERS = {
     calm: "",
   },
   strix: {
-    kind: "strix", terrains: [3], when: "night", patron: "Hecate",
+    kind: "strix", terrains: [3], when: "night", patron: "Hecate", rare: 0.4, /* (Dec 31, George: Rare) */
     first: "A shriek out of the dark overhead, and something with wide wings and a hungry face drops toward you.",
     again: "The night-bird's shriek, overhead.",
     calm: "",
@@ -116,7 +116,7 @@ Object.assign(MONSTERS, {
     calm: "",
   },
   lamia: {
-    kind: "lamia", terrains: [11, 9, 4], when: "dusk", patron: "Hecate",
+    kind: "lamia", terrains: [11, 9, 4], when: "dusk", patron: "Hecate", rare: 0.25, /* (Dec 31, George: Very rare) */
     first: "A woman is sitting on a fallen stone by the way, in a long dark gown, alone out here at dusk. She looks up as you come, and smiles, and her eyes are very sad.",
     again: "A woman alone by the way, at dusk, in a long dark gown.",
     calm: "",

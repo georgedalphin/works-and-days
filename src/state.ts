@@ -105,7 +105,7 @@ const KHARIS_GIFT = 110, KHARIS_MORE = 55, KHARIS_BANK = 30; // (Dec 21, George:
  */
 export function huntRarity(kind: string): number {
   const r = LORE[kind]?.rarity, v = HUNT_KLEOS[kind] ?? 0;
-  return Math.min(5, (r === "Rare" ? 2 : r === "Uncommon" ? 1 : 0) + (v >= 2 ? 2 : v >= 1 ? 1 : 0));
+  return Math.min(5, (r === "Very rare" ? 3 : r === "Rare" ? 2 : r === "Uncommon" ? 1 : 0) + (v >= 2 ? 2 : v >= 1 ? 1 : 0));
 }
 /** How hard a deed no one saw is to believe, by how much Kleos it is worth in all. */
 export function deedRarity(n: number) { return n >= 8 ? 5 : n >= 5 ? 4 : n >= 3 ? 3 : n >= 2 ? 2 : 1; }

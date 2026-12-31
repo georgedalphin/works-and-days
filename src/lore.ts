@@ -11,7 +11,7 @@ export interface LoreDef {
   name: string;
   vague: string; // what you'd call it before you know what it is
   category: string;
-  rarity: "Common" | "Uncommon" | "Rare";
+  rarity: "Common" | "Uncommon" | "Rare" | "Very rare";
   found: string;
   patron: string;
   season: string;
@@ -241,7 +241,7 @@ export const LORE: Record<string, LoreDef> = {
   // ---- the far lands' creatures ----
   hind: L({ id: "hind", name: "Golden hind", vague: "a glimmer of gold among the trees", category: "Wild animal", rarity: "Rare", found: "The wild country, in Artemis' month", patron: "Artemis", season: "Metageitnion",
     mundane: "—", magical: "Artemis' own", habits: "The Kerynitian hind, golden-horned and bronze-hoofed, swifter than an arrow. Heracles chased her a whole year to take her alive, and Artemis forgave him only because he did her no harm.", full: "Find her trail of golden hoofprints; creep close where she grazes, and lay hands on her without harm. Hurt her and Artemis will know.", perk: "—" }),
-  swan: L({ id: "swan", name: "Swan", vague: "a great white waterbird", category: "Wild animal", rarity: "Uncommon", found: "Still water: lakes, rivers, marsh pools", patron: "Apollo", season: "Always",
+  swan: L({ id: "swan", name: "Swan", vague: "a great white waterbird", category: "Wild animal", rarity: "Rare", found: "Still water: lakes, rivers, marsh pools", patron: "Apollo", season: "Always",
     mundane: "Down, meat", magical: "Swans' song: Apollo's", habits: "Swans circled Delos seven times singing when Apollo was born, and drew his chariot to the Hyperboreans. Zeus came to Leda as one. They sing, men say, only before they die.", full: "Shy, and slow to rise from the water. Apollo does not love the man who kills one.", perk: "—" }),
   owl: L({ id: "owl", name: "Little owl", vague: "a small round bird on a branch", category: "Wild animal", rarity: "Uncommon", found: "Woods, groves, ruins, at dusk and by night", patron: "Athena", season: "Always",
     mundane: "—", magical: "Feathers: wisdom, sight in the dark", habits: "The glaux, Athena's own bird, on the coins of Athens. It sits out the dusk on a branch and watches you with round gold eyes. Gone by sunrise.", full: "Come near quietly and watch it: Athena's bird looks kindly on a patient watcher.", perk: "—" }),
@@ -340,7 +340,7 @@ export const LORE: Record<string, LoreDef> = {
     mundane: "Can be tamed for the homestead", magical: "Horse hair: freedom (+3), travel (+2)", habits: "Runs in small herds across the plains; nothing outruns it.", full: "The fastest thing on the plains. Taming comes later.", perk: "—" }),
   bustard: L({ id: "bustard", name: "Bustard", vague: "a heavy ground bird", category: "Wild animal", rarity: "Uncommon", found: "Windswept Plains", patron: "Artemis", season: "Always",
     mundane: "Meat", magical: "—", habits: "Stalks through the long grass and runs rather than flies.", full: "One arrow; good meat.", perk: "—" }),
-  siren: L({ id: "siren", name: "Siren", vague: "a woman-headed bird on the rocks", category: "Mythic creature", rarity: "Rare", found: "Headlands of the Coastal Waters, by day", patron: "Apollo (the Muses)", season: "Always",
+  siren: L({ id: "siren", name: "Siren", vague: "a woman-headed bird on the rocks", category: "Mythic creature", rarity: "Very rare", found: "Headlands of the Coastal Waters, by day", patron: "Apollo (the Muses)", season: "Always",
     mundane: "Feathers", magical: "Captured song: compulsion (+5)", habits: "Her whole power is the voice: her song draws you toward her, and at her feet she strikes. Stop your ears with wax (hold it) or walk beyond earshot.", full: "Aggression 5. Without wax in hand you are drawn toward her within about ten paces; walking hard away breaks free. Four hits to kill.", perk: "—" }),
   sphinx: L({ id: "sphinx", name: "Sphinx", vague: "a winged lion with a woman's face", category: "Mythic creature", rarity: "Rare", found: "High rocks of the Desolate Desert and the Dominating Heights", patron: "Hera", season: "Always",
     mundane: "—", magical: "Riddle essence: wisdom (+4), mystery (+3)", habits: "Hera's monster. She asks a riddle; a true answer spares you and unmakes her. Nothing else turns her aside.", full: "Aggression 6. Gnosis may recall the answer. A wrong answer and she attacks: a blow costs 16 Energy; six hits to bring her down.", perk: "—" }),
@@ -359,7 +359,7 @@ export const LORE: Record<string, LoreDef> = {
     mundane: "Feathers", magical: "—", habits: "The snatchers. They come down out of the wind in pairs, seize something from your pack, foul your food, and make off. Strike one, or shoot it, and it drops what it took.", full: "Aggression 7, fast. A blow or an arrow makes a harpy let go of what it carries; one that reaches the edge of the land is gone, and so is your thing.", perk: "—" }),
   gryphon: L({ id: "gryphon", name: "Gryphon", vague: "an eagle-headed beast on a nest of gold", category: "Mythic creature", rarity: "Rare", found: "Dominating Heights and the gold-bearing Desolate Desert", patron: "Zeus", season: "Always",
     mundane: "Feathers", magical: "Its flight-feathers: air and power", habits: "Eagle and lion together, sovereign of sky and earth, guarding gold. It sees you from far off and does not bargain. Leave the hoard alone and it lets you pass; go near it, or take from it, and it comes down on you.", full: "Aggression only for its gold: within six paces of the hoard it warns you, then comes. Very strong. Its gold is real.", perk: "—" }),
-  lamia: L({ id: "lamia", name: "Lamia", vague: "a lovely woman alone by the way", category: "Mythic creature", rarity: "Rare", found: "Dusk at the lonely edges: Rugged Badlands, Sacred Mountains, Mineral Hills", patron: "Hecate", season: "Always",
+  lamia: L({ id: "lamia", name: "Lamia", vague: "a lovely woman alone by the way", category: "Mythic creature", rarity: "Very rare", found: "Dusk at the lonely edges: Rugged Badlands, Sacred Mountains, Mineral Hills", patron: "Hecate", season: "Always",
     mundane: "Snakeskin", magical: "—", habits: "Once a queen, loved by Zeus; Hera killed her children, and grief made her a serpent below the waist. She sits by lonely ways and beckons the young and lonely to her, and crushes them in her coils. Look closely at the hem of her gown, and don't go near.", full: "A sharp eye (Ourania) may see the coils under the gown as you come. Come within a few paces and she seizes you (break free with Kratos, or strike her till she lets go); strike her from afar and she shows herself and comes.", perk: "—" }),
   panoplite: L({ id: "panoplite", name: "Panoplite", vague: "a heap of old armor", category: "Mythic creature", rarity: "Rare", found: "Mineral Hills and Dominating Heights, where old fights were fought", patron: "Ares", season: "Always",
     mundane: "Its armor, once laid to rest", magical: "—", habits: "A full panoply with no one in it, keeping a post its dead owner never left. Its shield is always toward you: get round it. Hacked apart, it stands again unless you pour wine for the dead man and lay it to rest.", full: "Blows on its shield side do little; from behind or the side, full. It falls apart and rises again until laid to rest (wine and Pneuma); then you may take a piece of the armor.", perk: "—" }),
@@ -369,7 +369,7 @@ export const LORE: Record<string, LoreDef> = {
     mundane: "—", magical: "—", habits: "The sea-gods' horses: foreparts of a horse, a fish's tail, running the waves. They come only to those Poseidon favors; call to one, and it may run with your boat a while, or let you hold its mane in the water.", full: "Needs Poseidon's favor at +2. Called (Pneuma), it runs with you four hours: the sea carries your oars, and swimming costs no breath.", perk: "—" }),
   kraken: L({ id: "kraken", name: "Kraken", vague: "something vast under the boat", category: "Mythic creature", rarity: "Rare", found: "The deepest open sea, far out", patron: "Pontos", season: "Always",
     mundane: "—", magical: "—", habits: "Older than reckoning, larger than any whale. The water boils, and the arms come up around the boat. Cut three of them, or row hard out of its reach.", full: "Its arms slam the hull while you're in reach. Hack at an arm (E) three times to sever it; three arms severed and it sinks away. It cannot follow far.", perk: "—" }),
-  agathodaimon: L({ id: "agathodaimon", name: "Agathodaimon", vague: "a golden snake by the stores", category: "Mythic creature", rarity: "Uncommon", found: "Farmhouses and granaries kept well", patron: "Hestia (Tyche)", season: "Always",
+  agathodaimon: L({ id: "agathodaimon", name: "Agathodaimon", vague: "a golden snake by the stores", category: "Mythic creature", rarity: "Rare", found: "Farmhouses and granaries kept well", patron: "Hestia (Tyche)", season: "Always",
     mundane: "—", magical: "—", habits: "The good spirit of the house: a beautiful serpent that comes to live where the stores are full and the gods kept. Pour it the first of the wine, and the house prospers. Neglect it, or strike it, and it goes; its going is the punishment.", full: "Comes to a farm with a granary and an altar. The first of the wine (once a day): your people are more content and luck sits with you at home (+1 on checks) for three days. Unpoured two weeks, it leaves.", perk: "—" }),
   // ---- signs and omens ----
   cranes: L({ id: "cranes", name: "The cranes' cry", vague: "a line of birds going south", category: "Sign", rarity: "Uncommon", found: "Seen once a year", patron: "Demeter", season: "Pyanepsion–Maimakterion",
@@ -485,7 +485,7 @@ export const LORE: Record<string, LoreDef> = {
 
 /** Base chance (d12 ≤ Gnosis + this) of reaching each tier from the one below. */
 export const TIER_MOD = [0, 3, 1, -1];
-export const RARITY_MOD = { Common: 0, Uncommon: -1, Rare: -2 };
+export const RARITY_MOD = { Common: 0, Uncommon: -1, Rare: -2, "Very rare": -3 };
 export const HERA_HOUR_BONUS = 2; // Gnosis is Hera's Aretai
 export const MAX_PERSEVERANCE = 3; // +1 per earlier failure at this tier
 

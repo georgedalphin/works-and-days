@@ -20,7 +20,7 @@ export function daimonDawn(g: GameState): string[] {
   const kept = atHome(g, "Granary") && atHome(g, "Altar");
   if (!r || (r.gone !== undefined && day - r.gone > DAIMON_GONE_DAYS)) {
     const sure = (globalThis as { DAIMON_SURE?: boolean }).DAIMON_SURE;
-    if (kept && (sure || (day >= 10 && Math.random() < 0.12))) {
+    if (kept && (sure || (day >= 10 && Math.random() < 0.025))) {
       const back = !!r; d.daimon = { since: day, poured: -99 };
       return [back ? "The golden snake is back, coiled in the sun by the granary. The good daimon has forgiven the house. Pour it the first of the wine." : "A snake lies coiled in the sun by the granary, golden-green and beautiful, and does not stir when you come near: the good daimon of the house has come to live with you. Pour it the first of the wine, and the house will prosper."];
     }
