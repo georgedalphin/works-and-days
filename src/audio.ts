@@ -413,6 +413,53 @@ export class SoundScape {
     o.connect(f); f.connect(g); g.connect(this.callDest ?? this.fx!); o.start(t); o.stop(t + len + 0.05);
   }
   callDest?: AudioNode;
+  /**
+   * (Dec 31, George) The sirens' song: eerie and sweet. One phrase of a slow, gliding melody in a strange mode (a sweet
+   * minor with a raised third that bends back down), sung on a pure, breathy tone that swells into each note and trembles
+   * as it holds; each note answered faintly a moment later, as off the rocks. With three singing (`voices` 3) a second
+   * voice follows a fourth below and a low hum holds the home note. v 0–1 by distance. Returns the phrase's length in seconds.
+   */
+  sirenSong(v: number, voices = 1): number {
+    if (!this.ctx || this.ctx.state !== "running" || !this.fx) return 6;
+    const ctx = this.ctx, t0 = ctx.currentTime + 0.05, r = Math.random;
+    const PHRASES: [number, number][][] = [
+      [[76, 0.7], [77, 0.45], [80, 0.7], [81, 1.2], [80, 0.5], [77, 0.55], [76, 1.6]],
+      [[81, 0.9], [80, 0.45], [77, 0.45], [76, 0.9], [77, 0.5], [73, 0.7], [76, 1.8]],
+      [[72, 0.6], [76, 0.6], [80, 0.9], [81, 0.5], [83, 1.1], [81, 0.5], [80, 0.6], [76, 1.7]],
+      [[84, 1.0], [83, 0.5], [81, 0.5], [80, 1.0], [77, 0.6], [76, 2.0]],
+    ];
+    const ph = PHRASES[Math.floor(r() * PHRASES.length)], len = ph.reduce((n, [, d]) => n + d, 0);
+    const out = ctx.createGain(); out.gain.value = 1; out.connect(this.fx);
+    const voice = (shift: number, vol: number, delay: number, dest: AudioNode) => {
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), g2 = ctx.createGain(), f = ctx.createBiquadFilter();
+      o.type = "sine"; o2.type = "triangle"; g2.gain.value = 0.18; f.type = "lowpass"; f.frequency.value = 2600;
+      const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5.2 + r() * 0.8; vg.gain.value = 0;
+      vib.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
+      o.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); f.connect(dest);
+      let t = t0 + delay; g.gain.setValueAtTime(0.0001, t);
+      for (const [n, d] of ph) {
+        const hz = midi(n + shift);
+        o.frequency.setTargetAtTime(hz, t, 0.06); o2.frequency.setTargetAtTime(hz * 2, t, 0.06); // a gliding, voice-like slur from note to note
+        g.gain.setTargetAtTime(vol, t, 0.12); g.gain.setTargetAtTime(vol * 0.55, t + d * 0.7, 0.15); // swell in, ease off
+        vg.gain.setTargetAtTime(0, t, 0.02); vg.gain.setTargetAtTime(hz * 0.007, t + Math.min(0.3, d * 0.4), 0.15); // the tremble comes as she holds it
+        t += d;
+      }
+      g.gain.setTargetAtTime(0.0001, t, 0.4);
+      for (const x of [o, o2, vib]) { x.start(t0 + delay); x.stop(t + 2); }
+    };
+    const echo = ctx.createDelay(1); echo.delayTime.value = 0.42; const eg = ctx.createGain(); eg.gain.value = 0.32; echo.connect(eg); eg.connect(out); // off the rocks
+    const mix = ctx.createGain(); mix.gain.value = 1; mix.connect(out); mix.connect(echo);
+    const base = 0.055 * v;
+    voice(0, base, 0, mix);
+    if (voices > 1) {
+      voice(-5, base * 0.6, 0.03, mix); // a second voice a fourth below, a breath behind
+      const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.type = "sine"; hum.frequency.value = midi(52); // the third holds the home note, low
+      hg.gain.setValueAtTime(0.0001, t0); hg.gain.setTargetAtTime(base * 0.35, t0, 0.6); hg.gain.setTargetAtTime(0.0001, t0 + len, 0.5);
+      hum.connect(hg); hg.connect(mix); hum.start(t0); hum.stop(t0 + len + 3);
+    }
+    setTimeout(() => { try { out.disconnect(); } catch { /* gone */ } }, (len + 4) * 1000);
+    return len;
+  }
   /** The creatures' own bus: they're made quiet in the code above and lifted here, to sit clear of the wind and the cicadas but under the lyre. */
   critter?: GainNode;
   /**
@@ -472,7 +519,7 @@ export class SoundScape {
       case "osteoborax": for (let i = 0; i < 3; i++) this.noiseHit(t + i * 0.09, 900, 0.04, g(0.16), fx, "bandpass", 3); break; // bone cracking
       case "lamia": this.call(t, 330, 300, 1.2, g(0.02), "sine", 0.02, 5); break; // a low sad humming
       case "panoplite": for (let i = 0; i < 2; i++) this.pluck(midi(60 + i * 3), t + i * 0.12, 0.03 * v, fx, 0.6); break; // bronze on bronze
-      case "siren": this.call(t, 660, 660, 1.4, g(0.024), "sine", 0.01, 6); break; // a far, sweet note
+      case "siren": break; // (her song is sirenSong, sung while she is in hearing)
       case "sphinx": this.call(t, 60, 55, 1.0, g(0.04), "sawtooth", 0.3, 25, 300); break; // a purr
       case "stymphalian": this.pluck(midi(88), t, 0.03 * v, fx, 0.6); this.call(t, 2000, 1500, 0.15, g(0.02), "square"); break; // a metal cry
       case "lampad": this.noiseHit(t, 2000, 0.3, g(0.02), fx, "highpass"); break; // a crackle of torch-fire

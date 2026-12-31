@@ -15799,7 +15799,7 @@ class WildScene extends PlayScene {
     if (type === "sacred") spawnOn("bird", 3);
     if (type === "reef") spawnOn("crab", 2);
     if (type === "erytheia" || type === "thrinacia") this.setupCattleIsle(type, s, si, f, here, at, land);
-    this.sirenTrio = []; this.earsStopped = false;
+    this.sirenTrio = []; this.earsStopped = false; this.sirenSongT = 0;
     if (type === "sirens" && G.isDay && !s.cleared) { // Anthemoessa: three of them together, on the rocks by the heart of the isle, singing as one
       for (let i = 0; i < 3; i++) {
         this.spawnMonster("siren"); const a = this.monster!; a.trio = true; this.sirenTrio.push(a);
@@ -18817,12 +18817,20 @@ class WildScene extends PlayScene {
 
   songT = 0; sungSaid = false;
   /** Anthemoessa's three sirens, and whether you've stopped your ears with wax for this visit. */
-  sirenTrio: Animal[] = []; earsStopped = false;
+  sirenTrio: Animal[] = []; earsStopped = false; sirenSongT = 0;
   /**
    * The monsters of the far lands, each by its Terata nature: the Siren draws you in with her song unless you hold wax;
    * the bronze birds shoot their feathers from range; the Strix flies from fire.
    */
   farLandMonsters(dt: number) {
+    // (Dec 31, George) The sirens sing, eerie and sweet, while one is in hearing by day; with wax in your ears, nothing.
+    if ((this.sirenSongT -= dt) <= 0) {
+      let near: Animal | undefined, nd = 1e9;
+      for (const m of this.animals) if (m.kind === "siren" && m.sprite.active && m.state !== "dead" && m.state !== "gone") { const d = Math.hypot(m.sprite.x - this.player.x, m.sprite.y - this.player.y); if (d < nd) { nd = d; near = m; } }
+      const deaf = this.earsStopped || G.selectedItem?.id === "Wax";
+      if (near && G.isDay && nd < 380 && !deaf && !this.paused) this.sirenSongT = SOUND.sirenSong(0.35 + 0.65 * (1 - nd / 380), near.trio ? 3 : 1) + 1 + Math.random() * 1.5;
+      else this.sirenSongT = 1;
+    }
     for (const m of this.animals) {
       if (!m.sprite.active || m.state === "dead") continue;
       const d = Math.hypot(m.sprite.x - this.player.x, m.sprite.y - this.player.y);
