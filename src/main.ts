@@ -1112,7 +1112,9 @@ const SPARK = { req: false };
 const SEA_LUCK = { until: 0, said: -1 };
 const dolphinLuck = () => (Date.now() < SEA_LUCK.until ? 1 : 0) + (G.data.wx === 0 && G.data.wy === 0 && daimonPoured(G) ? 1 : 0); /* (and the good daimon's luck, at home) */
 /** Weakened by your flaw: 1 off every check. With dolphins about you at sea, 1 back (a check made easier). */
-const wk = () => (weakNow() ? 1 : 0) - dolphinLuck();
+/** (Dec 31, George: the core rules' Wounded) past half your Vitality in damage, every check is a step harder. */
+const woundedNow = () => G.data.vitality * 2 < G.vitalityMax;
+const wk = () => (weakNow() ? 1 : 0) + (woundedNow() ? 1 : 0) - dolphinLuck();
 /** Battlefield Genius and Phantom Speed run in real seconds: until when. */
 const FEAT = { slow: 0, phantom: 0, lastHit: 0 };
 const slowNow = () => performance.now() < FEAT.slow;
@@ -1657,14 +1659,23 @@ function landBlow(base: number): { dmg: number; where: string; turned: boolean }
   return { dmg, where, turned: a > 0 && dmg === 0 };
 }
 /** A creature's blow in Vitality: its old Fatigue figure scaled to Terata hits (a fox 2, a wolf 4, a boar 6, a lion 8). */
-const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 3));
+/* (Dec 31, George: the core rules' scale) a creature's damage figure / 6: a wolf 2, a boar 3, a gryphon 4, Kampe 6. */
+const blowOf = (fatigueDmg: number) => Math.max(1, Math.round(fatigueDmg / 6));
 /** Your blows count double against hit points (the tables in data.ts: MELEE, arrows and the rest are in whole blows, QUARRY hp in halves). */
 const UNIT = 2;
 /** How long the attack must be held for a power move (ms); a dodge's moment (s); how soon after raising the shield a blow is parried (ms). */
 const CHARGE_MS = 550, DODGE_S = 0.3, PARRY_MS = 260, PIE_MS = 2600;
 let shieldTold = false;
 /** A creature's blow in Vitality where it differs from blowOf(damage): the great beasts and monsters hit hard (Dec 9). */
-const BLOW: Record<string, number> = { bear: 9, lion: 10, bull: 9, gorgon: 9, sphinx: 9, centaur: 7, cyclops: 12, minotaur: 10, brigand: 3, skeleton: 4, empousa: 5, myrmex: 5, siren: 4, hydrahead: 6, melankyos: 4 };
+const BLOW: Record<string, number> = { bear: 5, lion: 5, bull: 5, gorgon: 5, sphinx: 5, centaur: 4, cyclops: 6, minotaur: 5, brigand: 2, skeleton: 2, empousa: 3, myrmex: 3, siren: 2, hydrahead: 3, melankyos: 2 };
+/**
+ * (Dec 31, George) A creature's Armor (the Terata's figures): it turns only weak blows (a glancing blow, or one with little
+ * strength behind it), taking its rating off them. A clean or strong blow goes through.
+ */
+const FOE_ARMOR: Record<string, number> = { boar: 2, wolf: 1, centaur: 1, cyclops: 3, minotaur: 2, bear: 2, bull: 3, python: 3, talos: 6, cerberus: 4, gorgon: 3, siren: 1,
+  sphinx: 2, lion: 3, drakon: 4, ladon: 4, basilisk: 3, osteoborax: 3, harpy: 1, phoenix: 1, gryphon: 4, lamia: 2, panoplite: 5, mormolyke: 1, melankyos: 2, skeleton: 2,
+  empousa: 1, pegasus: 2, chimaera: 4, ketos: 4, orthros: 2, myrmex: 3, stymphalian: 3, madhound: 1, lykaon: 1, porphyrion: 4, spartos: 4, erinys: 2, eagle: 2,
+  scorpion: 5, tortoise: 5, horse: 1, dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
 const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Species]?.damage ?? 3);
 /** How many blows during its wind-up break a creature off (a strong or heavy blow counts two). */
 /** The giants of the lesser kinds: which little creature each is a giant of, how rarely one of those is a giant, and how far out. */
@@ -4727,6 +4738,8 @@ abstract class PlayScene extends Phaser.Scene {
   }
   common(dt: number): boolean {
     this.safeTick("falls", () => this.showFalls()); // (even while a panel pauses the screen)
+    if (G.data.vitality > G.vitalityMax) G.data.vitality = G.vitalityMax; // (Dec 31: Vitality on the core rules' scale; an old save's fuller figure comes down)
+    if (G.data.koWake) { G.data.koWake = false; this.safeTick("waking", () => this.clearThreats()); }
     this.safeTick("threats", () => this.threatTick());
     this.safeTick("spells", () => this.spellTick(dt)); this.safeTick("admirers", () => this.fanTick(dt)); this.safeTick("birds in flight", () => this.flightTick(dt));
     if (this.persesWalker?.sprite.active) this.persesWalker.update(dt, this.paused);
@@ -5223,14 +5236,41 @@ abstract class PlayScene extends Phaser.Scene {
     G.data.vitality = 0; // knocked out: the blow beyond your Vitality goes into your Life Thread
     G.data.lifeThread = Math.max(0, G.data.lifeThread - 1);
     for (const b of this.animals) if (b.state === "charge" || b.state === "recoil") { b.state = "idle"; b.sprite.setVelocity(0, 0); }
-    if (typeof a === "string") {
-      if (G.data.lifeThread <= 0) { ui(this).death(a); return; }
-      ui(this).sleep(this, true, `You are struck down by ${a}. ${homeRescue("Someone")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`); return;
+    if (G.data.lifeThread <= 0) { ui(this).death(typeof a === "string" ? a : `${LORE[a.kind]?.name ?? a.kind}`); return; }
+    const by = typeof a === "string" ? a : `the ${beast(a.kind)}`;
+    // (Dec 31, George) You come to near where you fell, some hours or a day or two later, the danger gone; in water, at its edge.
+    const spot = ["Wild", "Farm", "Village"].includes(this.scene.key) ? this.wakeSpot() : null;
+    if (spot) {
+      const r = Math.random(), hours = (globalThis as { KO_HOURS?: number }).KO_HOURS ?? (r < 0.6 ? 3 + Math.floor(Math.random() * 10) : 18 + Math.floor(Math.random() * 37));
+      ui(this).sleep(this, true, `You are struck down by ${by}. Everything goes dark.${spot.shore ? " The water takes you, and gives you back." : ""}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`, false, { x: spot.x, y: spot.y, hours, shore: spot.shore });
+      return;
     }
-    if (G.data.lifeThread <= 0) { ui(this).death(`${LORE[a.kind]?.name ?? a.kind}`); return; }
-    ui(this).sleep(this, true, `You are struck down by the ${beast(a.kind)}. ${homeRescue("A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`);
+    ui(this).sleep(this, true, `You are struck down by ${by}. ${homeRescue(typeof a === "string" ? "Someone" : "A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`);
   }
 
+  /** Where you come to after being struck down: where you lay, or, fallen in water, the nearest dry ground at its edge. Null: nowhere here. */
+  wakeSpot(): { x: number; y: number; shore: boolean } | null {
+    const px = this.player.x, py = this.player.y, me = this as unknown as { boat?: unknown; swimming?: boolean };
+    const wet = (x: number, y: number) => this.depthAt(x, y) > 0;
+    if (!me.boat && !me.swimming && !wet(px, py) && this.openGround(px, py)) return { x: px, y: py, shore: false };
+    let best: [number, number] | null = null, bd = 1e9; const W2 = this.physics.world.bounds.width, H2 = this.physics.world.bounds.height;
+    for (let y = TILE * 3 + 8; y < H2 - TILE * 3; y += TILE) for (let x = TILE * 3 + 8; x < W2 - TILE * 3; x += TILE) {
+      if (wet(x, y) || !this.openGround(x, y)) continue;
+      const shore = [[TILE, 0], [-TILE, 0], [0, TILE], [0, -TILE]].some(([dx, dy]) => wet(x + dx, y + dy)), d = Math.hypot(x - px, y - py) + (shore ? 0 : 400);
+      if (d < bd) { bd = d; best = [x, y]; }
+    }
+    return best ? { x: best[0], y: best[1], shore: true } : null;
+  }
+  /** Waking from a knockout: whatever was hunting you has gone (beasts and monsters away, brigands long gone). */
+  clearThreats() {
+    for (const a of [...this.animals]) {
+      if (TAME.has(a.kind) || a.state === "dead") continue;
+      if (!(fightsBack(a.kind) || (a.def?.aggression ?? 0) > 0 || a.state === "charge" || a.state === "stalk")) continue;
+      if (UNIQUE_FOES.has(a.kind) && a.kind !== "brigand") { a.appeased = true; a.state = "idle"; a.rolled = true; a.rerollT = 120; continue; } // (a lair's master stays where it lives, but lets you be a while)
+      a.sprite.destroy(); this.animals = this.animals.filter((b) => b !== a);
+    }
+    const w = this as unknown as { ways?: WayGroup[] }; if (w.ways) for (const g of w.ways) if (g.foes?.length) g.phase = "paid";
+  }
   /**
    * The crook against a charging beast: catch it by the horns (or the neck) with the hook and turn its head aside,
    * a Kardia check, much easier against the horned (ram, ibex, goat, deer). It breaks off and goes.
@@ -5695,6 +5735,12 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.songOn("aresHelm")) dmg *= 1.5; // Ares' helmet on your head today
     if (G.songOn("rally")) dmg *= 1.25; /* the marching song */ if (cowed(a)) dmg *= 1.25; // a shaken foe
     if (strong && !pw) dmg *= 2; else if (glance) dmg *= 0.5;
+    const dice = `(d12 ${roll}, ${strong ? `strong on 1–${Math.max(1, Math.floor(target / 3)) + (st.strong ?? 0)}` : `needed 1–${target}`})`;
+    const arm = FOE_ARMOR[a.kind] ?? 0;
+    if (arm && (glance || kb === "weak")) {
+      dmg = Math.max(0, dmg - arm);
+      if (dmg <= 0) { SOUND.sfx("chop"); this.showHp(a); G.say(`Too weak a blow: it turns on the ${name}'s ${a.kind === "panoplite" || a.kind === "talos" || a.kind === "spartos" ? "bronze" : a.kind === "tortoise" || a.kind === "scorpion" || a.kind === "gscorpion" || a.kind === "gcrab" ? "shell" : "hide"} and does nothing. (Armor ${arm}) ${dice}`); if (a.state !== "charge" && a.state !== "recoil" && fightsBack(a.kind)) a.charge(6); return; }
+    }
     dmg = this.foeSoak(a, dmg);
     a.hp -= Math.max(0.5, Math.round(dmg * UNIT * 2) / 2);
     SOUND.sfx("hit"); this.showHp(a);
@@ -5715,7 +5761,6 @@ abstract class PlayScene extends Phaser.Scene {
     staggered = staggered && a.reeling; // (only a creature fighting you reels: a fleeing one just runs on)
     // The knock last: a stagger stops a creature where it stands, and would swallow it (Dec 27: it did, for every strong blow).
     if (k > 0) { const ang = Math.atan2(a.sprite.y - this.player.y, a.sprite.x - this.player.x); a.sprite.setVelocity(Math.cos(ang) * k, Math.sin(ang) * k); a.knockT = 0.1 + k / 1600; }
-    const dice = `(d12 ${roll}, ${strong ? `strong on 1–${Math.max(1, Math.floor(target / 3)) + (st.strong ?? 0)}` : `needed 1–${target}`})`;
     if (kb === "crush") G.say(`You put your whole weight behind it: a crushing blow! (Kratos)`);
     else if (kb === "hurl") G.say(`The force of it hurls the ${name} back${big ? " a step" : ""}! (Kratos)`);
     else if (kb === "weak" && performance.now() - this.weakSaid > 6000) { this.weakSaid = performance.now(); G.say(`There isn't much strength behind it: the blow lands soft. (Kratos ${G.data.aretai.Kratos ?? 3})`); }
@@ -11966,6 +12011,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
+  Object.assign(window, { QUARRY, creatureBlow, wkNow: wk, FOE_ARMOR });
   Object.assign(window, { __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
@@ -32594,16 +32640,30 @@ ${s.title.toUpperCase()}
     this.time.delayedCall(700, () => { this.showTalk("The days pass", `${G.dateLabel().split(" · ").slice(0, 3).join(" · ")}`, text, [{ label: "Carry on", fn: () => this.closeTalk() }]); });
   }
 
-  sleep(from: Phaser.Scene, collapsed: boolean, cause?: string, camp: boolean | "tent" | "guest" | "guesthouse" = false) {
+  /** A knockout's hours pass: each dawn on the way goes by as a night of hard sleep; you come to at the hour it ends (or, deep in the night, at first light). */
+  koPass(hours: number) {
+    const notes: string[] = []; let rem = G.data.clock + hours;
+    const night = () => { const r = G.sleep(true, true); for (const n of r.notes) if (!notes.includes(n)) notes.push(n); };
+    while (rem >= 24) { night(); rem -= 24; }
+    if (rem >= G.collapseClock - 1) { night(); rem = 1; }
+    G.data.clock = rem;
+    return { hoursSlept: hours, recovered: 0, healed: 0, notes };
+  }
+  sleep(from: Phaser.Scene, collapsed: boolean, cause?: string, camp: boolean | "tent" | "guest" | "guesthouse" = false, ko?: { x: number; y: number; hours: number; shore: boolean }) {
     this.modal = true;
     if (this.inv) this.toggleInventory();
     this.modal = true;
-    const away = from.scene.key === "Wild" && !camp;
+    const away = from.scene.key === "Wild" && !camp && !ko;
     const nightWeather = G.data.weather as string; // (the night's sky: the weather of the day it ended)
-    const { hoursSlept, recovered, healed, notes } = G.sleep(collapsed, camp === "guest" || camp === "guesthouse" ? "tent" : camp); // a guest at a fire sleeps about as well as in a tent
+    const { hoursSlept, recovered, healed, notes } = ko ? this.koPass(ko.hours) : G.sleep(collapsed, camp === "guest" || camp === "guesthouse" ? "tent" : camp); // a guest at a fire sleeps about as well as in a tent
     if (camp === "guesthouse") notes.unshift(pick(["At first light they give you bread and a cup of milk, and see you to the door.", "You wake to the household already at work. Someone presses a heel of bread on you, and you thank them and go.", "\"Go well, and come by again in daylight,\" they say at the door, and mean it."]));
     if (camp === "guest") notes.unshift(pick(["At dawn they share out the last of the bread, wish you well, and take the road.", "You wake to them stamping out the fire. They share a cup of watered wine with you, and go their way.", "In the grey light they are already loading up. \"Zeus keep you,\" says one, and they're gone down the road."]));
-    if (G.data.knockedOut) { // a hard waking: half your Vitality and half your Energy, whatever the night gave
+    if (ko) { // (Dec 31, George) you come to where you fell, with only your Kardia's worth of strength
+      G.data.knockedOut = false; G.data.koWake = true;
+      G.data.vitality = Math.max(1, Math.min(G.vitalityMax, G.data.aretai.Kardia ?? 3)); G.data.fatigue = Math.max(G.data.fatigue, 50);
+      const when = ko.hours < 20 ? `${ko.hours} hours` : ko.hours < 44 ? "a day and more" : "two days and more";
+      notes.unshift(`You come to ${ko.shore ? "at the water's edge, cast up like driftwood" : "where you fell"}, ${when} later. Whatever was after you has gone. You can barely stand: Vitality ${G.data.vitality} (your Kardia's worth), half your Energy.`);
+    } else if (G.data.knockedOut) { // a hard waking: half your Vitality and half your Energy, whatever the night gave
       G.data.knockedOut = false;
       G.data.vitality = Math.ceil(G.vitalityMax / 2); G.data.fatigue = Math.max(G.data.fatigue, 50);
       notes.unshift("You wake aching and slow: half your Vitality and half your Energy.");
@@ -32615,9 +32675,9 @@ ${s.title.toUpperCase()}
     else if (next) notes.push(`Tomorrow the village keeps the ${next.f.name}, for ${next.f.god}.`);
     // By a campfire you wake where you lay down; otherwise beside your own bed.
     const ps = from as PlayScene;
-    const wakeScene = camp ? from.scene.key : "House";
-    const wakeX = camp ? ps.player.x : houseWake().x, wakeY = camp ? ps.player.y : houseWake().y;
-    G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp) G.data.entry = "";
+    const wakeScene = camp || ko ? from.scene.key : "House";
+    const wakeX = ko ? ko.x : camp ? ps.player.x : houseWake().x, wakeY = ko ? ko.y : camp ? ps.player.y : houseWake().y;
+    G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp || ko) G.data.entry = "";
     const saved = G.save();
     const cover = this.add.rectangle(0, 0, W, H, 0x0b1630, 0).setOrigin(0, 0).setDepth(30);
     this.tweens.add({ targets: cover, fillAlpha: 1, duration: 600 });
@@ -32638,11 +32698,11 @@ ${s.title.toUpperCase()}
     const lines = [
       cause ?? (collapsed ? "You collapse from exhaustion in the second watch of the night." : camp === "tent" ? "You sleep in your tent, rolled in the fleece, with the night going on outside." : camp === "guest" ? "You sleep among strangers by their fire, and take your turn at the watch." : camp === "guesthouse" ? "You sleep by a stranger's hearth, under their roof, with their dog snoring beside you." : camp ? "You sleep on the hard ground by the fire, waking now and then to feed it." : "You sleep."),
       "",
-      `Dawn. ${G.dateLabel()}`,
+      `${ko ? (G.data.clock < 1.5 ? "First light" : G.isDay ? `The ${G.data.clock < G.daylight / 2 ? "morning" : "afternoon"}` : "Night") : "Dawn"}. ${G.dateLabel()}`,
       `${G.moon}`,
       ...(skyLine ? [skyLine] : []), ...(sky.sign && cloud < 0.6 ? [sky.sign] : []),
       "",
-      `${hoursSlept.toFixed(1)} hours of sleep${collapsed || camp === true ? " (poor rest: less of it counts)" : camp === "tent" ? " (in the tent)" : camp === "guest" ? " (a guest at their fire)" : camp === "guesthouse" ? " (a guest under their roof)" : ""}, ${Math.round(recovered)} Energy restored${healed >= 1 ? `, ${Math.round(healed)} Vitality healed` : ""}.`,
+      ko ? "" : `${hoursSlept.toFixed(1)} hours of sleep${collapsed || camp === true ? " (poor rest: less of it counts)" : camp === "tent" ? " (in the tent)" : camp === "guest" ? " (a guest at their fire)" : camp === "guesthouse" ? " (a guest under their roof)" : ""}, ${Math.round(recovered)} Energy restored${healed >= 1 ? `, ${Math.round(healed)} Vitality healed` : ""}.`,
       ...notes.flatMap((n) => (n === dreamt ? ["", n, ""] : [n])), /* (a dream gets a paragraph of its own) */
       saved ? "Your life is saved." : "(This browser would not let the game save.)",
       "",
@@ -32658,10 +32718,10 @@ ${s.title.toUpperCase()}
       const go = () => {
         this.input.keyboard!.off("keydown", go); this.input.off("pointerdown", go);
         skyTurn.remove(); cover.destroy(); t.destroy(); skyImg.destroy(); back.destroy(); for (const lt of skyLabels) lt.destroy();
-        G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp) G.data.entry = "";
+        G.data.scene = wakeScene as SaveData["scene"]; G.data.px = wakeX; G.data.py = wakeY; if (camp || ko) G.data.entry = "";
         (from as PlayScene).leaving = true; // keep the old scene from moving us before it closes
         this.modal = false;
-        if (camp) from.scene.restart(); else from.scene.start("House");
+        if (camp || ko) from.scene.restart(); else from.scene.start("House");
       };
       this.input.keyboard!.once("keydown", go);
       this.input.once("pointerdown", go);

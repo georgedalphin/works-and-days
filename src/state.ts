@@ -320,7 +320,7 @@ export interface SaveData {
   /** The ready-made life begun as (HEROES id), if one was. */
   hero?: string;
   birth: { sign: string; birthright: string; training: string; hamartia: [string, string]; astheneia: [string, string]; moros: [string, string] } | null;
-  health: number; // Resources: your Vitality is 6 per point of Health (4 is the baseline: 24 Vitality)
+  health: number; // Resources: each point of Health is a point of Vitality (Vitality = Kardia + Aiolos + Kratos + Health + Life Stage)
   /** Vitality: hit points. Blows and hazards take it; at 0 you fall, and your Life Thread frays. Food and sleep heal it. */
   vitality: number;
   stealth: number; // Resources: creatures let you closer (4 is the baseline)
@@ -463,6 +463,8 @@ export interface SaveData {
   light: { on: boolean; torch: number; oil: number; which?: "Torch" | "Lamp" };
   /** Struck down: the next waking is a hard one (half Vitality and Energy). */
   knockedOut?: boolean;
+  /** Just come to where you fell: the next screen clears away whatever was hunting you. */
+  koWake?: boolean;
   /** (Dec 30) Every nymph and satyr met, as people (wildlings.ts). */
   wild?: Record<string, import("./wildlings").WildOne>;
   myth: Record<string, { days: number; last: number; gone: number; name: string; stolen?: string; gift: number; folk?: import("./wildfolk").FolkRec[] }>;
@@ -609,7 +611,8 @@ export class GameState {
   get flockMax() { return FLOCK_MAX + (this.data.penRoom ?? 0); }
   /** (Dec 31) The room your flock and herd take: a goat or a sheep one head, one of the cattle two. */
   get flockUsed() { return this.data.goats.reduce((n, g) => n + (g.cow ? 2 : 1), 0); }
-  get vitalityMax() { return Math.max(6, 6 * Math.max(2, this.data.health) + this.stage.vit) + (this.data.champ?.Ares?.home ? 6 : 0); } // (Ares' helmet on your altar)
+  /** (Dec 31, George: the core rules) Kardia + Aiolos + Kratos + Health, and your Life Stage's share. */
+  get vitalityMax() { const A = this.data.aretai; return Math.max(6, (A.Kardia ?? 3) + (A.Aiolos ?? 3) + (A.Kratos ?? 3) + this.data.health + this.stage.vit) + (this.data.champ?.Ares?.home ? 3 : 0); } // (Ares' helmet on your altar)
   /** Your Life Stage, and how old you are now (a year older every new year). */
   get stage() { return LIFE_STAGES[this.data.lifeStage] ?? LIFE_STAGES[DEFAULT_STAGE]; }
   get age() { return this.data.startAge + this.data.year - 1; }
