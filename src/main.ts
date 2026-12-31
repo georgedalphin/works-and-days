@@ -940,7 +940,7 @@ const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const COVER_TILES = new Set<number>([T.BRUSH, T.THORN, T.REEDS, T.SAPLING, T.TREE, T.OLIVE, T.PINE, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM, T.BOULDER, T.ORE]);
 const SEEN_MS = 20000;
 /** Who a swung torch doesn't frighten: men, the undead, the fire's own, and the great monsters. */
-const NO_FIRE_FEAR = new Set<string>(["brigand", "centaur", "skeleton", "empousa", "lampad", "sphinx", "siren", "minotaur", "cyclops", "hydrahead", "gorgon", "melankyos"]);
+const NO_FIRE_FEAR = new Set<string>(["phoenix", "brigand", "centaur", "skeleton", "empousa", "lampad", "sphinx", "siren", "minotaur", "cyclops", "hydrahead", "gorgon", "melankyos"]);
 const aOrAn = (n: string) => `${/^[aeiou]/i.test(n) ? "an" : "a"} ${n}`;
 /** What grows back on a wild screen (Regrowth), and how fast: 8% of the screen's first count a week. */
 const PLANT_TILES = new Set<number>([T.BRUSH, T.SAPLING, T.TREE, T.FLOWERS, T.OLIVE, T.PINE, T.REEDS, T.THORN, T.HOLM, T.FIG, T.CYPRESS, T.PLANE, T.WILLOW, T.PALM]);
@@ -1345,7 +1345,7 @@ const DEAD_KINDS = ["eidolon", "lampad", "skeleton"];
 function weaponWonder(tool: string, kind: string, base: number): number {
   let dmg = base;
   const k = wonderOn(tool, "keen"); if (k) dmg += [0.5, 1, 1.5][k.tier - 1];
-  const f = wonderOn(tool, "flame"); if (f) { dmg += [0.5, 1, 1.5][f.tier - 1]; f.fed = G.dayNumber; }
+  const f = wonderOn(tool, "flame"); if (f && kind !== "phoenix") { dmg += [0.5, 1, 1.5][f.tier - 1]; f.fed = G.dayNumber; }
   const g = wonderOn(tool, "ghost"); if (g && DEAD_KINDS.includes(kind)) dmg += [1, 2, 3][g.tier - 1];
   const b = wonderOn(tool, "bane"); if (b) dmg = b.choice === kind ? dmg * [2, 3, 3][b.tier - 1] + (b.tier === 3 ? 1 : 0) : Math.max(0.5, dmg - (b.tier === 1 ? 0.5 : 1));
   return dmg;
@@ -1706,7 +1706,7 @@ function kratosBlow(glance: boolean): "crush" | "hurl" | "weak" | null {
 /** Within this of where a breaching whale comes down, your boat goes over (PlayScene.whaleCrash). */
 const WHALE_FLIP = 34;
 const UNIQUE_FOES = new Set(["minotaur", "cyclops", "gorgon", "sphinx", "nemean", "hydra", "hydrahead", "chimaera", "ladon", "cerberus", "talos", "antaeus", "geryon"]);
-const POISE: Record<string, number> = { boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
+const POISE: Record<string, number> = { phoenix: 3, boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -5659,6 +5659,7 @@ abstract class PlayScene extends Phaser.Scene {
     const name = beast(a.kind);
     if (a.kind === "eidolon" && tool !== "torch" && tool !== "SilverDagger" && !(tool && touchesDead(tool))) { G.say("Your blow passes through the shade like smoke. Only fire, or silver, touches the dead."); return; }
     if (a.kind === "skeleton" && a.state === "dead") return;
+    if (a.kind === "phoenix" && tool === "torch") { G.say("You thrust the torch at it, and the Phoenix leans into the flame as into the sun. Fire can't hurt it."); return; }
     if (a.kind === "nemean" && tool && tool !== "Club") { G.say(`Your ${tool === "spear" ? "spear" : tool === "sword" ? "sword" : tool} turns on the golden hide as if on stone. Only a club, or your bare hands, will hurt this lion.`); SOUND.sfx("chop"); if (a.state !== "charge" && a.state !== "recoil") a.charge(10); return; }
     const thymos = G.data.aretai.Thymos ?? 3;
     // From hiding: creeping up on a creature that hasn't noticed you, the blow is surer and goes deeper.
@@ -5723,7 +5724,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (reeling && !pw) G.say(`You catch the ${name} off balance: a strong blow!`);
     else if (strong && !pw) G.say(`A strong blow! ${staggered ? `The ${name} reels.` : `The ${name} shudders.`} ${dice}`);
     else if (glance && performance.now() - this.glanceSaid > 5000) { this.glanceSaid = performance.now(); G.say(`A glancing blow: the ${name} twists away from the worst of it. ${dice}`); }
-    if (a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) { if (fightsBack(a.kind)) a.charge(6); else a.bolt(this.player); }
+    if (a.kind !== "phoenix" && a.state !== "charge" && a.state !== "recoil" && !this.aggressionRoll(a, 3)) { if (fightsBack(a.kind)) a.charge(6); else a.bolt(this.player); }
   }
   glanceSaid = -1e9; weakSaid = -1e9;
   /**
@@ -9466,7 +9467,8 @@ abstract class PlayScene extends Phaser.Scene {
       if (crit === "kill") { hit.hp = 0; this.hitFx(hit, true); G.say(`Loosed from the crouch, your ${what} finds the place: the ${beast(hit.kind)} drops where it stands. (A deadly shot: Metis)`); this.slay(hit); if (!stone) G.practice("archery", 3); return; }
       if (crit === "hold") G.say(`Your ${what}, loosed from the crouch, strikes a nerve: the ${beast(hit.kind)} goes rigid! (Metis)`);
       const throat = hit.kind === "chimaera" && (hit as Breather).breathing; if (throat) G.say(`Your ${what} flies into the Chimaera's glowing jaws!`);
-      hit.hp -= this.foeSoak(hit, (fire || lead ? 2.5 : 1.5) * (throat ? 2 : 1)) * UNIT; broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
+      const unburnt = fire && hit.kind === "phoenix"; if (unburnt) G.say("The fire on your arrow is nothing to the Phoenix: only the point bites.");
+      hit.hp -= this.foeSoak(hit, ((fire && !unburnt) || lead ? 2.5 : 1.5) * (throat ? 2 : 1)) * UNIT; broke = Math.random() < 0.3; this.showHp(hit); this.hitFx(hit, false);
       if (!stone) this.poisonHit(hit);
       if (fire) { const f = this.add.image(x, y - 4, "focusGlow").setTint(0xff8030).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setDepth(y + 20); this.tweens.add({ targets: f, alpha: 0, scale: 1.2, duration: 500, onComplete: () => f.destroy() }); }
       if (!stone) G.practice("archery", 3);
@@ -9475,7 +9477,8 @@ abstract class PlayScene extends Phaser.Scene {
       if (hit.hp <= 0) { this.slay(hit); }
       else {
         hit.sprite.setTint(0xff8080); this.time.delayedCall(250, () => hit.sprite.clearTint());
-        if (this.aggressionRoll(hit, 3)) G.say(`A hit! The wounded ${beast(hit.kind)} turns on you!`);
+        if (hit.kind === "phoenix") G.say("A hit! The Phoenix shakes its burning feathers and does not run.");
+        else if (this.aggressionRoll(hit, 3)) G.say(`A hit! The wounded ${beast(hit.kind)} turns on you!`);
         else if (fightsBack(hit.kind)) { hit.charge(8); if (hit.kind === "empousa") hit.sprite.setTexture("empousaTrue", 0); G.say(`A hit! The ${beast(hit.kind)} turns on you!`); }
         else { hit.bolt({ x, y: y - 20 }); G.say(`A hit! The ${beast(hit.kind)} is wounded and runs.`); }
       }
@@ -9709,7 +9712,8 @@ abstract class PlayScene extends Phaser.Scene {
   kill(a: Animal) {
     const wasAfterYou = a.state === "charge" || a.state === "stalk" || a.state === "recoil"; /* (a wolf killed coming for you is no wrong) */
     if (a.kind === "skeleton" && !a.bound && !this.finishing.has(a)) { this.collapse(a); return; } // (it'll get up again)
-    if (a.kind === "erinys") { this.furiesWithdraw(a); return; } // (they can't die: driven off, for a night)
+    if (a.kind === "erinys") { this.furiesWithdraw(a); return; }
+    if (a.kind === "phoenix" && this instanceof WildScene) { this.phoenixFall(a); return; } // (to ash, until the full moon) // (they can't die: driven off, for a night)
     if (this.overcome(a)) return;
     const venge = (a as Animal & { venge?: GhostPlea }).venge;
     if (venge) { venge.state = "slain"; this.time.delayedCall(400, () => G.say(`The shade of ${venge.name} tears apart like mist in a wind. It will not come for you again; nor will it ever rest.`)); }
@@ -18788,7 +18792,7 @@ class WildScene extends PlayScene {
     for (const ws of this.wildHere) if (on(ws.img)) out.push({ x: ws.img.x, y: ws.img.y - 6, id: ws.w.kind === "merfolk" ? "triton" : ws.w.kind === "satyr" ? "satyr" : NYMPHS[nymOf(ws.w)?.kind ?? "dryad"]?.lore ?? "naiad" });
     if (T.bytho && !T.bytho.laid && on(T.bytho.img)) out.push({ x: T.bytho.img.x, y: T.bytho.img.y, id: "bythophonos" });
     if (T.hippo && on(T.hippo.img)) out.push({ x: T.hippo.img.x, y: T.hippo.img.y, id: "hippocamp" });
-    if (T.phoenix && !T.phoenix.gone && (T.phoenix.ash || on(T.phoenix.img))) { const o = T.phoenix.ash ?? T.phoenix.img; out.push({ x: o.x, y: o.y - 6, id: "phoenix" }); }
+    if (T.phoenix?.ash) out.push({ x: T.phoenix.ash.x, y: T.phoenix.ash.y - 6, id: "phoenix" }); /* (the living bird is a creature) */
     if (T.kraken && !T.kraken.gone) for (const arm of T.kraken.arms) if (!arm.cut && on(arm.img)) out.push({ x: arm.img.x, y: arm.img.y - 8, id: "kraken" });
     const st = this.strait; if (st) { out.push({ x: st.cx, y: st.cy, id: "charybdis" }); out.push({ x: st.hx, y: st.hy, id: "scylla" }); }
     if (this.whale && on(this.whale.sh)) out.push({ x: this.whale.sh.x, y: this.whale.sh.y, id: "whale" });
@@ -18970,7 +18974,7 @@ class WildScene extends PlayScene {
       bytho: undefined as { img: Phaser.GameObjects.Image; arms: Phaser.GameObjects.Sprite; x: number; y: number; gx: number; gy: number; t: number; hold: number; laid: boolean; cool: number; hurtT: number } | undefined,
       hippo: undefined as { img: Phaser.GameObjects.Sprite; t: number; vx: number; follow: boolean; asked: boolean } | undefined, hippoT: 20,
       herd: undefined as Animal[] | undefined, geryon: undefined as Animal | undefined, orthros: undefined as { a: Animal; checkT: number; woke: boolean } | undefined, eurytion: undefined as Phaser.GameObjects.Sprite | undefined,
-      phoenix: undefined as { img: Phaser.GameObjects.Sprite; hp: number; gx: number; gy: number; seen: boolean; struck: boolean; down: boolean; gone: boolean; ash?: Phaser.GameObjects.Image; pyreAt?: number; burnT: number; flapT: number; vx: number; vy: number; walkT: number } | undefined,
+      phoenix: undefined as { a?: Animal; seen: boolean; struck: boolean; down: boolean; gone: boolean; ash?: Phaser.GameObjects.Image; burnT: number; pyreT: number } | undefined,
       kraken: undefined as { cx: number; cy: number; boil: number; arms: { img: Phaser.GameObjects.Sprite; hp: number; t: number; cut: boolean; slam: number }[]; cut: number; gone: boolean } | undefined, krakenT: 20 };
   }
   teraHurt(n: number, what: string, cause: string) {
@@ -19226,7 +19230,8 @@ class WildScene extends PlayScene {
   // ---- the water's Terata: the drowner in the deep pool, the sea-gods' horses, the kraken (Dec 30, George)
   /** A deep pool on a marsh (seldom, a sea's edge) may have a drowner in it: fixed for the ground, until laid. */
   // ---- The Phoenix (Dec 31, George): one in all the world, far out in the Desolate Desert, under the strongest sun
-  // (Dec 31, George) very hard to kill: 80 Vitality, blows of 1–2, and its pyre (at most every 4 s) heals 4 and burns you 5
+  // (Dec 31, George) A creature like any other in a fight: normal blows, 80 Vitality; immune to fire; every 20 s or so,
+  // once you've struck it, it flames up, healing 5 and burning you 5 if you're close.
   setupPhoenix() {
     const P = (G.data.phoenix ??= {}), day = G.dayNumber, r = this.rec as ScreenRec, sc = this;
     const g = globalThis as { PHOENIX_HERE?: boolean; PHOENIX_PCT?: number };
@@ -19235,7 +19240,7 @@ class WildScene extends PlayScene {
       // Struck down: its ash lies where it fell, and nothing will move it, until the next full moon.
       if (P.ashKey !== this.key || P.ashX === undefined || P.ashY === undefined) return;
       const ash = this.add.image(P.ashX, P.ashY, "phoenixAsh").setDepth(P.ashY - 2);
-      this.tera.phoenix = { img: this.add.sprite(P.ashX, P.ashY, "phoenix", 0).setVisible(false), hp: 0, gx: P.ashX, gy: P.ashY, seen: true, struck: true, down: true, gone: false, ash, burnT: 0, flapT: 0, vx: 0, vy: 0, walkT: 0 };
+      this.tera.phoenix = { seen: true, struck: true, down: true, gone: false, ash, burnT: 0, pyreT: 0 };
       this.targets.push({ x: P.ashX, y: P.ashY, label: "Look at the ashes", act: () => sc.phoenixAct() });
       return;
     }
@@ -19246,59 +19251,63 @@ class WildScene extends PlayScene {
       if (rng(screenSeed(G.data.wx, G.data.wy) ^ Math.imul(day, 7919) ^ 0xf0e1c5)() >= (g.PHOENIX_PCT ?? 0.03)) return;
     }
     const [x, y] = reborn && P.ashX !== undefined && P.ashY !== undefined ? [P.ashX, P.ashY] : this.teraSpot([], 50, 120);
+    const a = this.makeCreatureAt("phoenix", x, y); if (!a) return;
     P.ashKey = undefined;
-    const img = this.add.sprite(x, y, "phoenix", 0).setDepth(y + 10);
-    this.tera.phoenix = { img, hp: PHOENIX_HP, gx: x, gy: y, seen: false, struck: false, down: false, gone: false, burnT: 0, flapT: 2, vx: 0, vy: 0, walkT: 1 };
+    a.home = new Phaser.Geom.Rectangle(x - 90, y - 60, 180, 120); a.hp = QUARRY.phoenix.hp;
+    this.tera.phoenix = { a, seen: false, struck: false, down: false, gone: false, burnT: 0, pyreT: PHOENIX_PYRE_GAP };
     const F = this.tera.phoenix;
     if (reborn) this.time.delayedCall(600, () => G.say("Where the ash lay, there is a bird like a flame, shaking the last grey from its feathers. The full moon has come and gone, and the Phoenix has risen."));
-    this.targets.push({ get x() { return img.x; }, get y() { return img.y; },
+    this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y; },
       get label() {
-        if (F.down || F.gone) return "";
+        if (F.down || F.gone || a.state === "dead") return "";
         const held = G.selectedItem?.id ?? "";
-        if (WEAPONS.includes(held) || held === "axe") return "Strike the Phoenix";
+        if (WEAPONS.includes(held) || held === "axe" || held === "bow" || held === "Torch") return ""; // (a blow goes the usual way)
         return G.count("Frankincense") || G.count("Myrrh") ? "Burn incense for the Phoenix" : "Watch the Phoenix";
       }, act: () => sc.phoenixAct() });
   }
   phoenixTick(dt: number) {
-    const F = this.tera.phoenix!, p = this.player, img = F.img;
-    if (F.gone || F.down || !img.active) return;
-    const d = Math.hypot(img.x - p.x, img.y - p.y);
+    const F = this.tera.phoenix!, p = this.player, a = F.a;
+    if (F.gone || F.down || !a || !a.sprite.active || a.state === "dead") return;
+    const img = a.sprite, d = Math.hypot(img.x - p.x, img.y - p.y);
+    if (a.hp < 0) a.hp = QUARRY.phoenix.hp;
+    if (a.hp < QUARRY.phoenix.hp && !F.struck) { F.struck = true; const fv = G.addFavor("Apollo", -2); G.say(`You have struck the Phoenix. (Apollo ${fv})`); }
     if (!F.seen && d < 150) {
       // Solar Plume: it dazzles all who see it.
-      F.seen = true; loreTo("phoenix", 1); img.setFrame(1); F.flapT = 1.2; SOUND.sfx("find");
+      F.seen = true; loreTo("phoenix", 1); SOUND.sfx("find");
       const need = Math.max(1, Math.min(11, (G.data.aretai.Ourania ?? 3) + 2 - wk())), roll = d12();
       if (roll <= need) G.say(`A bird like a flame stands on the sand, crimson and gold, and the sun itself seems to come down to it. You shade your eyes in time. (Ourania d12 ${roll}, needed 1–${need})\nThe Phoenix. Only one lives in all the world.`);
       else { this.cameras.main.flash(900, 255, 230, 160); G.addFatigue(4); G.say(`Something on the sand catches the sun and throws it back in your eyes, and for a while you see nothing but gold. (Ourania d12 ${roll}, needed 1–${need}; dazzled, −4 Energy)\nWhen your sight comes back, it is still there: the Phoenix. Only one lives in all the world.`); }
     }
     if (!G.isDay) { this.phoenixGo("The sun goes down, and the Phoenix goes with it: it rises like a spark off a fire, and is gone into the east."); return; }
-    if ((F.flapT -= dt) <= 0) { const up = String(img.frame.name) !== "1"; img.setFrame(up ? 1 : 0); F.flapT = up ? 0.9 : 3 + Math.random() * 4; }
-    if ((F.walkT -= dt) <= 0) {
-      F.walkT = 2 + Math.random() * 3; const away = d < 50; // it keeps a little apart from you
-      const a = away ? Math.atan2(img.y - p.y, img.x - p.x) : Math.atan2(F.gy - img.y, F.gx - img.x) + (Math.random() - 0.5) * 2.4, s = away ? 22 : Math.random() < 0.5 ? 0 : 10;
-      F.vx = Math.cos(a) * s; F.vy = Math.sin(a) * s;
-    }
-    const nx = img.x + F.vx * dt, ny = img.y + F.vy * dt; if (this.free(nx, ny)) { img.x = nx; img.y = ny; if (F.vx) img.setFlipX(F.vx < 0); }
-    img.setDepth(img.y + 10);
     if (d < 26) { if ((F.burnT -= dt) <= 0) { F.burnT = 1.4; this.teraHurt(1, "Its heat is like a kiln's mouth: you have come too close.", "the Phoenix's fire"); } } else F.burnT = Math.min(F.burnT, 0.3);
+    // Cinnamon Pyre: once it has been struck, every twenty seconds or so it bursts into renewing flame.
+    if (F.struck && (F.pyreT -= dt) <= 0) {
+      F.pyreT = PHOENIX_PYRE_GAP * (0.85 + Math.random() * 0.3);
+      a.hp = Math.min(QUARRY.phoenix.hp, a.hp + PHOENIX_PYRE_HEAL); this.showHp(a);
+      img.setTexture("phoenixPyre", 0); this.time.delayedCall(700, () => img.active && a.state !== "dead" && img.setTexture("phoenix", 0));
+      this.cameras.main.flash(300, 255, 140, 40); SOUND.sfx("sign");
+      if (d < 48) this.teraHurt(PHOENIX_PYRE_HEAL, "It bursts into flame where it stands, and the fire washes over you, smelling of cinnamon. Its wounds close in the burning.", "the Phoenix's pyre");
+      else G.say("The Phoenix bursts into flame where it stands, and its wounds close in the burning.");
+    }
   }
   phoenixGo(why: string) {
-    const F = this.tera.phoenix; if (!F || F.gone) return;
-    F.gone = true; G.say(why);
-    this.tweens.add({ targets: F.img, y: F.img.y - 120, alpha: 0, duration: 1600, onComplete: () => F.img.destroy() });
+    const F = this.tera.phoenix; if (!F || F.gone || !F.a) return;
+    F.gone = true; G.say(why); const a = F.a; a.state = "gone"; a.stayGone = true;
+    this.tweens.add({ targets: a.sprite, y: a.sprite.y - 120, alpha: 0, duration: 1600, onComplete: () => { a.sprite.destroy(); this.animals = this.animals.filter((b) => b !== a); } });
   }
   phoenixAct() {
     const F = this.tera.phoenix; if (!F) return;
     if (F.down) { loreTo("phoenix", 2); G.say("A heap of grey ash, warm to the touch, with embers deep in it that never go out. You can't bring yourself to touch it, and the wind doesn't move it. At the next full moon the Phoenix will rise from it."); return; }
     if (F.gone) return;
-    const d = Math.hypot(F.img.x - this.player.x, F.img.y - this.player.y), held = G.selectedItem?.id ?? "";
-    if (WEAPONS.includes(held) || held === "axe") { this.phoenixStrike(held, d); return; }
+    if (!F.a) return;
+    const d = Math.hypot(F.a.sprite.x - this.player.x, F.a.sprite.y - this.player.y);
     if (d > 70) { G.say("Come nearer: but not too near."); return; }
     const inc = G.count("Frankincense") ? "Frankincense" : G.count("Myrrh") ? "Myrrh" : null;
     if (!inc) { loreTo("phoenix", 1); G.say("You keep a reverent distance and watch it preen in the sun. It seems to watch you too. (It loves sweet smoke: frankincense or myrrh.)"); return; }
     G.removeItem(inc, 1); this.gesture("act"); SOUND.sfx("find"); G.addFatigue(2);
     const P = (G.data.phoenix ??= {}), fav = G.addFavor("Apollo", 1); loreTo("phoenix", 2);
     if (P.shed !== G.dayNumber) {
-      P.shed = G.dayNumber; F.img.setFrame(1); F.flapT = 1.4; G.addOrDrop("PhoenixFeather", 1);
+      P.shed = G.dayNumber; G.addOrDrop("PhoenixFeather", 1);
       G.say(`You kindle a pinch of ${inc === "Frankincense" ? "frankincense" : "myrrh"} on a stone, and the sweet smoke goes up. The Phoenix comes to it, and breathes it in, and spreads its wings over it; and when it folds them again, a feather lies at your feet, burning without fuel. (Apollo ${fav})`);
     } else { G.addFatigue(-20); G.say(`The Phoenix breathes in the smoke and sings: a song like a beginning. Your weariness lifts from you. (+20 Energy; Apollo ${fav}) It has given you its feather for today.`); }
   }
@@ -19309,29 +19318,18 @@ class WildScene extends PlayScene {
     for (; k < 120; k++) { if (k > 0) { dom++; if (dom > MONTHS[m].days) { dom = 1; m = (m + 1) % MONTHS.length; } } if (!full(dom)) left = true; else if (left) break; }
     return G.dayNumber + k;
   }
-  phoenixStrike(held: string, d: number) {
-    const F = this.tera.phoenix!; if (d > 40) { G.say("Out of reach."); return; }
-    const blade = ["axe", "Kopis", "sword", "Labrys", "SilverDagger", "spear"].includes(held);
-    F.hp -= blade ? 2 : 1; G.addFatigue(4); SOUND.sfx("chop"); this.gesture("act");
-    F.img.setTint(0xffffff); this.time.delayedCall(150, () => F.img.active && F.img.clearTint());
-    if (!F.struck) { F.struck = true; const a = G.addFavor("Apollo", -2); G.say(`You strike the Phoenix. The blow hardly marks it. (Apollo ${a})`); }
-    if (F.hp > 0 && this.time.now - (F.pyreAt ?? -1e9) > PHOENIX_PYRE_GAP && Math.random() < PHOENIX_PYRE) {
-      // Cinnamon Pyre: it bursts into renewing flame, and its wounds close.
-      F.pyreAt = this.time.now; F.hp = Math.min(PHOENIX_HP, F.hp + 4); F.img.setTexture("phoenixPyre", 0); this.time.delayedCall(500, () => F.img.active && !F.down && F.img.setTexture("phoenix", 0));
-      this.cameras.main.flash(300, 255, 140, 40);
-      if (Math.hypot(F.img.x - this.player.x, F.img.y - this.player.y) < 48) this.teraHurt(5, "It bursts into flame where it stands, and the fire washes over you, smelling of cinnamon. Its wounds close in the burning.", "the Phoenix's pyre");
-      return;
-    }
-    if (F.hp > 0) return;
-    // Struck down: it falls into its own fire and burns to ash, which waits for the next full moon. One feather is left.
-    F.down = true; const P = (G.data.phoenix ??= {}); P.back = WildScene.nextFullMoon(); P.slain = (P.slain ?? 0) + 1; P.ashKey = this.key;
-    F.img.setTexture("phoenixPyre", 0);
-    let k = 0; const flick = this.time.addEvent({ delay: 200, repeat: 14, callback: () => { if (F.img.active) F.img.setFrame(++k % 2); } });
-    const x = Math.round(F.img.x), y = Math.round(F.img.y + 10); P.ashX = x; P.ashY = y;
-    this.time.delayedCall(3200, () => { flick.remove(); F.img.setVisible(false); F.ash = this.add.image(x, y, "phoenixAsh").setDepth(y - 2); G.addOrDrop("PhoenixFeather", 1); G.say("When the fire sinks, one feather lies beside the ash, still burning."); });
+  /** Struck down (from kill): it falls into its own fire and burns to ash, which waits for the next full moon. One feather is left. */
+  phoenixFall(a: Animal) {
+    const F = this.tera.phoenix; if (!F) return;
+    F.down = true; a.state = "dead"; a.sprite.setVelocity(0, 0); this.hpShown.delete(a);
+    const P = (G.data.phoenix ??= {}); P.back = WildScene.nextFullMoon(); P.slain = (P.slain ?? 0) + 1; P.ashKey = this.key;
+    const img = a.sprite; img.setTexture("phoenixPyre", 0);
+    let k = 0; const flick = this.time.addEvent({ delay: 200, repeat: 14, callback: () => { if (img.active) img.setFrame(++k % 2); } });
+    const x = Math.round(img.x), y = Math.round(img.y + 10); P.ashX = x; P.ashY = y;
+    this.time.delayedCall(3200, () => { flick.remove(); img.destroy(); this.animals = this.animals.filter((b) => b !== a); F.ash = this.add.image(x, y, "phoenixAsh").setDepth(y - 2); G.addOrDrop("PhoenixFeather", 1); G.say("When the fire sinks, one feather lies beside the ash, still burning."); });
     this.targets.push({ x, y, get label() { return F.ash ? "Look at the ashes" : ""; }, act: () => this.phoenixAct() });
     const before = G.favor("Apollo"); G.data.favor.Apollo = Math.max(-12, before - 6); G.data.favorPts.Apollo = 0;
-    G.earn("Hubris", 2, "you struck down the Phoenix", "Apollo");
+    G.earn("Hubris", 2, "you struck down the Phoenix", "Apollo"); G.note("kill"); G.note("kill:phoenix");
     G.say(`The Phoenix falls into its own fire, and burns, and is ash. Apollo's favor falls from ${before >= 0 ? "+" : ""}${before} to ${G.data.favor.Apollo >= 0 ? "+" : ""}${G.data.favor.Apollo}.`);
   }
   setupBytho() {
@@ -24366,7 +24364,8 @@ class WildScene extends PlayScene {
 
 
 
-const PHOENIX_HP = 80, PHOENIX_PYRE = 0.4, PHOENIX_PYRE_GAP = 4000;
+/** The Phoenix's flaming-up: every PHOENIX_PYRE_GAP seconds (±15%) once struck, healing it and burning you (within 48 px) this much. */
+const PHOENIX_PYRE_GAP = 20, PHOENIX_PYRE_HEAL = 5;
 /** How far out the great sanctuaries lie (in screens from the homestead, the larger of east-west and north-south). */
 const DELPHI_FAR = 16, KNOSSOS_FAR = 22;
 // ------------------------------------------------------------------ the Labyrinth

@@ -6,7 +6,7 @@ export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "b
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
   | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
   | "cerberus" | "kampe" | "poine" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock"
-  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite"
+  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite" | "phoenix"
   | "cow" | "suncow" | "geryon" | "orthros";
 
 /**
@@ -136,6 +136,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   // The harpies: down out of the storm-wind, snatch, and away.
   harpy: { name: "harpy", walk: 26, flee: 0, scare: 0, idle: [0.6, 2], body: [8, 4, 4, 10], frameRate: 10, aggression: 7, charge: 124, damage: 7, notice: 170, giveUp: 300, temper: "hunter" },
   // The gryphon on its gold: it sees you a long way off, and lets you be unless you go for the hoard.
+  phoenix: { name: "Phoenix", walk: 10, flee: 0, scare: 0, idle: [3, 7], body: [12, 6, 10, 20], frameRate: 4, aggression: 0, charge: 0, damage: 0, flies: true }, // (Dec 31) it never flees and never charges: its fire does the fighting
   gryphon: { name: "gryphon", walk: 14, flee: 0, scare: 0, idle: [2, 5], body: [14, 6, 5, 16], frameRate: 5, aggression: 0, charge: 132, damage: 22, notice: 260, giveUp: 420, temper: "defender" },
   // The lamia: a lovely woman on a lonely road, until she isn't.
   lamia: { name: "lamia", walk: 16, flee: 0, scare: 0, idle: [1, 3], body: [10, 6, 7, 16], frameRate: 4, aggression: 7, charge: 86, damage: 14, notice: 110, giveUp: 300, temper: "hunter" },

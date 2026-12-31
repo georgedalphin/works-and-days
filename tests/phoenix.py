@@ -10,7 +10,7 @@ DESERT = "{terrain:8,special:false,feature:'Desert',cleared:[]}"
 SHOT = "/home/claude/test/"
 async def log(pg, n=2): return await pg.evaluate(f"window._log.slice(-{n}).join(' | ').slice(0, 500)")
 async def to(pg, dx, dy=0):
-    await pg.evaluate(f"(()=>{{ const s={Wd}, f=s.tera.phoenix.img; s.player.setPosition(f.x+{dx}, f.y+{dy}); s.player.body.reset(f.x+{dx}, f.y+{dy}); }})()")
+    await pg.evaluate(f"(()=>{{ const s={Wd}, f=s.tera.phoenix.a.sprite; s.player.setPosition(f.x+{dx}, f.y+{dy}); s.player.body.reset(f.x+{dx}, f.y+{dy}); }})()")
 async def act(pg):
     return await pg.evaluate(f"(()=>{{ const s={Wd}, t=s.targets.find(t=>/Phoenix|ashes/.test(t.label)); if(!t) return null; const l=t.label; t.act(); return l; }})()")
 async def main():
@@ -30,10 +30,10 @@ async def main():
         await pg.evaluate("window.PHOENIX_PCT=undefined; 0")
         # Sight: walk within 150.
         await to(pg, -100); await pg.wait_for_timeout(800)
-        print(" first sight:", await log(pg, 2))
+        print(" first sight:", await log(pg, 2), await pg.evaluate(f"(()=>{{ const F={Wd}.tera.phoenix; return [F.seen, G.lore('phoenix'), F.a&&F.a.state]; }})()"))
         if await pg.evaluate("G.lore('phoenix')") < 1: bad.append("no lore on sight")
-        mv = await pg.evaluate(f"{Wd}.marvels().some(m=>m.id==='phoenix')"); print(" marvel:", mv)
-        if not mv: bad.append("not a marvel")
+        mv = await pg.evaluate(f"{Wd}.animals.some(a=>a.kind==='phoenix')"); print(" a creature:", mv)
+        if not mv: bad.append("not a creature")
         await to(pg, -40, 8); await pg.wait_for_timeout(400); await pg.screenshot(path=SHOT + "phoenix_sight.png")
         # Crowding burns.
         await pg.evaluate("G.data.vitality=G.vitalityMax; 0"); v0 = await pg.evaluate("G.data.vitality")
@@ -53,16 +53,25 @@ async def main():
         await pg.evaluate(f"{Wd}.useGear('PhoenixFeather'); 0")
         t1 = await pg.evaluate("[G.data.lifeThread, G.data.vitality, G.count('PhoenixFeather')]"); print(" swallow:", t0, "->", t1, "|", await log(pg, 1))
         if not (t1[0] == t0[0] + 1 and t1[1] < t0[1] and t1[2] == 0): bad.append("feather didn't mend thread / burn")
-        # Strike it down: very hard.
-        await pg.evaluate("G.addItem('sword',1); G.data.selected=G.data.slots.findIndex(s=>s&&s.id==='sword'); G.data.vitality=G.vitalityMax; 0")
+        # Fire can't hurt it; normal blows do.
+        await pg.evaluate("G.addItem('sword',1); G.data.vitality=G.vitalityMax; 0")
+        hp = lambda: pg.evaluate(f"{Wd}.tera.phoenix.a.hp")
+        await to(pg, -18); await pg.evaluate(f"{Wd}.facing=2; {Wd}.hitOne({Wd}.tera.phoenix.a, 'torch', false, {{knock:0}}); 0"); h0 = await hp(); print(" torch:", h0, "|", await log(pg, 1))
+        if h0 != 80: bad.append("torch hurt it")
+        # A strike, then the pyre: heals 5, burns you 5.
+        await pg.evaluate(f"{Wd}.facing=2; G.data.selected=G.data.slots.findIndex(s=>s&&s.id==='sword'); {Wd}.tryStrike('sword'); 0"); await pg.wait_for_timeout(300)
+        h1 = await hp(); print(" sword blow: 80 ->", h1, "|", await log(pg, 2))
+        if not (h1 <= 77): bad.append("sword blow too weak")
+        v0 = await pg.evaluate("G.data.vitality"); await pg.evaluate(f"{Wd}.tera.phoenix.pyreT=0; 0"); await pg.wait_for_timeout(300)
+        h2 = await hp(); v1 = await pg.evaluate("G.data.vitality"); gap = await pg.evaluate(f"{Wd}.tera.phoenix.pyreT"); print(" pyre:", h1, "->", h2, "| you", v0, "->", v1, "| next in", round(gap, 1), "s |", await log(pg, 1))
+        if not (h2 == min(80, h1 + 5) and v0 - v1 >= 5 and 16 < gap < 24): bad.append("pyre wrong")
         a0 = await pg.evaluate("G.favor('Apollo')"); f0 = await pg.evaluate("G.count('PhoenixFeather')")
-        for i in range(400):
-            await pg.evaluate("G.data.vitality=G.vitalityMax; G.data.lifeThread=G.data.threadMax; G.addFatigue(-100); 0"); await to(pg, -30)
-            await act(pg)
+        for i in range(80):
+            await pg.evaluate(f"G.data.vitality=G.vitalityMax; G.data.lifeThread=G.data.threadMax; G.addFatigue(-100); for (const k in G.essence) G.essence[k]=G.essenceMax[k]; 0"); await to(pg, -18)
+            await pg.evaluate(f"{Wd}.facing=2; {Wd}.tryStrike('sword'); 0")
             if await pg.evaluate(f"{Wd}.tera.phoenix.down"): break
-            await pg.wait_for_timeout(30)
-        print(" struck down after", i + 1, "blows:", await log(pg, 1))
-        if i < 40: bad.append(f"too easy to kill ({i+1} blows)")
+            await pg.wait_for_timeout(350)
+        print(" struck down after", i + 2, "sword blows:", await log(pg, 1))
         await pg.wait_for_timeout(3800)
         a1 = await pg.evaluate("G.favor('Apollo')"); back = await pg.evaluate("[G.data.phoenix.back - G.dayNumber, G.data.day, G.data.month]")
         full = await pg.evaluate("(()=>{ const P=G.data.phoenix; return P.back > G.dayNumber; })()")
@@ -83,8 +92,8 @@ async def main():
         if not (st and st[0] and st[1] and st[2]): bad.append("ash not waiting")
         await pg.evaluate("window.PHOENIX_HERE=false; G.data.phoenix.back = G.dayNumber; G.data.clock=5; 0"); await visit(pg, 9, 3, DESERT, ""); await pg.wait_for_timeout(800)
         await visit(pg, 9, 2, DESERT, ""); await pg.wait_for_timeout(2000)
-        st = await pg.evaluate(f"(()=>{{ const F={Wd}.tera.phoenix; return F ? [F.down, F.hp] : null; }})()"); print(" full moon, reborn:", st, "|", await log(pg, 1))
-        if not (st and not st[0]): bad.append("phoenix didn't rise from its ash")
+        st = await pg.evaluate(f"(()=>{{ const F={Wd}.tera.phoenix; return F ? [F.down, F.a && F.a.hp] : null; }})()"); print(" full moon, reborn:", st, "|", await log(pg, 1))
+        if not (st and not st[0] and st[1] == 80): bad.append("phoenix didn't rise from its ash")
         print("errors:", errs[:3]); print("BAD:", bad if bad else "none")
         await b.close()
 asyncio.run(main())
