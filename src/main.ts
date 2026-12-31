@@ -24418,7 +24418,7 @@ class WildScene extends PlayScene {
 
 
 /** The Phoenix's flaming-up once struck, healing it and burning you (within 48 px) this much each time. */
-const PHOENIX_PYRE_GAP = 20, PHOENIX_PYRE_HEAL = 5, PHOENIX_PYRE_BURN = 3;
+const PHOENIX_PYRE_GAP = 20, PHOENIX_PYRE_HEAL = 3, PHOENIX_PYRE_BURN = 2;
 /**
  * (Dec 31, George) Three to five flares in every twenty seconds or so, at random: sometimes far apart, sometimes in quick
  * succession. Each window picks a rate (3–5 per PHOENIX_PYRE_GAP) and the wait is drawn as for chance events (exponential),
