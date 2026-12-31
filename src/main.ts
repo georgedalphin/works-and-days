@@ -19307,7 +19307,7 @@ class WildScene extends PlayScene {
     const a = this.makeCreatureAt("phoenix", x, y); if (!a) return;
     P.ashKey = undefined;
     a.home = new Phaser.Geom.Rectangle(x - 90, y - 60, 180, 120); a.hp = QUARRY.phoenix.hp;
-    this.tera.phoenix = { a, seen: false, struck: false, down: false, gone: false, burnT: 0, pyreT: PHOENIX_PYRE_GAP };
+    this.tera.phoenix = { a, seen: false, struck: false, down: false, gone: false, burnT: 0, pyreT: phoenixGap() };
     const F = this.tera.phoenix;
     if (reborn) this.time.delayedCall(600, () => G.say("Where the ash lay, there is a bird like a flame, shaking the last grey from its feathers. The full moon has come and gone, and the Phoenix has risen."));
     this.targets.push({ get x() { return a.sprite.x; }, get y() { return a.sprite.y; },
@@ -19335,7 +19335,7 @@ class WildScene extends PlayScene {
     if (d < 26) { if ((F.burnT -= dt) <= 0) { F.burnT = 1.4; this.teraHurt(1, "Its heat is like a kiln's mouth: you have come too close.", "the Phoenix's fire"); } } else F.burnT = Math.min(F.burnT, 0.3);
     // Cinnamon Pyre: once it has been struck, every twenty seconds or so it bursts into renewing flame.
     if (F.struck && (F.pyreT -= dt) <= 0) {
-      F.pyreT = PHOENIX_PYRE_GAP * (0.85 + Math.random() * 0.3);
+      F.pyreT = phoenixGap();
       a.hp = Math.min(QUARRY.phoenix.hp, a.hp + PHOENIX_PYRE_HEAL); this.showHp(a);
       img.setTexture("phoenixPyre", 0); this.time.delayedCall(700, () => img.active && a.state !== "dead" && img.setTexture("phoenix", 0));
       this.cameras.main.flash(300, 255, 140, 40); SOUND.sfx("sign");
@@ -24417,8 +24417,14 @@ class WildScene extends PlayScene {
 
 
 
-/** The Phoenix's flaming-up: every PHOENIX_PYRE_GAP seconds (±15%) once struck, healing it and burning you (within 48 px) this much. */
+/** The Phoenix's flaming-up once struck, healing it and burning you (within 48 px) this much each time. */
 const PHOENIX_PYRE_GAP = 20, PHOENIX_PYRE_HEAL = 5, PHOENIX_PYRE_BURN = 3;
+/**
+ * (Dec 31, George) Three to five flares in every twenty seconds or so, at random: sometimes far apart, sometimes in quick
+ * succession. Each window picks a rate (3–5 per PHOENIX_PYRE_GAP) and the wait is drawn as for chance events (exponential),
+ * kept between 0.8 s and 14 s.
+ */
+const phoenixGap = () => { const rate = (3 + Math.random() * 2) / PHOENIX_PYRE_GAP; return Math.max(0.8, Math.min(14, -Math.log(1 - Math.random()) / rate)); };
 /** How far out the great sanctuaries lie (in screens from the homestead, the larger of east-west and north-south). */
 const DELPHI_FAR = 16, KNOSSOS_FAR = 22;
 // ------------------------------------------------------------------ the Labyrinth
