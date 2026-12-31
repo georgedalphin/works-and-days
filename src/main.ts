@@ -6480,7 +6480,8 @@ abstract class PlayScene extends Phaser.Scene {
   trueShot() { const ch = G.data.divine.charges; if (!ch.Apollo) return false; ch.Apollo--; return true; }
   get holdingSpear() { return G.selectedItem?.id === "spear" || G.selectedItem?.id === "Javelin"; }
   /** Where things you drop and leave are remembered for this map. */
-  groundKey() { return this.placeKey() || this.scene.key; }
+  /** (Dec 31, George: a thistle dropped in one tower lay in every tower) Each tower floor, cave level and underworld field is its own ground. */
+  groundKey() { const k = this.scene.key; return this.placeKey() || (k === "Tower" || k === "Cave" || k === "Underworld" ? this.mapKey() : k); }
   /** Space comes up: a quick tap (no throw) was a thrust; a longer hold was aiming, and lowering the spear throws nothing. */
   releaseSpear() {
     const tap = this.spearHold > 0 && performance.now() - this.spearHold < SPEAR_THROW.holdMs;
@@ -25015,6 +25016,7 @@ class CaveScene extends PlayScene {
     // The way out, a mouth of daylight in the rock (or, deeper down, the dark passage back up); and the way down,
     // or the keeper's chamber and its hoard.
     this.add.image(start.x * TILE + 8, 2 * TILE + 2, level === 1 ? "caveexit" : "caveup").setOrigin(0.5, 1).setDepth(2 * TILE - 6);
+    this.wayUp = { x: start.x * TILE + 8, y: 2 * TILE, armed: false };
     this.targets.push({ x: start.x * TILE + 8, y: 2 * TILE, get label() { return level > 1 ? "Climb back up" : `${small?.kind === "den" ? "Crawl back out" : "Go out"}${G.isDay ? " into the daylight" : " into the night"}`; }, act: () => this.climb(-1) });
     if (small) { /* a single chamber: nothing deeper */ } else if (level < this.levels) {
       this.add.image(this.exitDown.x * TILE + 8, this.exitDown.y * TILE + 8, "hole").setDepth(this.exitDown.y * TILE);
@@ -25228,7 +25230,15 @@ class CaveScene extends PlayScene {
     if (this.cerb) this.cerbTick(dt);
     if (this.rec.small) this.denWake();
     if (!this.common(dt)) return;
+    // (Dec 31, George) Walking up into the mouth (or the passage back up) goes out, as through the tower door.
+    const U = this.wayUp, p = this.player;
+    if (U && !this.leaving && !this.paused) {
+      const dx = Math.abs(p.x - U.x), dy = p.y - U.y;
+      if (!U.armed) { if (dy > 30 || dx > 30) U.armed = true; }
+      else if (dx < 12 && dy < 8 && (p.body as Phaser.Physics.Arcade.Body).velocity.y < 0) { U.armed = false; this.climb(-1); }
+    }
   }
+  wayUp?: { x: number; y: number; armed: boolean };
 
   mouth = { x: 0, y: 0 };
   darkRT!: Phaser.GameObjects.RenderTexture;
@@ -25470,6 +25480,7 @@ class TowerScene extends PlayScene {
     this.setupInput(); inDark = false; this.targets = []; this.animals = [];
     const sc = this, R = this.rec;
     // The ways: the door out (or the stair down), the stair up.
+    this.doorOut = level === 1 ? { x: down[0] * TILE + 8, y: (down[1] + 1) * TILE, armed: false } : undefined;
     if (level === 1) {
       this.add.image(down[0] * TILE + 8, (down[1] + 1) * TILE + 6, "tdoor").setOrigin(0.5, 1).setDepth(1.2);
       this.targets.push({ x: down[0] * TILE + 8, y: (down[1] + 1) * TILE, label: "Go out of the tower", act: () => sc.leaveTower() });
@@ -25616,7 +25627,15 @@ class TowerScene extends PlayScene {
     this.updateAnimals(dt);
     this.trapTick(dt);
     if (!this.common(dt)) return;
+    // (Dec 31, George) Walking down out through the door goes out of the tower.
+    const D = this.doorOut, p = this.player;
+    if (D && !this.leaving && !this.paused) {
+      const dx = Math.abs(p.x - D.x), dy = D.y - p.y;
+      if (!D.armed) { if (dy > 28 || dx > 30) D.armed = true; }
+      else if (dx < 12 && dy < 6 && (p.body as Phaser.Physics.Arcade.Body).velocity.y > 0) { D.armed = false; this.leaveTower(); }
+    }
   }
+  doorOut?: { x: number; y: number; armed: boolean };
 }
 const YW = 30, YH = 22, YMOUTH = { x: 15, y: 19 };
 class CyclopsScene extends PlayScene {
