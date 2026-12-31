@@ -76,7 +76,7 @@ const RES: Record<string, Partial<Record<Kind, number>>> = {
   Milk: { healing: 1, growth: 1, beasts: 1 }, Wool: { protection: 1 }, Horn: { power: 2, beasts: 1 }, Tusk: { protection: 2, power: 1 }, Hide: { beasts: 1, transformation: 1 },
   Feather: { air: 1, travel: 1 }, EagleFeather: { air: 3, divination: 2, travel: 1, communication: 1 }, PegasusFeather: { air: 4, travel: 4, blessing: 2 },
   FoxFur: { concealment: 3, transformation: 1 }, SnakeSkin: { transformation: 2, healing: 1, beasts: 1 }, Venom: { curse: 3 },
-  LionPelt: { power: 3, transformation: 2, beasts: 1 }, StymphalianFeather: { power: 3, enhancement: 2, air: 1 }, GryphonFeather: { air: 3, power: 2, protection: 1 }, PhoenixFeather: { fire: 4, beginnings: 3, healing: 1 }, PhoenixAsh: { healing: 4, beginnings: 2 }, BasiliskCrest: { death: 3, binding: 2, curse: 1 }, ChimaeraGland: { fire: 4, transformation: 3, power: 2 },
+  LionPelt: { power: 3, transformation: 2, beasts: 1 }, StymphalianFeather: { power: 3, enhancement: 2, air: 1 }, GryphonFeather: { air: 3, power: 2, protection: 1 }, PhoenixFeather: { fire: 4, beginnings: 3, healing: 1 }, BasiliskCrest: { death: 3, binding: 2, curse: 1 }, ChimaeraGland: { fire: 4, transformation: 3, power: 2 },
   HydraBlood: { healing: 5, transformation: 2, curse: 2 }, GraiaiEye: { vision: 4, divination: 4 }, Amber: { protection: 2, blessing: 1 }, Coral: { protection: 2, water: 2 },
   Sulphur: { purification: 3 }, Pearl: { water: 2, love: 1, blessing: 1 }, Antler: { beasts: 2, growth: 1 }, Cypress: { death: 2, protection: 1 },
 };
@@ -94,7 +94,7 @@ export function resonanceFor(id: string, kinds: Kind[]): number {
 /** Things given freely by a living creature (+2), or from a famous monster or hero (+3). */
 export const GRADE: Record<string, { label: string; n: number }> = {
   PegasusFeather: { label: "given willingly", n: 2 },
-  ChimaeraGland: { label: "from a legend", n: 3 }, HydraBlood: { label: "from a legend", n: 3 }, GraiaiEye: { label: "from a legend", n: 3 }, StymphalianFeather: { label: "from a legend", n: 1 }, GryphonFeather: { label: "from a legend", n: 1 }, PhoenixFeather: { label: "from a legend", n: 1 }, PhoenixAsh: { label: "from a legend", n: 1 }, BasiliskCrest: { label: "from a legend", n: 1 },
+  ChimaeraGland: { label: "from a legend", n: 3 }, HydraBlood: { label: "from a legend", n: 3 }, GraiaiEye: { label: "from a legend", n: 3 }, StymphalianFeather: { label: "from a legend", n: 1 }, GryphonFeather: { label: "from a legend", n: 1 }, PhoenixFeather: { label: "from a legend", n: 1 }, BasiliskCrest: { label: "from a legend", n: 1 },
 };
 
 /** An art's own condition that stands for one of the sky's hours (then the sky table doesn't count that hour twice). */

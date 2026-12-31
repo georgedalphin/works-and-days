@@ -329,8 +329,8 @@ export interface SaveData {
   lifeThread: number;
   /** The most Life Thread this life can hold: what its starting Life Stage began with (aging never takes it away). */
   threadMax: number;
-  /** The one Phoenix in the world: the day it rises again if struck down, and the day it last shed you a feather. */
-  phoenix?: { back?: number; shed?: number; slain?: number };
+  /** The one Phoenix in the world: the day it rises again if struck down (the next full moon) and where its ash lies, and the day it last shed you a feather. */
+  phoenix?: { back?: number; shed?: number; slain?: number; ashKey?: string; ashX?: number; ashY?: number };
   /** The Life Stage (index into LIFE_STAGES) and the age a life began at. */
   lifeStage: number; startAge: number;
   /** A life begun young lives with its parents (family.ts); null for one begun grown. */

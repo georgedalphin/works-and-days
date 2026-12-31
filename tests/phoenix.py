@@ -1,5 +1,5 @@
 """Dec 31: the Phoenix. Very rare, far out in the Desolate Desert by day: it dazzles on first sight, scorches any who
-crowd it, sheds a feather for incense (one a day), and struck down burns to ash and rises days later. The feather,
+crowd it, sheds a feather for incense (one a day), and struck down (very hard) burns to ash that waits for the next full moon, leaving a feather. The feather,
 swallowed, burns half your Vitality and mends a Life Thread."""
 import asyncio, sys
 sys.path.insert(0, "tests")
@@ -53,29 +53,38 @@ async def main():
         await pg.evaluate(f"{Wd}.useGear('PhoenixFeather'); 0")
         t1 = await pg.evaluate("[G.data.lifeThread, G.data.vitality, G.count('PhoenixFeather')]"); print(" swallow:", t0, "->", t1, "|", await log(pg, 1))
         if not (t1[0] == t0[0] + 1 and t1[1] < t0[1] and t1[2] == 0): bad.append("feather didn't mend thread / burn")
-        # Strike it down.
+        # Strike it down: very hard.
         await pg.evaluate("G.addItem('sword',1); G.data.selected=G.data.slots.findIndex(s=>s&&s.id==='sword'); G.data.vitality=G.vitalityMax; 0")
-        a0 = await pg.evaluate("G.favor('Apollo')")
-        for i in range(30):
-            await pg.evaluate("G.data.vitality=G.vitalityMax; 0"); await to(pg, -30)
-            l = await act(pg)
+        a0 = await pg.evaluate("G.favor('Apollo')"); f0 = await pg.evaluate("G.count('PhoenixFeather')")
+        for i in range(400):
+            await pg.evaluate("G.data.vitality=G.vitalityMax; G.data.lifeThread=G.data.threadMax; G.addFatigue(-100); 0"); await to(pg, -30)
+            await act(pg)
             if await pg.evaluate(f"{Wd}.tera.phoenix.down"): break
-            await pg.wait_for_timeout(120)
+            await pg.wait_for_timeout(30)
         print(" struck down after", i + 1, "blows:", await log(pg, 1))
-        await pg.wait_for_timeout(3600)
-        await pg.screenshot(path=SHOT + "phoenix_ash.png")
-        a1 = await pg.evaluate("G.favor('Apollo')"); back = await pg.evaluate("G.data.phoenix.back - G.dayNumber"); print(" Apollo", a0, "->", a1, "| rises in", back, "days")
-        if not (a1 <= a0 - 6 and 1 <= back <= 13): bad.append("fall penalties wrong")
-        l = await act(pg); ash = await pg.evaluate("G.count('PhoenixAsh')"); print(" ash:", l, ash)
-        if ash != 1: bad.append("no ash")
-        await pg.evaluate("G.data.vitality=1; 0"); await pg.evaluate(f"{Wd}.useGear('PhoenixAsh'); 0")
-        v = await pg.evaluate("[G.data.vitality, G.vitalityMax]"); print(" ash heals:", v)
-        if v[0] != v[1]: bad.append("ash didn't heal")
-        # Gone till it rises: not on a new visit.
+        if i < 40: bad.append(f"too easy to kill ({i+1} blows)")
+        await pg.wait_for_timeout(3800)
+        a1 = await pg.evaluate("G.favor('Apollo')"); back = await pg.evaluate("[G.data.phoenix.back - G.dayNumber, G.data.day, G.data.month]")
+        full = await pg.evaluate("(()=>{ const P=G.data.phoenix; return P.back > G.dayNumber; })()")
+        f1 = await pg.evaluate("G.count('PhoenixFeather')"); print(" Apollo", a0, "->", a1, "| rises in", back, "| feathers", f0, "->", f1, "|", await log(pg, 1))
+        if not (a1 <= a0 - 6 and full): bad.append("fall penalties wrong")
+        if f1 != f0 + 1: bad.append("no feather on death")
+        l = await act(pg); print(" ash:", l, "|", await log(pg, 1), "| items with Ash:", await pg.evaluate("Object.keys(ITEMS).filter(k=>/Ash/.test(k)&&/Phoenix/.test(k))"))
+        if await pg.evaluate("G.data.slots.some(s=>s&&/PhoenixAsh/.test(s.id))"): bad.append("ash picked up")
+        # The next-full-moon reckoning.
+        fm = await pg.evaluate("(()=>{ const r=[], d0=G.data.day; for (const d of [1,12,13,15,18,19,28]) { G.data.day=d; r.push([d, "+Wd+".constructor.nextFullMoon()-G.dayNumber]); } G.data.day=d0; return r; })()"); print(" next full moon from day:", fm)
+        # Ash stays on its screen until then; nowhere else.
         await pg.evaluate("window.PHOENIX_HERE=true; 0"); await visit(pg, 9, 3, DESERT, ""); await pg.wait_for_timeout(1500)
         if await pg.evaluate(f"!!{Wd}.tera.phoenix"): bad.append("phoenix back too soon")
-        await pg.evaluate("G.data.phoenix.back = 0; 0"); await visit(pg, 9, 4, DESERT, ""); await pg.wait_for_timeout(1500)
-        if not await pg.evaluate(f"!!{Wd}.tera.phoenix"): bad.append("phoenix didn't rise again")
+        await visit(pg, 9, 2, DESERT, ""); await pg.wait_for_timeout(1500)
+        st = await pg.evaluate(f"(()=>{{ const F={Wd}.tera.phoenix; return F ? [F.down, !!F.ash, {Wd}.marvels().some(m=>m.id==='phoenix')] : null; }})()"); print(" ash screen revisited:", st)
+        await pg.evaluate(f"(()=>{{ const s={Wd}, P=G.data.phoenix; s.animals.forEach(a=>a.sprite.setAlpha(0)); s.player.setPosition(P.ashX-36, P.ashY); s.player.body.reset(P.ashX-36, P.ashY); }})()"); await pg.wait_for_timeout(500)
+        await pg.screenshot(path=SHOT + "phoenix_ash.png")
+        if not (st and st[0] and st[1] and st[2]): bad.append("ash not waiting")
+        await pg.evaluate("window.PHOENIX_HERE=false; G.data.phoenix.back = G.dayNumber; G.data.clock=5; 0"); await visit(pg, 9, 3, DESERT, ""); await pg.wait_for_timeout(800)
+        await visit(pg, 9, 2, DESERT, ""); await pg.wait_for_timeout(2000)
+        st = await pg.evaluate(f"(()=>{{ const F={Wd}.tera.phoenix; return F ? [F.down, F.hp] : null; }})()"); print(" full moon, reborn:", st, "|", await log(pg, 1))
+        if not (st and not st[0]): bad.append("phoenix didn't rise from its ash")
         print("errors:", errs[:3]); print("BAD:", bad if bad else "none")
         await b.close()
 asyncio.run(main())
