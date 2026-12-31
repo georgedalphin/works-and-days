@@ -66,7 +66,7 @@ export function hesiodSign(eq: number): string {
  * Draw the night into a texture (key "nightsky") the size of the screen; returns the names of the constellations best
  * placed, and where to label them.
  */
-export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { month: number; day: number; moonDay: number; cloud: number; seed: number; hours?: number }) {
+export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { month: number; day: number; moonDay: number; cloud: number; seed: number; hours?: number; wind?: number }) {
   // (Dec 30, George: the stars moving slowly east to west) Drawn again and again as the night turns: o.hours past midnight.
   const old = scene.textures.exists("nightsky") ? (scene.textures.get("nightsky") as Phaser.Textures.CanvasTexture) : null;
   const tex = old && old.width === W && old.height === H ? old : (old && scene.textures.remove("nightsky"), scene.textures.createCanvas("nightsky", W, H)!), c = tex.getContext();
@@ -129,8 +129,14 @@ export function drawNightSky(scene: Phaser.Scene, W: number, H: number, o: { mon
   }
   // Cloud, if the night was overcast: soft grey banks, hiding what's behind them.
   if (o.cloud > 0) {
+    // (Dec 31, George) The clouds keep their own seed (the stars' draws vary as the sky turns, which made them jump), and all
+    // drift one way at the speed of the day's wind: a few pixels an hour on a still night, a steady scud on a windy one.
+    let cs = ((o.seed ^ Math.imul(o.month * 31 + o.day, 0x9e3779b1)) >>> 0) || 7;
+    const crnd = () => { cs = (Math.imul(cs ^ (cs >>> 15), 2246822507) + 0x6d2b79f5) >>> 0; return cs / 4294967296; };
+    const dir = crnd() < 0.5 ? -1 : 1, speed = 12 + (o.wind ?? 0.25) * 110, span = W + 400; // (px per sky-hour; the sky turns an hour every 15 s)
     const n = Math.round(10 + o.cloud * 30);
-    for (let i = 0; i < n; i++) { const cx = ((rnd() * W + hrs * 60 * (0.6 + (i % 3) * 0.2)) % (W + 200)) - 100, cy = rnd() * HZ * 0.95, w = 60 + rnd() * 180, h = 14 + rnd() * 26;
+    for (let i = 0; i < n; i++) { const x0 = crnd() * span, cy = crnd() * HZ * 0.95, w = 60 + crnd() * 180, h = 14 + crnd() * 26, sp = speed * (0.85 + crnd() * 0.3);
+      const cx = ((((x0 + dir * hrs * sp) % span) + span) % span) - 200;
       for (let y = 0; y < h; y += 2) { const ww = w * Math.sqrt(1 - Math.pow((y - h / 2) / (h / 2), 2)); px(cx - ww / 2, cy + y, ww, 2, `rgba(${30 + o.cloud * 20},${34 + o.cloud * 20},${44 + o.cloud * 18},${0.55 + o.cloud * 0.35})`); } }
   }
   // The mountains along the horizon, black against the sky; a far light or two of a shepherd's fire.
