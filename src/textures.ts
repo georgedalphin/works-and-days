@@ -1441,8 +1441,8 @@ export function makeTextures(scene: Phaser.Scene) {
     px(c, o + 1, 6 + f, 1, 4, D); px(c, o + 0, 9 + f, 1, 2, D);
     if (sun) { px(c, o + 4, 8, 2, 2, "#f0d880"); px(c, o + 9, 7, 1, 1, "#f0d880"); } // a little sun on her flank
   });
-  const ger = canvasTex(scene, "geryon", 64, 32, (c) => { // three men from the waist up, on one pair of giant's legs
-    for (const o of [0, 32]) { const f = o ? 1 : 0, S = "#c08a62", Sd = "#8a5a3a", Bz = "#b08a48", Bd = "#6a4a22", R = "#8a2a22";
+  const ger = canvasTex(scene, "geryon", 64, 32, (c) => { // three men from the waist up, on one pair of giant's legs; red all over, like his island and his kine (George)
+    for (const o of [0, 32]) { const f = o ? 1 : 0, S = "#c8442c", Sd = "#8a2418", Bz = "#b85a3a", Bd = "#6a2418", R = "#e06040";
       px(c, o + 6, 29, 20, 3, "rgba(0,0,0,0.3)");
       px(c, o + 11 - f, 22, 4, 7, Sd); px(c, o + 17 + f, 22, 4, 7, Sd); px(c, o + 10 - f, 28, 5, 2, Bd); px(c, o + 17 + f, 28, 5, 2, Bd); // legs
       px(c, o + 8, 19, 16, 4, R); px(c, o + 8, 22, 16, 1, "#5a1a14"); // one kilt round the joined waist

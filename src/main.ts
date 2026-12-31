@@ -18835,7 +18835,7 @@ class WildScene extends PlayScene {
         this.tera.eurytion = img;
         this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { return img.active && img.visible ? "Speak with the herdsman" : ""; }, act: () => sc.eurytionTalk() });
       }
-      if (here(f) && !marks.geryonSeen) { marks.geryonSeen = 1; loreTo("geryon", 1); this.time.delayedCall(1200, () => G.say("By a byre of red stone stands a giant: three men from the waist up, on one pair of legs, three helmets, three spears. Geryon. A two-headed hound lies by the herd, and both its heads are watching you.")); }
+      if (here(f) && !marks.geryonSeen) { marks.geryonSeen = 1; loreTo("geryon", 1); this.time.delayedCall(1200, () => G.say("By a byre of red stone stands a giant, red as the stone: three men from the waist up, on one pair of legs, three helmets, three spears. Geryon. A two-headed hound lies by the herd, and both its heads are watching you.")); }
     }
   }
   sunDaughter(who: string) {
