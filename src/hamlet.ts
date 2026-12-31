@@ -192,6 +192,21 @@ function newResident(g: GameState, kind: ResKind, hut: Placed): Resident {
   return { bornDay: g.dayNumber - age * YEAR_D - Math.floor(r() * YEAR_D), id: `res${h.next++}`, name: f.name, female, kind, hut: hutKey(hut), came: g.dayNumber, content: 6, short: 0, wish: wishes[Math.floor(r() * wishes.length)], kin: Math.floor(r() * 3), look: f.look, extras };
 }
 
+/**
+ * (Dec 31, George) Perses, brought home, is the first to have a hut of his own: into the first empty one (past the renown
+ * limit: he's family). Then, a week or so on and content, he asks after an old friend from the road, who comes to the
+ * next empty hut. So the farm village begins.
+ */
+export function persesSettle(g: GameState): Resident | null {
+  const P = g.data.perses; if (P?.home !== "waiting") return null;
+  const hut = emptyHuts(g)[0]; if (!hut) return null;
+  const r = settle(g, "laborer", hut, { name: "Perses", female: false, look: { tunic: "#8a7a5a", hair: g.data.look.hair, skin: g.data.look.skin }, extras: { beard: true } as Folk["extras"] }, "your brother");
+  r.content = 7; r.kin = 0;
+  g.data.friends = (g.data.friends ?? []).filter((f) => f.id !== "perses");
+  P.home = "settled"; P.settledDay = g.dayNumber;
+  return r;
+}
+const PERSES_FRIEND_KINDS: ResKind[] = ["potter", "shepherd", "weaver"];
 /** Someone leaves (gone for good from this hut; they may come back to another later as someone new). */
 export function leave(g: GameState, r: Resident, why: string) {
   const h = hamlet(g); h.res = h.res.filter((x) => x !== r);
@@ -279,8 +294,36 @@ export function hamletDawn(g: GameState): string[] {
       }
     }
   }
+  // Perses first (he's family), then the friend he sends for; while he waits for his hut, it's his.
+  const P = g.data.perses;
+  if (P && P.end === "home" && !P.home && (g.data.friends ?? []).some((f) => f.id === "perses")) P.home = "waiting"; // (brought home before huts were his)
+  if (P?.home === "waiting") {
+    const pr = persesSettle(g);
+    if (pr) notes.push("Perses has moved into the empty hut, with his one bag and a jar of something he won't say where he got. \"My own roof,\" he says, and sits under it a long time. He'll work your fields.");
+    else if (today % 4 === 0) notes.push("Perses is still sleeping by your hearth. He could use a hut of his own (build one at the workbench, and set it on the farm).");
+  }
+  const persesFirst = P?.home === "escort" || P?.home === "waiting";
+  if (P?.home === "settled" && !P.friend && today - (P.settledDay ?? today) >= 7) {
+    const me = H.res.find((r) => r.name === "Perses" && r.from === "your brother");
+    if (me && me.content >= 5) {
+      let s2 = ((g.data.seed ^ 0x9e75e5) >>> 0) || 1; const rr = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; };
+      const female = rr() < 0.4, kind = PERSES_FRIEND_KINDS[Math.floor(rr() * PERSES_FRIEND_KINDS.length)];
+      const used = new Set([...H.res.map((x) => x.name), ...(g.data.friends ?? []).map((f) => f.name)]), f = makeFolk(rr, "persesfriend", "adult", female, used);
+      P.friend = { name: f.name, female, kind, asked: today };
+      notes.push(`Perses has been talking about an old friend from the road: ${f.name}, a ${RES[kind].title}, who stood by him when nobody else would. "If there were another hut here, I'd send for ${female ? "her" : "him"}." (Build another hut.)`);
+    }
+  }
+  if (P?.friend && !P.friend.came && !persesFirst) {
+    const hut = emptyHuts(g)[0];
+    if (hut) {
+      const kind = P.friend.kind as ResKind, f = makeFolk(() => 0.37, "persesfriend2", "adult", P.friend.female, new Set());
+      const r = settle(g, kind, hut, { name: P.friend.name, female: P.friend.female, look: f.look, extras: f.extras }, "Perses' friend from the road");
+      P.friend.came = true;
+      notes.push(`${r.name} has come, as Perses sent word, and moved into the empty hut: a ${RES[kind].title}. ${r.female ? "She" : "He"} ${RES[kind].does}. Perses walks ${r.female ? "her" : "him"} round the fields as if he owned them.`);
+    }
+  }
   // Newcomers: to an empty hut, if your name would draw another household, and one of the kinds would come.
-  const empty = emptyHuts(g);
+  const empty = persesFirst || (P?.friend && !P.friend.came) ? [] : emptyHuts(g);
   if (empty.length && H.res.length < hamletCap(g)) {
     const sure = (globalThis as { HAMLET_SURE?: string }).HAMLET_SURE as ResKind | undefined;
     const kinds = RES_KINDS.filter((k) => wouldCome(g, k).ok), fresh = kinds.filter((k) => !H.res.some((r) => r.kind === k));

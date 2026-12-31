@@ -68,6 +68,14 @@ export interface PersesRec {
   trail?: PersesLeg[]; at?: number;
   /** How it ended: brought home, given up to the king's judgment, or sent off on his own. */
   end?: "home" | "judged" | "gone";
+  /** (Dec 31, George) His captors paid off or beaten (wherever he was held). */
+  captorsDone?: boolean;
+  /** Brought home: on the road with you (escort), at your house waiting for a hut, or settled in his own hut. */
+  home?: "escort" | "waiting" | "settled"; settledDay?: number;
+  /** On the way home: his Vitality, and where he lies if struck down (his Friend record kept here meanwhile). */
+  escort?: { hp: number; down?: { key: string; x: number; y: number }; held?: import("./friends").Friend };
+  /** The friend he wants to send for, once he's settled: asked on day `asked`, come or not. */
+  friend?: { name: string; female: boolean; kind: string; asked: number; came?: boolean };
 }
 export interface Slot { id: string; qty: number; q?: number; /** wear left, 0–100 (wear.ts); none is new */ w?: number; /** stolen, and from where (theft.ts) */ from?: string } // q: quality 1-3 for produce
 export interface CropRec { id: string; growth: number; dryNights: number; dryStreak: number; hourBonus: boolean; withered: boolean; picks: number; nymph?: boolean; sign?: boolean; /** tending (tending.ts): the sum and count of its rolls, and the day it was last tended */ tend?: number; tends?: number; tendDay?: number; /** (Dec 27) today's tending, not yet shown: it settles into tend/tends overnight */ pend?: number; pends?: number; /** the day it withered (sickness or drought), for the Linos song */ diedDay?: number }

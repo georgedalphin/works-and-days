@@ -71,7 +71,7 @@ import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trad
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
 import { kids as kidsOf, living as livingKids, ageOf, stageOf, daysOld, kidName, sonOr, STAGE_WORD, TRAIN_AGE, takeFoundling, tendChild, heir as heirOf, inherit, type ChildRec } from "./children";
 import { THREAT_WORD, defenders, resolveAway, losses, wound, rackItems, defenseScore, threatScore, type ThreatRec, type Defender } from "./threats";
-import { dies as resDies, reqOf, REQ_DAYS, ageYears, type Person, ceremonyNeeds, nameIdeas, foundPolis, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
+import { dies as resDies, reqOf, REQ_DAYS, ageYears, type Person, ceremonyNeeds, nameIdeas, foundPolis, persesSettle, FEAST_FOOD, FEAST_WINE, storeCount, agora, claimable, claim as claimLand, outGround, homeGround, AGORA_PAVING, polisTier, BUILD_UP, marketRun, MARKET_DAYS, type Route, hamlet as hamletRec, huts, residentOf, hutOf, hutDoor, leave as hamletLeave, contentWord, peopleLedger, RES, ASK_DAYS, HUT_GAP, beautyNear, daysOfStores, mightCome, hamletCap, emptyHuts, settle as hamletSettle, wouldCome, isFood as hamletFood, type Resident, type ResKind } from "./hamlet";
 import { bindChronos, routines, chronosData, planCost, fits as chronosFits, chronosOpen, ELEMS, ELEM_ARETAI, homeStock, takeHome, type Elem } from "./chronos";
 import { FINE, fineDef, fineBase, fineLook, finePicks } from "./finethings";
 import { RETAINERS, RETAINER_KINDS, retinue, retinueCap, LOYAL_START, LOYAL_MAX, SEEKER_CHANCE, type RetainerKind } from "./retainers";
@@ -1500,6 +1500,8 @@ function straitKey(): string | null {
   const [x, y] = c[(G.data.seed >>> 0) % c.length]; return (A.strait = `${x},${y}`);
 }
 let currentTold = false;
+/** Perses' Vitality on the road home. */
+const PERSES_VIT = 12;
 const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
 /** Stacks the ship's hold takes (a chest takes CHEST_SIZE). */
 const SHIP_HOLD = 30;
@@ -4753,6 +4755,7 @@ abstract class PlayScene extends Phaser.Scene {
   }
   common(dt: number): boolean {
     this.safeTick("falls", () => this.showFalls()); // (even while a panel pauses the screen)
+    if (!this.paused) this.safeTick("perses home", () => this.persesEscortTick(dt));
     if (G.data.vitality > G.vitalityMax) G.data.vitality = G.vitalityMax; // (Dec 31: Vitality on the core rules' scale; an old save's fuller figure comes down)
     if (G.data.koWake) { G.data.koWake = false; this.safeTick("waking", () => this.clearThreats()); }
     this.safeTick("threats", () => this.threatTick());
@@ -5263,7 +5266,65 @@ abstract class PlayScene extends Phaser.Scene {
     ui(this).sleep(this, true, `You are struck down by ${by}. ${homeRescue(typeof a === "string" ? "Someone" : "A shepherd")}\nYour Life Thread frays: ${G.data.lifeThread} of ${G.data.threadMax} remain.${spilled}`);
   }
 
-  /** Where you come to after being struck down: where you lay, or, fallen in water, the nearest dry ground at its edge. Null: nowhere here. */
+  /** Perses himself: your older brother, with your own family's hair and skin, a beard, a traveler's tunic gone to rags. */
+  persesFigure(x: number, y: number): Walker {
+    const f = makeFolk(rng(G.data.seed ^ 0x5e75e5), "perses", "adult", false, new Set());
+    f.name = "Perses"; f.look = { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }; f.extras = { beard: true };
+    const w = new Walker(this, f, x, y, [x, y]); w.wait = 1e9; return w;
+  }  /**
+   * (Dec 31, George) Bringing Perses home: he walks with you, and what comes at you comes at him (a blow every so often
+   * from anything charging close by him). He mends slowly as you walk. Struck down, he lies where he fell until you help
+   * him up (nothing hunting you nearby); leave him and he waits there. At the farm he's home, and wants a hut of his own.
+   */
+  persesEscortTick(dt: number) {
+    const p = G.data.perses, E = p?.escort; if (!p || p.home !== "escort" || !E) return;
+    if (E.down) { if (E.down.key === this.groundKey() && !this.persesDownFig?.sprite.active) this.persesShowDown(); return; }
+    const m = this.mates.find((q) => q.f.id === "perses"); if (!m) return;
+    if (this.scene.key === "Farm") { this.persesArrive(m); return; }
+    E.hp = Math.min(PERSES_VIT, E.hp + dt / 90);
+    if ((this.persesHitT -= dt) > 0) return;
+    for (const a of this.animals) {
+      if ((a.state !== "charge" && a.state !== "recoil") || TAME.has(a.kind) || a.appeased) continue;
+      if (Math.hypot(a.sprite.x - m.s.x, a.sprite.y - m.s.y) > 24) continue;
+      this.persesHitT = 1.6; E.hp -= creatureBlow(a.kind); SOUND.sfx("hurt");
+      m.s.setTint(0xff7070); this.time.delayedCall(200, () => m.s.active && m.s.clearTint());
+      if (E.hp <= 0) { this.persesFall(m, a); return; }
+      G.say(`The ${beast(a.kind)} goes for Perses too! (Perses: ${Math.ceil(E.hp)} of ${PERSES_VIT})`);
+      return;
+    }
+  }
+  persesHitT = 0; persesDownFig?: Walker;
+  persesFall(m: PlayScene["mates"][number], by: Animal) {
+    const p = G.data.perses!, E = p.escort!;
+    E.hp = 0; E.down = { key: this.groundKey(), x: Math.round(m.s.x), y: Math.round(m.s.y) };
+    E.held = m.f; G.data.friends = (G.data.friends ?? []).filter((f) => f.id !== "perses");
+    m.s.destroy(); this.targets = this.targets.filter((t) => t !== m.t); this.mates = this.mates.filter((q) => q !== m);
+    this.persesShowDown();
+    G.say(`The ${beast(by.kind)} strikes Perses down! He lies where he fell. Drive off what's hunting you, then help him up.`);
+  }
+  persesShowDown() {
+    const E = G.data.perses!.escort!, d = E.down!, w = this.persesFigure(d.x, d.y), sc = this;
+    w.sprite.setTint(0xe0b0a0).setCrop(0, 0, w.sprite.width, Math.round(w.sprite.height * 0.62)).setY(d.y + 7); this.persesDownFig = w; // (slumped on the ground)
+    this.targets.push({ get x() { return w.sprite.x; }, get y() { return w.sprite.y; }, get label() { return w.sprite.active && G.data.perses?.escort?.down ? "Help Perses up (Kardia)" : ""; }, act: () => sc.persesHelpUp() });
+  }
+  persesHelpUp() {
+    const p = G.data.perses!, E = p.escort; if (!E?.down || !this.persesDownFig) return;
+    if (this.animals.some((a) => (a.state === "charge" || a.state === "recoil") && !a.appeased && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 160)) { G.say("Not with that still coming at you."); return; }
+    const b = labor(EFFORT.shove, 3, "Kardia"); if (b === null) return;
+    const w = this.persesDownFig, [x, y] = [w.sprite.x, w.sprite.y]; w.sprite.destroy(); this.persesDownFig = undefined;
+    const fr = E.held ?? (G.data.friends ?? []).find((f) => f.id === "perses"); E.down = undefined; E.held = undefined; E.hp = 4;
+    if (fr) { fr.role = "follow"; fr.with = true; if (!(G.data.friends ?? []).includes(fr)) (G.data.friends ??= []).push(fr); this.addMate(fr, "follow", x, y); }
+    G.say(`You get his arm over your shoulder and haul him up. "I'm all right," he says, which he isn't. "Keep walking." (Perses: 4 of ${PERSES_VIT})${b}`);
+  }
+  /** Home with him: he'll sleep by the hearth till he has a hut of his own (or moves into the empty one now). */
+  persesArrive(m: PlayScene["mates"][number]) {
+    const p = G.data.perses!; p.home = "waiting"; p.escort = undefined;
+    m.f.role = "home"; m.f.with = false; m.f.trade = "brother"; (m.f as Friend & { chore?: string }).chore = "fields"; /* (he works your fields, not the village goats) */
+    const r = persesSettle(G);
+    G.moved(1, "Perses home at last", true);
+    G.say(r ? `Perses stands at the edge of the fields a long while. "It's smaller than I remember." Then he sees the empty hut. "Is that... for me?" It is. He's in it before you can answer. (Perses has a hut of his own, and will work your fields.)`
+      : `Perses stands at the edge of the fields a long while. "It's smaller than I remember." Then: "I'll sleep by the hearth. But a man wants his own roof. A hut, down by the fields?" (Build a Hut at the workbench and set it on the farm: Perses will move in. He's the first of your people.)`);
+  }  /** Where you come to after being struck down: where you lay, or, fallen in water, the nearest dry ground at its edge. Null: nowhere here. */
   wakeSpot(): { x: number; y: number; shore: boolean } | null {
     const px = this.player.x, py = this.player.y, me = this as unknown as { boat?: unknown; swimming?: boolean };
     const wet = (x: number, y: number) => this.depthAt(x, y) > 0;
@@ -14904,7 +14965,7 @@ interface WayGroup {
   exit?: [number, number]; first?: [number, number][]; after?: [number, number][]; outT?: number; leaving?: boolean;
   tree?: [number, number]; water?: [number, number]; fire?: Phaser.GameObjects.Image; glow?: Phaser.GameObjects.Image; stone?: Phaser.GameObjects.Image; gfx?: Phaser.GameObjects.Graphics;
   bite?: number; swing?: number; stray?: Animal; leading?: boolean; quest?: string; raidT?: number; raidOn?: boolean; helpedRaid?: boolean; lost?: number;
-  cool?: Map<Animal, number>; pack?: Animal[]; prey?: Animal; fortress?: boolean; ransomOk?: boolean; beast?: Animal; killedBeast?: boolean;
+  cool?: Map<Animal, number>; pack?: Animal[]; prey?: Animal; fortress?: boolean; /** (Dec 31) Perses' guards: they keep to the hearth */ captors?: boolean; ransomOk?: boolean; beast?: Animal; killedBeast?: boolean;
   /**
    * Brigands' temper. Most bands are robbers: they want your purse, not your life, so in a fight they offer you
    * quarter once you're hurt, and let you go if you run. A cutthroat band (rarer, farther out, more at night) means to
@@ -15773,10 +15834,16 @@ class WildScene extends PlayScene {
         if (s.fate === "haunted" && !s.cleared && !G.isDay) this.time.delayedCall(1500, () => this.summon("eidolon", 1));
       }
       // Perses, held here (his second letter): tied by the hearth.
-      { const pr = G.data.perses; if (heart && pr && pr.b?.name === s.name && pr.step >= 1 && pr.step < 4 && (!pr.trail || pr.step >= 2)) this.persesCaptive(s, at(L.hearth)); }
-      // What holds the citadel now.
+      const prH = G.data.perses, heldHere = !!(heart && prH && prH.b?.name === s.name && prH.step >= 1 && prH.step < 4 && (!prH.trail || prH.step >= 2));
+      if (heldHere) this.persesCaptive(s, at(L.hearth));
+      // What holds the citadel now. (Dec 31, George) Wherever Perses is held, his captors hold him: a band by the hearth, whatever the place's own fate.
+      const captors = heldHere && prH!.step < 3 && !prH!.captorsDone;
+      if (heart && ((!s.cleared && s.fate === "brigands") || captors)) {
+        const g = this.spawnWay(this.wayDefs.find((w) => w.id === "brigands")!, false);
+        if (g) { g.fortress = true; if (captors) { g.captors = true; this.captorsRound(g); } }
+      }
       if (heart && !s.cleared) {
-        if (s.fate === "brigands") { const g = this.spawnWay(this.wayDefs.find((w) => w.id === "brigands")!, false); if (g) g.fortress = true; }
+        if (s.fate === "brigands") { /* (spawned above) */ }
         else if (s.fate === "beast") { this.spawnMonster(s.beast as MonsterKind); this.siteBeast = this.monster; }
         else if (s.fate === "haunted" && !G.isDay) this.time.delayedCall(1800, () => { G.say("Shapes stand up out of the dark between the columns: the old dead of the citadel, who were never given their due."); this.summon("eidolon", 2); });
       }
@@ -20300,12 +20367,7 @@ class WildScene extends PlayScene {
     const first = !G.data.met[place.id]; G.data.met[place.id] = (G.data.met[place.id] ?? 0) + 1;
     if (first && partOf(s, G.data.wx, G.data.wy) !== "the heart of it") this.time.delayedCall(1600, () => G.say(`People look up as you pass: a stranger in ${s.name}. The king's hall is at the heart of the citadel.`));
   }
-  /** Perses himself: your older brother, with your own family's hair and skin, a beard, a traveler's tunic gone to rags. */
-  persesFigure(x: number, y: number): Walker {
-    const f = makeFolk(rng(G.data.seed ^ 0x5e75e5), "perses", "adult", false, new Set());
-    f.name = "Perses"; f.look = { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }; f.extras = { beard: true };
-    const w = new Walker(this, f, x, y, [x, y]); w.wait = 1e9; return w;
-  }
+
   /** The brigands' citadel: Perses tied by the hearth, until he's bought free or they're beaten. */
   persesCaptive(s: SiteRec, [hx, hy]: [number, number]) {
     const sc = this, x = hx, y = hy + 34, w = this.persesFigure(x, y);
@@ -20313,16 +20375,30 @@ class WildScene extends PlayScene {
     const rope = this.add.rectangle(x, y - 6, 10, 2, 0x8a6a3a).setDepth(w.sprite.depth + 0.1);
     this.persesHere = { w, rope };
     this.targets.push({ x, y: y - 6, get label() { return sc.persesHere ? (G.data.perses!.step >= 1 ? "Speak with Perses" : "Speak with the bound man") : ""; }, act: () => sc.persesTalk(s) });
-    this.time.delayedCall(2600, () => { if (this.persesHere) G.say(s.cleared ? "By the cold hearth, a man sits tied hand and foot, alone. Perses." : "By the brigands' fire, a man sits tied hand and foot, his head down. You'd know that slouch anywhere: Perses."); });
+    this.time.delayedCall(2600, () => { if (this.persesHere) G.say(G.data.perses!.captorsDone || (s.cleared && s.fate === "brigands") || G.data.perses!.step >= 3 ? "By the cold hearth, a man sits tied hand and foot, alone. Perses." : "By the brigands' fire, a man sits tied hand and foot, his head down. You'd know that slouch anywhere: Perses."); });
   }
   persesHere?: { w: Walker; rope: Phaser.GameObjects.Rectangle };
+
+  /** Perses' captors sit round him at the hearth, four at least: they guard him, and don't come out to rob you. */
+  captorsRound(g: WayGroup) {
+    const P = this.persesHere?.w.sprite; if (!P) return;
+    while (g.foes.length < 4) { const extra = this.spawnWay(this.wayDefs.find((w) => w.id === "brigands")!, false); if (!extra || !extra.foes.length) break; g.foes.push(...extra.foes); extra.foes = []; const xi = this.ways.indexOf(extra); if (xi >= 0) this.ways.splice(xi, 1); }
+    const spots: [number, number][] = [[-44, 6], [44, 6], [-28, -30], [30, -30], [-30, 40], [32, 40]];
+    g.foes.forEach((a, i) => {
+      const [dx, dy] = spots[i % spots.length]; let x = P.x + dx, y = P.y + dy;
+      if (!this.free(x, y)) for (let r = 8; r < 64 && !this.free(x, y); r += 8) { x = P.x + dx + (i % 2 ? r : -r); }
+      a.sprite.setPosition(x, y); (a.sprite.body as Phaser.Physics.Arcade.Body).reset(x, y); a.state = "idle"; a.timer = 999; (a as FigureFoe).faceTo?.(P.x, P.y);
+    });
+    g.anchor = [Math.floor(P.x / TILE), Math.floor(P.y / TILE)];
+  }
   persesTalk(s: SiteRec) {
     const p = G.data.perses!, u = ui(this), young = persesYoung(), sub = "your older brother";
-    const band = this.ways.find((g) => g.fortress && g.foes.some((f) => f.state !== "dead") && g.phase !== "paid" && g.phase !== "gaveup");
-    if (band && !s.cleared) {
+    const band = this.ways.find((g) => g.fortress && g.foes.some((f) => f.state !== "dead" && !f.routed) && g.phase !== "paid");
+    if (band && !p.captorsDone) {
+      if (band.phase === "gaveup") band.phase = "";
       u.showTalk("Perses", sub, `He looks up. He's thinner than you remember, and there's a bruise going yellow on his cheek. "${young ? "Little one? What are you doing here? Does Mother know?" : `${persesYou()}. You came.`}" A pause. "Don't look at me like that. They want ${PERSES_RANSOM} silver for me, or they'll sell me over the sea to pull an oar."`, [
-        ...(G.data.silver >= PERSES_RANSOM ? [{ label: `Pay them the ${PERSES_RANSOM} silver`, fn: () => { G.data.silver -= PERSES_RANSOM; s.cleared = true; this.brigandsLeave(band, "They count the silver twice, cut his ropes, and go off down the road laughing, with your money."); this.time.delayedCall(1200, () => this.persesFreed(s)); u.closeTalk(); } }] : []),
-        { label: "Then I'll take you from them", fn: () => { u.closeTalk(); G.say(`"Oh, good," says Perses. "Try not to die. Mother would never forgive me."`); } },
+        ...(G.data.silver >= PERSES_RANSOM ? [{ label: `Pay them the ${PERSES_RANSOM} silver`, fn: () => { G.data.silver -= PERSES_RANSOM; p.captorsDone = true; if (s.fate === "brigands") s.cleared = true; this.brigandsLeave(band, "They count the silver twice, cut his ropes, and go off down the road laughing, with your money."); this.time.delayedCall(1200, () => this.persesFreed(s)); u.closeTalk(); } }] : []),
+        { label: "Then I'll take you from them", fn: () => { u.closeTalk(); G.say(`"Oh, good," says Perses. "Try not to die. Mother would never forgive me."`); this.time.delayedCall(700, () => this.brigandsAttack(band, "The men round the fire are on their feet, reaching for their clubs.")); } },
         { label: "Maybe you belong here", fn: () => { u.closeTalk(); G.say(`"Maybe I do," he says, and looks at the floor. You go. You can come back.`); } },
       ]);
       return;
@@ -20340,9 +20416,16 @@ class WildScene extends PlayScene {
     };
     u.showTalk("Perses", sub, `He rubs his wrists. "I suppose you want to know about the cup." He takes it out of his ragged bag: a gold cup with little doves on its handles. King ${poss(K)}. "I was going to sell it. Every day I was going to sell it. I didn't. I don't know why."\n\n"So. What happens to me now, ${young ? "little one" : persesYou()}?"`, [
       { label: "Come home. There's work enough for two.", fn: () => {
-        if (!(G.data.friends ?? []).some((f) => f.id === "perses")) (G.data.friends ??= []).push({ id: "perses", name: "Perses", female: false, age: "adult", look: { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }, extras: { beard: true }, from: "village", trade: "goatherd", title: "your brother", role: "home", chore: "fields", since: G.dayNumber } as Friend);
+        // (Dec 31, George) Home is a long road: he follows you, and it's for you to bring him there safe.
+        let fr = (G.data.friends ?? []).find((f) => f.id === "perses");
+        if (!fr) { fr = { id: "perses", name: "Perses", female: false, age: "adult", look: { tunic: "#8a7a5a", hair: G.data.look.hair, skin: G.data.look.skin }, extras: { beard: true }, from: "village", trade: "brother", title: "your brother", role: "follow", with: true, since: G.dayNumber } as Friend; (G.data.friends ??= []).push(fr); }
+        else { fr.role = "follow"; fr.with = true; }
+        p.home = "escort"; p.escort = { hp: PERSES_VIT };
+        const here = this.persesHere; this.persesHere = undefined;
+        if (here) { here.rope.destroy(); const [x, y] = [here.w.sprite.x, here.w.sprite.y]; here.w.sprite.destroy(); this.addMate(fr, "follow", x, y); }
         G.addOrDrop("GoldCup", 1); G.addFavor("Demeter", 1, 6); G.moved(1, "you brought your brother home", true);
-        settle("home", `He looks at you a long time. "Home." Then he laughs, and it sounds almost like crying. "Father will make me plough. Good. Hesiod down the road says honest work is the good kind of strife, and the other kind is what I've been doing." He puts the cup in your hands. "You decide about this. You're better at deciding than me." (Perses will live with you and water the fields. The king's cup is yours to return or keep. Demeter +1)`);
+        p.end = "home"; p.step = 4;
+        u.showTalk("Perses", sub, `He looks at you a long time. "Home." Then he laughs, and it sounds almost like crying. "Father will make me plough. Good. Hesiod down the road says honest work is the good kind of strife, and the other kind is what I've been doing." He puts the cup in your hands. "You decide about this. You're better at deciding than me."\n\nHe's weak from the ropes and the hunger, and it's a long road. (Perses follows you: bring him home to the farm safe. Beasts and brigands that come at you will go for him too. The king's cup is yours to return or keep. Demeter +1)`, []);
       } },
       { label: `You'll answer to King ${K} for the cup.`, fn: () => {
         G.earn("Kleos", 3, `you brought Perses to King ${poss(K)} judgment`); G.addFavor("Zeus", 1, 8); G.addRel(`king:${A}`, 3); G.moved(1, "you gave your brother up to justice", true);
@@ -23575,7 +23658,8 @@ class WildScene extends PlayScene {
         G.data.silver += loot;
         G.say(`The road is quiet again. ${slain ? `Among the dead men's things you find a purse:` : "They dropped their purse as they ran:"} +${loot} silver.`);
         G.earn("Kleos", 1, "you fought off brigands on the road");
-        if (g.fortress && this.site && !this.site.cleared) { this.site.cleared = true; this.time.delayedCall(1500, () => G.say(`${this.site!.name} is free of them. The king's treasury is yours to search.`)); }
+        if (g.captors && G.data.perses) { G.data.perses.captorsDone = true; this.time.delayedCall(1500, () => G.say("Perses' captors are beaten. Go and cut his ropes.")); }
+        if (g.fortress && this.site && !this.site.cleared && this.site.fate === "brigands") { this.site.cleared = true; this.time.delayedCall(2500, () => G.say(`${this.site!.name} is free of them. The king's treasury is yours to search.`)); }
       }
       if (g.foes.every((a) => !a.sprite.active || a.state === "dead")) { const i = this.ways.indexOf(g); if (i >= 0) this.ways.splice(i, 1); g.gone = true; }
       return;
@@ -23587,6 +23671,7 @@ class WildScene extends PlayScene {
     }
     const bloodied = g.phase !== "quarter" && g.phase !== "gaveup" ? (a: Animal) => a.hp >= 0 && a.hp < QUARRY.brigand.hp : () => false; // wounds from the fight before don't restart it
     if (g.phase !== "fight" && live.some((a) => a.state === "charge" || a.state === "recoil" || bloodied(a))) { if (g.phase === "parley") ui(this).closeTalk(); for (const a of live) a.appeased = false; this.brigandsAttack(g, "Blood is drawn, and that settles it."); return; }
+    if (g.phase === "" && g.captors) return; // (they guard him by the fire: they come for you only if you come for them)
     if (g.phase === "") {
       if (nearest < (G.isDay ? 120 : 84)) {
         g.phase = "coming"; G.note("crime"); G.say(live.length > 1 ? `${live.length === 2 ? "Two" : "Three"} men step out onto the way ahead of you, and they are not smiling.` : "A man steps out onto the way ahead of you, and he is not smiling.");
