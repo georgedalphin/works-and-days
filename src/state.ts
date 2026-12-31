@@ -482,6 +482,8 @@ export interface SaveData {
   boatCarry?: boolean;
   /** Which boat came with you (Boat or SailBoat). */
   boatKind?: string;
+  /** (Dec 31, George) The ship's hold: what you carry in her (one ship, one hold; it goes where she goes). */
+  shipHold?: (Slot | null)[];
   /** And her hull (Placed.hull). */
   boatHull?: number;
   /** Villagers' requests you have taken on, and rumors of lands you've been told of. */

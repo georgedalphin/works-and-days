@@ -1501,6 +1501,8 @@ function straitKey(): string | null {
 }
 let currentTold = false;
 const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
+/** Stacks the ship's hold takes (a chest takes CHEST_SIZE). */
+const SHIP_HOLD = 30;
 /** (Dec 30) A nymph's or satyr's own record, wherever it's kept (wildlings.ts). */
 const nymOf = (w: WildOne) => (w.src === "screen" ? G.data.screens[w.home]?.nymph ?? undefined : w.nym);
 const satOf = (w: WildOne) => (w.src === "revel" ? G.data.myth.satyrs?.folk?.[w.idx ?? 0] : w.src === "lair" ? G.data.screens[w.home]?.lair?.folk?.[w.idx ?? 0] : w.sat);
@@ -2931,7 +2933,7 @@ abstract class PlayScene extends Phaser.Scene {
     else if (p.id === "Sundial") { o.t = { ...o.t, label: "The gnomon", act: () => sc.gnomonMenu() }; this.sundials.push(img); img.setFrame(sundialFrame()); }
     else if (fineDef(p.id) && !f.seat) o.t = { ...o.t, ...(f.wall ? { y: (p.y + 1) * TILE + 6 } : {}), get label() { const b = fineBase(p.id); return b === "SymposiumSet" ? "Host a symposium" : b === "SingingBird" ? "Wind the singing bird" : `Look at the ${fineDef(p.id)!.name.charAt(0).toLowerCase() + fineDef(p.id)!.name.slice(1)}`; }, act: () => sc.fineThing(p) };
     else if (p.id === "Beehive") { img.setFrame(p.hived !== undefined ? 1 : 0); o.t = { ...o.t, get label() { return p.hived === undefined ? (G.count("BeeSwarm") ? "Hive the swarm in the empty beehive" : "An empty beehive") : sc.hiveReady(p) ? "Take honey from the hive" : "Look at the hive"; }, act: () => sc.tendBeehive(p, img) }; }
-    else if (isBoat(p.id)) o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? (p.id === "SailBoat" ? "Right the ship (Kratos)" : "Right the boat (Kratos)") : p.id === "SailBoat" ? "Go aboard the ship" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : (p.hull ?? 100) < 100 ? sc.boatMenu(o) : sc.boardBoat(o)) };
+    else if (isBoat(p.id)) o.t = { ...o.t, get label() { return sc.boat ? "" : p.capsized ? (p.id === "SailBoat" ? "Right the ship (Kratos)" : "Right the boat (Kratos)") : p.id === "SailBoat" ? "Go aboard the ship" : "Get in the boat"; }, act: () => (p.capsized ? sc.rightBoat(o) : (p.hull ?? 100) < 100 || p.id === "SailBoat" ? sc.boatMenu(o) : sc.boardBoat(o)) }; // (the ship always asks: aboard, or into her hold)
     else if (p.id === "Campfire") {
       o.t = { ...o.t, get label() { return campLit(p) ? `The campfire (about ${Math.max(1, Math.round(p.fuel! - G.absHour))} h of fuel)` : "The campfire (cold)"; }, act: () => sc.campfireMenu(p) };
       const glow = this.add.image(cx, by - 6, "focusGlow").setDepth(by - 1).setTint(0xffa040).setAlpha(0.5).setScale(2.2).setBlendMode(Phaser.BlendModes.ADD);
@@ -7694,17 +7696,25 @@ abstract class PlayScene extends Phaser.Scene {
     const wood = Math.ceil((100 - h) / (ship ? 6 : 12)), wax = Math.ceil((100 - h) / (ship ? 25 : 40)), cloth = ship && hullLook(h) === 2 ? 2 : 0;
     const need: [string, number][] = [["Wood", wood], ["Wax", wax], ...(cloth ? [["Cloth", cloth] as [string, number]] : [])];
     const can = need.every(([id, n]) => G.count(id) >= n), list = need.map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`).join(", ");
-    u.showTalk(ship ? "Your ship" : "Your boat", `The ${nm} is ${HULL_WORDS[hullLook(h)]}`, hullLook(h) === 0 ? `A few sprung seams and scrapes. She'll do, but she could be tighter.` : hullLook(h) === 1 ? `Planks sprung and patched, water in the bilge. She'll swim, but another hard knock and she'll be in trouble.` : `Holed in two places, the rail stove in${ship ? ", the sail in rags" : ""}. Take her out like this and the sea will finish her.`, [
-      { label: `Mend the ${nm} (${list})${can ? "" : ": you haven't enough"}`, fn: () => {
+    u.showTalk(ship ? "Your ship" : "Your boat", `The ${nm} is ${HULL_WORDS[hullLook(h)]}`, h >= 100 ? `Sound and tight, and ready for the sea.` : hullLook(h) === 0 ? `A few sprung seams and scrapes. She'll do, but she could be tighter.` : hullLook(h) === 1 ? `Planks sprung and patched, water in the bilge. She'll swim, but another hard knock and she'll be in trouble.` : `Holed in two places, the rail stove in${ship ? ", the sail in rags" : ""}. Take her out like this and the sea will finish her.`, [
+      ...(h >= 100 ? [] : [{ label: `Mend the ${nm} (${list})${can ? "" : ": you haven't enough"}`, fn: () => {
         if (!can) { u.closeTalk(); G.say(`To mend her you need ${list}.`); return; }
         const b = labor(EFFORT.repair, ship ? 4 : 2, "Techne"); if (b === null) { u.closeTalk(); return; }
         for (const [id, n] of need) G.removeItem(id, n);
         p.hull = 100; o.img?.setTexture(boatTex(p, `pl_${p.id}`)); G.practice("seafaring", 2); u.closeTalk();
         G.say(`You haul her up a little, caulk the seams with wax and fiber, and fit new planks where the old ones were stove in${cloth ? ", and patch the sail" : ""}. She's sound again.${b}`);
-      } },
+      } }]),
+      ...(ship ? [{ label: "Open the hold", fn: () => { u.closeTalk(); this.openHold(); } }] : []),
       { label: ship ? "Go aboard as she is" : "Get in as she is", fn: () => { u.closeTalk(); this.boardBoat(o); } },
     ]);
   }
+  /** (Dec 31, George) The ship's hold: room for SHIP_HOLD stacks, kept wherever she sails (the rowing boat has none). */
+  openHold() {
+    const h = (G.data.shipHold ??= Array(SHIP_HOLD).fill(null)); while (h.length < SHIP_HOLD) h.push(null);
+    if (!this.holdTold) { this.holdTold = true; G.say(this.boat ? "You lift the hatch and climb down into the hold. (Close it, and E near a shore takes you ashore.)" : "You climb aboard and down into the hold."); }
+    ui(this).openChest({ store: h } as Placed, "The ship's hold");
+  }
+  holdTold = false;
   /**
    * (Dec 29, George) The boat takes a knock: rocks, a sea breaking over her, a monster. Seafaring and Poseidon's
    * favor save her some of it. She shows it in three looks; at nothing she founders.
@@ -7736,7 +7746,8 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.data.companion) G.data.companion.aboard = false;
     this.unboardRiders();
     G.addFatigue(10); SOUND.sfx("hurt"); this.splash(this.player.x, this.player.y + 4);
-    G.say(`${why} It's too much for her: the ${ship ? "ship" : "boat"} fills, rolls over, and goes down under you. You're in the sea, swimming. (Energy −10)`);
+    const lostHold = ship && (G.data.shipHold ?? []).some((s) => s); if (ship) G.data.shipHold = undefined; // (the hold goes down with her)
+    G.say(`${why} It's too much for her: the ${ship ? "ship" : "boat"} fills, rolls over, and goes down under you${lostHold ? ", and everything in her hold with her" : ""}. You're in the sea, swimming. (Energy −10)`);
   }
   rightBoat(o: { p: Placed; img?: Phaser.GameObjects.Image }) {
     const b = labor(EFFORT.boulder, 3, "Kratos"); if (b === null) return;
@@ -7813,7 +7824,7 @@ abstract class PlayScene extends Phaser.Scene {
       const t = o.getTileAt(ptx + dx, pty + dy)?.index ?? -1;
       if (t === -1 || t === T.FLOWERS) { land = [ptx + dx, pty + dy]; break; }
     }
-    if (!land) { G.say(this.ship ? "Sail in to the shore to go ashore." : "Row to the shore to step out."); return; }
+    if (!land) { if (this.ship) { this.openHold(); return; } G.say("Row to the shore to step out."); return; } // (out at sea, E on the ship opens her hold)
     const ship = this.ship;
     if (ship) { b.img?.setTexture(boatTex(b.p, "pl_SailBoat")); this.rig?.destroy(); this.rig = undefined; this.sailV = [0, 0]; if (G.data.companion) G.data.companion.aboard = false; }
     b.p.x = ptx; b.p.y = pty;
