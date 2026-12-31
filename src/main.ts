@@ -1871,12 +1871,13 @@ const effectText = (e: { ar?: string; god?: string; n: number; hours: number }) 
 /** Eat the dish in your hand. */
 /** The dishes that mend (Vitality, +1 a quality step): broths, herbs, honey and milk, the healer's own fare. Most food only strengthens. */
 /* (Dec 31: the core rules' scale) */ const MEND_DISH: Record<string, number> = { dish_dittany: 3, dish_tisane: 2, dish_rosehips: 1, dish_melikraton: 1, dish_kakavia: 1, dish_sagemeat: 1, dish_kykeon: 1, dish_blackbroth: 1, dish_heroroast: 1, dish_chickfennel: 1, dish_breadmilk: 1, dish_oinomeli: 1, dish_venison: 1 };
+const MEAL_GAP = 2;
 function eatHeld() {
   const i = G.data.selected, s = G.data.slots[i]; if (!s) return;
   const id = s.id, q = s.q ?? 1, e = mealEffect(id, q), named = NAMED.find((n) => dishId(n) === id);
-  // (Dec 31, George) one meal an hour
+  // (Dec 31, George) a meal at most every MEAL_GAP hours
   const since = G.absHour - (G.data.ateAt ?? -99);
-  if (since < 1 && !DEAD_FOOD.has(id)) { const m = Math.max(1, Math.ceil((1 - since) * 60)); G.say(`You're still full from your last meal. (One meal an hour: about ${m} more minute${m > 1 ? "s" : ""}.)`); return; }
+  if (since < MEAL_GAP && !DEAD_FOOD.has(id)) { const m = Math.max(1, Math.ceil((MEAL_GAP - since) * 60)); G.say(`You're still full from your last meal. (A meal every ${MEAL_GAP} hours: ${m >= 60 ? `about ${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""}${m % 60 ? ` ${m % 60} minutes` : ""}` : `about ${m} minute${m > 1 ? "s" : ""}`} more.)`); return; }
   s.qty--; if (s.qty <= 0) G.data.slots[i] = null; G.data.ateAt = G.absHour;
   if (DEAD_FOOD.has(id)) { const k = (G.data.kata ??= { stage: 4 }); k.bound = id; G.note("deadfood"); G.deeply(1, "the food of the dead"); G.addFatigue(-100); G.say("Sweeter than anything you have ever eaten. And as you swallow you feel the ground of this place take hold of your feet, the way a field holds a stone. You have eaten the food of the dead: Charon will not carry you back. (Persephone might undo it, for a flower of the upper air; or Hecate, at the crossroads, for a price.)"); return; }
   /* Food is for strength (two good meals see you through a day's work); a few dishes also mend, a little (MEND_DISH). */
@@ -1884,8 +1885,10 @@ function eatHeld() {
   const v0 = G.data.vitality;
   if (e.n) G.eatMeal(id, e);
   // A good meal bumps your Health a while: your greatest Vitality rises, and you feel the strength of it at once.
-  const fh = dishHealth(id, q), had = G.fedHealth; let fedWords = "";
-  if (fh.n >= had) { G.data.fed = { n: fh.n, until: G.absHour + fh.hours }; if (fh.n > had) G.heal(fh.n - had); fedWords = `Health +${fh.n} for ${fh.hours} hours (Vitality up to ${G.vitalityMax}); `; }
+  // (Dec 31, George) bumps stack: each meal's lasts its own hours
+  const fh = dishHealth(id, q), now = G.absHour;
+  G.data.fed = [...(Array.isArray(G.data.fed) ? G.data.fed : []).filter((b) => b.until > now), { n: fh.n, until: now + fh.hours }];
+  G.heal(fh.n); const fedWords = `Health +${fh.n} for ${fh.hours} hours (Vitality up to ${G.vitalityMax}); `;
   if (MEND_DISH[id]) G.heal(MEND_DISH[id] + (q - 1)); G.addFatigue(-energy); SOUND.sfx("pickup");
   if (th("nourish")) for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = Math.min(G.essenceMax[k], G.essence[k] + 2); // Nourishing Presence
   G.say(`${named ? named.eaten : `You eat the ${ITEMS[id].name.toLowerCase()}.`} (${effectText(e)}; ${fedWords}${G.data.vitality > v0 ? `Vitality +${Math.round(G.data.vitality - v0)}, ` : ""}Energy +${energy}.)`);

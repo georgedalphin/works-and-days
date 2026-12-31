@@ -260,7 +260,7 @@ export const DISH_GOD: Record<string, string> = Object.fromEntries(NAMED.map((n)
 /**
  * (Dec 31, George) A good meal is a brief bump to your Health, and so to your greatest Vitality: hearty food (meat, fish,
  * milk and cheese, pulses) +2, anything else cooked +1; +1 more for the best. It lasts a few hours (4, 6, 8 by quality),
- * and doesn't stack: the bigger bump wins.
+ * and meals stack: each one's bump lasts its own hours. (A meal at most every two hours: main.ts MEAL_GAP.)
  */
 const HEARTY = new Set(["Meat", "Milk", "Cheese", "Chickpeas", "Octopus"]);
 export function dishHealth(id: string, q: number): { n: number; hours: number } {

@@ -444,8 +444,8 @@ export interface SaveData {
   flaw?: FlawData;
   /** When you last ate (absolute hours): Meals and blades. */
   ateAt?: number;
-  /** (Dec 31) A good meal's bump to your Health (and greatest Vitality), until absHour `until`. */
-  fed?: { n: number; until: number };
+  /** (Dec 31) Each good meal's bump to your Health (and greatest Vitality), until absHour `until`; they add up. */
+  fed?: { n: number; until: number }[];
   /** Natural Thaumatai (thaumata.ts): known, resting, running. */
   thaum?: import("./thaumata").ThaumData;
   /** Days of weather already read ahead (Weather Prophet, Analytical Sight): tomorrow's comes first. */
@@ -616,7 +616,7 @@ export class GameState {
   /** (Dec 31, George: the core rules) Kardia + Aiolos + Kratos + Health, and your Life Stage's share. */
   get vitalityMax() { const A = this.data.aretai; return Math.max(6, (A.Kardia ?? 3) + (A.Aiolos ?? 3) + (A.Kratos ?? 3) + this.data.health + this.fedHealth + this.stage.vit) + (this.data.champ?.Ares?.home ? 3 : 0); }
   /** A good meal's Health, while it lasts. */
-  get fedHealth() { const f = this.data.fed; return f && this.absHour < f.until ? f.n : 0; } // (Ares' helmet on your altar)
+  get fedHealth() { const f = this.data.fed; if (!Array.isArray(f)) return 0; const now = this.absHour; return f.reduce((t, b) => t + (now < b.until ? b.n : 0), 0); } /* (meals' bumps add up) */ // (Ares' helmet on your altar)
   /** Your Life Stage, and how old you are now (a year older every new year). */
   get stage() { return LIFE_STAGES[this.data.lifeStage] ?? LIFE_STAGES[DEFAULT_STAGE]; }
   get age() { return this.data.startAge + this.data.year - 1; }

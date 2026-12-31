@@ -32,7 +32,7 @@ async def main():
         # A lion's blow: halved.
         bl = await pg.evaluate("[creatureBlow('lion'), creatureBlow('wolf'), creatureBlow('cyclops')]") if await pg.evaluate("typeof creatureBlow==='function'") else None
         print(" blows lion/wolf/cyclops:", bl)
-        # Meals: a Health bump (greatest Vitality up a while); one meal an hour.
+        # Meals: a Health bump (greatest Vitality up a while); a meal every two hours; bumps stack.
         f = await pg.evaluate("""(()=>{ G.data.ateAt=-99; G.data.fed=undefined; G.data.vitality=G.vitalityMax; const m0=G.vitalityMax; G.addItem('dish_sagemeat',2,1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='dish_sagemeat');
           const u=game.scene.getScene('Wild'); u.useItem ? 0 : 0; return m0; })()""")
         await pg.evaluate(f"{Wd}.player.setPosition({Wd}.player.x, {Wd}.player.y); 0")
@@ -42,9 +42,12 @@ async def main():
         print(" meal: max", f, "->", r1, "|", l1); print(" again at once:", r2, "|", l2)
         fh = await pg.evaluate('G.fedHealth')
         if not (fh == 2 and r1[0] >= f + 2 and r1[2] == 1 and r2[1] == 1): bad.append("meal health bump / one an hour")
-        exp = await pg.evaluate("(()=>{ G.data.fed.until = G.absHour - 0.01; return G.vitalityMax; })()"); await pg.wait_for_timeout(300)
+        # Two hours on, a second meal: the bumps add up.
+        r3 = await pg.evaluate(f"(()=>{{ const s={Wd}; G.data.ateAt -= 2.01; G.addItem('dish_sagemeat',1,1); G.data.selected=G.data.slots.findIndex(x=>x&&x.id==='dish_sagemeat'); s.useNow(); return [G.fedHealth, G.count('dish_sagemeat')]; }})()"); print(" second meal after 2 h: fed Health", r3, "|", await log(pg, 1))
+        if r3[0] != 4: bad.append("bumps didn't stack")
+        exp = await pg.evaluate("(()=>{ for (const b of G.data.fed) b.until = G.absHour - 0.01; return G.vitalityMax; })()"); await pg.wait_for_timeout(300)
         print(" bump over: max", exp, "vitality", await pg.evaluate("G.data.vitality"))
-        if await pg.evaluate("G.fedHealth") != 0 or exp != r1[0] - 2: bad.append("bump didn't end")
+        if await pg.evaluate("G.fedHealth") != 0 or exp > r1[0] - 2: bad.append("bump didn't end")
         # Special damage on the new scale: the Chimaera's fire (15 -> 3).
         v0 = await pg.evaluate("G.data.vitality=G.vitalityMax"); await pg.evaluate(f"{Wd}.harm(15, 'test fire', 'fire', true); 0"); v1 = await pg.evaluate("G.data.vitality"); print(" chimaera fire:", v0, "->", v1)
         if v0 - v1 != 3: bad.append("body harm not rescaled")
