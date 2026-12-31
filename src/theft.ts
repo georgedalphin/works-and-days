@@ -30,6 +30,8 @@ export interface TheftRec {
   capDay?: number;
   /** Flocks driven off: farm key → { day, n, tracks (how plain the trail) }. */
   rustled: Record<string, { day: number; n: number; plain: number; settled?: boolean }>;
+  /** (Dec 31) Homes in the wild where you were caught stealing: they come at you whenever you show your face (place → day). */
+  hostile?: Record<string, number>;
 }
 export const newTheft = (): TheftRec => ({ sus: {}, banned: {}, broke: {}, done: 0, caught: 0, rustled: {} });
 export const theftOf = (G: GameState): TheftRec => (G.data.theft ??= newTheft());

@@ -15347,6 +15347,7 @@ class WildScene extends PlayScene {
     if (this.hasBough) this.placeBough();
     this.setupBarrow();
     this.tera = WildScene.teraBlank(); if (plain) this.setupBytho();
+    this.wrathFoes = []; this.wrathWorth = 0;
     this.monster = undefined;
     this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
     if (plain && !this.uniqueHere) { if (this.memory) this.recallMonster(this.memory); else this.maybeMonster(); this.setupGlint(); this.setupHut(); this.setupFarmstead(); this.setupSites(); this.setupWildfolk(); this.setupWildlings(); this.setupHint();
@@ -15356,6 +15357,7 @@ class WildScene extends PlayScene {
     this.setupLandmark();
     if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it") && !MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind])) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
     this.setupSite(foundNow);
+    this.wrathArrive();
     const arrivingByBoat = !!G.data.boatCarry && this.landBoat();
     if (arrivingByBoat && (this.rec.terrain === 6 || this.rec.terrain === 7)) this.time.delayedCall(2200, () => this.senseIsles());
     this.drawPlaced();
@@ -22382,6 +22384,65 @@ class WildScene extends PlayScene {
     home("hut", this.hutFolk); home("farm", this.farmFolk); home("site", this.siteFolk.map((x) => x.w));
     return out;
   }
+  // ---- caught at a home in the wild (Dec 31, George): no magistrate out here; they come at you, and remember you
+  /** The household's folk who came at you, and what the theft was worth (to pay back, if you yield). */
+  wrathFoes: FigureFoe[] = [];
+  wrathWorth = 0;
+  caughtThief(title: string, words: string, o: { worth: number; who: string; relId?: string; night?: boolean }) {
+    const place = this.theftPlace(), res = this.wary().filter((m) => !m.key.startsWith("way:"));
+    if (!place.startsWith("wild:") || !res.length) { super.caughtThief(title, words, o); return; }
+    const t = theftOf(G); t.caught++; raiseSus(G, place, 4); (t.hostile ??= {})[place] = G.dayNumber;
+    G.addFavor("Hermes", -1); G.earn("Hubris", 1, "theft"); G.note("caught"); SOUND.sfx("fumble");
+    this.wrathWorth = o.worth;
+    ui(this).showTalk(title, "caught", `${words}\n\nThere's no magistrate out here, and no court. They come at you with whatever is to hand. Fight, run, or yield and pay twice what it was worth. And they won't forget your face.`, [{ label: "Face them", fn: () => ui(this).closeTalk() }]);
+    this.residentsTurn();
+  }
+  /** The household turns on you: the grown folk come at you as foes; the children run indoors. */
+  residentsTurn(said?: string) {
+    if (this.wrathFoes.some((a) => a.state !== "dead" && a.sprite.active)) return;
+    const res = this.wary().filter((m) => !m.key.startsWith("way:")), p = this.player;
+    let n = 0;
+    for (const m of res) {
+      const w = m.w, s = w.sprite; if (!s.active) continue;
+      // Two of the grown folk come at you (more would beat a thief senseless in moments); the rest shout from the door, and the children run in.
+      if (m.child || n >= 2) { s.setVisible(false); (s.body as Phaser.Physics.Arcade.Body | undefined)?.setEnable(false); continue; }
+      n++; s.setVisible(false); (s.body as Phaser.Physics.Arcade.Body | undefined)?.setEnable(false); (w as Walker & { turned?: boolean }).turned = true;
+      const f = w.folk, key = folkTexKey(f.id, f.look, f.extras); if (!this.textures.exists(key)) makeFigureTexture(this, key, f.look, f.extras);
+      if (!this.textures.exists("brigand")) makeFigureTexture(this, "brigand", f.look, f.extras);
+      const x = Phaser.Math.Clamp(s.x, 24, WW * TILE - 24), y = Phaser.Math.Clamp(s.y, 24, WH * TILE - 24);
+      const a = new FigureFoe(this, "brigand", x, y, new Phaser.Geom.Rectangle(x - 40, y - 30, 80, 60), (px, py) => this.free(px, py));
+      a.sprite.setTexture(key, 0).setFlipX(false); a.folk = f; a.decide = () => {}; a.armor = 0;
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
+      this.animals.push(a); this.wrathFoes.push(a); a.appeased = false; a.angry = 60; a.faceTo(p.x, p.y); a.charge(90);
+    }
+    if (said) G.say(said);
+  }
+  /** The angry household, each moment: badly hurt, one of them breaks and runs. */
+  wrathTick() {
+    for (const a of this.wrathFoes) {
+      if (a.state === "dead" || !a.sprite.active || a.routed) continue;
+      if (a.hp >= 0 && a.hp < QUARRY.brigand.hp * UNIT * 0.35) { a.routed = true; a.appeased = true; a.bolt(this.player); G.say(`${a.folk.name} drops the stick and runs, clutching ${a.folk.female ? "her" : "his"} arm.`); }
+    }
+  }
+  /** Yielding to them: pay back twice the worth (or take a beating for what you can't), and they let you go. This time. */
+  wrathYield() {
+    const owe = Math.max(2, Math.round(this.wrathWorth * 2)), paid = Math.min(G.data.silver, owe), short = owe - paid; G.data.silver -= paid;
+    let words = paid ? `You throw down your purse: ${paid} silver${short ? ", all you have" : ""}.` : "You have nothing to give them.";
+    if (short > 0) { const lash = Math.min(5, 2 + Math.ceil(short / 10)); G.data.vitality = Math.max(1, G.data.vitality - lash); words += ` For the rest they beat you with their sticks until they're tired of it. (Vitality −${lash})`; }
+    for (const a of this.wrathFoes) if (a.state !== "dead" && a.sprite.active) { a.appeased = true; a.routed = true; a.state = "walk"; a.sprite.setVelocity(0, 0); this.tweens.add({ targets: a.sprite, alpha: 0, delay: 1500, duration: 1200, onComplete: () => a.sprite.setVisible(false) }); }
+    this.wrathWorth = 0;
+    G.say(`${words} "Now get off our land, thief. Show your face here again and we'll set the dogs on you."`);
+  }
+  /** Coming back to a place where they caught you stealing: they know you. */
+  wrathArrive() {
+    const t = theftOf(G), place = this.theftPlace();
+    if (!t.hostile?.[place]) return;
+    this.time.delayedCall(1500, () => {
+      if (!this.wary().some((m) => !m.key.startsWith("way:") && !m.child && m.w.sprite.active)) return;
+      this.wrathWorth = 0;
+      this.residentsTurn(pick(["\"It's the thief! Back again!\" They come at you with sticks and stones.", "Someone shouts, and points: they know your face here. The whole household comes at you.", "\"You!\" A shout from the yard. They remember what you did, and they're coming."]));
+    });
+  }
   /**
    * Driving off a farmstead's flock by night (the thief's trade). Get them moving quietly (Kardia), then choose the way:
    * straight home leaves a trail to your door; stony ground hides most of it (Aiolos); walking them backward, as Hermes
@@ -23560,6 +23621,7 @@ class WildScene extends PlayScene {
     }
   }
   appease(a: Animal) {
+    if (a.kind === "brigand" && this.wrathFoes.includes(a as FigureFoe)) { this.wrathYield(); return; }
     if (a.kind === "brigand") { const g = this.ways.find((x) => x.foes.includes(a as FigureFoe)); if (g) this.yieldPurse(g); return; }
     super.appease(a);
   }
@@ -23943,6 +24005,7 @@ class WildScene extends PlayScene {
     this.cycTick(dt);
     this.pegasusTick(); this.hydraTick(dt); this.gorgonTick(dt);
     this.safeTick("terata", () => this.teraTick(dt));
+    if (this.wrathFoes.length) this.wrathTick();
     this.directHutFolk(dt);
     this.directFarmFolk(dt);
     this.directSiteFolk(dt);
