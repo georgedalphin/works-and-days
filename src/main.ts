@@ -3823,7 +3823,7 @@ abstract class PlayScene extends Phaser.Scene {
     const self = G.selectedItem?.id; // things you use on yourself need nothing within reach
     if (self && WEAR[self]) { this.wearHeld(); return; }
     if (self && Object.values(CHAMPIONS).some((d) => d.gift.id === self) && this.useChampGift(self)) return; // a god's gift
-    if (self && ["HealerKit", "Mirror", "Map", "Krotala", "GraiaiEye", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead"].includes(self) && this.useGear(self)) return;
+    if (self && ["HealerKit", "Mirror", "Map", "Krotala", "GraiaiEye", "Pack", "Mortar", "BlackMirror", "SeerCrystal", "Sulphur", "CurseTablet", "GorgonHead", "PhoenixFeather", "PhoenixAsh"].includes(self) && this.useGear(self)) return;
     if (self && ITEMS[self]?.kind === "remedy") { this.useRemedy(); return; }
     if (self === "Waterskin" && !this.waterAhead() && this.useGear(self)) return;
     if (self === "Lamp") { this.toggleLight(); return; }
@@ -3880,6 +3880,23 @@ abstract class PlayScene extends Phaser.Scene {
         D.lifeThread = Math.min(D.threadMax, D.lifeThread + 1); G.heal(G.vitalityMax); G.addFatigue(-100);
         for (const k of Object.keys(G.essence) as (keyof typeof G.essence)[]) G.essence[k] = G.essenceMax[k];
         G.say(`You bite into the golden apple. It tastes of honey and evening light, and something in you that was wearing thin is woven fresh. (${grew ? "Your Life Thread grows longer: " : "Life Thread mended: "}${D.lifeThread} of ${D.threadMax}. Vitality, Energy and every Essence restored.)`);
+        return true;
+      }
+      case "PhoenixFeather": {
+        // (Dec 31, George) One of the only ways to mend a Life Thread: the sun's renewal, swallowed, and it burns going down.
+        const D = G.data;
+        if (D.lifeThread >= D.threadMax) { G.say("Your Life Thread is whole. The feather's fire would only burn you, to no purpose."); return true; }
+        const n = Math.max(0, Math.min(D.vitality - 1, Math.ceil(G.vitalityMax / 2)));
+        G.removeItem("PhoenixFeather", 1); this.gesture("act"); SOUND.sfx("hurt"); this.cameras.main.flash(500, 255, 170, 60); this.cameras.main.shake(200, 0.006);
+        G.heal(-n); D.lifeThread = Math.min(D.threadMax, D.lifeThread + 1);
+        G.say(`You swallow the feather, and it goes down like a live coal. Fire runs through every vein; and in the fire, something in you that was frayed is spun whole again, as the Phoenix rises from its ash. (−${n} Vitality; Life Thread mended: ${D.lifeThread} of ${D.threadMax})`);
+        return true;
+      }
+      case "PhoenixAsh": {
+        if (G.data.vitality >= G.vitalityMax) { G.say("You're whole. Keep the ash for a grave wound."); return true; }
+        G.removeItem("PhoenixAsh", 1); this.gesture("act"); SOUND.sfx("find");
+        const was = G.data.vitality; G.heal(G.vitalityMax);
+        G.say(`You rub the warm ash into your wounds, and they close as you watch, as if they had never been. (+${G.data.vitality - was} Vitality)`);
         return true;
       }
       case "Sulphur": {
@@ -15346,7 +15363,7 @@ class WildScene extends PlayScene {
     if (this.hasDeep) this.placeDeepMouth();
     if (this.hasBough) this.placeBough();
     this.setupBarrow();
-    this.tera = WildScene.teraBlank(); if (plain) this.setupBytho();
+    this.tera = WildScene.teraBlank(); if (plain) { this.setupBytho(); this.setupPhoenix(); }
     this.wrathFoes = []; this.wrathWorth = 0;
     this.monster = undefined;
     this.setupMyth(plain); // (after the monster is cleared: the Sphinx on her rock is this screen's monster)
@@ -18778,6 +18795,7 @@ class WildScene extends PlayScene {
     for (const ws of this.wildHere) if (on(ws.img)) out.push({ x: ws.img.x, y: ws.img.y - 6, id: ws.w.kind === "merfolk" ? "triton" : ws.w.kind === "satyr" ? "satyr" : NYMPHS[nymOf(ws.w)?.kind ?? "dryad"]?.lore ?? "naiad" });
     if (T.bytho && !T.bytho.laid && on(T.bytho.img)) out.push({ x: T.bytho.img.x, y: T.bytho.img.y, id: "bythophonos" });
     if (T.hippo && on(T.hippo.img)) out.push({ x: T.hippo.img.x, y: T.hippo.img.y, id: "hippocamp" });
+    if (T.phoenix && !T.phoenix.gone && on(T.phoenix.img)) out.push({ x: T.phoenix.img.x, y: T.phoenix.img.y - 6, id: "phoenix" });
     if (T.kraken && !T.kraken.gone) for (const arm of T.kraken.arms) if (!arm.cut && on(arm.img)) out.push({ x: arm.img.x, y: arm.img.y - 8, id: "kraken" });
     const st = this.strait; if (st) { out.push({ x: st.cx, y: st.cy, id: "charybdis" }); out.push({ x: st.hx, y: st.hy, id: "scylla" }); }
     if (this.whale && on(this.whale.sh)) out.push({ x: this.whale.sh.x, y: this.whale.sh.y, id: "whale" });
@@ -18959,6 +18977,7 @@ class WildScene extends PlayScene {
       bytho: undefined as { img: Phaser.GameObjects.Image; arms: Phaser.GameObjects.Sprite; x: number; y: number; gx: number; gy: number; t: number; hold: number; laid: boolean; cool: number; hurtT: number } | undefined,
       hippo: undefined as { img: Phaser.GameObjects.Sprite; t: number; vx: number; follow: boolean; asked: boolean } | undefined, hippoT: 20,
       herd: undefined as Animal[] | undefined, geryon: undefined as Animal | undefined, orthros: undefined as { a: Animal; checkT: number; woke: boolean } | undefined, eurytion: undefined as Phaser.GameObjects.Sprite | undefined,
+      phoenix: undefined as { img: Phaser.GameObjects.Sprite; hp: number; gx: number; gy: number; seen: boolean; struck: boolean; down: boolean; gone: boolean; ash?: Phaser.GameObjects.Image; ashTaken: boolean; burnT: number; flapT: number; vx: number; vy: number; walkT: number } | undefined,
       kraken: undefined as { cx: number; cy: number; boil: number; arms: { img: Phaser.GameObjects.Sprite; hp: number; t: number; cut: boolean; slam: number }[]; cut: number; gone: boolean } | undefined, krakenT: 20 };
   }
   teraHurt(n: number, what: string, cause: string) {
@@ -19081,6 +19100,7 @@ class WildScene extends PlayScene {
   teraTick(dt: number) {
     const T = this.tera, p = this.player;
     if (this.paused) return;
+    if (T.phoenix) this.phoenixTick(dt);
     let nearBas = false;
     for (const a of [...this.animals]) {
       if (!a.sprite.active) continue;
@@ -19212,6 +19232,98 @@ class WildScene extends PlayScene {
   }
   // ---- the water's Terata: the drowner in the deep pool, the sea-gods' horses, the kraken (Dec 30, George)
   /** A deep pool on a marsh (seldom, a sea's edge) may have a drowner in it: fixed for the ground, until laid. */
+  // ---- The Phoenix (Dec 31, George): one in all the world, far out in the Desolate Desert, under the strongest sun
+  setupPhoenix() {
+    const P = (G.data.phoenix ??= {}), day = G.dayNumber, r = this.rec as ScreenRec;
+    if (this.isSea || (P.back ?? 0) > day) return;
+    const g = globalThis as { PHOENIX_HERE?: boolean; PHOENIX_PCT?: number };
+    if (!g.PHOENIX_HERE) {
+      if (r.terrain !== 8 || this.depth < 8 || !G.isDay) return;
+      if (rng(screenSeed(G.data.wx, G.data.wy) ^ Math.imul(day, 7919) ^ 0xf0e1c5)() >= (g.PHOENIX_PCT ?? 0.03)) return;
+    }
+    const [x, y] = this.teraSpot([], 50, 120), sc = this;
+    const img = this.add.sprite(x, y, "phoenix", 0).setDepth(y + 10);
+    this.tera.phoenix = { img, hp: 18, gx: x, gy: y, seen: false, struck: false, down: false, gone: false, ashTaken: false, burnT: 0, flapT: 2, vx: 0, vy: 0, walkT: 1 };
+    const F = this.tera.phoenix;
+    this.targets.push({ get x() { return F.ash && !F.ashTaken ? F.ash.x : img.x; }, get y() { return F.ash && !F.ashTaken ? F.ash.y : img.y; },
+      get label() {
+        if (F.down) return F.ash && !F.ashTaken ? "Gather the ashes" : "";
+        if (F.gone) return "";
+        const held = G.selectedItem?.id ?? "";
+        if (WEAPONS.includes(held) || held === "axe") return "Strike the Phoenix";
+        return G.count("Frankincense") || G.count("Myrrh") ? "Burn incense for the Phoenix" : "Watch the Phoenix";
+      }, act: () => sc.phoenixAct() });
+  }
+  phoenixTick(dt: number) {
+    const F = this.tera.phoenix!, p = this.player, img = F.img;
+    if (F.gone || F.down || !img.active) return;
+    const d = Math.hypot(img.x - p.x, img.y - p.y);
+    if (!F.seen && d < 150) {
+      // Solar Plume: it dazzles all who see it.
+      F.seen = true; loreTo("phoenix", 1); img.setFrame(1); F.flapT = 1.2; SOUND.sfx("find");
+      const need = Math.max(1, Math.min(11, (G.data.aretai.Ourania ?? 3) + 2 - wk())), roll = d12();
+      if (roll <= need) G.say(`A bird like a flame stands on the sand, crimson and gold, and the sun itself seems to come down to it. You shade your eyes in time. (Ourania d12 ${roll}, needed 1–${need})\nThe Phoenix. Only one lives in all the world.`);
+      else { this.cameras.main.flash(900, 255, 230, 160); G.addFatigue(4); G.say(`Something on the sand catches the sun and throws it back in your eyes, and for a while you see nothing but gold. (Ourania d12 ${roll}, needed 1–${need}; dazzled, −4 Energy)\nWhen your sight comes back, it is still there: the Phoenix. Only one lives in all the world.`); }
+    }
+    if (!G.isDay) { this.phoenixGo("The sun goes down, and the Phoenix goes with it: it rises like a spark off a fire, and is gone into the east."); return; }
+    if ((F.flapT -= dt) <= 0) { const up = String(img.frame.name) !== "1"; img.setFrame(up ? 1 : 0); F.flapT = up ? 0.9 : 3 + Math.random() * 4; }
+    if ((F.walkT -= dt) <= 0) {
+      F.walkT = 2 + Math.random() * 3; const away = d < 50; // it keeps a little apart from you
+      const a = away ? Math.atan2(img.y - p.y, img.x - p.x) : Math.atan2(F.gy - img.y, F.gx - img.x) + (Math.random() - 0.5) * 2.4, s = away ? 22 : Math.random() < 0.5 ? 0 : 10;
+      F.vx = Math.cos(a) * s; F.vy = Math.sin(a) * s;
+    }
+    const nx = img.x + F.vx * dt, ny = img.y + F.vy * dt; if (this.free(nx, ny)) { img.x = nx; img.y = ny; if (F.vx) img.setFlipX(F.vx < 0); }
+    img.setDepth(img.y + 10);
+    if (d < 26) { if ((F.burnT -= dt) <= 0) { F.burnT = 1.4; this.teraHurt(1, "Its heat is like a kiln's mouth: you have come too close.", "the Phoenix's fire"); } } else F.burnT = Math.min(F.burnT, 0.3);
+  }
+  phoenixGo(why: string) {
+    const F = this.tera.phoenix; if (!F || F.gone) return;
+    F.gone = true; G.say(why);
+    this.tweens.add({ targets: F.img, y: F.img.y - 120, alpha: 0, duration: 1600, onComplete: () => F.img.destroy() });
+  }
+  phoenixAct() {
+    const F = this.tera.phoenix; if (!F) return;
+    if (F.down) {
+      if (!F.ash || F.ashTaken) return;
+      F.ashTaken = true; F.ash.destroy(); G.addOrDrop("PhoenixAsh", 1); SOUND.sfx("pickup");
+      G.say("You gather up the ash, still warm. Out of the rest of it, one day, it will rise again."); return;
+    }
+    if (F.gone) return;
+    const d = Math.hypot(F.img.x - this.player.x, F.img.y - this.player.y), held = G.selectedItem?.id ?? "";
+    if (WEAPONS.includes(held) || held === "axe") { this.phoenixStrike(held, d); return; }
+    if (d > 70) { G.say("Come nearer: but not too near."); return; }
+    const inc = G.count("Frankincense") ? "Frankincense" : G.count("Myrrh") ? "Myrrh" : null;
+    if (!inc) { loreTo("phoenix", 1); G.say("You keep a reverent distance and watch it preen in the sun. It seems to watch you too. (It loves sweet smoke: frankincense or myrrh.)"); return; }
+    G.removeItem(inc, 1); this.gesture("act"); SOUND.sfx("find"); G.addFatigue(2);
+    const P = (G.data.phoenix ??= {}), fav = G.addFavor("Apollo", 1); loreTo("phoenix", 2);
+    if (P.shed !== G.dayNumber) {
+      P.shed = G.dayNumber; F.img.setFrame(1); F.flapT = 1.4; G.addOrDrop("PhoenixFeather", 1);
+      G.say(`You kindle a pinch of ${inc === "Frankincense" ? "frankincense" : "myrrh"} on a stone, and the sweet smoke goes up. The Phoenix comes to it, and breathes it in, and spreads its wings over it; and when it folds them again, a feather lies at your feet, burning without fuel. (Apollo ${fav})`);
+    } else { G.addFatigue(-20); G.say(`The Phoenix breathes in the smoke and sings: a song like a beginning. Your weariness lifts from you. (+20 Energy; Apollo ${fav}) It has given you its feather for today.`); }
+  }
+  phoenixStrike(held: string, d: number) {
+    const F = this.tera.phoenix!; if (d > 40) { G.say("Out of reach."); return; }
+    const blade = ["axe", "Kopis", "sword", "Labrys", "SilverDagger", "spear"].includes(held);
+    F.hp -= blade ? 3 : 2; G.addFatigue(3); SOUND.sfx("chop"); this.gesture("act");
+    F.img.setTint(0xffffff); this.time.delayedCall(150, () => F.img.active && F.img.clearTint());
+    if (!F.struck) { F.struck = true; const a = G.addFavor("Apollo", -2); G.say(`You strike the Phoenix. (Apollo ${a})`); }
+    if (F.hp > 0 && Math.random() < 0.45) {
+      // Cinnamon Pyre: it bursts into renewing flame.
+      F.hp = Math.min(18, F.hp + 3); F.img.setTexture("phoenixPyre", 0); this.time.delayedCall(500, () => F.img.active && !F.down && F.img.setTexture("phoenix", 0));
+      this.cameras.main.flash(300, 255, 140, 40);
+      if (Math.hypot(F.img.x - this.player.x, F.img.y - this.player.y) < 48) this.teraHurt(4, "It bursts into flame where it stands, and the fire washes over you, smelling of cinnamon. Its wounds close in the burning.", "the Phoenix's pyre");
+      return;
+    }
+    if (F.hp > 0) return;
+    // Struck down: it falls into its own fire, and burns to ash, and will rise again.
+    F.down = true; const P = (G.data.phoenix ??= {}); P.back = G.dayNumber + 1 + Math.floor(Math.random() * 12); P.slain = (P.slain ?? 0) + 1;
+    F.img.setTexture("phoenixPyre", 0);
+    let k = 0; const flick = this.time.addEvent({ delay: 200, repeat: 14, callback: () => { if (F.img.active) F.img.setFrame(++k % 2); } });
+    this.time.delayedCall(3200, () => { flick.remove(); const x = F.img.x, y = F.img.y + 10; F.img.destroy(); F.ash = this.add.image(x, y, "phoenixAsh").setDepth(y - 2); });
+    const before = G.favor("Apollo"); G.data.favor.Apollo = Math.max(-12, before - 6); G.data.favorPts.Apollo = 0;
+    G.earn("Hubris", 2, "you struck down the Phoenix", "Apollo");
+    G.say(`The Phoenix falls into its own fire, and burns, and is ash. Apollo's favor falls from ${before >= 0 ? "+" : ""}${before} to ${G.data.favor.Apollo >= 0 ? "+" : ""}${G.data.favor.Apollo}. It will rise again: but not for you to see.`);
+  }
   setupBytho() {
     const r = this.rec as ScreenRec & { bythoLaid?: boolean }, T = this.tera;
     if (r.bythoLaid || this.isSea || this.depth < 2) return;
