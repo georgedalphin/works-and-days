@@ -41,7 +41,7 @@ ITEMS.HardStake = { id: "HardStake", value: 2, name: "Fire-hardened stake", gree
 export const CYCLOPS_ICON_IDS = ["OliveStake", "HardStake"];
 
 LORE.cyclops = {
-  id: "cyclops", name: "Cyclops", vague: "a one-eyed giant shepherd", category: "Mythic creature", rarity: "Rare",
+  id: "cyclops", name: "Cyclops", vague: "a one-eyed giant shepherd", category: "Mythic creature", rarity: "Very rare",
   found: "A great cave in the far mountains, hills or badlands, ten stadia or more from home", patron: "Poseidon", season: "Always; home at dusk",
   mundane: "Giant cheeses, giant flocks", magical: "A son of Poseidon: harm him, and the sea remembers",
   habits: "He scorns Zeus and guest-right, and shuts his cave at night with a boulder no mortal can move. Unwatered wine undoes him in three cups. He pines for the Nereid Galatea; a song for her (Ourania) can soften him for a day.",

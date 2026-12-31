@@ -165,6 +165,18 @@ async def main():
                 k2 = await pg.evaluate(f"(()=>{{ const K={Wd}.tera.kraken; return [K.cut, K.gone]; }})()"); print(" fought:", k2, "|", await log(pg, 1))
                 if not k2[1]: bad.append("kraken not driven off")
             await pg.evaluate("window.KRAKEN_NOW=false; 0")
+        if "study" in which:
+            # Marvels that aren't creatures can be studied (Q): the kraken's arms, the hippocamp; and the headliners are Very rare.
+            await visit(pg, 9, 9, SEA, "")
+            await pg.evaluate(f"""(()=>{{ const s={Wd}; G.data.boatCarry = true; s.landBoat(); const p0 = G.data.placed.filter(q=>q && q.id==='Boat' && q.where===s.placeKey()).pop(); if (!s.boat && p0) {{ s.spawnPlaced?.(p0); const bo=s.placedObjs.find(q=>q.p===p0); if (bo) s.boardBoat(bo, true); }} s.player.setPosition(20*16+8, 15*16+3); }})()""")
+            await pg.evaluate(f"window.KRAKEN_NOW=true; window.KRAKEN_DEPTH=0; {Wd}.tera.krakenT=0; G.data.aretai.Gnosis=30; 0"); await pg.wait_for_timeout(4500)
+            r = await pg.evaluate(f"""(()=>{{ const s={Wd}, K=s.tera.kraken; if (!K || !K.arms.length) return null; const [lx, ly]=s.lookPoint(); K.arms[0].img.setPosition(lx, ly+8); const l0=G.lore('kraken'); s.investigate(); return [l0, G.lore('kraken'), window._log.slice(-1)[0].slice(0,120)]; }})()""")
+            print("study the kraken:", r)
+            if not r or 'kraken' not in r[2]: bad.append(f"couldn't study the kraken {r}")
+            rr = await pg.evaluate("['minotaur','cyclops','chimaera','hydra','nemean','sphinx','kraken','siren','lamia','swan'].map(i=>i+':'+LORE[i].rarity).join(' ')")
+            print(" labels:", rr)
+            if "minotaur:Very rare" not in rr or "cyclops:Very rare" not in rr: bad.append("headliners not Very rare")
+            await pg.evaluate("window.KRAKEN_NOW=false; G.data.aretai.Gnosis=4; 0")
         if "daimon" in which:
             await pg.evaluate("""(()=>{ G.data.placed.push({ id:'Granary', x:30, y:8, where:'farm' }); G.data.placed.push({ id:'Altar', x:36, y:8, where:'farm' }); window.DAIMON_SURE=true; G.data.clock=G.daylight+3; const n=G.sleep(); window._sleep=n.notes; window.DAIMON_SURE=false; })()""")
             print("dawn:", [x for x in (await pg.evaluate("window._sleep")) if "snake" in x or "daimon" in x])

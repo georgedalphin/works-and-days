@@ -3033,11 +3033,16 @@ abstract class PlayScene extends Phaser.Scene {
     G.say(`The last blow brings it down: the roof slumps, the walls fold in, and the hut is a heap of daub, thatch and timber. Half of what built it can be picked out of the rubble.${after}`);
     this.hamletDraw();
   }
+  daimonImg?: Phaser.GameObjects.Sprite;
+  /** (the good daimon, wherever it was drawn: the farm) */
+  daimonMarvel() { const im = this.daimonImg; return im?.active ? [{ x: im.x, y: im.y, id: "agathodaimon" }] : []; }
   /** (Dec 30) The good daimon by the granary, by day: pour it the first of the wine. */
   daimonSetup() {
+    this.daimonImg = undefined;
     if (!daimonHere(G) || !G.isDay) return;
     const gr = G.data.placed.find((q) => q.id === "Granary" && q.where === "farm"); if (!gr) return;
     const x = (gr.x + 3) * TILE + 4, y = (gr.y + 1) * TILE + 12, img = this.add.sprite(x, y, "daimon", 0).setDepth(y), sc = this;
+    this.daimonImg = img;
     this.time.addEvent({ delay: 2600, loop: true, callback: () => img.active && img.setFrame(img.frame.name === "0" || Number(img.frame.name) === 0 ? 1 : 0) });
     this.targets.push({ get x() { return img.x; }, get y() { return img.y; }, get label() { const r = (G.data as { daimon?: DaimonRec }).daimon; return !img.active || !daimonHere(G) ? "" : r && r.poured === G.dayNumber ? "The good daimon of the house" : "Pour the first of the wine for the good daimon"; }, act: () => sc.daimonPour() });
   }
@@ -9784,6 +9789,14 @@ abstract class PlayScene extends Phaser.Scene {
   abstract useItem(): void;
   /** The kind of thing in front of the player, for investigating. */
   subjectAt(): string | null { return null; }
+  /** (Dec 31, George) Marvels that aren't creatures underfoot but can still be studied: the drowner's shadow, the kraken's arms, a whirlpool. */
+  marvels(): { x: number; y: number; id: string }[] { return []; }
+  /** The nearest such sight where you're looking (or close by you), as a lore id. */
+  sightAhead(): string | null {
+    const [fx, fy] = this.lookPoint(); let best: string | null = null, bd = 40;
+    for (const s of [...this.marvels(), ...this.daimonMarvel()]) { if (!LORE[s.id]) continue; const d = Math.min(Math.hypot(s.x - fx, s.y - fy), Math.hypot(s.x - this.player.x, s.y - this.player.y) + 8); if (d < bd) { bd = d; best = s.id; } }
+    return best;
+  }
   animals: Animal[] = [];
 
   /** A creature under the mouse (within reach), or close in front of the player. */
@@ -9856,10 +9869,10 @@ abstract class PlayScene extends Phaser.Scene {
     const spot = this.forageAt(fx, fy);
     const subj = this.subjectAt();
     const sky = this.skySubject && this.time.now < this.skySubject.until ? this.skySubject.id : null;
-    const ny = this.nymphSeenNear();
-    let id = a ? (a.kind === "hydrahead" ? "hydra" : a.kind) : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
+    const ny = this.nymphSeenNear(), seen = a ? null : this.sightAhead();
+    let id = a ? (a.kind === "hydrahead" ? "hydra" : a.kind) : seen ? seen : ny ? ny : spot ? spot.def.id : sky && (!subj || /^t\d+$/.test(subj)) ? sky : subj;
     // A carcass can be studied too (Dec 25, a playtester): teeth, hooves, what it ate. Less to learn from the dead than the living.
-    if (!id || !LORE[id] || (!a && !ny && !spot && /^t\d+$/.test(id))) {
+    if (!id || !LORE[id] || (!a && !seen && !ny && !spot && /^t\d+$/.test(id))) {
       const [lx, ly] = this.cursorMode && this.cursorInReach() ? this.cursorWorld() : [fx * TILE + 8, fy * TILE + 8];
       const body = this.animals.find((b) => b.state === "dead" && b.sprite.active && LORE[b.kind] && (Math.hypot(b.sprite.x - lx, b.sprite.y - ly) < 22 || Math.hypot(b.sprite.x - this.player.x, b.sprite.y - this.player.y) < 26));
       if (body) {
@@ -18655,6 +18668,16 @@ class WildScene extends PlayScene {
     }
   }
 
+  marvels() {
+    const out: { x: number; y: number; id: string }[] = [], T = this.tera, on = (o?: { active?: boolean; visible?: boolean; alpha?: number }) => !!o && o.active !== false && o.visible !== false && (o.alpha ?? 1) > 0.15;
+    for (const ws of this.wildHere) if (on(ws.img)) out.push({ x: ws.img.x, y: ws.img.y - 6, id: ws.w.kind === "merfolk" ? "triton" : ws.w.kind === "satyr" ? "satyr" : NYMPHS[nymOf(ws.w)?.kind ?? "dryad"]?.lore ?? "naiad" });
+    if (T.bytho && !T.bytho.laid && on(T.bytho.img)) out.push({ x: T.bytho.img.x, y: T.bytho.img.y, id: "bythophonos" });
+    if (T.hippo && on(T.hippo.img)) out.push({ x: T.hippo.img.x, y: T.hippo.img.y, id: "hippocamp" });
+    if (T.kraken && !T.kraken.gone) for (const arm of T.kraken.arms) if (!arm.cut && on(arm.img)) out.push({ x: arm.img.x, y: arm.img.y - 8, id: "kraken" });
+    const st = this.strait; if (st) { out.push({ x: st.cx, y: st.cy, id: "charybdis" }); out.push({ x: st.hx, y: st.hy, id: "scylla" }); }
+    if (this.whale && on(this.whale.sh)) out.push({ x: this.whale.sh.x, y: this.whale.sh.y, id: "whale" });
+    return out;
+  }
   // ---------------------------------------------------------------- more of the Terata (Dec 30, George)
   tera = WildScene.teraBlank();
   static teraBlank() {
