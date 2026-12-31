@@ -88,13 +88,22 @@ export const PARCELS: { from: string; to: string; what: string }[] = [
 ];
 
 const numWord = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-/** Plain directions from your farm: "two stretches of country east and one south". */
-export function directions(wx: number, wy: number): string {
+/** Where someone reckons a distance from: their own home's square, and how they name it ("my hut", "the village", "here"). */
+export type From = { x: number; y: number; ours: string };
+/** The village's square (its people reckon from it). */
+export const VILLAGE_FROM: From = { x: 0, y: 1, ours: "the village" };
+/**
+ * Plain directions: "two stadia east and one south of your farm". (Dec 31, George) People with a home of their own reckon
+ * from it (`from`: "...of my hut", "...of the village"); only wanderers, and your own journal, reckon from your farm.
+ */
+export function directions(wx: number, wy: number, from?: From): string {
   // Each stretch of country from one edge to the next is a stadion: so many stadia east, so many north.
   const part = (n: number, a: string, b: string) => (n === 0 ? "" : `${numWord[Math.abs(n)] ?? Math.abs(n)} ${Math.abs(n) === 1 ? "stadion" : "stadia"} ${n > 0 ? a : b}`);
-  const ew = part(wx, "east", "west"), ns = part(wy, "south", "north");
+  const dx = wx - (from?.x ?? 0), dy = wy - (from?.y ?? 0);
+  if (from && !dx && !dy) return "right here";
+  const ew = part(dx, "east", "west"), ns = part(dy, "south", "north");
   const parts = [ew, ns].filter(Boolean);
-  return `${parts.join(" and ")} of your farm`;
+  return `${parts.join(" and ")} of ${from ? from.ours : "your farm"}`;
 }
 
 /** The silver a request pays: what the goods are worth, half again, and something for your trouble. */

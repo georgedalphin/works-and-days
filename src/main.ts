@@ -54,7 +54,7 @@ import { fishHere, fishDef, type FishDef } from "./fishing";
 import { villageFestivals, daysUntil, festival, type FestivalDef } from "./festivals";
 import { HARMONIAI, INSTRUMENTS, MELODIES, melody, stepFreq, VILLAGE_SONGS, HUT_SONGS, type Melody } from "./music";
 import { INGREDIENTS, NAMED, cookResult, dishId, DISH_GOD, DISH_IDS, RECIPES as COOK_RECIPES, RECIPE_FROM, COMMON_RECIPES, recipeOut, recipeByOut, needLabel, potHint, dishEffect, dishHealth, KIND_HINT, PLAIN_FARE, type Recipe } from "./cooking";
-import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, requestPay, type Rumor, type Request } from "./quests";
+import { WANTS, RUMOR_TERRAINS, RUMOR_WORDS, PARCELS, directions, VILLAGE_FROM, requestPay, type From, type Rumor, type Request } from "./quests";
 import { SIGNS as HESIOD_SIGNS, SIGN_DAYS, EFFECT_WORD, OMENS, OMEN_MEANING, KLEDON, CROW_OMEN, FIND_TABLES, FIND_CHANCE, pickFrom, type SignDef, type OmenDef } from "./omens";
 import { STEPS, STEP_HELP, SIGNS, BIRTHRIGHTS, TRAININGS, HAMARTIAI, ASTHENEIAI, MOROI, LIFE_STAGES, DEFAULT_STAGE, trainingShare, aStage, ARETAI_MAX_AT_CREATION, FAVOR_PLUS, FAVOR_MINUS, RESOURCE_POINTS, RESOURCE_MAX, SILVER_PER_WEALTH, NAMES, TUNICS, HAIRS, SKINS, ARETAI_PLAIN, BIRTH_FLAVOR, TRAIN_FLAVOR, SIGN_GOD, epithet, type TableEntry } from "./creation";
 import { WHEEL, ITEMS, JAR_CAPACITY, INVENTORY_SIZE, STACK_MAX, MANGER_MAX, TROUGH_MAX, HIVE_DAYS, HONEY_YIELD, HIVE_SETTLE, honeyNow, milkNow, shearNow, FLEECE_WOOL, MOIST_NIGHTS, type Goat, terrain, rollTerrain, HOME_TERRAIN,
@@ -421,11 +421,13 @@ function nextUntold(prefer?: HintKind): HintKind | undefined {
   const order: HintKind[] = [...(prefer ? [prefer] : []), "gorgon", "chimaera", "hydra", "nemea", "stymphalos", "fleece", "sphinx", "cyclops", "pegasus", "graiai", "chiron", "hesperides"];
   return order.find((k) => !G.data.told?.[k] && !(G.data.anchors[k] && G.data.screens[G.data.anchors[k]!]) && !lairDone(k));
 }
+/** (Dec 31, George) Someone at home here reckons distances from this square. */
+const fromHere = (ours: string): From => G.data.scene === "Wild" ? { x: G.data.wx, y: G.data.wy, ours } : G.data.scene === "Village" ? { ...VILLAGE_FROM, ours } : { x: 0, y: 0, ours };
 /**
  * Someone tells you where a lair lies: if it hasn't settled yet, it settles now, out at its depth, clear of everything,
  * its land promised; it's marked on your map. Returns where it is, in words ("" if there's nowhere for it).
  */
-function foretellLair(kind: HintKind): string {
+function foretellLair(kind: HintKind, from?: From): string {
   const A = G.data.anchors, seed = G.data.seed; let k = A[kind];
   if (!k) {
     const L = lairDef(kind), sea = (key: string) => { const n = G.data.screens[key]; return (!!n && (n.terrain === 6 || n.terrain === 7)) || !!G.data.seaReserved?.[key]; };
@@ -445,7 +447,7 @@ function foretellLair(kind: HintKind): string {
   }
   (G.data.told ??= {})[kind] = true;
   const [x, y] = k.split(",").map(Number);
-  return directions(x, y);
+  return directions(x, y, from);
 }
 /**
  * (Dec 27, George) Islands, as those who know the sea tell of them: the named isles anywhere (not the Isle of
@@ -477,14 +479,14 @@ function islesUntold(fx: number, fy: number): { id: string; x: number; y: number
 const MER_ISLES_FAVOR = 4;
 function merIsleCount() { const f = G.favor("Poseidon"); return f < 0 ? 0 : f >= MER_ISLES_FAVOR ? 3 : 1; }
 /** Tell of up to n islands from (fx, fy): the nearest, or (far) a named one first. They go on your map. Returns them in words, or "". */
-function tellIsles(fx: number, fy: number, n: number, far = false): string {
+function tellIsles(fx: number, fy: number, n: number, far = false, from?: From): string {
   const all = islesUntold(fx, fy); if (!all.length) return "";
   const pickd: typeof all = [];
   if (far) { const nm = all.find((i) => i.named); if (nm) pickd.push(nm); }
   for (const i of all) { if (pickd.length >= n) break; if (!pickd.includes(i)) pickd.push(i); }
   const T = (G.data.isleTold ??= {});
   for (const i of pickd) T[i.id] = { x: i.x, y: i.y, name: i.name };
-  return pickd.map((i) => `${i.named ? i.name : i.name}, ${directions(i.x, i.y)}`).join("; ");
+  return pickd.map((i) => `${i.named ? i.name : i.name}, ${directions(i.x, i.y, from)}`).join("; ");
 }
 /**
  * (Dec 27, George) Telling the untold deeds: d12 at or under Logos + 4 + Oratory + your name (renown 10 → +1,
@@ -580,17 +582,17 @@ const persesLead = (p?: PersesRec | null) => (p?.trail && p.at !== undefined && 
  * You asked at the current place: the trail moves on to the next, which is now known (put on the map: Delphi by its
  * anchor, a lair or Chiron by the hint system), and its name and way are given for the teller's words.
  */
-function persesOn(p: PersesRec): { name: string; where: string; leg?: PersesLeg } {
+function persesOn(p: PersesRec, from?: From): { name: string; where: string; leg?: PersesLeg } {
   p.at = (p.at ?? 0) + 1; const L = p.trail![p.at];
   if (!L) return { name: "", where: "" };
   if (L.kind === "delphi") {
     const k = G.data.anchors.delphi; if (k) { const [x, y] = k.split(",").map(Number); L.x = x; L.y = y; }
-    return { name: "Delphi", where: L.x !== undefined ? directions(L.x, L.y!) : "far off, where the mountain shoulders the sky", leg: L };
+    return { name: "Delphi", where: L.x !== undefined ? directions(L.x, L.y!, from) : "far off, where the mountain shoulders the sky", leg: L };
   }
-  if (L.kind === "lair") { const w = foretellLair(L.lair as HintKind); return { name: L.name, where: w || "somewhere out in the wild", leg: L }; }
-  if (L.kind === "chiron") { const w = foretellLair("chiron" as HintKind); return { name: "Chiron's cave", where: w || "on a wooded mountain", leg: L }; }
+  if (L.kind === "lair") { const w = foretellLair(L.lair as HintKind, from); return { name: L.name, where: w || "somewhere out in the wild", leg: L }; }
+  if (L.kind === "chiron") { const w = foretellLair("chiron" as HintKind, from); return { name: "Chiron's cave", where: w || "on a wooded mountain", leg: L }; }
   if (L.kind === "captive") p.step = Math.max(p.step, 2);
-  return { name: L.name, where: L.x !== undefined ? directions(L.x, L.y!) : "", leg: L };
+  return { name: L.name, where: L.x !== undefined ? directions(L.x, L.y!, from) : "", leg: L };
 }
 /** What someone on the trail tells you of where he went next. */
 function persesTold(teller: "king" | "delphi" | "hamlet" | "lair" | "chiron", next: { name: string; where: string; leg?: PersesLeg }): string {
@@ -853,7 +855,8 @@ function makeErrand(g: Giver, herder = false): Errand | null {
     rel: ({ lost: 1, stray: 2, rescue: 3, message: 1, fetch: 1, escort: 0 } as Record<ErrandKind, number>)[kind], kleos: kind === "rescue" ? (fight ? 2 : 1) : kind === "escort" && fight ? 1 : 0,
   };
   const e: Errand = { kind, from: g, where, fight, posted: G.dayNumber, due: G.dayNumber + DUE[kind], state: "out", reward, story: "" };
-  const [lx, ly] = [x, y], seen = G.data.screens[where], land = seen ? terrain(seen.terrain).name.toLowerCase() : "open country", dir = directions(lx, ly);
+  const home = g.farmKey ?? g.hutKey, [hx, hy] = home ? home.split(",").map(Number) : [0, 0];
+  const [lx, ly] = [x, y], seen = G.data.screens[where], land = seen ? terrain(seen.terrain).name.toLowerCase() : "open country", dir = directions(lx, ly, home ? { x: hx, y: hy, ours: g.farmKey ? "my farm" : "my hut" } : undefined); // (Dec 31: from their own home; a traveller on the road, from yours)
   if (kind === "message") {
     const [what] = pick(MESSAGES); e.dest = dest; e.msg = MESSAGES.findIndex(([w]) => w === what);
     e.story = `"Would you carry a tablet for me? It's ${what}. It goes to the ${dest!.kind === "farm" ? "farm" : "hut"} in the ${land}, ${dir}.${g.type === "road" ? " Bring their answer to the inn; I'll wait there a few days." : " Bring me back their answer."}"`;
@@ -7600,7 +7603,7 @@ abstract class PlayScene extends Phaser.Scene {
     const opts: { label: string; fn: () => void }[] = [];
     const sk = straitKey();
     if (sk) opts.push({ label: "Ask where Scylla and Charybdis keep their strait", fn: () => { const [x, y] = sk.split(",").map(Number); (G.data.isleTold ??= {}).strait = { x, y, name: "the strait of Scylla and Charybdis" }; done(`"East of the sun's setting and west of its rising," he says, sulky, "${directions(x, y)}. Where the rock is that no one climbs, and the water that drinks. Go round, if you're wise. You won't be." (It goes on your map.)`); } });
-    opts.push({ label: "Ask what islands lie hidden in the sea", fn: () => { const t = tellIsles(G.data.wx, G.data.wy, 3, true); done(t ? `"Islands," he says. "Everyone wants islands. ${t}." (They go on your map.)` : `"You've seen them all," he says. "Or been told. Go and look at them."`); } });
+    opts.push({ label: "Ask what islands lie hidden in the sea", fn: () => { const t = tellIsles(G.data.wx, G.data.wy, 3, true, fromHere("this shore")); done(t ? `"Islands," he says. "Everyone wants islands. ${t}." (They go on your map.)` : `"You've seen them all," he says. "Or been told. Go and look at them."`); } });
     opts.push({ label: "Ask what the sea will do tomorrow", fn: () => done(`"Tomorrow," he says, "${tomorrowWords()}. And the day after, something else. Let go of me."`) });
     opts.push({ label: "Ask about your own life", fn: () => done(pick([`He looks at you a long time with his wet old eyes. "You'll go a long way to find what was at home," he says. "Everyone does."`, `"You'll be remembered," he says, "for the wrong thing. That's better than most get."`, `"Not by water," he says. "Whatever takes you, it won't be the sea. Poseidon has other uses for you."`, `"Your children's children will tell it differently," he says. "Let them."`])) });
     u.showTalk("Proteus", "The Old Man of the Sea", "And then he is an old man again, wet and grey-bearded and cross, and stops fighting. \"Well,\" he says. \"You held on. Ask, then. One thing, and then let me go.\" (Kleos +1)", opts);
@@ -12021,7 +12024,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   (window as unknown as { FIG: unknown }).FIG = { makeFigureTexture, makePlayerTexture, setEyeStyle }; (window as unknown as { WORLD: unknown }).WORLD = { namedIsles, landAt, rollTerrain, homeRing, dryHome, HOME_RING, fortressAt, uniqueAt, creteAt, isleAt, hamletAt, planRivers, sideRiver, coastMask, rng, seaField, WW, WH }; // the world's makers, for tests that draw whole worlds (tests/worldmaps.py)
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
-  Object.assign(window, { QUARRY, creatureBlow, wkNow: wk, FOE_ARMOR });
+  Object.assign(window, { QUARRY, creatureBlow, wkNow: wk, FOE_ARMOR, directions, fromHere, makeErrand, tellIsles });
   Object.assign(window, { __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
@@ -16035,7 +16038,7 @@ class WildScene extends PlayScene {
     };
     const pr = G.data.perses;
     if (persesLead(pr)?.kind === "delphi") opts.push({ label: "Ask the priests about your brother Perses", fn: () => {
-      const next = persesOn(pr!);
+      const next = persesOn(pr!, fromHere("this holy place"));
       this.oracle(`An old priest of the god hears you out, and nods. "A man with your look about the eyes, and a laugh you could hear across the sanctuary? He was here. He washed in Castalia and paid for the cake like everyone, and asked the god whether his luck would ever turn. The Pythia told him: 'The luck you seek is the debt you flee.' He didn't like that." The priest shrugs. "${persesTold("delphi", next)}."\n\n(Your map and your quests mark the way.)`);
     } });
     for (const god of CHAMP_ORDER) { // a champion's question for the god's own oracle (no fee: it's his business)
@@ -16067,9 +16070,9 @@ class WildScene extends PlayScene {
     }
     const c = cands[Math.floor(Math.random() * Math.min(2, cands.length))];
     if (!c) { const v = G.addFavor("Apollo", 1, 8); return `"You have found what there is to find near you. Go home, and plant." (Apollo ${v >= 0 ? "+" : ""}${v})`; }
-    const dir = directions(c.mx, c.my);
+    const dir = directions(c.mx, c.my), said = directions(c.mx, c.my, fromHere("Delphi"));
     (G.data.foretold ??= []).push({ key: c.key, text: `${c.text.toLowerCase()}: ${dir}.` });
-    return `"${c.text}, there your road goes: ${dir}."\n\n(Your journal, J, notes the place.)`;
+    return `"${c.text}, there your road goes: ${said}."\n\n(Your journal, J, notes the place.)`;
   }
   prophecyGods(): string {
     const gods = TWELVE.map((g) => [g, G.favor(g)] as [string, number]).sort((a, b) => b[1] - a[1]);
@@ -18547,7 +18550,7 @@ class WildScene extends PlayScene {
     const hi = hut as { isles?: number };
     if (kind.id === "fisher") opts.push({ label: "Ask about the islands out at sea", fn: () => {
       if (hi.isles !== undefined) { u.showTalk(kind.title, names, `"We've told you the one we know, friend. The rest are past where our boats go. Ask the sea-people, if they'll talk to you."`, [{ label: "Back", fn: again }]); return; }
-      hi.isles = today; const told = tellIsles(G.data.wx, G.data.wy, 1);
+      hi.isles = today; const told = tellIsles(G.data.wx, G.data.wy, 1, false, fromHere("our hut"));
       u.showTalk(kind.title, names, told ? `The old one squints out at the water as if it were in plain sight. "Out there? ${cap1(told)}. We put in there when the weather turns. Row steady, and you'll raise it." (On your map, M.)` : `"There's nothing out there we know that you don't, friend."`, [{ label: "Back", fn: again }]);
     } });
     for (const [id, price] of kind.goods) if (G.data.silver >= price) opts.push({ label: `Buy ${ITEMS[id].name.toLowerCase()} (${price} silver)`, fn: () => { G.data.silver -= price; give(id, 1); again(); } });
@@ -20381,7 +20384,7 @@ class WildScene extends PlayScene {
     const pr = G.data.perses;
     if (pr && pr.a?.name === s.name) {
       if (persesLead(pr)?.kind === "king") opts.push({ label: "Ask about your brother Perses", fn: () => {
-        pr.kingTold = true; const next = persesOn(pr);
+        pr.kingTold = true; const next = persesOn(pr, fromHere("our city"));
         say(`The king's face closes like a door. "Perses. Your brother? Yes, I see it now, about the eyes." He is quiet a while. "He came to my gate as you did, and I gave him guest-right as I gave it to you. He sat at my table for a month. He was good company: he can make a whole hall laugh. And the night he left, my gold cup went with him, the one with the doves on its handles that my grandfather had from the gods."\n\n"Where did he go? He told my steward ${persesTold("king", next)}. If you find him, bring him here to answer for the cup. Or bring me the cup, and I will call it settled between your house and mine."\n\n(Your map, M, and your quests, O, mark the way.)`);
       } });
       else if (!pr.trail && pr.step >= 1 && !pr.kingTold && !pr.end) opts.push({ label: "Ask about your brother Perses", fn: () => {
@@ -20486,7 +20489,7 @@ class WildScene extends PlayScene {
     if (G.untoldWhole) opts.push({ label: "Tell of your deeds to the drinkers", fn: () => this.tellDeeds(G.isDay ? 3 : 4, `in the wine-shop of ${hm.name}`) });
     { const pr = G.data.perses, L = persesLead(pr);
       if (L?.kind === "hamlet" && L.name === hm.name) opts.push({ label: "Ask after your brother Perses", fn: () => {
-        const next = persesOn(pr!);
+        const next = persesOn(pr!, fromHere("our village"));
         u.showTalk(name, sub, `${name} laughs, not kindly. "Perses! Owes me for ten nights of wine. Sat right there and diced with anyone who'd sit, and won, and won, and then lost the lot to a carter in one throw." ${name} spits. "${persesTold("hamlet", next)}. Good luck to you. If you find him, he owes me."\n\n(Your map and your quests mark the way.)`, [{ label: "Back", fn: back }]);
       } }); }
     u.showTalk(name, sub, `${name} wipes the board. "${G.isDay ? "Sit, traveler. What'll it be?" : "Late for the road. There's a bed, if you want it."}"`, opts);
@@ -20510,7 +20513,7 @@ class WildScene extends PlayScene {
     const onTrail = !!pr && persesLead(pr)?.kind === "lair" && persesLead(pr)?.lair === k;
     if (k && pr && pr.lair === k && pr.step >= 1 && !pr.lairSeen && (!pr.trail || onTrail)) {
       pr.lairSeen = true;
-      const next = onTrail ? persesOn(pr) : undefined;
+      const next = onTrail ? persesOn(pr, fromHere("here")) : undefined;
       this.time.delayedCall(3200, () => G.say(`On a flat rock at the edge of this place someone has scratched, with a knife point: PERSES SON OF DIOS WAS HERE. And under it, in a shakier hand: AND RAN.${next ? ` And under that, smaller, an arrow and a name: ${next.name.toUpperCase()}. (${next.name}, ${next.where}: your map and quests mark it.)` : ""}`));
     }
   }
@@ -20550,7 +20553,7 @@ class WildScene extends PlayScene {
       : rel >= 6 ? `"My friend." He sets the lyre aside and makes room for you by the fire.` : rel >= 3 ? `"Ah, you again. Good." He goes on playing, and nods you to a seat.` : `The old centaur looks up from his lyre. "Welcome, traveler."`;
     const opts: { label: string; fn: () => void }[] = [];
     { const pr = G.data.perses; if (persesLead(pr)?.kind === "chiron") opts.push({ label: "Ask him about your brother Perses", fn: () => {
-      const next = persesOn(pr!);
+      const next = persesOn(pr!, fromHere("my cave"));
       say(`"Perses." Chiron smiles, and it is a sad smile. "He came here wanting me to teach him to be a hero in a day. I told him heroes are made of years, and most of them are dull. He stayed three days, and split my firewood badly, and listened better than he thinks he did." The old centaur looks into the fire. "${persesTold("chiron", next)}. I hope you get to him first."\n\n(Your map and your quests mark the way.)`);
     } }); }
     if (rec.talked !== today) opts.push({ label: "Sit with him and listen", fn: () => {
@@ -20580,7 +20583,7 @@ class WildScene extends PlayScene {
       if (rel >= at && !G.data.arts.includes(id)) opts.push({ label: `Ask him to teach you ${ARTS[id].name}`, fn: () => { G.data.arts.push(id); G.practice("ritual", 10, true); say(`${line}\n\n(You learn ${ARTS[id].name}, a great art. Press R for the Arts.)`); } });
     if (rel >= 6) opts.push({ label: "Ask him about the monsters of the far lands", fn: () => {
       if (c.tellDay > today - 7) { say(`"I've told you what I know for now. Go and see it, then come back and tell me."`); return; }
-      const k = nextUntold("nemea"), where = k ? foretellLair(k) : "";
+      const k = nextUntold("nemea"), where = k ? foretellLair(k, fromHere("my cave")) : "";
       if (!k || !where) { say(`"You have found them all, I think, or they you. I have nothing more to tell you."`); return; }
       c.tellDay = today;
       say(`He is quiet a while. "${CHIRON_TELLS[k]} You will find it ${where}." (Marked on your map.)`);
@@ -20651,7 +20654,7 @@ class WildScene extends PlayScene {
     const kind = nextUntold("gorgon");
     u.showTalk("The Graiai", sub, `Your hand closes on the eye as it passes. All three of them scream. "Give it back! Give it back, thief! What do you want? Anything, anything!" (Aiolos: d12 ${roll}, needed 1–${need})`, [
       { label: kind ? `"Tell me where ${kind === "gorgon" ? "your sister the Gorgon lives" : LAIR_NAME[kind] + " is"}, and you'll have it."` : `"Nothing. Here." (give it back)`, fn: () => {
-        const where = kind ? foretellLair(kind) : "";
+        const where = kind ? foretellLair(kind, fromHere("here")) : "";
         g.state = "told"; st.img.setFrame(0); G.earn("Kleos", 1, "you outwitted the Graiai");
         u.showTalk("The Graiai", sub, kind && where ? `They tell you, cursing you the while: ${LAIR_NAME[kind]} lies ${where}. You put the eye back into a groping hand, and they snatch it from each other, quarreling. (Marked on your map.)` : "You put the eye back into a groping hand. They snatch it from each other, quarreling, and forget you.", [{ label: "Leave them", fn: () => u.closeTalk() }]);
       } },
@@ -21276,7 +21279,7 @@ class WildScene extends PlayScene {
       w.topicDay.isles = today; G.learnTo("triton", 2);
       const n = fr.rel >= KIN_FRIEND ? Math.max(1, merIsleCount()) : merIsleCount();
       if (!n) { again(`${He} looks at you a long moment, and ${his} face closes. "Poseidon has no love for you. Why should I?"`); return; }
-      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1);
+      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1, fromHere("here"));
       again(told ? (n > 1 ? `${He} laughs at the question, as if you'd asked where the sky is. But ${he} answers, pointing with a webbed hand, one way and another: "${cap1(told)}." Then ${he} looks at you sidelong. "Don't tell the fishermen." (On your map, M.)` : `${He} considers you, and then points, just once. "${cap1(told)}. That one you may have." (On your map, M.)`) : `"You've found them all, or been told them all. The rest are ours." ${He} grins.`);
     } });
     if (w.topicDay.seasay !== today) opts.push({ label: "Ask what the sea has to say", fn: () => {
@@ -21840,7 +21843,7 @@ class WildScene extends PlayScene {
     if (m.kind === "merfolk" && m.id !== "netted" && !fm.islesAsked) opts.push({ label: "Ask where the islands lie", fn: () => { // (Dec 27, George)
       fm.islesAsked = true; const n = merIsleCount();
       if (!n) { again(`${fm.name} looks at you coldly. "The Earth-shaker is angry with you. We don't help those he's angry with."`); return; }
-      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1);
+      const told = tellIsles(G.data.wx, G.data.wy, n, n > 1, fromHere("here"));
       again(told ? (n > 1 ? `${fm.name} points out to sea with a dripping arm, one way and then another. "${cap1(told)}. You'll know them when you see them." (On your map, M.)` : `${fm.name} points, once. "${cap1(told)}. That's all you get." (On your map, M.)`) : `"You know as much as we do now," ${fm.name} says, "or nearly."`);
     } });
     switch (m.id) {
@@ -28721,7 +28724,7 @@ ${s.title.toUpperCase()}
   deedOptions(v: Villager, opts: { label: string; fn: () => void }[]) {
     const d = (G.data.deeds ??= newDeeds()), deed = DEEDS[d.step];
     if (!deed || deed.from !== v.id) return;
-    const words = () => deed.ask.replace("{where}", deedWhere(G, deed));
+    const words = () => deed.ask.replace("{where}", deedWhere(G, deed, VILLAGE_FROM));
     if (d.said !== d.step) {
       if (d.doneDay === G.dayNumber) return; // one deed a day: the next waits for tomorrow
       opts.push({ label: `Ask ${v.name} if anything wants doing, out in the world`, fn: () => {
@@ -28756,14 +28759,14 @@ ${s.title.toUpperCase()}
       const id = `t${open.terrain}`; if (LORE[id] && G.lore(id) < 1) G.learnTo(id, 1);
       this.talkTo(v, `"You went? And it was true? Tell me everything." ${v.name} listens to every word, and adds a few things of their own about such places.\n\n(+2 with ${v.name}.)`);
     } });
-    else if (open) opts.push({ label: "Where was that place again?", fn: () => { const [x, y] = open.key.split(",").map(Number); this.talkTo(v, `"${RUMOR_WORDS[open.terrain][0].toUpperCase() + RUMOR_WORDS[open.terrain].slice(1)}, ${directions(x, y)}. Count the stretches of country as you go."`); } });
+    else if (open) opts.push({ label: "Where was that place again?", fn: () => { const [x, y] = open.key.split(",").map(Number); this.talkTo(v, `"${RUMOR_WORDS[open.terrain][0].toUpperCase() + RUMOR_WORDS[open.terrain].slice(1)}, ${directions(x, y, VILLAGE_FROM)}. Count the stretches of country as you go."`); } });
     else if (G.data.askedRumor[v.id] !== today) opts.push({ label: "Heard any rumors?", fn: () => {
       G.data.askedRumor[v.id] = today;
       const r = UIScene.makeRumor(v.id);
       const src: Record<string, string> = { theron: "A carter on the mill road told me of", lykos: "An ore trader swore to me there's", myrrhine: "Pilgrims at the altar speak of", eudora: "A traveler at my table last night told of" };
       if (!r) { this.talkTo(v, `"Nothing you haven't seen for yourself, by the sound of it. You get about more than I do."`); return; }
       const [x, y] = r.key.split(",").map(Number);
-      this.talkTo(v, `"${src[v.id]} ${RUMOR_WORDS[r.terrain]}, ${directions(x, y)}. I've never been. Maybe you will."\n\n(Your journal, J, notes the way.)`);
+      this.talkTo(v, `"${src[v.id]} ${RUMOR_WORDS[r.terrain]}, ${directions(x, y, VILLAGE_FROM)}. I've never been. Maybe you will."\n\n(Your journal, J, notes the way.)`);
     } });
   }
 
@@ -28977,7 +28980,7 @@ ${s.title.toUpperCase()}
     const rel = k.seek.rel;
     if (k.stage === 2 && G.favor("Hecate") >= 2) opts.push({ label: "Ask her the way down to the dead", fn: () => {
       k.stage = 3; G.note("katabasis"); G.learnTo("cerberus", 1); kataIsle();
-      const where = k.isle && G.data.anchors.deep ? (() => { const [ix, iy] = G.data.anchors.deep!.split(",").map(Number); return `${Math.abs(ix) + Math.abs(iy)} stadia from your farm, ${ix < 0 && iy < 0 ? "north-west" : ix < 0 && iy > 0 ? "south-west" : ix > 0 && iy < 0 ? "north-east" : ix > 0 && iy > 0 ? "south-east" : ix < 0 ? "west" : ix > 0 ? "east" : iy < 0 ? "north" : "south"}`; })() : "";
+      const where = k.isle && G.data.anchors.deep ? (() => { const [ix, iy] = G.data.anchors.deep!.split(",").map(Number); return directions(ix, iy, fromHere(G.data.scene === "Village" ? "the village" : "here")); })() : ""; // (Dec 31: from where she lives)
       this.priestTalk2(god, who, `She looks at you a long time over the fire. "For your ${rel}. Yes. I see him on you.\n\n${k.isle ? `"A little off the coast, ${where}, there is an island no one fishes from, ringed with cypresses. No birds sing on it. In the middle of it a cleft in black rock goes down, with steps, and a torch by it that no living hand lit. You'll want a boat.` : `"Far out, seven stadia and more, in the high rough country, there is a cleft in black rock with steps going down, and a torch by it that no living hand lit.`} Down there the dead are thick, and they don't love the living; and at the bottom is the gate, and the hound. Cakes of honey and barley, with poppy in them, one for each head: bring me three measures of honey and three of barley and some poppy and I'll bake them. Or a song, if you can sing the dead to sleep. Or your arms, if you are Heracles. Or your blade, and then the lord below will never forgive you.\n\n"Then the river, and the ferryman, who doesn't carry the living. In a wood four stadia out or more there is an oak with a golden bough: by night, if the Fates allow it, it comes away in your hand. Show it to him. Lay it at the queen's door.\n\n"The shades don't speak until they drink: take honey, milk, wine; or bleed for them. And hear me: eat nothing down there. Nothing, not one seed. Whoever eats the food of the dead belongs to them."`);
     } });
     if (k.stage >= 3 && k.stage < 8 && Object.entries(CAKES_NEED).every(([id, n]) => G.count(id) >= n)) opts.push({ label: `Ask her to bake the poppy honey-cakes (${Object.entries(CAKES_NEED).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`).join(", ")})`, fn: () => {

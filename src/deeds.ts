@@ -5,7 +5,7 @@
  * One is open at a time; the next is offered (by its own giver) the day after the last is done.
  */
 import { fortressAt, type SiteRec } from "./sites";
-import { directions } from "./quests";
+import { directions, type From } from "./quests";
 import { MONSTERS } from "./monsters";
 import { ITEMS } from "./data";
 import type { GameState } from "./state";
@@ -218,8 +218,8 @@ export function deedKey(G: GameState, deed: Deed): string | undefined {
   // (A place told before Dec 25 may be a living city for Lykos' deed: the live place wins when they differ.)
   return (deed.from === "lykos" && deed.title === "A king's bronze" ? deed.place?.(G) : undefined) ?? G.data.deeds?.where ?? deed.place?.(G);
 }
-export function deedWhere(G: GameState, deed: Deed): string {
+export function deedWhere(G: GameState, deed: Deed, from?: From): string {
   const k = deedKey(G, deed);
-  if (k) { const [x, y] = k.split(",").map(Number); return directions(x, y); }
+  if (k) { const [x, y] = k.split(",").map(Number); return directions(x, y, from); }
   return deed.rumor ?? "somewhere far off";
 }
