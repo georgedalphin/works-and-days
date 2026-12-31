@@ -68,6 +68,7 @@ import { makeVillageProps } from "./villageprops";
 import { FARM_KINDS, FARM_KIND_IDS, SIDELINE, SECONDS, FARM_CHANCE, MEDIUM_CHANCE, FARMLANDS, type FarmKind } from "./farmsteads";
 import { MARKET_FAME, STALLS, DAILY_STALLS, MARKET_STALLS, isMarketDay, daysToMarket, stockOf, askPrice, bidPrice, soldToday, noteSold, type StallId, type Season } from "./market";
 import { offer, interest, keenWords, keenness, BUY_MARKUP, BUYERS } from "./trade";
+import { buildMythologos, type MythCategory } from "./mythologos";
 import { SETTINGS, saveSettings, resetSettings, textPx } from "./settings";
 import { kids as kidsOf, living as livingKids, ageOf, stageOf, daysOld, kidName, sonOr, STAGE_WORD, TRAIN_AGE, takeFoundling, tendChild, heir as heirOf, inherit, type ChildRec } from "./children";
 import { THREAT_WORD, defenders, resolveAway, losses, wound, rackItems, defenseScore, threatScore, type ThreatRec, type Defender } from "./threats";
@@ -11940,6 +11941,7 @@ class TitleScene extends Phaser.Scene {
       const empty = [...Array(SLOTS).keys()].find((i) => !GameState.load(i));
       if (empty === undefined) this.showLives("new"); else this.newLife(empty);
     } });
+    options.push({ label: "Mythologos", go: () => { this.scene.launch("Mythologos"); this.scene.bringToTop("Mythologos"); } });
     options.push({ label: "Settings", go: () => openSettings(this) });
     options.push({ label: "Exit", go: () => this.exit() });
     const root = (this.menu = this.add.container(0, 0).setAlpha(0));
@@ -11956,7 +11958,7 @@ class TitleScene extends Phaser.Scene {
     const draw = () => texts.forEach((t, i) => t.setColor(i === sel ? "#f2c14e" : "#f2e6c9").setText(i === sel ? `❧  ${options[i].label}  ` : options[i].label));
     draw();
     this.tweens.add({ targets: root, alpha: 1, duration: 900, delay: 200 });
-    const shownAt = this.time.now, kb = this.input.keyboard!, live = () => !!this.menu && this.menu.visible && !this.lives && !settingsOpen() && !this.farewell && !this.starting && (!byKey || this.time.now - shownAt > 250); // the key that opened the menu doesn't also choose from it
+    const shownAt = this.time.now, kb = this.input.keyboard!, live = () => !!this.menu && this.menu.visible && !this.lives && !settingsOpen() && !MythologosScene.open && !this.farewell && !this.starting && (!byKey || this.time.now - shownAt > 250); // the key that opened the menu doesn't also choose from it
     kb.on("keydown-UP", () => { if (!live()) return; sel = (sel + options.length - 1) % options.length; draw(); });
     kb.on("keydown-DOWN", () => { if (!live()) return; sel = (sel + 1) % options.length; draw(); });
     kb.on("keydown-ENTER", () => { if (live()) options[sel].go(); });
@@ -32914,6 +32916,85 @@ function openSettings(from: Phaser.Scene) {
  * The settings page, over the title or the game: the four volumes, the text size of messages and conversations,
  * and screen shake. Arrow keys or clicks; Esc or "Done" closes. Kept in this browser for every life.
  */
+/**
+ * (Dec 31, George) The Mythologos: an encyclopedia of the world, from the title screen. Categories down the left; a
+ * category's articles on the right; an article opens in their place. Arrows, Enter and Esc, or the mouse and its wheel.
+ */
+class MythologosScene extends Phaser.Scene {
+  static open = false;
+  cats: MythCategory[] = []; cat = 0; sel = 0; focus: "cats" | "list" | "article" = "cats"; scrollY = 0; maxScroll = 0;
+  root?: Phaser.GameObjects.Container; quiet: { s: Phaser.Scene; kb: boolean; ptr: boolean }[] = [];
+  constructor() { super("Mythologos"); }
+  create() {
+    MythologosScene.open = true; this.cats = buildMythologos(); this.cat = 0; this.sel = 0; this.focus = "cats"; this.scrollY = 0;
+    this.quiet = this.scene.manager.getScenes(true).filter((s) => s !== this).map((s) => ({ s, kb: s.input.keyboard?.enabled ?? false, ptr: s.input.enabled }));
+    for (const q of this.quiet) { if (q.s.input.keyboard) q.s.input.keyboard.enabled = false; q.s.input.enabled = false; }
+    this.events.once("shutdown", () => { MythologosScene.open = false; for (const q of this.quiet) { if (q.s.input.keyboard) q.s.input.keyboard.enabled = q.kb; q.s.input.enabled = q.ptr; } });
+    const kb = this.input.keyboard!, arts = () => this.cats[this.cat].articles;
+    kb.on("keydown-UP", () => { if (this.focus === "cats") { this.cat = (this.cat + this.cats.length - 1) % this.cats.length; this.sel = 0; } else if (this.focus === "list") this.sel = Math.max(0, this.sel - 1); else this.scroll(-60); this.draw(); SOUND.sfx("talk"); });
+    kb.on("keydown-DOWN", () => { if (this.focus === "cats") { this.cat = (this.cat + 1) % this.cats.length; this.sel = 0; } else if (this.focus === "list") this.sel = Math.min(arts().length - 1, this.sel + 1); else this.scroll(60); this.draw(); SOUND.sfx("talk"); });
+    kb.on("keydown-RIGHT", () => { if (this.focus === "cats") this.focus = "list"; else if (this.focus === "list") this.sel = Math.min(arts().length - 1, this.sel + this.perCol()); this.draw(); });
+    kb.on("keydown-LEFT", () => { if (this.focus === "article") this.back(); else if (this.focus === "list") { if (this.sel >= this.perCol()) this.sel -= this.perCol(); else this.focus = "cats"; } this.draw(); });
+    kb.on("keydown-ENTER", () => this.enter());
+    kb.on("keydown-SPACE", () => this.enter());
+    kb.on("keydown-PAGE_DOWN", () => { if (this.focus === "article") { this.scroll(300); this.draw(); } });
+    kb.on("keydown-PAGE_UP", () => { if (this.focus === "article") { this.scroll(-300); this.draw(); } });
+    kb.on("keydown-ESC", () => { if (this.focus === "article") this.back(); else if (this.focus === "list") this.focus = "cats"; else { this.close(); return; } this.draw(); });
+    kb.on("keydown-BACKSPACE", () => { if (this.focus !== "cats") { if (this.focus === "article") this.back(); else this.focus = "cats"; this.draw(); } });
+    this.input.on("wheel", (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (this.focus === "article") { this.scroll(dy > 0 ? 50 : -50); this.draw(); } else if (this.focus === "list") { this.sel = Phaser.Math.Clamp(this.sel + (dy > 0 ? 1 : -1), 0, arts().length - 1); this.draw(); } });
+    this.draw();
+  }
+  perCol() { return 16; }
+  scroll(d: number) { this.scrollY = Phaser.Math.Clamp(this.scrollY + d, 0, this.maxScroll); }
+  enter() { if (this.focus === "cats") this.focus = "list"; else if (this.focus === "list") { this.focus = "article"; this.scrollY = 0; SOUND.sfx("pickup"); } this.draw(); }
+  back() { this.focus = "list"; this.scrollY = 0; }
+  close() { SOUND.sfx("talk"); this.scene.stop(); }
+  draw() {
+    this.root?.destroy(); const r = (this.root = this.add.container(0, 0));
+    const gold = 0xc9963f, txt = (x: number, y: number, s: string, size: number, color = "#f2e6c9", style: Phaser.Types.GameObjects.Text.TextStyle = {}) => { const t = this.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, ...style }); r.add(t); return t; };
+    r.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05070c, 1)); r.add(this.add.rectangle(W / 2, H / 2, W - 24, H - 24, 0x120d08, 1).setStrokeStyle(1, gold, 0.8));
+    txt(W / 2, 26, "Mythologos", 32, "#f6e3b4").setOrigin(0.5, 0).setShadow(1, 1, "#000", 3);
+    txt(W / 2, 64, "an encyclopedia of the world of Works & Days: its age, its gods, its creatures and its tales", 15, "#b8a27a").setOrigin(0.5, 0);
+    r.add(this.add.rectangle(262, 350, 1, 470, gold, 0.4));
+    // the categories
+    this.cats.forEach((c, i) => {
+      const y = 104 + i * 38, on = i === this.cat;
+      if (on) r.add(this.add.rectangle(146, y + 12, 220, 32, this.focus === "cats" ? 0x4a3418 : 0x2c2010, 0.9));
+      const t = txt(46, y, `${on ? "❧ " : ""}${c.name}`, 19, on ? "#f2c14e" : "#e6dcc4").setInteractive({ useHandCursor: true });
+      t.on("pointerdown", () => { this.cat = i; this.sel = 0; this.focus = "list"; this.scrollY = 0; this.draw(); SOUND.sfx("talk"); });
+      txt(250, y + 4, `${c.articles.length}`, 13, "#8a7a5a").setOrigin(1, 0);
+    });
+    const C = this.cats[this.cat], X = 286, Y = 100, PW = W - X - 40;
+    if (this.focus !== "article") {
+      txt(X, Y, C.name, 24, "#f6e3b4"); txt(X, Y + 32, C.blurb, 15, "#b8a27a");
+      const per = this.perCol(), cols = 2, colW = PW / cols, page = per * cols, first = Math.floor(this.sel / page) * page;
+      C.articles.slice(first, first + page).forEach((a, k) => {
+        const i = first + k, col = Math.floor(k / per), row = k % per, x = X + col * colW, y = Y + 66 + row * 27, on = this.focus === "list" && i === this.sel;
+        if (on) r.add(this.add.rectangle(x + colW / 2 - 8, y + 10, colW - 12, 25, 0x4a3418, 0.9));
+        const t = txt(x + 6, y, a.title.length > 30 ? `${a.title.slice(0, 29)}…` : a.title, 17, on ? "#f2c14e" : "#e6dcc4").setInteractive({ useHandCursor: true });
+        t.on("pointerdown", () => { this.sel = i; this.focus = "article"; this.scrollY = 0; this.draw(); SOUND.sfx("pickup"); });
+      });
+      const pages = Math.ceil(C.articles.length / page);
+      if (pages > 1) txt(X + PW, Y + 66 + per * 27 + 4, `page ${Math.floor(this.sel / page) + 1} of ${pages}`, 13, "#8a7a5a").setOrigin(1, 0);
+    } else {
+      const A = C.articles[this.sel];
+      const backT = txt(X, Y, "← back", 15, "#b8a27a").setInteractive({ useHandCursor: true }); backT.on("pointerdown", () => { this.back(); this.draw(); });
+      txt(X + PW, Y, `${C.name} · ${this.sel + 1} of ${C.articles.length}`, 13, "#8a7a5a").setOrigin(1, 0);
+      const top = Y + 28, viewH = H - 60 - top;
+      const body = this.add.container(0, 0); r.add(body);
+      const h1 = this.add.text(X, top, A.title, { fontFamily: FONT, fontSize: "28px", color: "#f6e3b4" }); body.add(h1);
+      let y = top + 38;
+      if (A.sub) { const s = this.add.text(X, y, A.sub, { fontFamily: FONT, fontSize: "15px", color: "#c9963f", fontStyle: "italic" }); body.add(s); y += 28; }
+      const t = this.add.text(X, y, A.text, { fontFamily: FONT, fontSize: "17px", color: "#efe4cc", lineSpacing: 6, wordWrap: { width: PW, useAdvancedWrap: true } }); body.add(t);
+      const total = y + t.height - top; this.maxScroll = Math.max(0, total - viewH + 10); this.scrollY = Math.min(this.scrollY, this.maxScroll);
+      body.y = -this.scrollY;
+      const mg = this.make.graphics({}, false); mg.fillRect(X - 4, top, PW + 8, viewH); body.setMask(mg.createGeometryMask());
+      if (this.maxScroll > 0) { const bh = Math.max(30, viewH * viewH / (viewH + this.maxScroll)), by = top + (viewH - bh) * (this.scrollY / this.maxScroll); r.add(this.add.rectangle(X + PW + 14, by + bh / 2, 3, bh, gold, 0.6)); }
+    }
+    txt(W / 2, H - 38, this.focus === "article" ? "↑↓ or wheel: read on   ·   ←/Esc: back to the list" : "↑↓←→: choose   ·   Enter: open   ·   Esc: back", 14, "#8a7a5a").setOrigin(0.5, 0);
+    const closeT = txt(W - 40, 22, "✕", 20, "#b8a27a").setOrigin(1, 0).setInteractive({ useHandCursor: true }); closeT.on("pointerdown", () => this.close());
+  }
+}
 class SettingsScene extends Phaser.Scene {
   static open = false;
   sel = 0;
@@ -32989,7 +33070,7 @@ for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => S
   pixelArt: true,
   physics: { default: "arcade", arcade: { debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, TowerScene, UnderworldScene, UIScene, SettingsScene],
+  scene: [BootScene, TitleScene, VistaScene, CreationScene, FarmScene, HouseScene, WildScene, VillageScene, GymScene, CaveScene, LabyrinthScene, CyclopsScene, TowerScene, UnderworldScene, UIScene, SettingsScene, MythologosScene],
 });
 
 (window as unknown as { WHEEL: typeof WHEEL }).WHEEL = WHEEL;
