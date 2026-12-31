@@ -492,6 +492,8 @@ export interface SaveData {
   boatKind?: string;
   /** (Dec 31, George) The ship's hold: what you carry in her (one ship, one hold; it goes where she goes). */
   shipHold?: (Slot | null)[];
+  /** (Dec 31, George) A god's luck riding with you a while, from one of their rarer creatures met near (until absHour). */
+  godLuck?: { god: string; until: number };
   /** And her hull (Placed.hull). */
   boatHull?: number;
   /** Villagers' requests you have taken on, and rumors of lands you've been told of. */

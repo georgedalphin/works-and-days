@@ -1117,7 +1117,13 @@ const dolphinLuck = () => (Date.now() < SEA_LUCK.until ? 1 : 0) + (G.data.wx ===
 /** Weakened by your flaw: 1 off every check. With dolphins about you at sea, 1 back (a check made easier). */
 /** (Dec 31, George: the core rules' Wounded) past half your Vitality in damage, every check is a step harder. */
 const woundedNow = () => G.data.vitality * 2 < G.vitalityMax;
-const wk = () => (weakNow() ? 1 : 0) + (woundedNow() ? 1 : 0) - dolphinLuck();
+/**
+ * (Dec 31, George) Near one of a god's uncommon or rarer creatures (within GOD_LUCK_R), with that god's favor at +4 or
+ * more, their luck rides with you an hour: checks a step easier, like the dolphins'. Nothing is said; a soft sign plays.
+ */
+const GOD_LUCK_R = 6 * 16;
+const godLuck = () => (G.data.godLuck && G.absHour < G.data.godLuck.until ? 1 : 0);
+const wk = () => (weakNow() ? 1 : 0) + (woundedNow() ? 1 : 0) - Math.min(2, dolphinLuck() + godLuck());
 /** Battlefield Genius and Phantom Speed run in real seconds: until when. */
 const FEAT = { slow: 0, phantom: 0, lastHit: 0 };
 const slowNow = () => performance.now() < FEAT.slow;
@@ -4756,6 +4762,7 @@ abstract class PlayScene extends Phaser.Scene {
   common(dt: number): boolean {
     this.safeTick("falls", () => this.showFalls()); // (even while a panel pauses the screen)
     if (!this.paused) this.safeTick("perses home", () => this.persesEscortTick(dt));
+    if (!this.paused && (this.godLuckT -= dt) <= 0) { this.godLuckT = 1; this.safeTick("gods' creatures", () => this.godLuckTick()); }
     if (G.data.vitality > G.vitalityMax) G.data.vitality = G.vitalityMax; // (Dec 31: Vitality on the core rules' scale; an old save's fuller figure comes down)
     if (G.data.koWake) { G.data.koWake = false; this.safeTick("waking", () => this.clearThreats()); }
     this.safeTick("threats", () => this.threatTick());
@@ -5294,6 +5301,21 @@ abstract class PlayScene extends Phaser.Scene {
     }
   }
   persesHitT = 0; persesDownFig?: Walker;
+  godLuckT = 0; godMet = new WeakSet<object>(); godMetIds = new Set<string>();
+  /** A rare creature of a god who favors you, close by: their luck for an hour, once for each creature met. */
+  godLuckTick() {
+    const px = this.player.x, py = this.player.y, near: { key: object | string; id: string }[] = [];
+    for (const a of this.animals) if (a.state !== "dead" && a.state !== "gone" && a.sprite.visible && Math.hypot(a.sprite.x - px, a.sprite.y - py) <= GOD_LUCK_R) near.push({ key: a, id: a.kind });
+    for (const m of [...this.marvels(), ...this.daimonMarvel()]) if (Math.hypot(m.x - px, m.y - py) <= GOD_LUCK_R) near.push({ key: `${this.groundKey()}:${m.id}:${Math.round(m.x / 64)},${Math.round(m.y / 64)}`, id: m.id });
+    for (const n of near) {
+      const L = LORE[n.id]; if (!L || !["Uncommon", "Rare", "Very rare"].includes(L.rarity)) continue;
+      const god = (L.patron ?? "").split(/[ (,]/)[0]; if (!god || !(god in (G.data.favor ?? {})) || G.favor(god) < 4) continue;
+      const seen = typeof n.key === "string" ? this.godMetIds.has(n.key) : this.godMet.has(n.key); if (seen) continue;
+      if (typeof n.key === "string") this.godMetIds.add(n.key); else this.godMet.add(n.key);
+      G.data.godLuck = { god, until: G.absHour + 1 }; SOUND.godSign(god);
+      return;
+    }
+  }
   persesFall(m: PlayScene["mates"][number], by: Animal) {
     const p = G.data.perses!, E = p.escort!;
     E.hp = 0; E.down = { key: this.groundKey(), x: Math.round(m.s.x), y: Math.round(m.s.y) };

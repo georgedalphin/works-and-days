@@ -414,6 +414,20 @@ export class SoundScape {
   }
   callDest?: AudioNode;
   /**
+   * (Dec 31, George) A god's quiet sign: three soft notes, a little phrase of each god's own, under everything (no words
+   * with it). Played when a rare creature of a god who favors you comes near and their luck rides with you a while.
+   */
+  godSign(god: string) {
+    if (!this.ctx || this.ctx.state !== "running" || !this.fx) return;
+    const M: Record<string, number[]> = {
+      Zeus: [67, 74, 79], Hera: [72, 76, 79], Poseidon: [55, 62, 60], Demeter: [65, 69, 72], Athena: [69, 72, 76], Apollo: [76, 79, 84],
+      Artemis: [81, 76, 79], Ares: [57, 60, 64], Aphrodite: [77, 81, 79], Hephaestus: [53, 60, 65], Hermes: [84, 86, 81], Dionysus: [70, 74, 72],
+      Hades: [48, 51, 55], Hecate: [63, 66, 70], Pan: [74, 71, 76], Hestia: [60, 64, 67], Persephone: [68, 72, 75], Helios: [79, 83, 88],
+    };
+    const notes = M[god] ?? [72, 79, 76], t0 = this.ctx.currentTime + 0.05;
+    notes.forEach((n, i) => this.pluck(midi(n), t0 + i * 0.16, 0.035, this.fx, 1.6));
+  }
+  /**
    * (Dec 31, George) The sirens' song: eerie and sweet. One phrase of a slow, gliding melody in a strange mode (a sweet
    * minor with a raised third that bends back down), sung on a pure, breathy tone that swells into each note and trembles
    * as it holds; each note answered faintly a moment later, as off the rocks. With three singing (`voices` 3) a second
