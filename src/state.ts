@@ -1,6 +1,6 @@
 import { TIR_OMEN_STEP } from "./tiresias";
 import { SOUND } from "./audio";
-import { placeCrete, placeIsles, fitSeaPlan, type SeaPlan } from "./seaplan";
+import { placeCrete, placeIsles, placeFarShore, fitSeaPlan, type SeaPlan } from "./seaplan";
 import { LAND_SKILL, tend, witherChance, settle, standing, SICKLY, BAR_FINE } from "./tending";
 import { type TheftRec, rustleDawn } from "./theft";
 import { type ChampRec, champDawn } from "./champions";
@@ -422,6 +422,8 @@ export interface SaveData {
   symplegades?: { passed?: number; seen?: boolean };
   /** (Jan 1) The Muses of Helikon: the day they last heard you sing, or sang to you, and whether they gave you the laurel staff. */
   muses?: { sung?: number; told?: number; staff?: boolean; met?: boolean };
+  /** (Jan 1) Colchis: Aeetes' task (asked, the bulls yoked, the teeth sown, done), Medea's gifts, whether the palace is shut to you, and the Hephaestus springs drawn today. */
+  colchis?: { task?: "set" | "yoked" | "sown" | "done"; salve?: boolean; draught?: number; shut?: boolean; drawn?: Record<string, number>; metKing?: boolean; metMedea?: boolean; prom?: { met?: boolean; water?: number; eagle?: number; told?: number } };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */
   godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;
@@ -466,7 +468,7 @@ export interface SaveData {
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
-  anchors: { /** (Dec 29) Scylla and Charybdis' strait */ strait?: string; delphi?: string; knossos?: string; knossos3?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; /** (Jan 1) */ symplegades?: string; dodona?: string; olympia?: string; helikon?: string; tirShrine?: string; tirGrave?: string };
+  anchors: { /** (Dec 29) Scylla and Charybdis' strait */ strait?: string; delphi?: string; knossos?: string; knossos3?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; /** (Jan 1) */ symplegades?: string; dodona?: string; olympia?: string; helikon?: string; colchis?: string; prometheus?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec; deep?: { out: [number, number] } }>;
   cave: { key: string; level: number }; // where you are underground
   /** Where you are inside a ruined tower (TowerScene), and what has been done in each tower: urns searched, traps sprung or spotted. */
@@ -622,6 +624,7 @@ export class GameState {
     const walked = (x: number, y: number) => !!this.data.screens[`${x},${y}`];
     if (p.crete === undefined) p.crete = this.data.sites.Crete ? null : placeCrete(this.data.seed, p, walked); // a plan from before Crete was an island of its own (an old Crete already found stays as it was)
     p.isles ??= placeIsles(this.data.seed, p, walked); // a plan from before islands: islands where nothing's been walked
+    if (p.far === undefined) p.far = placeFarShore(this.data.seed, p, walked); // (Jan 1) a plan from before the far shore
     return p;
   }
   /** (Dec 17) How much fodder and water the farm keeps: the pen's manger and trough, and each trough you've built. */

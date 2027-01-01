@@ -192,4 +192,67 @@ export function makeHolyTextures(scene: Phaser.Scene) {
     px(c, 22, 12, 10, 1, "#8ab8c8"); px(c, 26, 11, 3, 1, "#c8e8f0");
     for (const [x, y] of [[6, 10], [10, 22], [48, 9], [52, 20], [30, 27], [16, 5], [40, 4]] as [number, number][]) { px(c, x, y - 3, 1, 4, "#5a8a3a"); px(c, x - 1, y - 4, 3, 2, "#f4f0e0"); px(c, x, y - 4, 1, 1, "#e8b030"); } // narcissus
   });
+  // ================================================================ (Jan 1) Colchis and the Caucasus
+  canvasTex(scene, "co_palace", 164, 100, (c) => {
+    px(c, 4, 94, 156, 6, "rgba(0,0,0,0.22)");
+    for (const [i, x, w] of [[0, 2, 160], [1, 8, 148]] as [number, number, number][]) { const y = 90 - i * 5; px(c, x, y, w, 5, "#a89a7c"); px(c, x, y, w, 1, "#c8baa0"); }
+    stones(c, 12, 38, 140, 48, 0xc0a1, ["#9a8a6a", "#a8987a", "#8e7e60"]);
+    px(c, 12, 38, 140, 2, "#c8b890");
+    // The porch, deep, the doors bronze; two squat columns of dark wood with bronze capitals.
+    px(c, 58, 46, 48, 40, "#2a2018"); px(c, 70, 54, 24, 32, "#a8782c"); px(c, 70, 54, 24, 1, "#e0b050"); px(c, 81, 54, 2, 32, "#f0c868");
+    for (let y = 58; y < 84; y += 6) for (const x of [73, 77, 86, 90]) px(c, x, y, 2, 2, "#e0b050");
+    for (const x of [62, 98]) { px(c, x, 46, 6, 40, "#4a3020"); px(c, x, 46, 2, 40, "#6a4a30"); px(c, x - 2, 44, 10, 3, "#c89040"); }
+    // Windows high in the walls; bronze bands along them.
+    for (const x of [22, 38, 118, 134]) { px(c, x, 50, 6, 8, "#1a140e"); px(c, x, 50, 6, 1, "#4a3a2a"); }
+    px(c, 12, 62, 46, 2, "#b08030"); px(c, 106, 62, 46, 2, "#b08030");
+    // A flat roof with a low parapet; over the door, the Sun, the king's father, in beaten gold.
+    px(c, 8, 30, 148, 8, "#7a6448"); px(c, 8, 30, 148, 1, "#9a8464"); for (let x = 10; x < 154; x += 8) px(c, x, 26, 5, 4, "#8a7454");
+    blob(c, 82, 20, 11, 11, "#e8b030"); blob(c, 82, 20, 8, 8, "#f8d060"); px(c, 79, 17, 3, 3, "#fff0a0");
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, x = Math.round(82 + Math.cos(a) * 15), y = Math.round(20 + Math.sin(a) * 15); px(c, x - 1, y - 1, 3, 3, "#e8b030"); }
+    // Smoke from the hearth-hole.
+    px(c, 120, 22, 6, 8, "#5a4a3a"); px(c, 120, 22, 6, 1, "#7a6a5a");
+  });
+  const fount = (key: string, liquid: string, hi: string) => canvasTex(scene, key, 24, 28, (c) => {
+    px(c, 1, 25, 22, 3, "rgba(0,0,0,0.2)");
+    blob(c, 12, 20, 11, 5, "#8a7a5a"); blob(c, 12, 19, 9, 3, liquid); px(c, 8, 18, 4, 1, hi); // the basin
+    px(c, 9, 4, 6, 14, "#a8782c"); px(c, 9, 4, 2, 14, "#d8a848"); px(c, 14, 4, 1, 14, "#6a4a20"); // a bronze pillar
+    px(c, 8, 2, 8, 3, "#c89040"); px(c, 10, 7, 4, 3, "#6a4a20"); // a lion's mouth
+    px(c, 11, 10, 2, 8, liquid); px(c, 11, 10, 1, 8, hi); // pouring
+  });
+  fount("co_fount_milk", "#f4f0e8", "#ffffff"); fount("co_fount_wine", "#6a1a2a", "#a8404a"); fount("co_fount_oil", "#b8a030", "#e0d060"); fount("co_fount_water", "#3a7a94", "#a8d8e8");
+  { const t = canvasTex(scene, "co_bull", 64, 30, (c) => {
+      for (let f = 0; f < 2; f++) {
+        const o = f * 32;
+        px(c, o + 2, 27, 26, 3, "rgba(0,0,0,0.22)");
+        px(c, o + 6, 10, 18, 11, "#a8782c"); px(c, o + 6, 10, 18, 2, "#e0b050"); px(c, o + 6, 19, 18, 2, "#6a4a20"); // a bronze body
+        for (const x of [7, 11, 18, 22]) { px(c, o + x, 21, 3, 6, "#8a5a20"); px(c, o + x, 26, 3, 1, "#3a2a1a"); } // bronze hooves
+        px(c, o + 23, 7, 7, 8, "#a8782c"); px(c, o + 23, 7, 7, 1, "#e0b050"); px(c, o + 27, 9, 1, 1, "#ff4010"); // the head, a red eye
+        px(c, o + 23, 4, 2, 3, "#e8e0c8"); px(c, o + 29, 4, 2, 3, "#e8e0c8"); // horns
+        px(c, o + 4, 11, 2, 7, "#8a5a20"); // tail
+        if (f === 1) { px(c, o + 30, 11, 2, 2, "#f0a020"); px(c, o + 31, 9, 1, 2, "#ff6020"); px(c, o + 30, 13, 2, 1, "#ff4010"); } // fire from the nostrils
+        else { px(c, o + 30, 11, 1, 1, "#8a8a8a"); }
+      }
+    }) as Phaser.Textures.CanvasTexture; t.add(0, 0, 0, 0, 32, 30); t.add(1, 0, 32, 0, 32, 30); }
+  canvasTex(scene, "co_plough", 28, 14, (c) => {
+    px(c, 1, 12, 26, 2, "rgba(0,0,0,0.2)");
+    px(c, 2, 5, 22, 2, "#4a3a2e"); px(c, 2, 5, 22, 1, "#6a5a4a"); // the beam
+    px(c, 20, 6, 3, 6, "#5a6a78"); px(c, 20, 6, 3, 1, "#a8b8c8"); px(c, 22, 10, 4, 2, "#8a9aa8"); // the share of adamant, grey-blue
+    px(c, 3, 1, 2, 6, "#4a3a2e"); px(c, 0, 0, 6, 2, "#6a5a4a"); // the yoke-pole's end
+  });
+  { const t = canvasTex(scene, "co_prometheus", 96, 76, (c) => {
+      for (let f = 0; f < 2; f++) {
+        const o = f * 48;
+        px(c, o + 2, 72, 44, 4, "rgba(0,0,0,0.2)");
+        stones(c, o + 4, 14, 40, 58, 0x9a0 + f, ["#6e6a72", "#7a7680", "#625e66"]); // the crag
+        px(c, o + 4, 14, 40, 2, "#a8a4ae"); px(c, o + 6, 10, 30, 4, "#8a8690"); px(c, o + 12, 6, 14, 4, "#e8ecf0"); // snow on top
+        // The Titan, chained spread-eagled on the rock.
+        px(c, o + 20, 30, 9, 20, "#c89a72"); px(c, o + 20, 30, 2, 20, "#e0b48a"); // body
+        px(c, o + 21, 22, 7, 8, "#c89a72"); px(c, o + 21, 22, 7, 2, "#4a3a2a"); px(c, o + 21, 27, 7, 3, "#5a4a3a"); // head, hair, beard
+        px(c, o + 12, 30, 8, 3, "#c89a72"); px(c, o + 29, 30, 8, 3, "#c89a72"); px(c, o + 18, 50, 4, 12, "#c89a72"); px(c, o + 27, 50, 4, 12, "#c89a72"); // limbs
+        px(c, o + 22, 44, 5, 6, "#8a6a4a"); // a loincloth
+        for (const [x, y] of [[9, 30], [38, 30], [17, 62], [30, 62]] as [number, number][]) { px(c, o + x, y, 3, 3, "#3a3a42"); px(c, o + x + 1, y + 1, 1, 1, "#8a8a94"); } // adamant pins
+        for (let k = 0; k < 4; k++) { px(c, o + 10 + k * 2, 31, 1, 1, "#5a5a64"); px(c, o + 31 + k * 2, 31, 1, 1, "#5a5a64"); } // chains
+        if (f === 1) { px(c, o + 24, 36, 4, 3, "#8a1a1a"); px(c, o + 25, 39, 2, 3, "#a82a2a"); } // the wound the eagle opens
+      }
+    }) as Phaser.Textures.CanvasTexture; t.add(0, 0, 0, 0, 48, 76); t.add(1, 0, 48, 0, 48, 76); }
 }

@@ -7,13 +7,15 @@
 import { rng } from "./state";
 import type { FortCell, Tiles, UniqueLayout, Deco, Fig } from "./sites";
 
-export type HolyKind = "dodona" | "olympia" | "helikon";
-export const HOLY_KINDS: HolyKind[] = ["dodona", "olympia", "helikon"];
+export type HolyKind = "dodona" | "olympia" | "helikon" | "colchis";
+export const HOLY_KINDS: HolyKind[] = ["dodona", "olympia", "helikon", "colchis"];
 /** Each is two screens by two. */
 export const HOLY_SIZE = 2;
 /** How far out each is set (screens, at the least), and the salt for its spot. */
-export const HOLY_FAR: Record<HolyKind, [number, number, number]> = { olympia: [8, 12, 11], helikon: [7, 11, 12], dodona: [12, 16, 13] };
-export const HOLY: Record<HolyKind, { name: string; god: string; terrain: number; line: string }> = {
+/** (Colchis is set on the far shore instead: main.ts placeColchis.) */
+export const HOLY_FAR: Partial<Record<HolyKind, [number, number, number]>> = { olympia: [8, 12, 11], helikon: [7, 11, 12], dodona: [12, 16, 13] };
+export const HOLY: Record<HolyKind, { name: string; god: string; terrain: number; line: string; what?: string }> = {
+  colchis: { name: "Colchis", god: "Ares", terrain: 2, what: "kingdom", line: "Colchis, on the far shore of the sea where the sun comes up: King Aeetes' town, his small palace with the four springs Hephaestus made for him, the field of Ares where his bronze bulls plough, and Ares' grove, where the Golden Fleece hangs on an oak and a serpent that never sleeps lies round its roots." },
   dodona: { name: "Dodona", god: "Zeus", terrain: 2, line: "Dodona, in the wet oak country of Epirus under Mount Tomaros, where Zeus speaks in the leaves of an oak, and doves nest in it, and a ring of bronze cauldrons rings whenever one is struck." },
   olympia: { name: "Olympia", god: "Zeus", terrain: 3, line: "Olympia, the grove of Zeus where the Kladeos runs into the Alpheios, under the Hill of Kronos: Hera's old temple, Pelops' mound, Zeus' altar of ash, and a track where young men race." },
   helikon: { name: "Mount Helikon", god: "Apollo", terrain: 9, line: "Mount Helikon, the Muses' mountain in Boeotia: the Hippocrene on its heights, where Pegasus struck the rock, the Muses' altar, and Askra at its foot, a village bad in winter, hard in summer, and good never." },
@@ -23,9 +25,10 @@ export const HOLY_PARTS: Record<HolyKind, string[][]> = {
   dodona: [["the Selloi's huts and the wondrous spring", "the sacred oak, in its ring of bronze"], ["the way in, through the oak woods", "Zeus' altar, and the bronze boy with the whip"]],
   olympia: [["the Hill of Kronos", "the stadium"], ["Pelops' mound and the wild olive", "Hera's temple and Zeus' altar of ash"]],
   helikon: [["the Muses' dancing floor, on the summit", "the Hippocrene, the horse's spring"], ["Askra, at the mountain's foot", "the valley of the Muses: the Aganippe, and Narcissus' pool"]],
+  colchis: [["Aeetes' town", "the palace of King Aeetes"], ["the field of Ares, where the bronze bulls plough", "the grove of Ares, and the Golden Fleece"]],
 };
 
-export type HolyTiles = Tiles & { GRASS: number; GRASS2: number; MEADOW: number; HOLM: number; ROCKY: number };
+export type HolyTiles = Tiles & { GRASS: number; GRASS2: number; MEADOW: number; HOLM: number; ROCKY: number; MUD?: number };
 
 /** The shared pen: cells, and ways to lay paths, fill, scatter. */
 function pen(T: HolyTiles, seed: number) {
@@ -166,5 +169,40 @@ export function helikonLayout(T: HolyTiles): UniqueLayout {
   figs.push({ p: [64, 40], id: "hkshepherd", female: false, tunic: "#c8b890" });
   scatter(40, 32, 79, 58, T.TREE, 0.03); scatter(0, 32, 39, 58, T.OLIVE, 0.02);
   way([[W - 1, 44], [59, 44]]); way([[0, 44], [19, 44]]);
+  return { cells: P.cells, at, pithoi: [], treasuries: [], deco, figs };
+}
+
+// ---------------------------------------------------------------- (Jan 1) Colchis
+/** Where the fleece's grove is, in the grove screen's own tiles (main.ts setupFleece). */
+export const COLCHIS_GROVE: [number, number] = [20, 13];
+export function colchisLayout(T: HolyTiles): UniqueLayout {
+  const P = pen(T, 0xc01c15), { W, H, set, fill, way, scatter, clear, deco, figs, r } = P;
+  const at: Record<string, [number, number]> = {};
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, { o: -1, g: r() < 0.3 ? T.MEADOW : T.GRASS });
+  // The roads: every side of it opens on a road, whichever way you come (from the shore, or down from the mountains).
+  way([[0, 15], [79, 15]]); way([[20, 0], [20, 59]]); way([[60, 0], [60, 8]]); way([[20, 33], [79, 33]]); way([[0, 46], [20, 46]]); way([[60, 52], [60, 59]]);
+  // ---- NW: Aeetes' town: houses round a square and a well; Hecate's little shrine, which Medea keeps, in the trees.
+  at.square = [20, 15]; clear(20, 15, 6, 4, T.DIRT); set(20, 15, { o: T.STONE, g: T.FLAGS }); at.well = [20, 15];
+  for (const [x, y, k] of [[6, 5, "cottage0"], [27, 5, "cottage1"], [5, 21, "cottage2"], [28, 21, "cottage1"], [11, 8, "cottage2"], [30, 11, "cottage0"]] as [number, number, string][]) { clear(x + 1, y + 1, 3, 2); deco.push({ key: k, p: [x + 1, y + 2], dx: -8, dy: 8, block: [40, 14] }); deco.push({ key: "smoke", p: [x + 2, y - 1] }); }
+  figs.push({ p: [17, 17], id: "cotown1", female: false, tunic: "#8a3a3a" }, { p: [24, 13], id: "cotown2", female: true, tunic: "#3a5a4a", veil: "#6a8a6a" }, { p: [15, 11], id: "cotown3", female: false, tunic: "#6a5a3a", old: true });
+  at.hecate = [4, 27]; clear(4, 27, 3, 2); deco.push({ key: "dd_altar", p: [4, 28], dx: -8, dy: 8, block: [34, 10] });
+  // ---- NE: the palace: a small hall of stone, the sun over its door, and Hephaestus' four springs in the court before it.
+  at.palace = [60, 9]; fill(46, 12, 74, 25, { o: -1, g: T.FLAGS }); clear(60, 7, 14, 5); deco.push({ key: "co_palace", p: [60, 11], dx: -8, dy: 8, block: [150, 44] });
+  const fs: [string, number, number][] = [["milk", 50, 19], ["wine", 55, 22], ["oil", 65, 22], ["water", 70, 19]];
+  for (const [k, x, y] of fs) { at[`f_${k}`] = [x, y]; deco.push({ key: `co_fount_${k}`, p: [x, y], dy: 8, block: [20, 8] }); }
+  at.aeetes = [60, 15]; at.medea = [67, 14];
+  figs.push({ p: [54, 14], id: "coguard1", female: false, tunic: "#8a2a2a" }, { p: [66, 24], id: "coguard2", female: false, tunic: "#8a2a2a" });
+  scatter(40, 0, 79, 4, T.TREE, 0.08);
+  // ---- SW: the field of Ares: four acres of hard ground, the bronze bulls' stall at its edge, the plough of adamant.
+  at.field = [20, 46]; fill(5, 38, 35, 55, { o: -1, g: T.DIRT });
+  for (let y = 39; y <= 54; y += 3) for (let x = 6; x <= 34; x++) set(x, y, { o: -1, g: T.MUD ?? T.DIRT });
+  deco.push({ key: "co_bull", p: [9, 44], dy: 8, block: [24, 8], anim: { frames: 2, ms: 900 } }, { key: "co_bull", p: [9, 49], dy: 8, block: [24, 8], anim: { frames: 2, ms: 1100 } });
+  deco.push({ key: "co_plough", p: [15, 47], dy: 8, block: [20, 6] });
+  at.bulls = [11, 46];
+  // ---- SE: the grove of Ares: old oaks close round a clearing hung with arms; the fleece on the greatest.
+  const [gx, gy] = [40 + COLCHIS_GROVE[0], 30 + COLCHIS_GROVE[1]]; at.grove = [gx, gy];
+  scatter(40, 30, 79, 59, T.TREE, 0.18); scatter(40, 30, 79, 59, T.HOLM, 0.06);
+  clear(gx, gy + 1, 11, 8, T.GRASS); way([[gx, gy + 9], [gx, 59]], T.PATH, 2); way([[40, 33], [gx, 33]]);
+  scatter(0, 30, 39, 37, T.TREE, 0.05); scatter(0, 56, 39, 59, T.TREE, 0.05); scatter(0, 0, 39, 3, T.TREE, 0.05);
   return { cells: P.cells, at, pithoi: [], treasuries: [], deco, figs };
 }

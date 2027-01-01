@@ -7,7 +7,28 @@
  * nothing is sea, below is land. A screen's shore is drawn where the field crosses nothing along its borders, so
  * neighbours agree, and a coast can close on itself (a bay inside one screen) instead of having to run on forever.
  */
-export interface SeaPlan { ang: number; dist: number; amp: number; salt: number; /** 2: the Greek coast (gulfs and peninsulas); older plans keep the plainer line */ shape?: number; isles?: Isle[]; crete?: Crete | null }
+export interface SeaPlan { ang: number; dist: number; amp: number; salt: number; /** 2: the Greek coast (gulfs and peninsulas); older plans keep the plainer line */ shape?: number; isles?: Isle[]; crete?: Crete | null; /** (Jan 1) the far shore across the sea, where Colchis is */ far?: FarShore | null }
+/**
+ * (Jan 1, George: Colchis on a coast far in the east) The far shore: a great land on the other side of the sea, its
+ * near coast some 30 screens beyond the sea's edge, on the bearing across the sea that lies nearest east. An ellipse
+ * len (along the bearing) by wid screens, centred past its coast, its shore wobbling.
+ */
+export interface FarShore { x: number; y: number; len: number; wid: number; rot: number; cx: number; cy: number }
+export function farD(f: FarShore, x: number, y: number) { const dx = x - f.x, dy = y - f.y, u = (dx * Math.cos(f.rot) + dy * Math.sin(f.rot)) / f.len, v = (-dx * Math.sin(f.rot) + dy * Math.cos(f.rot)) / f.wid; return Math.hypot(u, v); }
+export function placeFarShore(seed: number, p: SeaPlan, keep: (x: number, y: number) => boolean = () => false): FarShore | null {
+  // The bearing: east if the sea lies that way, else as near east as the sea allows (within 60 degrees of straight out to sea).
+  let d = Math.atan2(Math.sin(0 - p.ang), Math.cos(0 - p.ang)); d = Math.max(-1.05, Math.min(1.05, d));
+  const rot = p.ang + d, len = 11, wid = 14;
+  for (let t = 0; t < 12; t++) {
+    const near = p.dist + 28 + t * 2 + h32(seed, 31, t) * 4, cx = Math.cos(rot) * near, cy = Math.sin(rot) * near;
+    const f: FarShore = { x: Math.cos(rot) * (near + len), y: Math.sin(rot) * (near + len), len, wid, rot, cx: Math.round(cx), cy: Math.round(cy) };
+    let ok = true;
+    for (let y = Math.floor(f.y - wid - 2); y <= f.y + wid + 2 && ok; y++) for (let x = Math.floor(f.x - wid - 2); x <= f.x + wid + 2 && ok; x++) if (farD(f, x, y) < 1.3 && keep(x, y)) ok = false;
+    if (ok && p.crete && Math.hypot(p.crete.x - cx, p.crete.y - cy) < p.crete.len + 6) ok = false;
+    if (ok) return f;
+  }
+  return null;
+}
 /** Crete: one long island far out, an ellipse len by wid screens (half-lengths), turned rot from east. Knossos stands on it. */
 export interface Crete { x: number; y: number; len: number; wid: number; rot: number }
 /** How far into Crete a point is: below 1 is the island (its shore about 1), 0 its middle; and along its length (-1 to 1). */
@@ -57,6 +78,7 @@ export function makeSeaPlan(seed: number): SeaPlan {
   const p: SeaPlan = { ang: r1 * Math.PI * 2, dist: 5 + Math.floor(r2 * 5), amp: 2 + r3 * 1.5, salt: Math.floor(h32(seed, 17, 4) * 2 ** 31), shape: 2 };
   p.crete = placeCrete(seed, p);
   p.isles = placeIsles(seed, p);
+  p.far = placeFarShore(seed, p);
   return p;
 }
 
@@ -83,6 +105,7 @@ export function placeIsles(seed: number, p: SeaPlan, keep: (x: number, y: number
 export function seaField(p: SeaPlan, x: number, y: number) {
   let f = baseField(p, x, y);
   if (p.crete) { const { d } = creteD(p.crete, x, y); if (d < 2) f = Math.min(f, (d - 1 + 0.15 * vnoise(p.salt + 9, x / 1.4, y / 1.4)) * p.crete.wid * 1.4); } // Crete
+  if (p.far) { const d = farD(p.far, x, y); if (d < 1.6) f = Math.min(f, (d - 1 + 0.08 * vnoise(p.salt + 13, x / 2, y / 2)) * p.far.len); } // (Jan 1) the far shore
   for (const o of p.isles ?? []) { // an island: dry within its (wobbling) radius
     const d = Math.hypot(x - o.x, y - o.y); if (d > o.r + 3) continue;
     f = Math.min(f, (d - o.r * (1 + 0.3 * vnoise(p.salt + 7, x / 1.3, y / 1.3))) * 1.4);

@@ -21,7 +21,7 @@ import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, GR
 import { type FigureExtras, setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { makeDelphiTextures } from "./delphiArt";
 import { makeKnossosTextures } from "./knossosArt";
-import { setFortLand, setIsleSea, setIsleFound, setIsleHidden, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout3, KNOSSOS_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout3, KNOSSOS_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, TRADE_WORK, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -40,7 +40,7 @@ import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT, passiveNow } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER, TIR_STORIES } from "./tiresias";
-import { HOLY, HOLY_KINDS, HOLY_SIZE, HOLY_FAR, HOLY_PARTS, dodonaLayout, olympiaLayout, helikonLayout, type HolyKind, type HolyTiles } from "./holy";
+import { HOLY, HOLY_KINDS, HOLY_SIZE, HOLY_FAR, HOLY_PARTS, COLCHIS_GROVE, dodonaLayout, olympiaLayout, helikonLayout, colchisLayout, type HolyKind, type HolyTiles } from "./holy";
 import { makeHolyTextures } from "./holyArt";
 import { AESOP_AFTER, AESOP_TORTOISE, AESOP_TORTOISE2, AESOP_CALLS, AESOP_SAYS, FABLES } from "./aesop";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, deedKey, nearestCitadel } from "./deeds";
@@ -117,8 +117,6 @@ setIsleFound((x, y) => { // an isle already found stays as it was found
   if (G.data.kata?.isle && G.data.anchors.deep === `${x},${y}`) return { id: `N${x},${y}`, kind: "isle", x0: x, y0: y, w: 1, h: 1, seed: (G.data.seed ^ 0x5e1a) >>> 0, isle: "nekyia", name: "the Isle of Cypresses" }; // (the way down: katabasis)
   return null;
 });
-// (Jan 1, George) No ship finds Colchis until one has come through the Clashing Rocks.
-setIsleHidden((name) => name === "Colchis" && !!G?.data && !G.data.symplegades?.passed);
 /** Underground without a torch: every action is at -3 (World & Wilderness). */
 let inDark = false;
 /** The dark hinders you (−3 to every action), less with Hecate's favor; not at all in her light or under her protection. */
@@ -413,7 +411,7 @@ function spaced(x0: number, y0: number, w: number, h: number, self: string): boo
   return true;
 }
 /** (Jan 1) The lairs that are isles of their own, and which. */
-const FAR_ISLE_LAIRS: Partial<Record<HintKind, string>> = { fleece: "Colchis", hesperides: "the Garden of the Hesperides" };
+const FAR_ISLE_LAIRS: Partial<Record<HintKind, string>> = { hesperides: "the Garden of the Hesperides" };
 const farIsleOf = (kind: HintKind) => namedIsles(G.data.seed).find((n) => n.name === FAR_ISLE_LAIRS[kind]);
 /** Where each of the far dwellers may live: lands and least distance (for a lair told of before it's found). */
 function lairDef(kind: HintKind): { lands: number[]; depth: number } {
@@ -442,7 +440,12 @@ function foretellLair(kind: HintKind, from?: From): string {
   if (FAR_ISLE_LAIRS[kind]) { // over the sea, on its own isle
     const n = farIsleOf(kind); if (!n) return "";
     A[kind] = `${n.x0},${n.y0}`; (G.data.told ??= {})[kind] = true;
-    return `${directions(n.x0, n.y0, from)}, over the sea${kind === "fleece" ? ", and no ship comes there but through the Clashing Rocks" : ""}`;
+    return `${directions(n.x0, n.y0, from)}, over the sea`;
+  }
+  if (kind === "fleece") { // (Jan 1) Ares' grove, beside Aeetes' town in Colchis, on the far shore
+    const c = G.data.anchors.colchis; if (!c) return "";
+    const [x0, y0] = c.split(",").map(Number); A.fleece = `${x0 + 1},${y0 + 1}`; (G.data.told ??= {}).fleece = true;
+    return `${directions(x0 + 1, y0 + 1, from)}, in Colchis, on the far shore of the sea, where the sun comes up: the way there runs through the Clashing Rocks`;
   }
   if (!k) {
     const L = lairDef(kind), sea = (key: string) => { const n = G.data.screens[key]; return (!!n && (n.terrain === 6 || n.terrain === 7)) || !!G.data.seaReserved?.[key]; };
@@ -486,7 +489,7 @@ function islesUntold(fx: number, fy: number): { id: string; x: number; y: number
     const x = n.x0 + Math.floor(n.w / 2), y = n.y0 + Math.floor(n.h / 2);
     out.set(n.id, { id: n.id, x, y, name: n.name ?? (n.isle === "reef" ? "a reef" : "a little green island"), named, d: Math.hypot(x - fx, y - fy) });
   };
-  for (const n of namedIsles(seed)) if (!(n.name === "Colchis" && !G.data.symplegades?.passed)) add(n, true);
+  for (const n of namedIsles(seed)) add(n, true);
   for (let y = fy - IS_NEAR; y <= fy + IS_NEAR; y++) for (let x = fx - IS_NEAR; x <= fx + IS_NEAR; x++) { const n = isleAt(seed, x, y); if (n && !n.name) add(n, false); }
   return [...out.values()].sort((a, b) => a.d - b.d);
 }
@@ -1527,7 +1530,7 @@ function straitKey(): string | null {
 function symplegadesKey(): string | null {
   const A = G.data.anchors; if (A.symplegades) return A.symplegades;
   if (!G.data.seed) return null;
-  const col = namedIsles(G.data.seed).find((n) => n.name === "Colchis"); if (!col) return null;
+  const cA = G.data.anchors.colchis; if (!cA) return null; const [ccx, ccy] = cA.split(",").map(Number), col = { x0: ccx, y0: ccy };
   const sk = straitKey(), L = Math.hypot(col.x0, col.y0), ux = col.x0 / L, uy = col.y0 / L;
   let best: [number, number, number] | null = null;
   for (const [deep, side] of [[3, 2], [2.2, 1.2]]) {
@@ -1552,8 +1555,11 @@ let currentTold = false;
 const HOLY_FIRST: Record<HolyKind, string> = {
   dodona: "Wet oak country under a mountain with snow on its top: Tomaros. In a clearing a low wall runs round the greatest oak you have ever seen, and inside the wall a ring of bronze cauldrons on tripods stands round the oak, so close they touch. White doves go in and out of the branches. Somewhere a bronze is ringing, and ringing, and does not stop. This is Dodona, where Zeus speaks in the leaves.",
   olympia: "A wide green valley where two rivers meet, and a grove of plane trees and wild olives between them, under a pine-dark hill. Smoke goes up from a grey mound in the middle of the grove, the altar of Zeus, built of nothing but the ash of sacrifices; beside it stands an old temple of wood and red tile. Somewhere young men are shouting, and there is the thud of running feet. This is Olympia.",
+  colchis: "A low coast of dark woods and wide rivers at the far end of the sea, where the sun comes up out of the water. Beyond it, far off, snow mountains stand up like a wall: the Caucasus. Smoke rises from a town among the oaks, and over the roofs the bronze of a king's hall catches the light. This is Colchis, the kingdom of Aeetes, son of the Sun.",
   helikon: "A long mountain of pale stone and dark pine, its top in cloud, the valleys under it full of laurel and the sound of water. Springs come out of the rock everywhere you look. Far below, at its foot, a handful of houses huddle round a well: Askra. This is Helikon, the mountain of the Muses.",
 };
+/** (Jan 1) Colchis: how fond Medea must be to give you her ointment, and a sleeping draught for the serpent; how many men spring from the teeth. */
+const MEDEA_HELP_REL = 3, MEDEA_DRAUGHT_REL = 5, SPARTI_N = 4;
 const DODONA_FEE = 3, OL_RUNNER = [94, 86], MUSE_STAFF_REL = 4; /* (runners: a sprinter of Aiolos 3 tops out near 90 px/s, of Aiolos 6 near 130) */
 /** What the Muses sing of the gods, asked. */
 const MUSE_SONGS = [
@@ -1651,12 +1657,13 @@ const SING = { on: false, mode: 0, wheel: 0, wheelAt: 0, turnAt: 0, buf: [] as {
 /** (Dec 29) The tiles a great sanctuary's layout is drawn in (sites.ts knows them only by these names). */
 /** (Jan 1) Dodona, Olympia or Mount Helikon. */
 const isHoly = (k: string | undefined): k is HolyKind => !!k && (HOLY_KINDS as string[]).includes(k);
-function holyTiles(): HolyTiles { return { ...sanctTiles(), GRASS: T.GRASS, GRASS2: T.GRASS2, MEADOW: T.MEADOW, HOLM: T.HOLM, ROCKY: T.ROCKY }; }
+function holyTiles(): HolyTiles { return { ...sanctTiles(), GRASS: T.GRASS, GRASS2: T.GRASS2, MEADOW: T.MEADOW, HOLM: T.HOLM, ROCKY: T.ROCKY, MUD: T.MUD }; }
 /** What the journal says of each, once found. */
 const HOLY_STATE: Record<HolyKind, (p: SiteRec) => string> = {
   dodona: (p) => `Zeus' oracle in the oak${p.marks?.asked ? "; you have asked the oak" : ""}`,
   olympia: (p) => `Zeus' grove, with Hera's temple and the footrace${p.marks?.won ? "; you have won the race there" : ""}`,
   helikon: (p) => `the Muses' mountain, with Askra at its foot${G.data.muses?.staff ? "; the Muses gave you a laurel staff" : ""}`,
+  colchis: () => `King Aeetes' kingdom on the far shore${G.data.fleece?.state === "taken" ? "; you took the Golden Fleece" : ""}${G.data.colchis?.task === "done" ? "; you ploughed the field of Ares" : ""}`,
 };
 function sanctTiles() {
   return { WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
@@ -7716,9 +7723,9 @@ abstract class PlayScene extends Phaser.Scene {
     const sy = this.sym!, open = [sy.nWall + 6, sy.sWall - 6];
     sy.phase = "open"; sy.nFace = open[0]; sy.sFace = open[1];
     SOUND.sfx("kleos"); G.earn("Kleos", 5, "you came through the Clashing Rocks"); G.addFavor("Athena", 1); G.note("symplegades"); G.learnTo("symplegades", 3);
-    const col = namedIsles(G.data.seed).find((n) => n.name === "Colchis");
+    const cA = G.data.anchors.colchis;
     let where = "";
-    if (col) { (G.data.isleTold ??= {})[col.id] = { x: col.x0, y: col.y0, name: "Colchis" }; where = ` And far off, ${compassTo(G.data.wx, G.data.wy, col.x0, col.y0)}, ${farWords(Math.hypot(col.x0 - G.data.wx, col.y0 - G.data.wy))}, where the sea ends under the sunrise, there is a dark line of coast that was not there before: Colchis. (It is marked on your map.)`; }
+    if (cA) { const [cx0, cy0] = cA.split(",").map(Number); (G.data.isleTold ??= {}).Colchis = { x: cx0, y: cy0, name: "Colchis" }; where = ` And far off, ${compassTo(G.data.wx, G.data.wy, cx0, cy0)}, ${farWords(Math.hypot(cx0 - G.data.wx, cy0 - G.data.wy))}, where the sea ends under the sunrise, there is a dark line of coast: the far shore, and Colchis on it. (It is marked on your map.)`; }
     this.time.delayedCall(400, () => G.say(`You come out the far side of the narrows, and behind you the rocks meet, and part, and then with a long groan like a living thing they stop, apart, and do not move again. It was fated, the old stories say: once a ship came through, the Clashing Rocks would stand still for ever. (Kleos +5; Athena +1)${where}`));
   }
   straitTick(dt: number) {
@@ -12268,7 +12275,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { QUARRY, creatureBlow, wkNow: wk, FOE_ARMOR, directions, fromHere, makeErrand, tellIsles });
-  Object.assign(window, { symplegadesKey, namedIsles, isleAt, __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { symplegadesKey, namedIsles, isleAt, seaField, __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -15521,7 +15528,7 @@ class WildScene extends PlayScene {
     // The Gorgon's ruin and the Hydra's pool fill their screens: no landmark, hut, farm, shrine or other monster there.
     const H0 = globalThis as { GORGON_HERE?: boolean; HYDRA_HERE?: boolean };
     this.hamlet = plain && this.rec.terrain !== 6 && this.rec.terrain !== 7 ? hamletAt(G.data.seed, wx, wy) : null;
-    this.uniqueHere = plain && (!!this.hamlet || this.key === G.data.anchors.gorgon || this.key === G.data.anchors.hydra || !!H0.GORGON_HERE || !!H0.HYDRA_HERE || MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind]));
+    this.uniqueHere = plain && (!!this.hamlet || this.key === G.data.anchors.gorgon || this.key === G.data.anchors.hydra || !!H0.GORGON_HERE || !!H0.HYDRA_HERE || (this.key === G.data.anchors.prometheus) || MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind]));
     const lmDef = plain && !this.uniqueHere ? LANDMARKS[this.rec.feature] : undefined;
     this.lm = null; this.lmKeep = new Set();
     if (!plain || this.uniqueHere) { /* a site has its own features (and so do those two) */ }
@@ -15607,7 +15614,7 @@ class WildScene extends PlayScene {
     // a spring in one green or high screen in eight; the revel in one valley or wood in seven. Neither is ever on a village's screen.
     // (An older world fixed the spring near home: if you never went there, it is found by chance like any other now.)
     { const sp = G.data.anchors.spring; if (sp && !G.data.screens[sp] && sp !== this.key) G.data.anchors.spring = undefined; }
-    { const d0 = Math.abs(wx) + Math.abs(wy), h0 = screenSeed(wx, wy) ^ G.data.seed, clearHere = plain && !hamletAt(G.data.seed, wx, wy) && !this.uniqueHere && !MYTH_LAIRS.some((L) => G.data.anchors[L.kind] === this.key);
+    { const d0 = Math.abs(wx) + Math.abs(wy), h0 = screenSeed(wx, wy) ^ G.data.seed, clearHere = plain && !hamletAt(G.data.seed, wx, wy) && !this.uniqueHere && this.key !== G.data.anchors.prometheus && !MYTH_LAIRS.some((L) => G.data.anchors[L.kind] === this.key);
       if (!G.data.anchors.spring && clearHere && d0 >= 3 && [1, 2, 4, 9].includes(this.rec.terrain) && (h0 >>> 3) % 8 === 0) G.data.anchors.spring = this.key;
       if (!G.data.anchors.satyrs && clearHere && d0 >= 3 && [1, 2].includes(this.rec.terrain) && this.key !== G.data.anchors.spring && (h0 >>> 7) % 7 === 0) G.data.anchors.satyrs = this.key; }
     // The first cave: in the first mineral hills at least two screens out, or by three screens out, wherever you are.
@@ -15775,7 +15782,7 @@ class WildScene extends PlayScene {
     this.errandFoes = []; if (plain) this.errandArrive();
     else { this.siteFolk = []; this.hutFolk = []; this.farmFolk = []; this.farmGoats = []; this.ghostsRolled = true; } // no huts, shrines or herms in a site or at sea
     this.setupLandmark();
-    if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it") && !MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind])) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
+    if (!this.isSea && !(this.site?.kind === "fortress" && partOf(this.site, wx, wy) === "the heart of it") && this.key !== G.data.anchors.prometheus && !MYTH_LAIRS.some((L) => this.key === G.data.anchors[L.kind])) this.setupWayfarers(); else { this.ways = []; this.chase = new Map(); this.wayT = 9999; }
     this.setupSite(foundNow);
     this.wrathArrive();
     const arrivingByBoat = !!G.data.boatCarry && this.landBoat();
@@ -15991,7 +15998,7 @@ class WildScene extends PlayScene {
   stampSea(objs: number[][], ground: number[][], gen: () => number) {
     const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle, nm = this.site?.name;
     const land = si ? isleLand(si) : null, ox = si ? (wx - si.x0) * WW : 0, oy = si ? (wy - si.y0) * WH : 0;
-    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS, nekyia: T.ROCKY, erytheia: T.GRASS, thrinacia: T.MEADOW, hesperides: T.MEADOW, colchis: T.FOREST };
+    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS, nekyia: T.ROCKY, erytheia: T.GRASS, thrinacia: T.MEADOW, hesperides: T.MEADOW };
     const inner = (): number => {
       const k = gen();
       switch (type) {
@@ -16008,7 +16015,6 @@ class WildScene extends PlayScene {
         case "erytheia": return k < 0.03 ? T.TREE : k < 0.06 ? T.BRUSH : k < 0.08 ? T.BOULDER : -1; // (open grazing, red rocks)
         case "thrinacia": return k < 0.03 ? T.OLIVE : k < 0.1 ? T.FLOWERS : k < 0.12 ? T.TREE : -1;
         case "hesperides": return k < 0.22 ? T.FLOWERS : k < 0.25 ? T.CYPRESS : k < 0.27 ? T.OLIVE : -1; // a garden of flowers in the evening light
-        case "colchis": return k < 0.2 ? T.TREE : k < 0.24 ? T.HOLM : k < 0.28 ? T.BRUSH : k < 0.3 ? T.STONE : -1; // dark oak woods to the water
         case "crete": return k < 0.07 ? T.OLIVE : k < 0.13 ? T.TREE : k < 0.17 ? T.BRUSH : k < 0.21 ? T.STONE : k < 0.23 ? T.BOULDER : k < 0.27 ? T.FLOWERS : -1;
         default: return k < 0.06 ? T.STONE : -1;
       }
@@ -16159,7 +16165,6 @@ class WildScene extends PlayScene {
     if (type === "erytheia" || type === "thrinacia") this.setupCattleIsle(type, s, si, f, here, at, land);
     // (Jan 1) The far lairs over the sea: the Hesperides' garden, and Ares' grove in Colchis.
     if (type === "hesperides") { this.setupHesperides(f[0] - ox, f[1] - oy - 1); G.data.anchors.hesperides = this.key; }
-    if (type === "colchis") { this.setupFleece(f[0] - ox, f[1] - oy - 1); G.data.anchors.fleece = this.key; spawnOn("deer", 1); spawnOn("boar", 1); }
     this.sirenTrio = []; this.earsStopped = false; this.sirenSongT = 0;
     if (type === "sirens" && G.isDay && !s.cleared) { // Anthemoessa: three of them together, on the rocks by the heart of the isle, singing as one
       for (let i = 0; i < 3; i++) {
@@ -16218,7 +16223,9 @@ class WildScene extends PlayScene {
     const a = G.data.anchors;
     this.placeHoly();
     // (Jan 1) Ares' grove and the Hesperides' garden moved out onto their isles: a lair laid on land (or a sign of one) in an older world goes there.
-    for (const k of ["fleece", "hesperides"] as HintKind[]) { const n = farIsleOf(k); if (!n) continue; const key = `${n.x0},${n.y0}`; if (a[k] && a[k] !== key) a[k] = key; if (G.data.hints?.[k]) delete G.data.hints[k]; }
+    for (const k of ["hesperides"] as HintKind[]) { const n = farIsleOf(k); if (!n) continue; const key = `${n.x0},${n.y0}`; if (a[k] && a[k] !== key) a[k] = key; if (G.data.hints?.[k]) delete G.data.hints[k]; }
+    this.placeColchis();
+    if (a.colchis) { const [cx, cy] = a.colchis.split(",").map(Number), key = `${cx + 1},${cy + 1}`; if (a.fleece && a.fleece !== key) a.fleece = key; if (G.data.hints?.fleece) delete G.data.hints.fleece; }
     if (a.delphi && a.knossos) return;
     const taken = new Set([a.spring, a.satyrs, a.cave, a.tirShrine, a.tirGrave, `${G.data.wx},${G.data.wy}`].filter(Boolean) as string[]);
     const n = DELPHI_SIZE, sq = (x0: number, y0: number) => { const o: [number, number][] = []; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) o.push([x, y]); return o; };
@@ -16266,8 +16273,8 @@ class WildScene extends PlayScene {
     const a = G.data.anchors, n = HOLY_SIZE;
     const taken = new Set([a.spring, a.satyrs, a.cave, a.tirShrine, a.tirGrave, `${G.data.wx},${G.data.wy}`].filter(Boolean) as string[]);
     for (const k of HOLY_KINDS) {
-      if (a[k]) continue;
-      const [lo, hi, salt] = HOLY_FAR[k];
+      const far = HOLY_FAR[k]; if (a[k] || !far) continue;
+      const [lo, hi, salt] = far;
       const ok = (x0: number, y0: number) => {
         if (x0 <= 0 && x0 + n - 1 >= 0) return false; // (clear of the village road's column)
         for (let y = y0 - 1; y <= y0 + n; y++) for (let x = x0 - 1; x <= x0 + n; x++) { const key = `${x},${y}`; if (G.data.screens[key] || taken.has(key) || fortressAt(G.data.seed, x, y) || uniqueAt(a, x, y) || (x === 0 && (y === 0 || y === 1))) return false; }
@@ -16278,11 +16285,33 @@ class WildScene extends PlayScene {
       a[k] = pickUniqueSpot(G.data.seed, salt, lo, hi + 4, ok) ?? undefined;
     }
   }
+  /**
+   * (Jan 1, George) Colchis: on the far shore across the sea (seaplan.ts far), two screens by two a little inland from
+   * where the sea first reaches it, all dry, with the coast next to it; and Prometheus on his crag some stadia further
+   * in, on the heights of the Caucasus.
+   */
+  placeColchis() {
+    const a = G.data.anchors, p = G.seaPlan, f = p.far; if (a.colchis || !f) return;
+    const ux = Math.cos(f.rot), uy = Math.sin(f.rot), vx = -uy, vy = ux, n = HOLY_SIZE;
+    const dry = (x0: number, y0: number) => { for (let v = -0.5; v <= n - 0.5; v += 0.5) for (let u = -0.5; u <= n - 0.5; u += 0.5) if (seaField(p, x0 + u, y0 + v) > -0.4) return false; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) if (G.data.screens[`${x},${y}`] || G.data.rivers?.[`${x},${y}`]) return false; return true; };
+    const coastBy = (x0: number, y0: number) => { for (let y = y0 - 1; y <= y0 + n; y++) for (let x = x0 - 1; x <= x0 + n; x++) if ((x < x0 || y < y0 || x >= x0 + n || y >= y0 + n) && seaField(p, x, y) > 0) return true; return false; };
+    for (let s = 0; s <= 12; s++) for (const q of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
+      const x0 = Math.round(f.cx + ux * s + vx * q - 0.5), y0 = Math.round(f.cy + uy * s + vy * q - 0.5);
+      if (!dry(x0, y0) || !coastBy(x0, y0)) continue;
+      a.colchis = `${x0},${y0}`;
+      for (let d = 4; d <= 9 && !a.prometheus; d++) for (const q2 of [0, 1, -1, 2, -2]) {
+        const x = Math.round(x0 + 0.5 + ux * d + vx * q2), y = Math.round(y0 + 0.5 + uy * d + vy * q2), k = `${x},${y}`;
+        if (seaField(p, x, y) > -2 || G.data.screens[k] || (x >= x0 && y >= y0 && x < x0 + n && y < y0 + n)) continue;
+        a.prometheus = k; (G.data.forceTerrain ??= {})[k] = 12; break;
+      }
+      return;
+    }
+  }
   stampSanctuary(objs: number[][], ground: number[][]) {
     const s = this.site!, si = this.siteInfo!, wx = G.data.wx, wy = G.data.wy;
     const tiles = { WALL: s.kind === "knossos" ? T.WALL : T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
       TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF, TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS };
-    const L = s.kind === "delphi" ? delphiLayout(tiles) : s.kind === "dodona" ? dodonaLayout({ ...holyTiles(), WALL: T.CYCLO }) : s.kind === "olympia" ? olympiaLayout(holyTiles()) : s.kind === "helikon" ? helikonLayout(holyTiles()) : knossosLayout3(sanctTiles());
+    const L = s.kind === "delphi" ? delphiLayout(tiles) : s.kind === "dodona" ? dodonaLayout({ ...holyTiles(), WALL: T.CYCLO }) : s.kind === "olympia" ? olympiaLayout(holyTiles()) : s.kind === "helikon" ? helikonLayout(holyTiles()) : s.kind === "colchis" ? colchisLayout(holyTiles()) : knossosLayout3(sanctTiles());
     this.sanct = L;
     const ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH, within = this.siteSides(wx, wy);
     for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
@@ -16574,6 +16603,13 @@ class WildScene extends PlayScene {
       T2(L.at.kronos, "Kronos' altar", () => u.showTalk("Kronos' altar", "Olympia · the Hill of Kronos", "An old rough altar on the top of the hill, black with old fires. Before Zeus, they say, Kronos was king here, and the men of the golden age raised him a temple on this hill. At the spring equinox the priests they call the Kings still climb up and sacrifice to him, to the father who ate his children. From up here you can see the whole grove, the rivers meeting, and the track.", []), 6, ["dd_altar"]);
       if (L.at.ashaltar && here(L.at.ashaltar)) { const [x, y] = at(L.at.ashaltar); this.delphiSmoke(x - 8, y - 38, y + 300, 380); }
       if (L.at.start && here(L.at.start)) this.olympiaRunners(at(L.at.start));
+    } else if (kind === "colchis") {
+      const C = (G.data.colchis ??= {});
+      for (const w of ["milk", "wine", "oil", "water"] as const) T2(L.at[`f_${w}`], () => ((C.drawn ??= {})[w] === G.dayNumber ? "" : `Draw from the spring of ${w}`), () => sc.colchisSpring(w), 6, [`co_fount_${w}`]);
+      T2(L.at.hecate, "Hecate's shrine", () => u.priestTalk("Hecate", "", "Hecate's shrine at Colchis, which Medea keeps", true, 8), 6, ["dd_altar"]);
+      T2(L.at.bulls, () => (C.task === "set" ? "Yoke the bronze bulls" : C.task === "yoked" ? "Sow the drakon's teeth" : "The bronze bulls"), () => sc.colchisField(at(L.at.field!)), 0, ["co_bull"]);
+      if (L.at.aeetes && here(L.at.aeetes)) this.colchisCourt(at(L.at.aeetes), at(L.at.medea!));
+      if (L.at.grove && here(L.at.grove)) { this.setupFleece(COLCHIS_GROVE[0], COLCHIS_GROVE[1]); G.data.anchors.fleece = this.key; }
     } else {
       T2(L.at.hippocrene, "Drink from the Hippocrene", () => sc.helikonDrink("hippocrene"), 4, ["hk_spring"]);
       T2(L.at.aganippe, "Drink from the Aganippe", () => sc.helikonDrink("aganippe"), 4, ["hk_aganippe"]);
@@ -16583,6 +16619,138 @@ class WildScene extends PlayScene {
     }
   }
   monthKey() { return `${G.data.year}-${G.data.month}`; }
+  // ---------------------------------------------------------------- (Jan 1) Colchis
+  /** Hephaestus made Aeetes four springs in his court, of milk, of wine, of sweet oil, and of water warm in winter and cold in summer. */
+  colchisSpring(w: "milk" | "wine" | "oil" | "water") {
+    const C = (G.data.colchis ??= {}), dr = (C.drawn ??= {});
+    if (C.shut) { G.say("The king's guards step between you and the springs. \"Not you. Not ever again.\""); return; }
+    if (dr[w] === G.dayNumber) { G.say("You have drawn from that spring today."); return; }
+    dr[w] = G.dayNumber; this.gesture("act");
+    const give2 = w === "milk" ? G.addOrDrop("Milk", 2) : w === "wine" ? G.addOrDrop("Wine", 1) : w === "oil" ? G.addOrDrop("OliveOil", 1) : "";
+    void give2;
+    if (w === "water") G.addFatigue(-6);
+    G.say(w === "milk" ? "Out of the bronze lion's mouth runs milk, white and warm, and it never stops. Hephaestus made these springs for Aeetes, who took him up in his chariot when the gods fought the Giants on Phlegra. You fill what you can. (Milk)"
+      : w === "wine" ? "The second spring runs with dark wine, unmixed, and the basin smells of it. You fill a jar. (Wine)"
+      : w === "oil" ? "The third runs with sweet oil, thick and gold. You fill a flask. (Olive oil)"
+      : "The fourth runs with water, warm now as if from a bath, though they say in summer it runs cold as ice out of a rock. You drink, and wash your face. (Energy +6)");
+  }
+  /** King Aeetes in his court, son of the Sun, and his daughter Medea, priestess of Hecate. */
+  colchisCourt([ax, ay]: [number, number], [mx, my]: [number, number]) {
+    const C = (G.data.colchis ??= {}), sc = this;
+    const fig = (id: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras, x: number, y: number) => { const key = folkTexKey(id, look, ex); if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex); const s = this.add.sprite(x, y, key, 0).setDepth(y + 8); this.solidAt(x, y + 4, 10, 6); return s; };
+    if (!C.shut || G.isDay) { const k = fig("aeetes", { tunic: "#6a2a5a", hair: "#c8c0b0", skin: "#b07850" }, { beard: true, crown: ["#e8b030"] } as FigureExtras, ax, ay); this.targets.push({ x: ax, y: ay + 10, label: "Speak with King Aeetes", act: () => sc.aeetesTalk(), area: [k.x - 8, k.y - 14, 16, 26] }); }
+    const m = fig("medea", { tunic: "#2a2438", hair: "#1a1010", skin: "#d8a47a" }, { long: true, veil: "#4a2a4a" } as FigureExtras, mx, my);
+    this.targets.push({ x: mx, y: my + 10, label: "Speak with Medea", act: () => sc.medeaTalk(), area: [m.x - 8, m.y - 14, 16, 26] });
+  }
+  aeetesTalk() {
+    const C = (G.data.colchis ??= {}), u = ui(this), sub = "King of Colchis · son of Helios", F = G.data.fleece;
+    const say = (t: string) => u.showTalk("King Aeetes", sub, t, [{ label: "Back", fn: () => this.aeetesTalk() }]);
+    if (C.shut || F?.state === "taken") { C.shut = true; u.showTalk("King Aeetes", sub, `The king's face goes dark as a storm off the mountains. "Thief. You took what was Ares' and mine. My father the Sun sees everywhere you go. Get out of my hall before I have you thrown to my bulls."`, []); return; }
+    const opts: { label: string; fn: () => void }[] = [];
+    if (!C.task) opts.push({ label: "Ask him for the Golden Fleece", fn: () => { C.task = "set"; say(`He laughs, and it is not a good laugh. "The fleece of the ram that carried Phrixus here, whom I took in and gave my daughter to. You want it? Then do what I do. I have two bulls, bronze-footed, that breathe fire: yoke them, and plough the field of Ares, four acres, and sow it, not with grain, but with a serpent's teeth. Armed men will spring up out of the furrows. Cut them down, all of them, before the sun sets. I do it in a day. Then we will talk about the fleece."`); } });
+    if (C.task === "done") opts.push({ label: "Remind him of his promise", fn: () => say(`"I said we would talk," says Aeetes, and his eyes move to his guards. "We are talking. The fleece belongs to Ares. It hangs in his grove. If you can take it from the serpent, the god will have let you. I will not stop you." He does not mean a word of it.`) });
+    opts.push({ label: "Ask about his father", fn: () => say(`"Helios, the Sun. Every evening he sails round the stream of Ocean in a golden cup, from where he sets back to where he rises, and sleeps in it. He rises here. My sister is Circe, on her island in the west. My other sister married the king of Crete, and there was a bull, and it went badly."`) });
+    opts.push({ label: "Ask about the fleece", fn: () => say(`"Phrixus and his sister fled here from Greece on a golden ram, a gift of Hermes, over the sea. The girl fell off, where the strait is still named for her. He sacrificed the ram to Zeus and gave me its fleece, and I hung it in the grove, and set the serpent round it. An oracle told me I would keep my kingdom as long as I kept the fleece."`) });
+    const first = !C.metKing; C.metKing = true;
+    u.showTalk("King Aeetes", sub, first ? `A tall man, grey-bearded, in purple, with gold on his head, standing before his hall with the light on him as if it liked him. "A Greek," he says. "Out of the west, over the sea, through the Rocks. Very few come so far. Fewer go home. What do you want in my country?"` : `"You again," says Aeetes.`, opts);
+  }
+  medeaTalk() {
+    const C = (G.data.colchis ??= {}), u = ui(this), sub = "daughter of Aeetes · priestess of Hecate", rec = G.npcRec("medea"), today = G.dayNumber;
+    const back = () => this.medeaTalk(), say = (t: string) => u.showTalk("Medea", sub, t, [{ label: "Back", fn: back }]);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (rec.talked !== today) opts.push({ label: "Talk with her a while (Phoenix)", fn: () => { rec.talked = today; const need = (G.data.aretai.Phoenix ?? 3) + 3 - wk(), roll = d12(); if (roll <= need) G.addRel("medea", 1); say(roll <= need ? `She asks you about the west: whether it is true the Greeks have no kings who are sons of gods, whether the sea really ends. She listens to your answers as if she were keeping them. (Phoenix d12 ${roll}, needed 1–${need})` : `She listens politely and looks past you at the mountains. (Phoenix d12 ${roll}, needed 1–${Math.max(1, need)})`); } });
+    const gifts = ["Honey", "Flowers", "Myrrh", "Frankincense", "Amber", "Pearl"].filter((id) => ITEMS[id] && G.count(id) > 0);
+    if (rec.gifted !== today && gifts.length) opts.push({ label: "Offer her a gift", fn: () => u.showTalk("Medea", sub, "What will you give her?", [
+      ...gifts.map((id) => ({ label: ITEMS[id].name, fn: () => { G.removeItem(id, 1); rec.gifted = today; G.addRel("medea", ["Amber", "Pearl"].includes(id) ? 2 : 1); say(`She turns it over in her hands. "From so far," she says, and keeps it.`); } })), { label: "Back", fn: back }]) });
+    if (C.task && C.task !== "done" && !C.salve && G.rel("medea") >= MEDEA_HELP_REL) opts.push({ label: "Ask her to help you with her father's task", fn: () => { C.salve = true; G.addOrDrop("MedeaSalve", 1); SOUND.sfx("find"); say(`She looks over her shoulder at her father's hall before she answers. "He means you to die. He always does." From her dress she takes a little box of bronze. "The flower that grew where the eagle let the blood of Prometheus drip on the snow. I cut it by moonlight, in a black robe, and Hecate answered. Rub it on yourself and on your spear. For a day, fire will not burn you, and bronze will not cut you. And when the men come up out of the earth, throw a stone among them." (Medea's ointment)`); } });
+    if (G.rel("medea") >= MEDEA_DRAUGHT_REL && C.draught !== G.data.month && G.data.fleece?.state !== "taken") opts.push({ label: "Ask her about the serpent in the grove", fn: () => { C.draught = G.data.month; G.addOrDrop("pharm_sleep", 1); say(`"It never sleeps," she says. "It never has. But it will, for me." She gives you a little flask. "Juniper, and other things. Blow it in its eyes, and sing. Be quick." (A sleeping draught)`); } });
+    opts.push({ label: "Ask about Hecate", fn: () => say(`"The goddess of the crossroads, of the moon's dark, of the things that grow at night. My aunt Circe serves her too. She gives us what grows on the edges: between day and night, living and dead, here and there. People are frightened of her. They should be."`) });
+    const first = !C.metMedea; C.metMedea = true;
+    u.showTalk("Medea", sub, first ? `A young woman in a dark veil stands a little apart from the king, watching you with eyes like her father's, the Sun's grand-daughter's: too bright to look at long. "You came through the Clashing Rocks," she says. "I dreamed a ship would."` : `Medea turns from the springs. "Greek."`, opts);
+  }
+  /** Aeetes' task: yoke the bronze bulls (Kratos, or Medea's ointment), plough, sow the teeth, and fight the men who spring up (or throw a stone among them). */
+  colchisField([fx, fy]: [number, number]) {
+    const C = (G.data.colchis ??= {}), u = ui(this);
+    if (!C.task) { u.showTalk("The bronze bulls", "Colchis · the field of Ares", "Two bulls of bronze in a stall of iron at the field's edge, made by Hephaestus: their hooves are bronze, and when they breathe, fire comes out. The plough beside them is one piece of adamant. No one here will go near them but the king.", []); return; }
+    if (C.task === "set") {
+      const salve = G.count("MedeaSalve") > 0;
+      if (salve) { G.removeItem("MedeaSalve", 1); }
+      const need = salve ? 12 : (G.data.aretai.Kratos ?? 3) - 2 - wk(), roll = d12();
+      if (roll > need) { const hit = 5; G.heal(-hit); this.cameras.main.shake(200, 0.008); SOUND.sfx("hurt"); G.say(`You go in among them with the yoke, and the first bull turns its head and breathes on you. The fire takes your hair and the skin of your arms, and you are on your back in the dust, and the bulls are stamping. You crawl out. (Kratos d12 ${roll}, needed 1–${Math.max(1, need)}: −${hit} Vitality)`); if (G.data.vitality <= 0) this.struckDown({ kind: "bull" } as unknown as Animal); return; }
+      C.task = "yoked"; G.addFatigue(20); SOUND.sfx("chop");
+      G.say(salve ? `You rub Medea's ointment into your skin, and go in. The bulls roar and the fire pours over you, and does not burn: it is like walking through warm wind. You take the first by the horn and force its neck down to the yoke, and the second, and set the plough of adamant behind them, and drive them up and down the field of Ares until all four acres are furrowed. (Now sow the drakon's teeth: use the bulls again.)` : `You wait for the breath, duck under it, and take the first bull by the horn. It is like wrestling a furnace. Somehow you force both necks to the yoke, and set the plough behind them, and plough the field of Ares, the fire licking round you. (Kratos d12 ${roll}, needed 1–${need}. Now sow the drakon's teeth: use the bulls again.)`);
+      return;
+    }
+    if (C.task === "yoked") {
+      C.task = "sown"; this.gesture("act");
+      G.say("Aeetes' men bring you a helmet full of teeth, a serpent's, the other half of those Cadmus sowed at Thebes. You scatter them in the furrows. For a moment nothing. Then the ground heaves, and spear points come up out of it, and helmets, and then men, full-armed in bronze, shaking off the dirt, looking for someone to kill.");
+      this.time.delayedCall(1400, () => this.spartiRise(fx, fy));
+      return;
+    }
+    if (C.task === "sown" && !this.sparti.some((a) => a.state !== "dead" && a.sprite.active)) { C.task = "set"; G.say("The field is quiet. The furrows have closed over the teeth. You'll have to do it all again: yoke, plough, sow."); return; }
+    G.say(C.task === "done" ? "The bulls stand in their stall, smoking. The field of Ares is ploughed, and the furrows are full of dead men's bronze." : "The sown men are still up. Fight them, or throw a stone among them.");
+  }
+  sparti: Animal[] = [];
+  spartiRise(fx: number, fy: number) {
+    this.sparti = [];
+    for (let i = 0; i < SPARTI_N; i++) {
+      const x = fx - 60 + i * 30, y = fy - 20 + (i % 2) * 40, a = this.makeCreature("hoplite", x, y);
+      a.sprite.setTint(0xc89048); a.rolled = true; a.charge(8); this.sparti.push(a);
+    }
+    const sc = this;
+    const t: Target = { get x() { return fx; }, get y() { return fy; }, get label() { return sc.sparti.filter((a) => a.state !== "dead" && a.sprite.active).length >= 2 ? "Throw a stone among the sown men" : ""; }, act: () => sc.spartiStone() };
+    this.targets.push(t);
+    const watch = this.time.addEvent({ delay: 500, loop: true, callback: () => {
+      const C = G.data.colchis; if (!C || C.task !== "sown") { watch.remove(); return; }
+      if (sc.sparti.length && sc.sparti.every((a) => a.state === "dead" || !a.sprite.active)) { watch.remove(); sc.spartiDone(false); }
+    } });
+  }
+  /** Jason's trick, Medea's advice: a stone among them, and each thinks his neighbor threw it. */
+  spartiStone() {
+    const live = this.sparti.filter((a) => a.state !== "dead" && a.sprite.active);
+    if (live.length < 2) return;
+    this.gesture("act");
+    for (const a of live) { a.state = "dead"; this.tweens.add({ targets: a.sprite, alpha: 0, duration: 900, delay: Math.random() * 600, onComplete: () => a.sprite.destroy() }); }
+    this.spartiDone(true);
+  }
+  spartiDone(stone: boolean) {
+    const C = (G.data.colchis ??= {}); if (C.task === "done") return;
+    C.task = "done"; SOUND.sfx("kleos"); G.earn("Kleos", 4, "you did Aeetes' task on the field of Ares"); G.addFavor("Ares", 1); G.addRel("medea", 2);
+    G.say(stone ? "You pick up a stone as big as a quoit and throw it into the middle of them. It strikes one on the helmet, and he turns on the man beside him, and that one on the next, and in a moment the sown men are cutting each other down, furrow by furrow, until the last two fall together. The field of Ares is full of bronze and blood. Aeetes, watching from his chariot, says nothing at all. (Kleos +4; Ares +1)" : "The last of the sown men goes down in the furrows. The field of Ares is full of bronze and blood. Aeetes, watching from his chariot, says nothing at all. (Kleos +4; Ares +1)");
+  }
+  /** Prometheus on his crag on the Caucasus, where Zeus's eagle comes every day to eat his liver, which grows again every night. */
+  setupPrometheus() {
+    const P = ((G.data.colchis ??= {}).prom ??= {}), sc = this;
+    this.clearArea(14, 4, 26, 16);
+    const x = 20 * TILE + 8, y = 14 * TILE + 8;
+    const img = this.add.image(x, y, "co_prometheus", 0).setOrigin(0.5, 1).setDepth(footDepth(y)); this.solidAt(x, y - 6, 40, 12);
+    const eagle = this.add.sprite(x, y - 120, "dl_eagle", 0).setDepth(99980);
+    let t = 0, k = 0, eat = false;
+    this.time.addEvent({ delay: 60, loop: true, callback: () => {
+      if (!eagle.active) return; t += 0.06; k++;
+      const gone = P.eagle === G.dayNumber; eagle.setVisible(!gone);
+      eat = !gone && Math.sin(t * 0.25) > 0.7;
+      if (eat) eagle.setPosition(x + 6, y - 44).setFrame(0); else eagle.setPosition(Math.round(x + Math.cos(t * 0.5) * 90), Math.round(y - 110 + Math.sin(t * 0.5) * 24)).setFrame(Math.floor(k / 4) % 2).setFlipX(Math.sin(t * 0.5) > 0);
+      img.setFrame(eat ? 1 : 0);
+    } });
+    this.targets.push({ x, y: y + 4, label: "Speak with the chained Titan", act: () => sc.prometheusTalk(), area: [x - 24, y - 76, 48, 80] });
+    if (!P.met) this.time.delayedCall(900, () => G.say("High on a crag under the snow, a giant of a man is pinned to the rock with spikes through his wrists and ankles, chained at the waist. An eagle is turning over him. He watches you come the whole way up, and his eyes are the calmest thing you have ever seen. Prometheus, who stole fire for men."));
+  }
+  prometheusTalk() {
+    const P = ((G.data.colchis ??= {}).prom ??= {}), u = ui(this), sub = "the Titan, the one who thinks ahead", today = G.dayNumber;
+    const back = () => this.prometheusTalk(), say = (t: string) => u.showTalk("Prometheus", sub, t, [{ label: "Back", fn: back }]);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (P.water !== today) opts.push({ label: "Give him water", fn: () => { P.water = today; G.addRel("prometheus", 1); if (!P.met) G.moved(0.5, "Prometheus on the Caucasus"); say(`You climb up and hold your water to his mouth. He drinks, slowly. "Thank you. It has been a long time since a man came up here to give me anything. Usually they come to look."`); } });
+    if (P.eagle !== today) opts.push({ label: "Drive off the eagle", fn: () => { P.eagle = today; G.addRel("prometheus", 2); const sl = G.slight("Zeus", "eagle", "driving off Zeus' eagle from the Titan"); say(`You throw stones and shout, and the eagle, surprised, rises off the crag and goes away heavily over the snow. It will be back tomorrow. "Brave," says Prometheus, "and no use. But brave. He will have seen that."${sl}`); } });
+    if (P.told !== today) opts.push({ label: "Ask what he foresees", fn: () => { P.told = today; G.practice("divination", 2);
+      const k = nextUntold(), w = k ? foretellLair(k, fromHere("this crag")) : "";
+      say(w && G.rel("prometheus") >= 2 ? `"I see all of it. It is my name," he says. "${LAIR_NAME[k!][0].toUpperCase() + LAIR_NAME[k!].slice(1)}: ${w}. Go there if you like; I know how it ends. I will not tell you that." (It is marked on your map.)` : `"A hero will come, one day, a son of Zeus with a bow, and shoot this eagle, and break these chains. Not you. I'm sorry. And Zeus will fall one day, as his father fell, unless he learns a secret only I know. He will come to terms. He always does, in the end."`); } });
+    opts.push({ label: "Try to break his chains (Kratos)", fn: () => say(`You take hold of the chain and pull until the blood sings in your ears. It is adamant; Hephaestus forged it, weeping, and drove the spikes himself. Nothing moves. "Don't," Prometheus says gently. "That is not for you. Give me some water instead."`) });
+    opts.push({ label: "Ask why he is here", fn: () => say(`"At Mekone, when gods and men divided the ox, I wrapped the good meat in the stomach and the bones in shining fat, and let Zeus choose, and he chose the fat. So men burn the bones for the gods to this day, and keep the meat. He took fire away from men to punish them. I stole it back, in a fennel stalk. So here I am."`) });
+    const first = !P.met; P.met = true;
+    u.showTalk("Prometheus", sub, first ? `"Ah," says the Titan. "You. I thought you would come." He smiles, and winces. "I think ahead. It is my name. Come up, if you don't mind the bird."` : `"Back again," says Prometheus.`, opts);
+  }
+  // ---------------------------------------------------------------- (Jan 1) Dodona, Olympia, Helikon
   /** The doves of Dodona, wheeling round the oak and settling in it. */
   dodonaDoves([ox, oy]: [number, number]) {
     const birds = Array.from({ length: 5 }, (_, i) => ({ s: this.add.sprite(ox, oy, "dd_dove", 0).setDepth(99978), t: i * 1.3, rx: 60 + i * 9, ry: 24 + i * 3, v: 0.5 + i * 0.08, cy: oy - 70 - i * 4 }));
@@ -21178,6 +21346,7 @@ class WildScene extends PlayScene {
     this.breathCd = 2; this.breathSaid = false; this.hamletFolk = [];
     if (this.isSea || !plain) return;
     if (this.hamlet) { this.setupHamlet(); return; }
+    if (this.key === G.data.anchors.prometheus) this.setupPrometheus(); // (Jan 1) on the Caucasus, beyond Colchis
     const k = MYTH_LAIRS.find((L) => this.key === G.data.anchors[L.kind])?.kind;
     if (k === "chiron") this.setupChiron(); else if (k === "sphinx") this.setupSphinxRock(); else if (k === "graiai") this.setupGraiai();
     else if (k === "nemea") this.setupNemea(); else if (k === "stymphalos") this.setupStym(); else if (k === "chimaera") this.setupChimaera();
@@ -29965,7 +30134,7 @@ class UIScene extends Phaser.Scene {
       const mx = p.x0 + Math.floor(p.w / 2), my = p.y0 + Math.floor(p.h / 2);
       const state = p.isle === "crete" ? `Minos' island; ${G.data.anchors.knossosAt && G.data.screens[G.data.anchors.knossosAt]?.site && p.marks?.palace ? `Knossos stands on it, ${directions(...(G.data.anchors.knossosAt.split(",").map(Number) as [number, number]))}; ` : "Knossos is somewhere on it; "}${p.minotaur === "slain" ? "the Minotaur is dead" : "the Minotaur waits in the Labyrinth"}` : p.kind === "delphi" ? "the oracle of Apollo" : p.kind === "knossos" ? (p.minotaur === "slain" ? "Minos' palace; the Minotaur is dead" : "Minos' palace; the Minotaur waits in the Labyrinth") : p.kind === "isle" ? ISLES[p.isle!].line.split(".")[0].replace(/^A |^An /, "a ").toLowerCase()
         : p.fate === "thriving" ? `a living city under King ${p.king}${G.rel(`king:${p.name}`) >= 4 ? ", your guest-friend" : ""}` : p.fate === "brigands" ? (p.cleared ? "brigands driven out" : "held by brigands") : p.fate === "beast" ? (p.cleared ? `its ${beast(p.beast!)} is dead` : `a ${beast(p.beast!)} lairs there`) : p.cleared ? "its dead at rest" : "haunted";
-      return `• ${p.name[0].toUpperCase() + p.name.slice(1)} (${{ fortress: "citadel", isle: "isle", delphi: "sanctuary", knossos: "palace", dodona: "oracle", olympia: "sanctuary", helikon: "mountain" }[p.kind]}), ${directions(mx, my)}: ${isHoly(p.kind) ? HOLY_STATE[p.kind](p) : state}${p.treasury ? (p.kind === "fortress" ? "; treasury taken" : "") : ""}.`;
+      return `• ${p.name[0].toUpperCase() + p.name.slice(1)} (${{ fortress: "citadel", isle: "isle", delphi: "sanctuary", knossos: "palace", dodona: "oracle", olympia: "sanctuary", helikon: "mountain", colchis: "kingdom" }[p.kind]}), ${directions(mx, my)}: ${isHoly(p.kind) ? HOLY_STATE[p.kind](p) : state}${p.treasury ? (p.kind === "fortress" ? "; treasury taken" : "") : ""}.`;
     });
     for (const f of G.data.foretold ?? []) places.push(`• Foretold by the Pythia: ${f.text}`);
     const fr = G.data.friends ?? [], cap = G.friendCap;

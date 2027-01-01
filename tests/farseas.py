@@ -15,9 +15,8 @@ async def main():
         isl = await pg.evaluate("namedIsles(G.data.seed).filter(n=>['Colchis','the Garden of the Hesperides','Erytheia'].includes(n.name)).map(n=>[n.name,n.x0,n.y0])")
         print("far isles", isl)
         k = await pg.evaluate("symplegadesKey()"); print("rocks at", k)
-        col = next((i for i in isl if i[0] == "Colchis"), None)
+        col = await pg.evaluate("G.data.anchors.colchis")
         if not k or not col: bad.append("placement")
-        if col: print("colchis hidden before:", await pg.evaluate(f"!isleAt(G.data.seed,{col[1]},{col[2]})"))
         if "rocks" in which and k:
             x, y = map(int, k.split(","))
             await visit(pg, x, y, SEA)
@@ -33,7 +32,7 @@ async def main():
             await pg.evaluate(f"(()=>{{ const s={Wd}; s.boat.p.hull=100; s.sym.phase='part'; s.sym.t=2.1; s.player.setPosition(15*16, 15*16); }})()"); await pg.wait_for_timeout(400)
             for i in range(14):
                 await pg.evaluate(f"(()=>{{ const s={Wd}; s.sym.hold=99; s.player.setPosition(s.player.x+16, 15*16); }})()"); await pg.wait_for_timeout(120)
-            r = await pg.evaluate(f"[G.data.symplegades, !!isleAt(G.data.seed,{col[1]},{col[2]}), window._log.slice(-1)[0].slice(0,160)]"); print("passed:", r)
+            r = await pg.evaluate(f"[G.data.symplegades, !!G.data.isleTold?.Colchis, window._log.slice(-1)[0].slice(0,160)]"); print("passed:", r)
             if not r[0].get("passed") or not r[1]: bad.append("pass")
             await pg.evaluate(f"(()=>{{ const s={Wd}; s.sym.hold=0; }})()"); await pg.wait_for_timeout(1500)
             st = await pg.evaluate(f"[{Wd}.sym.phase, Math.round({Wd}.sym.sFace-{Wd}.sym.nFace)]"); print("still after:", st)
@@ -41,7 +40,7 @@ async def main():
         if "isles" in which:
             await pg.evaluate("G.data.symplegades={passed:1,seen:true}")
             for n in isl:
-                if n[0] == "Erytheia": continue
+                if n[0] != "the Garden of the Hesperides": continue
                 await visit(pg, n[1], n[2], "undefined")
                 r = await pg.evaluate(f"(()=>{{ const s={Wd}; return [s.site?.name, s.site?.isle, !!s.serpent, G.data.anchors.fleece, G.data.anchors.hesperides, s.targets.filter(t=>t.label).map(t=>t.label).slice(0,8)]; }})()")
                 print(n[0], r)

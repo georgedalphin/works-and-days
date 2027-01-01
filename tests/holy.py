@@ -68,4 +68,4 @@ async def main():
                 await pg.evaluate(f"{U}.closeTalk()")
         m = await pg.evaluate("(()=>{ const s=game.scene.getScene('Mythologos'); return typeof s; })()")
         print("ERRS", errs); print("BAD", bad or "none"); await b.close()
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())
