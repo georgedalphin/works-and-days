@@ -121,7 +121,7 @@ export function deedRarity(n: number) { return n >= 8 ? 5 : n >= 5 ? 4 : n >= 3 
 export const SLIGHT_MONTH = 1;
 /** In a month passed by the gnomon, how fast favor eases back toward nothing (the libations at home every day): half. */
 export const AION_DRIFT = 0.5;
-export const HUNT_KLEOS: Record<string, number> = { wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, geryon: 4, orthros: 1, basilisk: 2, osteoborax: 1, harpy: 0.5, gryphon: 3, lamia: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
+export const HUNT_KLEOS: Record<string, number> = { gboar: 3, wolf: 0.25, boar: 0.25, jackal: 0.1, bull: 0.25, ram: 0.15, bear: 0.5, centaur: 0.5, siren: 0.5, stymphalian: 0.5, lion: 1, sphinx: 2, geryon: 4, orthros: 1, basilisk: 2, osteoborax: 1, harpy: 0.5, gryphon: 3, lamia: 2, gcrab: 1, gscorpion: 1, gsnake: 1, ketos: 2, porphyrion: 3, python: 3, hoplite: 3, lykaon: 3 };
 
 const START_LORE: Record<string, number> = { goat: 1, bees: 1, Millet: 1, Chickpeas: 1, Melon: 1, Mint: 1, vine: 1, olive: 1, t3: 1 };
 export interface ScreenRec { terrain: number; special: boolean; feature: string; cleared: string[];

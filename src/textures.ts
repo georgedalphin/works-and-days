@@ -2638,6 +2638,21 @@ export function makeTextures(scene: Phaser.Scene) {
     }
   });
   // The giant scorpion: a dark armored body, forward claws, and the tail arched high over its back with a great barbed sting.
+  // (Dec 31, George) The giant boar: a boar the size of a bull, near black, with a ridge of bristles like spears and tusks like sickles.
+  giant("gboar", (c, o, f) => {
+    const B = "#2e241c", L = "#4a3a2c", D = "#1a130e", S = "#6a5844", T = "#efe6cc", E = "#d23a22";
+    px(c, o + 4, 29, 32, 2, "rgba(0,0,0,0.25)");
+    const lg = f ? [[9, 0], [14, 1], [24, 1], [29, 0]] : [[9, 1], [14, 0], [24, 0], [29, 1]];
+    for (const [x, up] of lg) { px(c, o + x, 23 - up, 3, 6 + up, D); px(c, o + x, 28, 3, 1, "#0e0a08"); } // legs, trotting
+    px(c, o + 6, 13, 26, 11, B); px(c, o + 8, 12, 22, 1, B); px(c, o + 7, 23, 24, 1, D); // the great barrel of the body
+    px(c, o + 8, 14, 20, 2, L); px(c, o + 10, 19, 16, 1, L); // the light along the flank
+    for (let x = 8; x < 30; x += 2) px(c, o + x, 9 + ((x / 2) % 2), 1, 4 - ((x / 2) % 2), S); // the bristle ridge, standing up like spears
+    px(c, o + 29, 14, 7, 8, B); px(c, o + 30, 13, 4, 1, B); px(c, o + 35, 17, 3, 4, L); px(c, o + 37, 18, 1, 2, "#8a6a5a"); // the head and snout
+    px(c, o + 31, 11, 2, 3, D); px(c, o + 32, 10, 1, 1, S); // ear
+    px(c, o + 32, 15, 1, 1, E); // a small red eye
+    px(c, o + 34, 20, 1, 1, T); px(c, o + 35, 19, 1, 1, T); px(c, o + 36, 17, 1, 2, T); px(c, o + 36, 16, 1, 1, T); // the tusk, curving up like a sickle
+    px(c, o + 5, 14, 2, 3, D); px(c, o + 4, 15 + f, 1, 3, D); // the tail
+  }, 40);
   giant("gscorpion", (c, o, f) => {
     const S = "#3e2a1c", L = "#6e5236", D = "#22160e", B = "#d8c070", V = "#9ac040";
     px(c, o + 6, 28, 30, 2, "rgba(0,0,0,0.22)");

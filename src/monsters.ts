@@ -6,7 +6,7 @@
 import type { Species } from "./animals";
 
 export type MonsterKind = "centaur" | "skeleton" | "empousa" | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "melankyos"
-  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite";
+  | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite" | "cyclops";
 
 export interface MonsterDef {
   kind: MonsterKind;
@@ -125,6 +125,13 @@ Object.assign(MONSTERS, {
     kind: "panoplite", terrains: [4, 12], when: "any", patron: "Ares", rare: 0.6,
     first: "A heap of old armor lies on the ground with a spear stuck upright beside it: helmet, corselet, greaves, a round shield, as if its owner set them down a moment ago. No one is anywhere near.",
     again: "A heap of old armor at its post, a spear upright beside it.",
+    calm: "",
+  },
+  // (Dec 31, George) The wild Cyclopes, beyond Polyphemus: Rare and solitary, each with a cave and now and then a few sheep.
+  cyclops: {
+    kind: "cyclops", terrains: [7, 4, 11], when: "any", patron: "Poseidon", rare: 0.3,
+    first: "A cave mouth in the rock, with a great stone beside it that no man could move, and the smell of sheep and old smoke. Then something stoops out of it and straightens, and keeps straightening: a giant, with one round eye in the middle of his brow, and it is turning to find you.",
+    again: "A cave in the rock, a great stone by it, and the smell of sheep. A Cyclops lives here.",
     calm: "",
   },
 } as Partial<Record<MonsterKind, MonsterDef>>);

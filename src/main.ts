@@ -1681,7 +1681,7 @@ const UNIT = 2;
 const CHARGE_MS = 550, DODGE_S = 0.3, PARRY_MS = 260, PIE_MS = 2600;
 let shieldTold = false;
 /** A creature's blow in Vitality where it differs from blowOf(damage): the great beasts and monsters hit hard (Dec 9). */
-const BLOW: Record<string, number> = { bear: 5, lion: 5, bull: 5, gorgon: 5, sphinx: 5, centaur: 4, cyclops: 6, minotaur: 5, brigand: 2, skeleton: 2, empousa: 3, myrmex: 3, siren: 2, hydrahead: 3, melankyos: 2 };
+const BLOW: Record<string, number> = { gboar: 6, bear: 5, lion: 5, bull: 5, gorgon: 5, sphinx: 5, centaur: 4, cyclops: 6, minotaur: 5, brigand: 2, skeleton: 2, empousa: 3, myrmex: 3, siren: 2, hydrahead: 3, melankyos: 2 };
 /**
  * (Dec 31, George) A creature's Armor (the Terata's figures): it turns only weak blows (a glancing blow, or one with little
  * strength behind it), taking its rating off them. A clean or strong blow goes through. Ordinary beasts are 1 or 2; the tortoise, in its shell, 3.
@@ -1689,16 +1689,21 @@ const BLOW: Record<string, number> = { bear: 5, lion: 5, bull: 5, gorgon: 5, sph
 const FOE_ARMOR: Record<string, number> = { boar: 2, wolf: 1, centaur: 1, cyclops: 3, minotaur: 2, bear: 2, bull: 2, python: 3, talos: 6, cerberus: 4, gorgon: 3, siren: 1,
   sphinx: 2, lion: 2, drakon: 4, ladon: 4, basilisk: 3, osteoborax: 3, harpy: 1, phoenix: 1, gryphon: 4, lamia: 2, panoplite: 5, mormolyke: 1, melankyos: 2, skeleton: 2,
   empousa: 1, pegasus: 2, chimaera: 4, ketos: 4, orthros: 2, myrmex: 3, stymphalian: 3, madhound: 1, lykaon: 1, porphyrion: 4, spartos: 4, erinys: 2, eagle: 2,
-  scorpion: 2, tortoise: 3, horse: 1, /* (George: ordinary beasts 1 or 2; the tortoise alone 3) */ dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
+  scorpion: 2, tortoise: 3, horse: 1, gboar: 2, /* (George: ordinary beasts 1 or 2; the tortoise alone 3) */ dolphin: 1, nemean: 3, geryon: 4, gcrab: 4, gscorpion: 5, gsnake: 2, hydrahead: 3, kampe: 3 };
 const creatureBlow = (kind: string) => BLOW[kind] ?? blowOf(SPECIES[kind as Species]?.damage ?? 3);
 /** How many blows during its wind-up break a creature off (a strong or heavy blow counts two). */
 /** The giants of the lesser kinds: which little creature each is a giant of, how rarely one of those is a giant, and how far out. */
-const GIANT_OF: Partial<Record<Species, Species>> = { crab: "gcrab", scorpion: "gscorpion", snake: "gsnake" };
+const GIANT_OF: Partial<Record<Species, Species>> = { crab: "gcrab", scorpion: "gscorpion", snake: "gsnake", boar: "gboar" };
+/** (Dec 31, George) The giant boar is Very rare, and only well out: a share of the usual giant chance, past GBOAR_DEPTH. */
+const GBOAR_SHARE = 0.35, GBOAR_DEPTH = 6;
 const GIANT_CHANCE = 0.01, GIANT_DEPTH = 4;
+/** (Dec 31, George) How often a wild Cyclops keeps a few sheep by his cave. */
+const CYC_SHEEP = 0.5;
 /** (Dec 31, George: ghosts are Rare) The restless dead at their landmarks and tombs come about a seventh as often as they did. */
 const GHOST_RARE = 0.15;
-const isGiant = (k: string) => k === "gcrab" || k === "gscorpion" || k === "gsnake";
+const isGiant = (k: string) => k === "gcrab" || k === "gscorpion" || k === "gsnake" || k === "gboar";
 const GIANT_SIGN: Record<string, string> = {
+  gboar: "Oaks torn up by the roots, a wallow as big as a threshing floor, and the ground ploughed in furrows no ox ever made. A boar the size of a bull is rooting in these woods.",
   gcrab: "Tracks in the wet sand, each as wide as your hand, and a gull's carcass cut clean in two. Something big lives on this shore.",
   gscorpion: "A trail in the dust as wide as a cart's, dragged and stabbed with points, and a dead jackal shrunk and swollen with poison. Something big hunts here.",
   gsnake: "A shed skin lies across the way, longer than a man and as wide as your thigh. Something big lives here.",
@@ -1731,7 +1736,7 @@ function kratosBlow(glance: boolean): "crush" | "hurl" | "weak" | null {
 /** Within this of where a breaching whale comes down, your boat goes over (PlayScene.whaleCrash). */
 const WHALE_FLIP = 34;
 const UNIQUE_FOES = new Set(["minotaur", "cyclops", "gorgon", "sphinx", "nemean", "hydra", "hydrahead", "chimaera", "ladon", "cerberus", "talos", "antaeus", "geryon"]);
-const POISE: Record<string, number> = { phoenix: 3, boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
+const POISE: Record<string, number> = { phoenix: 3, gboar: 4, boar: 2, bear: 3, bull: 3, lion: 2, cyclops: 4, minotaur: 3, gorgon: 3, sphinx: 3, centaur: 2, myrmex: 2, drakon: 3, ladon: 3, gcrab: 3, gscorpion: 2, gsnake: 2, ketos: 3, porphyrion: 4, python: 4, hoplite: 3, lykaon: 2 };
 /**
  * How each weapon fights: reach (px), the swing's half-width (radians), recovery between blows (s), how far it knocks a
  * creature back (px/s), poise (blows it counts for against a wind-up), and its power move (hold the attack, let go).
@@ -15050,7 +15055,7 @@ const isFoodGift = (id: string) => !!id && !!ITEMS[id] && (!!INGREDIENTS[id] || 
  * a sideways shuffle, and which way he faces. A bar of eight counts: step-step, kick, step-step, a turn, then a leap.
  */
 /** Beasts that, maddened, may turn on someone else nearby; how likely, each time they pass close; how far off folk see a charge and run. */
-const ANGRY_TURN = new Set<string>(["wolf", "boar", "bear", "lion", "bull", "jackal", "ram", "centaur", "gcrab", "gscorpion", "nemean"]);
+const ANGRY_TURN = new Set<string>(["gboar", "wolf", "boar", "bear", "lion", "bull", "jackal", "ram", "centaur", "gcrab", "gscorpion", "nemean"]);
 const ANGRY_TURN_CHANCE = 0.55, ANGRY_FEAR = 170;
 /** The satyr thief: how long he holds you, his dancing pace (a little under a walk), and what he calls back. */
 const THIEF_HOLD = 1, THIEF_PACE = 46;
@@ -17372,7 +17377,7 @@ class WildScene extends PlayScene {
   maybeGiant(kind: Species): Species {
     const g = GIANT_OF[kind], pct = (globalThis as { GIANT_PCT?: number }).GIANT_PCT;
     if (!g || this.uniqueHere || this.animals.some((a) => isGiant(a.kind))) return kind;
-    if (pct === undefined && (this.depth < GIANT_DEPTH || Math.random() >= GIANT_CHANCE)) return kind;
+    if (pct === undefined && (this.depth < (g === "gboar" ? GBOAR_DEPTH : GIANT_DEPTH) || Math.random() >= GIANT_CHANCE * (g === "gboar" ? GBOAR_SHARE : 1))) return kind;
     if (pct !== undefined && Math.random() * 100 >= pct) return kind;
     this.time.delayedCall(1300, () => { if (this.animals.some((a) => a.kind === g && a.state !== "dead")) G.say(GIANT_SIGN[g] ?? "Something big lives here."); });
     return g;
@@ -19145,6 +19150,7 @@ class WildScene extends PlayScene {
       hippo: undefined as { img: Phaser.GameObjects.Sprite; t: number; vx: number; follow: boolean; asked: boolean } | undefined, hippoT: 20,
       herd: undefined as Animal[] | undefined, geryon: undefined as Animal | undefined, orthros: undefined as { a: Animal; checkT: number; woke: boolean } | undefined, eurytion: undefined as Phaser.GameObjects.Sprite | undefined,
       phoenix: undefined as { a?: Animal; seen: boolean; struck: boolean; down: boolean; gone: boolean; ash?: Phaser.GameObjects.Image; burnT: number; pyreT: number } | undefined,
+      cyc: undefined as { a: Animal; rockT: number; cave: Phaser.GameObjects.Image } | undefined,
       kraken: undefined as { cx: number; cy: number; boil: number; arms: { img: Phaser.GameObjects.Sprite; hp: number; t: number; cut: boolean; slam: number }[]; cut: number; gone: boolean } | undefined, krakenT: 20 };
   }
   teraHurt(n: number, what: string, cause: string) {
@@ -19164,6 +19170,17 @@ class WildScene extends PlayScene {
   /** Each new monster of these, as it comes: its own ground, habits and tells. */
   teraSpawn(a: Animal, kind: MonsterKind, back: boolean) {
     const T = this.tera, sc = this, x = a.sprite.x, y = a.sprite.y;
+    if (kind === "cyclops") {
+      // His cave, with its great door-stone; he keeps near it; and sometimes a few sheep graze by it.
+      const [cx, cy] = this.teraSpot([], 50, 140), cave = this.add.image(cx, cy, "cavemouth").setOrigin(0.5, 1).setDepth(cy - 2).setScale(1.3);
+      this.add.image(cx + 28, cy - 2, "cyboulder").setOrigin(0.5, 1).setDepth(cy - 1);
+      a.sprite.setPosition(cx, cy + 18); (a.sprite.body as Phaser.Physics.Arcade.Body).reset(cx, cy + 18); a.home = new Phaser.Geom.Rectangle(cx - 110, cy - 40, 220, 150);
+      T.cyc = { a, rockT: 3, cave };
+      if (Math.random() < CYC_SHEEP) for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+        const sx = cx - 60 + Math.random() * 120, sy = cy + 20 + Math.random() * 60; if (!this.free(sx, sy)) continue;
+        const sh = new Animal(this, "sheep", sx, sy, new Phaser.Geom.Rectangle(cx - 90, cy, 180, 100), (px, py) => this.free(px, py)); this.physics.add.collider(sh.sprite, this.objects); this.animals.push(sh);
+      }
+    }
     if (kind === "basilisk") for (let i = 0; i < 8; i++) this.teraWither(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 40);
     if (kind === "osteoborax") {
       // Bones lie about: it goes from heap to heap. Bury them (Oikos) before it reaches them.
@@ -19268,6 +19285,14 @@ class WildScene extends PlayScene {
     const T = this.tera, p = this.player;
     if (this.paused) return;
     if (T.phoenix) this.phoenixTick(dt);
+    // A wild Cyclops keeps you off with stones torn from the ground, when you're near but out of his reach.
+    if (T.cyc && T.cyc.a.sprite.active && T.cyc.a.state !== "dead" && !T.cyc.a.appeased) {
+      const c = T.cyc, d = Math.hypot(c.a.sprite.x - p.x, c.a.sprite.y - p.y);
+      if ((c.rockT -= dt) <= 0 && d > 56 && d < 210 && (c.a.state === "charge" || c.a.state === "stalk" || c.a.state === "recoil" || d < 130)) {
+        c.rockT = 3.5 + Math.random() * 3; c.a.sprite.setVelocity(0, 0); SOUND.creature("cyclops", 1);
+        this.time.delayedCall(350, () => { if (c.a.sprite.active && c.a.state !== "dead") this.shootAt(c.a, 0x8d877b); });
+      }
+    }
     let nearBas = false;
     for (const a of [...this.animals]) {
       if (!a.sprite.active) continue;
@@ -23909,6 +23934,10 @@ class WildScene extends PlayScene {
   // ---- what you do for them
   /** A creature slain or calmed: it may be a wolf at the flock, or the boar that went for the hunter. */
   creatureEvent(a: Animal, what: "slain" | "appeased") {
+    if (what === "slain" && a.kind === "cyclops" && a !== this.cyc && this.tera?.cyc?.a === a) {
+      G.earn("Kleos", 2, "you killed a Cyclops"); const v = G.addFavor("Poseidon", -2);
+      this.time.delayedCall(900, () => G.say(`The Cyclops goes down like a tower falling, and lies still by his cave. He was Poseidon's son. (${favorNow("Poseidon", v)})`));
+    }
     if (a === this.cyc && what === "slain") {
       const r = cycRec(); r.state = "slain"; r.asleep = false; this.cycZzz?.destroy(); this.cycZzz = undefined; this.cyc = undefined;
       G.earn("Kleos", 3, "you killed the Cyclops"); const v = G.addFavor("Poseidon", -4);

@@ -4,7 +4,7 @@ import Phaser from "phaser";
 export const PURSUIT = { mult: 1 };
 export type Species = "cyclops" | "goat" | "hare" | "fox" | "bird" | "deer" | "boar" | "wolf" | "madhound" | "talos" | "ketos" | "porphyrion" | "python" | "hoplite" | "lykaon" | "bat" | "myrmex" | "eidolon" | "lampad" | "skiophos" | "melankyos" | "centaur" | "skeleton" | "empousa"
   | "heron" | "duck" | "gull" | "crab" | "jackal" | "scorpion" | "ibex" | "sheep" | "ram" | "bear" | "horse" | "bustard" | "eagle" | "pigeon"
-  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gsnake" | "mormolyke" | "spartos" | "erinys"
+  | "siren" | "sphinx" | "lion" | "stymphalian" | "strix" | "brigand" | "minotaur" | "bull" | "snake" | "pegasus" | "hydrahead" | "gorgon" | "nemean" | "chimaera" | "drakon" | "ladon" | "gcrab" | "gscorpion" | "gboar" | "gsnake" | "mormolyke" | "spartos" | "erinys"
   | "cerberus" | "kampe" | "poine" | "hind" | "swan" | "owl" | "dolphin" | "crow" | "tortoise" | "frog" | "grasssnake" | "peacock"
   | "basilisk" | "osteoborax" | "harpy" | "gryphon" | "lamia" | "panoplite" | "phoenix"
   | "cow" | "suncow" | "geryon" | "orthros";
@@ -17,7 +17,7 @@ export const STEALTH: Partial<Record<Species, number>> = {
   cerberus: -6, kampe: -6, poine: 2, hare: 4, fox: 5, wolf: 4, madhound: 3, talos: 0, ketos: -4, porphyrion: -6, python: -6, hoplite: -2, lykaon: 2, jackal: 4, lion: 5, deer: 3, boar: 2, bear: 1, ibex: 3, ram: 2, horse: 0, bull: -1, bustard: 3, heron: 1, duck: 2,
   snake: 7, hind: 3, tortoise: 5, frog: 5, grasssnake: 6, peacock: 1, scorpion: 6, crab: 4, myrmex: 2, brigand: 3, centaur: 2, empousa: 6, strix: 6, skeleton: 1, eidolon: 7, lampad: 3, skiophos: 6, melankyos: 5,
   basilisk: 6, osteoborax: 3, harpy: 0, gryphon: 0, lamia: 4, panoplite: 1,
-  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3,
+  sphinx: 3, siren: 2, minotaur: -3, cyclops: -6, pegasus: 0, hydrahead: -9, gorgon: 2, nemean: 3, chimaera: -2, drakon: -4, ladon: -4, gcrab: 0, gscorpion: 2, gsnake: 3, gboar: -2,
 };
 export const stealthOf = (k: Species) => STEALTH[k] ?? 2;
 
@@ -51,6 +51,7 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   wolf: { name: "wolf", walk: 30, flee: 100, scare: 80, idle: [0.6, 2], body: [11, 4, 2, 10], frameRate: 7, aggression: 6, charge: 108, damage: 10, temper: "hunter" },
   madhound: { name: "hound", walk: 30, flee: 100, scare: 80, idle: [0.6, 2], body: [11, 4, 2, 10], frameRate: 7, aggression: 10, charge: 108, damage: 10, temper: "hunter" },
   deer: { name: "deer", walk: 20, flee: 110, scare: 72, idle: [1.5, 4], body: [10, 4, 3, 11], frameRate: 7, aggression: 1, charge: 95, damage: 8, temper: "defender" },
+  gboar: { name: "giant boar", walk: 18, flee: 0, scare: 0, idle: [1, 3.5], body: [24, 10, 8, 20], frameRate: 6, aggression: 7, charge: 112, damage: 36, notice: 150, giveUp: 420, temper: "hunter" }, // (Dec 31, George) the Erymanthian and the Calydonian kind
   boar: { name: "boar", walk: 16, flee: 80, scare: 48, idle: [1, 3.5], body: [11, 5, 2, 10], frameRate: 6, aggression: 5, charge: 100, damage: 15, temper: "defender" },
   bat: { name: "bat", walk: 40, flee: 90, scare: 30, idle: [0.2, 0.8], body: [6, 4, 5, 6], frameRate: 14, aggression: 0, charge: 0, damage: 0 },
   myrmex: { name: "myrmex", walk: 16, flee: 0, scare: 0, idle: [1, 3], body: [14, 6, 1, 9], frameRate: 8, aggression: 8, charge: 92, damage: 12, notice: 84, temper: "defender" },
@@ -212,7 +213,7 @@ const FLURRY: Record<string, [number, number]> = {
   wolf: [2, 3], madhound: [2, 3], melankyos: [2, 3], jackal: [2, 3], lion: [2, 3], bear: [2, 2], boar: [2, 2], nemean: [2, 3], chimaera: [2, 3],
   snake: [2, 3], scorpion: [2, 3], // (Dec 25: quick, repeated strikes)
   geryon: [1, 2], orthros: [2, 3], osteoborax: [2, 3], harpy: [2, 2], gryphon: [2, 2], lamia: [2, 2], basilisk: [2, 3],
-  erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
+  erinys: [2, 3], spartos: [2, 2], mormolyke: [2, 2], strix: [2, 3], stymphalian: [2, 3], empousa: [2, 3], gscorpion: [2, 3], gcrab: [2, 2], gboar: [2, 2], sphinx: [2, 2], drakon: [2, 2], ladon: [2, 2],
 };
 const VICIOUS_IN = 0.5, VICIOUS_BREAK = 0.55;
 /** A quick follow-up's wind-up: this much of the first's, never under a fifth of a second. */
@@ -221,6 +222,7 @@ export const FIGHT_DEFAULT = STYLE([1, 2], ["circle", "dart"], 0.45, 1.3, 40);
 export const FIGHT: Record<string, FightStyle> = {
   wolf: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), madhound: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), melankyos: STYLE([2, 3], ["circle", "dart", "circle"], 0.35, 1.35, 38), // circles and snaps
   jackal: STYLE([2, 4], ["dart", "circle", "dart"], 0.3, 1.3, 34), fox: STYLE([2, 3], ["dart", "circle"], 0.3, 1.3, 32), // dart in and out
+  gboar: STYLE([1, 2], ["display", "dart"], 0.5, 1.6, 56),
   boar: STYLE([1, 2], ["display", "dart"], 0.55, 1.5, 48), // paws the ground, false rushes, then a long charge
   bear: STYLE([1, 2], ["display", "circle"], 0.6, 1.25, 40), // rears up, swipes the air
   lion: STYLE([1, 2], ["circle", "display"], 0.45, 1.5, 46), // low and circling, then the pounce

@@ -136,7 +136,7 @@ export function buildMythologos(): MythCategory[] {
     { name: "The World", blurb: "The age, the poem, and the customs everyone keeps.", articles: WORLD },
     { name: "The Gods", blurb: "The Twelve of the wheel, and the powers below.", articles: godArticles() },
     { name: "The Lands", blurb: "The twelve kinds of country, and the sea.", articles: lands },
-    { name: "Mythic Creatures", blurb: "Monsters, spirits, nymphs and the dead.", articles: byCat(["Mythic creature", "Warrior", "Liminal place"]) },
+    { name: "Mythic Creatures", blurb: "Monsters, spirits, nymphs and the dead.", articles: byCat(["Mythic creature", "Figure", "Warrior", "Liminal place"]) },
     { name: "Beasts", blurb: "The animals of field, forest and sea.", articles: byCat(["Wild animal", "Sea life", "Livestock"]) },
     { name: "Plants", blurb: "Wild herbs and flowers, trees, crops and the vine.", articles: byCat(["Wild plant", "Tree", "Herb", "Flower", "Orchard & vine", "Grain & field crop", "Vegetable"]) },
     { name: "Finds & Signs", blurb: "Stones, relics, and the signs of the seasons.", articles: byCat(["Find", "Mineral", "Sign"]) },
