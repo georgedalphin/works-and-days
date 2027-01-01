@@ -40,6 +40,7 @@ import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT, passiveNow } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER, TIR_STORIES } from "./tiresias";
+import { AESOP_AFTER, AESOP_TORTOISE, AESOP_TORTOISE2, AESOP_CALLS, AESOP_SAYS, FABLES } from "./aesop";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, deedKey, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
 import { HEROES, HERO_ARETAI, type Hero } from "./heroes";
@@ -13089,6 +13090,9 @@ const inPen = (x: number, y: number) => x >= PEN.x0 && x <= PEN.x1 && y >= PEN.y
 /** Where Tiresias likes to sit (tiles): the olive's shade, the doorstep (at night and in the rain), the well, the hive, the pen fence, beside the vat. */
 const TIR_SPOTS: [number, number, string][] = [[17, 10, "under the olive tree"], [22, 11, "on the doorstep"], [31, 11, "by the well"], [37, 12, "by the beehive"], [21, 19, "against the goat pen"], [22, 13, "beside the treading vat"], [18, 12, "at the foot of the other olive"]];
 const TIR_DOOR = 1;
+/** Aesop: how often he goes after an animal rather than a spot; today's tortoises (module state: the farm scene is rebuilt on each visit). */
+const AESOP_FOLLOW = 0.4;
+let AESOP_TORT = { day: -1, left: 0 };
 /** Where he keeps out of the rain: under either olive, or on your doorstep. */
 const TIR_RAIN = [0, 6, TIR_DOOR];
 /** He goes everywhere by the path in front of the hut: he knows it, and it keeps him off the fences. */
@@ -13515,6 +13519,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.refreshFences();
     this.rehomeFlock();
     this.setupTiresias(solids);
+    this.setupAesop();
     this.threadFarm();
     this.seekerTick();
     this.suppliantTick();
@@ -13535,6 +13540,103 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.tir = { s, goal: null, via: false, walkT: 0, nodT: 0, moveIn: 60 + Math.random() * 90, callAt: 0, facing: 0 };
     const farm = this;
     this.targets.push({ get x() { return farm.tir.s.x; }, get y() { return farm.tir.s.y + 4; }, get label() { return G.data.tir.met ? "Talk to Tiresias" : "Speak to the old man"; }, act: () => ui(this).talkTiresias() });
+  }
+  // ---------------------------------------------------------------- Aesop (aesop.ts)
+  aes?: { s: Phaser.Physics.Arcade.Sprite; gx: number; gy: number; going: boolean; rest: number; follow?: Animal; followT: number; walkT: number; facing: number; callAt: number; stuckT: number; lastD: number; sitT: number; sat: boolean };
+  /** He turns up on the sixth day, and from then on he is somewhere about the farm; so, some days, are tortoises. */
+  setupAesop() {
+    this.aes = undefined;
+    const A = (G.data.aesop ??= { at: G.dayNumber + AESOP_AFTER, met: false, storyDay: -1, storyN: 0, satDay: -1 });
+    if (G.dayNumber < A.at) return;
+    let tx = 28, ty = 16;
+    for (let i = 0; i < 60; i++) { const x = 6 + Math.floor(Math.random() * (MW - 12)), y = 6 + Math.floor(Math.random() * (MH - 12)); if (this.free(x * TILE + 8, y * TILE + 8)) { tx = x; ty = y; break; } }
+    if (!G.isDay) { tx = TIR_SPOTS[TIR_DOOR][0] + 2; ty = TIR_SPOTS[TIR_DOOR][1] + 1; }
+    const s = this.physics.add.sprite(tx * TILE + 8, ty * TILE + 8, "aesopSit", 0);
+    s.setSize(10, 6).setOffset(3, 9).setDepth(ty * TILE + 8);
+    this.physics.add.collider(s, this.objects); this.collideTrunks(s);
+    this.physics.add.collider(this.player, s, undefined, undefined, this);
+    s.setPushable(false);
+    this.aes = { s, gx: s.x, gy: s.y, going: false, rest: 5 + Math.random() * 20, followT: 0, walkT: 0, facing: 0, callAt: 0, stuckT: 0, lastD: 0, sitT: 0, sat: true };
+    const farm = this;
+    this.targets.push({ get x() { return farm.aes?.s.x ?? -999; }, get y() { return (farm.aes?.s.y ?? -999) + 4; }, get label() { return G.data.aesop?.met ? "Talk to Aesop" : "Speak to the stranger"; }, act: () => ui(this).talkAesop() });
+    this.aesopTortoises();
+  }
+  /** Tortoises follow Aesop about: some days one or two have wandered onto the farm (the same ones all day, unless you take them). */
+  aesopTortoises() {
+    const day = G.dayNumber, r = rng((G.data.seed ^ 0x7e5a) + day * 7919);
+    if (AESOP_TORT.day !== day) AESOP_TORT = { day, left: (r() < AESOP_TORTOISE ? 1 : 0) + (r() < AESOP_TORTOISE2 ? 1 : 0) };
+    const force = (globalThis as { AESOP_TORT_N?: number }).AESOP_TORT_N; if (force !== undefined) AESOP_TORT.left = force;
+    const home = new Phaser.Geom.Rectangle(4 * TILE, 4 * TILE, (MW - 8) * TILE, (MH - 8) * TILE);
+    for (let n = 0; n < AESOP_TORT.left; n++) for (let i = 0; i < 40; i++) {
+      const tx = 5 + Math.floor(Math.random() * (MW - 10)), ty = 5 + Math.floor(Math.random() * (MH - 10));
+      if (!this.free(tx * TILE + 8, ty * TILE + 8)) continue;
+      const a = new Animal(this, "tortoise", tx * TILE + 8, ty * TILE + 8, home, (x, y) => this.free(x, y));
+      this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
+      this.animals.push(a); (a as Animal & { aesopTort?: boolean }).aesopTort = true;
+      break;
+    }
+  }
+  aesopTick(dt: number) {
+    const A = this.aes!, s = A.s;
+    if (!s.active) { this.aes = undefined; return; }
+    const torts = this.animals.filter((a) => (a as Animal & { aesopTort?: boolean }).aesopTort);
+    const alive = torts.filter((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.active).length;
+    if (alive < AESOP_TORT.left) AESOP_TORT.left = alive; /* one taken stays taken today */
+    const near = Math.hypot(this.player.x - s.x, this.player.y - s.y), talking = !!ui(this).talkPanel && near < 80;
+    const night = !G.isDay, rain = G.data.weather === "rain";
+    const pickGoal = () => {
+      A.follow = undefined;
+      if (night || rain) { const d = TIR_SPOTS[night ? TIR_DOOR : 0]; A.gx = (d[0] + 2) * TILE + 8; A.gy = (d[1] + 1) * TILE + 8; return; }
+      const loose = this.animals.filter((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.active && this.free(a.sprite.x, a.sprite.y) && Math.hypot(a.sprite.x - s.x, a.sprite.y - s.y) < 260);
+      if (loose.length && Math.random() < AESOP_FOLLOW) { A.follow = loose[Math.floor(Math.random() * loose.length)]; A.followT = 12 + Math.random() * 20; return; }
+      for (let i = 0; i < 40; i++) { const x = 4 + Math.floor(Math.random() * (MW - 8)), y = 4 + Math.floor(Math.random() * (MH - 8)); if (this.free(x * TILE + 8, y * TILE + 8)) { A.gx = x * TILE + 8; A.gy = y * TILE + 8; return; } }
+    };
+    const stop = (sit: boolean) => {
+      s.setVelocity(0, 0); A.going = false; A.stuckT = 0;
+      A.sat = sit; s.setTexture(sit ? "aesopSit" : "aesop", sit ? 0 : A.facing * POSES + POSE.stand);
+    };
+    if (talking) { if (A.going) stop(false); s.setVelocity(0, 0); }
+    else if (!A.going) {
+      A.rest -= dt;
+      if (A.sat) { A.sitT += dt; s.setFrame(Math.floor(A.sitT / 1.8) % 4 === 3 ? 1 : 0); }
+      if (A.rest <= 0 && near > 30) { pickGoal(); A.going = true; A.lastD = 1e9; A.stuckT = 0; s.setTexture("aesop", A.facing * POSES + POSE.stand); }
+    } else {
+      if (A.follow) {
+        const f = A.follow.sprite; A.followT -= dt;
+        if (!f.active || A.follow.state === "dead" || A.follow.state === "gone" || A.followT <= 0) { stop(Math.random() < 0.5); A.rest = 6 + Math.random() * 14; }
+        else { A.gx = f.x; A.gy = f.y + 10; }
+      }
+      const dx = A.gx - s.x, dy = A.gy - s.y, d = Math.hypot(dx, dy);
+      if (A.going && d < (A.follow ? 18 : 3)) {
+        if (A.follow) { s.setVelocity(0, 0); s.setFrame(A.facing * POSES + POSE.stand); }
+        else { stop(!night && !rain ? Math.random() < 0.7 : true); A.rest = night || rain ? 30 : 8 + Math.random() * 30; }
+      } else if (A.going) {
+        const sp = A.follow ? 16 : 13;
+        s.setVelocity((dx / d) * sp, (dy / d) * sp);
+        A.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+        A.walkT += dt;
+        s.setFrame(A.facing * POSES + [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(A.walkT / 0.28) % 4]);
+        /* stuck on a tree or a fence: give up on that and go somewhere else */
+        A.stuckT += dt; if (A.stuckT > 2.5) { if (d > A.lastD - 6) { stop(false); A.rest = 1 + Math.random() * 3; } A.lastD = d; A.stuckT = 0; }
+      }
+    }
+    s.setDepth(s.y);
+    if (near < 60 && this.time.now > A.callAt && !ui(this).talkPanel) { A.callAt = this.time.now + 24000 + Math.random() * 16000; this.aesopBubble(this.aesopCall()); }
+  }
+  aesopCall(): string {
+    const P = G.data.aesop!, pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    if (!P.met) return pick(AESOP_CALLS.first);
+    if (!G.isDay) return pick(AESOP_CALLS.night);
+    if (G.data.weather === "rain" && Math.random() < 0.5) return pick(AESOP_CALLS.rain);
+    if (P.storyDay !== G.dayNumber && Math.random() < 0.6) return pick(AESOP_CALLS.ready);
+    return pick(AESOP_CALLS.idle);
+  }
+  aesopBubble(text: string) {
+    const s = this.aes!.s;
+    const b = this.add.text(s.x, s.y - 11, text, { fontFamily: FONT, fontSize: "6px", color: "#2a1d14", backgroundColor: "#f2e6c9", padding: { x: 2, y: 1 }, wordWrap: { width: 96 } })
+      .setOrigin(0.5, 1).setResolution(5).setDepth(99990);
+    this.tweens.add({ targets: b, alpha: 0, delay: 3200, duration: 500, onComplete: () => b.destroy() });
+    const follow = this.time.addEvent({ delay: 30, loop: true, callback: () => { if (!b.active || !s.active) { follow.remove(); b.destroy(); return; } b.setPosition(s.x, s.y - 11); } });
   }
   /** What he would call out to you now. */
   tirCall(): string {
@@ -14166,6 +14268,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.kidTick(dt);
     if (this.raid) this.safeTick("raid", () => this.raidTick(dt));
     this.tiresiasTick(dt);
+    if (this.aes) this.safeTick("aesop", () => this.aesopTick(dt));
     this.visitTick(dt);
     if (G.data.boundShade?.to !== "farm") this.noumeniaVisit([[26, 13], [21, 12], [29, 12]], 0.45, 1, "It is the night of Noumenia. A shade has come up to your hut, and stands by the door as if it once lived here.");
     this.maybeFox();
@@ -28753,22 +28856,41 @@ class UIScene extends Phaser.Scene {
     return directions(x, y);
   }
   /**
-   * A story from Tiresias, one a day (TIR_STORIES). He goes through them all in an order fixed by the world's seed
-   * before he tells any again (ev.storyN counts the tellings; the step is coprime to the count).
+   * Aesop's fable for the day (Jan 1, George: he took over the stories from Tiresias). Like Tiresias' old stories,
+   * he goes through them all in a seed-fixed order before any repeats.
    */
-  tirStory() {
-    const t = G.data.tir, N = TIR_STORIES.length, n = t.ev.storyN ?? 0;
-    let stepK = 7 + (G.data.seed % 13); const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a); while (gcd(stepK, N) !== 1) stepK++;
-    const s = TIR_STORIES[(G.data.seed + n * stepK) % N];
-    t.ev.storyDay = G.dayNumber; t.ev.storyN = n + 1;
-    const lead = n === 0 ? `"A story? I have more of those than I have teeth, and a great many more than I have years left."` : pick([`He settles his staff across his knees.`, `"Ah. Let me think which one."`, `He turns his blind face toward the hills, as if the story were out there.`, `"Here's one my grandmother told me, and I've seen the end of it myself."`, `"Sit down, then."`]);
-    this.talkTiresias(`${lead}
-
-${s.title.toUpperCase()}
-
-"${s.text}"
-
-(${n + 1 >= N ? `He has told you all ${N} of his stories now, and will start again tomorrow.` : "He'll tell you another tomorrow."})`);
+  aesopFable() {
+    const P = G.data.aesop!, N = FABLES.length, n = P.storyN;
+    let stepK = 5 + (G.data.seed % 11); const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a); while (gcd(stepK, N) !== 1) stepK++;
+    const f = FABLES[(G.data.seed + n * stepK) % N];
+    P.storyDay = G.dayNumber; P.storyN = n + 1;
+    const lead = n === 0 ? `"A story! You've come to the right man. I have more stories than I have teeth, and I still have most of my teeth."` : pick([`He sits down wherever he is and pats the ground beside him.`, `"Ah, I have one. Listen."`, `He watches a beetle cross the path for a while before he begins.`, `"This one is true. Well. True enough."`]);
+    SOUND.flourish("talk", true);
+    this.talkAesop(`${lead}\n\n${f.title.toUpperCase()}\n\n"${f.text}"\n\n"${f.moral}"\n\n(${n + 1 >= N ? `He has told you all ${N} of his fables, and will start again tomorrow.` : "He'll tell you another tomorrow."})`);
+  }
+  talkAesop(said?: string) {
+    const P = G.data.aesop; if (!P) return;
+    const today = G.dayNumber, opts: { label: string; fn: () => void }[] = [];
+    if (!P.met) {
+      opts.push({ label: "Welcome him as your guest", fn: () => {
+        P.met = true; G.addFavor("Zeus", 1);
+        this.talkAesop(`"Thank you! I knew a farm with a tortoise on the road to it would be a kind one." He looks about at your fields, your animals, your sky, with enormous interest. "I'll stay a while, if you don't mind. I won't eat much. I'll talk a great deal."\n\n(Zeus, who keeps the law of guests: favor +1.)`);
+      } });
+      opts.push({ label: "Tell him to move along", fn: () => { const sl = G.slight("Zeus", "aesop", "a guest sent from your land"); this.closeTalk(); G.say(`The stranger shrugs. "As you like." But he only moves along as far as the other side of your field.${sl}`); } });
+      this.showTalk("A stranger", "short and thickset, in a patched brown tunic, with a walking staff", said ?? `A squat, homely man with a black beard and a great deal of nose is wandering across your land as if he owned it, peering at your goats. He turns and grins.\n\n"Good day! I am Aesop. I was a slave on Samos, and now I am a free man, which mostly means I walk wherever I like. Today I walked here."`, opts);
+      return;
+    }
+    if (P.storyDay !== today) opts.push({ label: "Ask him for a fable", fn: () => this.aesopFable() });
+    if (P.satDay !== today) opts.push({ label: "Sit with him a while", fn: () => {
+      P.satDay = today; G.addFatigue(-4);
+      this.talkAesop(`You sit in the grass with him and watch the animals. He watches them harder than you do.\n\n${AESOP_SAYS[today % AESOP_SAYS.length]}\n\n(You rest: Energy +4.)`);
+    } });
+    opts.push({ label: "Ask about the tortoises", fn: () => this.talkAesop(pick([
+      `"Oh, they follow me. Or I follow them. It's hard to say which, at the speed we both go."`,
+      `"Every tortoise in Hellas has heard how the race with the hare came out. They come to hear it told again."`,
+      `"Be kind to them. A tortoise carries its house on its back and never complains of the weight."`]) ) });
+    const line = said ?? (P.storyDay !== today ? `"Ah, the farmer. Sit. I've been talking to your goats, and they say you want a story."` : `"${pick(AESOP_CALLS.idle).replace(/^"|"$/g, "")}"`);
+    this.showTalk("Aesop", "teller of fables · once a slave on Samos, now a free man", line, opts);
   }
   talkTiresias(said?: string) {
     const t = G.data.tir, today = G.dayNumber, step = TIRESIAS[t.step];
@@ -28813,7 +28935,6 @@ ${s.title.toUpperCase()}
       ];
       this.talkTiresias(`You sit with him a while in the sun. Neither of you says much. Then:\n\n${says[(today + t.step) % says.length]}\n\n(You rest: Energy +6.)`);
     } });
-    if (t.ev.storyDay !== today) opts.push({ label: "Ask him for a story", fn: () => this.tirStory() }); // (Dec 27, George: one a day)
     if (!step && t.ev.counsel !== today) opts.push({ label: "Ask what tomorrow brings", fn: () => {
       t.ev.counsel = today;
       this.talkTiresias(`He tilts his head as if listening to birds you can't hear. "${TIR_WEATHER[G.data.nextWeather ?? "clear"]}"`);

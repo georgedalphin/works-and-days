@@ -241,7 +241,7 @@ export const TIR_WEATHER: Record<string, string> = {
 };
 
 /**
- * (Dec 27, George) The stories Tiresias tells, one a day: the old myths, all from before the war at Troy, told as
+ * (Dec 27, George) The stories Tiresias knew (Jan 1: he no longer tells them; Aesop tells fables instead. They remain in the Mythologos and as the tales a parent tells a child): the old myths, all from before the war at Troy, told as
  * by a man who has lived through seven lifetimes of them. The war hasn't happened; a few of them feel it coming.
  */
 /** Where the omen task stood in the list before it was taken out (state.ts migrate moves old saves past it). */

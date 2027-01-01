@@ -527,6 +527,8 @@ export interface SaveData {
   /** A carcass raised by the forbidden art: it serves until the hour it falls to dust. */
   risen?: { kind: string; until: number } | null;
   tir: { step: number; ev: Record<string, number>; base: Record<string, number>; doneDay: number; spot: number; met: boolean; said: number };
+  /** Aesop (Jan 1): the day he turns up on the farm (set the first time the farm is seen), whether you've welcomed him, and his fables. */
+  aesop?: { at: number; met: boolean; storyDay: number; storyN: number; satDay: number; slain?: number };
   /** The gods at work: gifts and troubles waiting in their domains, powers used, Chosen marks, charges, and days. */
   divine: {
     gifts: { god: string; item: string; qty: number; q?: number }[];

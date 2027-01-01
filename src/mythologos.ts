@@ -9,6 +9,7 @@ import { ARETAI_PLAIN, ESSENCE_PLAIN } from "./creation";
 import { FESTIVALS } from "./festivals";
 import { CITADELS, ISLES } from "./sites";
 import { TIR_STORIES } from "./tiresias";
+import { FABLES } from "./aesop";
 
 export interface MythArticle { title: string; sub?: string; text: string }
 export interface MythCategory { name: string; blurb: string; articles: MythArticle[] }
@@ -142,6 +143,7 @@ export function buildMythologos(): MythCategory[] {
     { name: "Finds & Signs", blurb: "Stones, relics, and the signs of the seasons.", articles: byCat(["Find", "Mineral", "Sign"]) },
     { name: "Places", blurb: "Citadels, sanctuaries and isles.", articles: places },
     { name: "Feasts", blurb: "The village's festivals through the year.", articles: feasts },
-    { name: "Tales", blurb: "Short myths, as old Tiresias tells them.", articles: TIR_STORIES.map((s) => ({ title: s.title, sub: "a tale", text: s.text })) },
+    { name: "Myths", blurb: "Short myths of the age before Troy, as old Tiresias tells them.", articles: TIR_STORIES.map((s) => ({ title: s.title, sub: "a myth", text: s.text })) },
+    { name: "Fables", blurb: "Aesop's fables, as he tells them on your farm.", articles: FABLES.map((f) => ({ title: f.title, sub: "a fable of Aesop", text: `${f.text}\n\n${f.moral}` })) },
   ];
 }

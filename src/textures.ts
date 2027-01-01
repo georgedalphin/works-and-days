@@ -376,7 +376,7 @@ export function makeTextures(scene: Phaser.Scene) {
   makeGlowTexture(scene);
   makeAmbientTextures(scene);
   makeOmenTextures(scene);
-  makeTiresiasTextures(scene); makeSeaTextures(scene);
+  makeTiresiasTextures(scene); makeAesopTextures(scene); makeSeaTextures(scene);
   makeFenceTextures(scene);
   makeHomeTextures(scene);
   makeFineTextures(scene);
@@ -3715,6 +3715,30 @@ export function makeTiresiasTextures(scene: Phaser.Scene) {
       px(c, o + 6, 1 + n, 4, 5, "#c99a72"); px(c, o + 6, 1 + n, 4, 2, "#ecebe4"); px(c, o + 6, 5 + n, 4, 3, "#ecebe4"); // head, beard
       px(c, o + 7, 3 + n, 2, 1, "#a8785a"); // closed eyes
       px(c, o + 12, 2, 1, 12, "#7a4a2a"); px(c, o + 11, 2, 2, 1, "#9a6a3a"); px(c, o + 11, 9, 1, 1, "#c99a72"); // the staff, and his hand on it
+    }
+  });
+  sit.add(0, 0, 0, 0, 16, 16); sit.add(1, 0, 16, 0, 16, 16);
+}
+
+/**
+ * Aesop (Jan 1): a stocky, dark-bearded freedman in a brown work tunic with a walking staff; and sitting on the
+ * ground, telling a story, one hand raised on the second frame.
+ */
+export function makeAesopTextures(scene: Phaser.Scene) {
+  if (scene.textures.exists("aesopSit")) return;
+  makeFigureTexture(scene, "aesop", { tunic: "#8a6a48", hair: "#3a2a1e", skin: "#a8744e" }, { beard: true, pole: "staff", build: "a" });
+  const sit = canvasTex(scene, "aesopSit", 32, 16, (c) => {
+    for (let f = 0; f < 2; f++) {
+      const o = f * 16;
+      px(c, o + 2, 13, 12, 2, "rgba(0,0,0,0.25)");
+      px(c, o + 3, 11, 10, 3, "#7a5c3e"); px(c, o + 3, 11, 10, 1, "#8a6a48"); /* crossed legs */
+      px(c, o + 4, 13, 2, 1, "#a8744e"); px(c, o + 10, 13, 2, 1, "#a8744e"); /* feet */
+      px(c, o + 4, 6, 8, 6, "#8a6a48"); px(c, o + 4, 6, 1, 5, "#6e5236"); /* tunic */
+      px(c, o + 5, 1, 6, 5, "#a8744e"); px(c, o + 5, 1, 6, 1, "#3a2a1e"); px(c, o + 5, 4, 6, 3, "#3a2a1e"); /* head, hair, beard */
+      px(c, o + 6, 3, 1, 1, "#2a1d14"); px(c, o + 9, 3, 1, 1, "#2a1d14"); /* eyes */
+      px(c, o + 1, 4, 1, 10, "#7a4a2a"); /* the staff laid by him */
+      if (f === 0) px(c, o + 11, 8, 2, 2, "#a8744e"); /* hand on his knee */
+      else { px(c, o + 12, 4, 1, 4, "#8a6a48"); px(c, o + 12, 3, 2, 2, "#a8744e"); } /* hand raised */
     }
   });
   sit.add(0, 0, 0, 0, 16, 16); sit.add(1, 0, 16, 0, 16, 16);

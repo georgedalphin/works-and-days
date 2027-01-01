@@ -32,7 +32,7 @@ async def main():
         short = await pg.evaluate(f"{M}.cats.flatMap(c=>c.articles.filter(a=>!a.text || a.text.trim().length < 40).map(a=>c.name+'/'+a.title))"); print("thin articles:", short[:12])
         await pg.evaluate(f"(()=>{{ const m={M}; m.cat=m.cats.findIndex(c=>c.name==='Mythic Creatures'); m.sel=m.cats[m.cat].articles.findIndex(a=>a.title==='Phoenix'); m.focus='article'; m.scrollY=0; m.draw(); }})()"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOT + "myth_phoenix.png")
-        await pg.evaluate(f"(()=>{{ const m={M}; m.cat=m.cats.findIndex(c=>c.name==='Tales'); m.sel=3; m.focus='article'; m.scrollY=0; m.draw(); }})()"); await pg.wait_for_timeout(200)
+        await pg.evaluate(f"(()=>{{ const m={M}; m.cat=m.cats.findIndex(c=>c.name==='Fables'); m.sel=3; m.focus='article'; m.scrollY=0; m.draw(); }})()"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOT + "myth_tale.png")
         await pg.evaluate(f"(()=>{{ const m={M}; m.cat=0; m.sel=0; m.focus='article'; m.scrollY=0; m.draw(); }})()"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOT + "myth_wheel.png")
