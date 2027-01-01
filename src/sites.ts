@@ -14,7 +14,7 @@ export const SW = 40, SH = 30; // a screen, in tiles
 export type SiteKind = "fortress" | "isle" | "delphi" | "knossos";
 /** What holds a citadel now: a living city under its king, brigands, a beast, or the restless dead. */
 export type Fate = "thriving" | "brigands" | "beast" | "haunted";
-export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete" | "nekyia" | "erytheia" | "thrinacia";
+export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete" | "nekyia" | "erytheia" | "thrinacia" | "hesperides" | "colchis";
 export type Side = "N" | "S" | "E" | "W";
 
 /** What the seed says is at a place: pure, the same every time it is asked. */
@@ -410,8 +410,11 @@ export function setIsleSea(f: (x: number, y: number) => boolean, key: () => stri
 /** An isle already found keeps its place and kind, whatever the rules now say (main.ts sets this from the save). */
 let isleFound: (x: number, y: number) => SiteInfo | null = () => null;
 export function setIsleFound(f: (x: number, y: number) => SiteInfo | null) { isleFound = f; }
+/** (Jan 1) A named isle no ship can find yet (Colchis, until the Clashing Rocks are passed): main.ts sets this. */
+let isleHidden: (name: string) => boolean = () => false;
+export function setIsleHidden(f: (name: string) => boolean) { isleHidden = f; }
 /** The isles of the stories: kind, name, size, and the chance one is in any given world. */
-export const NAMED_ISLES: { isle: IsleType; name: string; w: number; h: number; chance: number; dist?: [number, number]; west?: boolean }[] = [
+export const NAMED_ISLES: { isle: IsleType; name: string; w: number; h: number; chance: number; dist?: [number, number]; west?: boolean; east?: boolean }[] = [
   { isle: "nymph", name: "Aiaia", w: 2, h: 2, chance: 0.5 },
   { isle: "nymph", name: "Ogygia", w: 2, h: 1, chance: 0.5 },
   { isle: "sacred", name: "Delos", w: 1, h: 1, chance: 0.6 },
@@ -421,6 +424,9 @@ export const NAMED_ISLES: { isle: IsleType; name: string; w: number; h: number; 
   // (Dec 31, George) Geryon's red island at the far west of the world, and the Sun's island with his cattle: in every world.
   { isle: "erytheia", name: "Erytheia", w: 2, h: 2, chance: 1, dist: [26, 40], west: true },
   { isle: "thrinacia", name: "Thrinacia", w: 2, h: 1, chance: 1, dist: [12, 30] },
+  // (Jan 1, George) Over the sea at the two ends of the world: the Hesperides' garden in the far west, Colchis and the Golden Fleece in the far east (beyond the Clashing Rocks).
+  { isle: "hesperides", name: "the Garden of the Hesperides", w: 1, h: 1, chance: 1, dist: [30, 44], west: true },
+  { isle: "colchis", name: "Colchis", w: 1, h: 1, chance: 1, dist: [30, 42], east: true },
 ];
 let namedCache: { key: string; list: SiteInfo[] } | null = null;
 /** This world's isles of the stories, where they are. */
@@ -432,7 +438,9 @@ export function namedIsles(seed: number): SiteInfo[] {
     const r = rng(hash(seed, i, 41, 0x1d5a));
     if (r() >= d.chance) return;
     for (let t = 0; t < 400; t++) {
-      const dist = d.dist ? d.dist[0] + r() * (d.dist[1] - d.dist[0]) : 9 + r() * 34, a = d.west ? Math.PI + (r() - 0.5) * (t < 200 ? 1.2 : 2.4) : r() * Math.PI * 2, x0 = Math.round(Math.cos(a) * dist), y0 = Math.round(Math.sin(a) * dist);
+      const ends = d.isle === "hesperides" || d.isle === "colchis", far = ends && t < 250 ? 14 * (t / 250) : 0; /* (Jan 1: the two ends of the world keep to their bearing, going farther out to find open sea, before swinging round) */
+      const spread = ends ? (t < 250 ? 0.9 : 2.4) : t < 200 ? 1.2 : 2.4;
+      const dist = (d.dist ? d.dist[0] + r() * (d.dist[1] - d.dist[0]) : 9 + r() * 34) + far, a = d.west ? Math.PI + (r() - 0.5) * spread : d.east ? (r() - 0.5) * spread : r() * Math.PI * 2, x0 = Math.round(Math.cos(a) * dist), y0 = Math.round(Math.sin(a) * dist);
       let ok = true;
       for (let y = y0 - 1; y <= y0 + d.h && ok; y++) for (let x = x0 - 1; x <= x0 + d.w && ok; x++) if (!isleSea(x, y)) ok = false; // open water all round
       if (!ok || list.some((o) => rectGap(o, { x0, y0, w: d.w, h: d.h }) < 5)) continue;
@@ -446,7 +454,7 @@ export function namedIsles(seed: number): SiteInfo[] {
 /** The isle at a screen, if any: one already found, one of the stories, or an islet. Only where the sea is. */
 export function isleAt(seed: number, wx: number, wy: number): SiteInfo | null {
   const found = isleFound(wx, wy); if (found) return found;
-  for (const n of namedIsles(seed)) if (wx >= n.x0 && wy >= n.y0 && wx < n.x0 + n.w && wy < n.y0 + n.h) return n;
+  for (const n of namedIsles(seed)) if (wx >= n.x0 && wy >= n.y0 && wx < n.x0 + n.w && wy < n.y0 + n.h) return isleHidden(n.name!) ? null : n;
   const rx = Math.floor(wx / IR), ry = Math.floor(wy / IR);
   const s = hash(seed, rx, ry, 0x15e1), r = rng(s);
   if (r() > 0.45) return null;
@@ -469,13 +477,15 @@ export const ISLES: Record<IsleType, { names: string[]; god: string; land: numbe
   nekyia: { names: ["the Isle of Cypresses"], god: "Hades", land: 12, line: "A small dark island a little off the coast, ringed with cypresses, where no birds sing. In the middle of it a cleft goes down into the dark: the way to the dead." },
   erytheia: { names: ["Erytheia"], god: "Ares", land: 10, line: "Erytheia, the red island at the edge of the world where the sun goes down: deep grass, red cliffs, and red cattle grazing, more than you can count." },
   thrinacia: { names: ["Thrinacia"], god: "Apollo", land: 1, line: "Thrinacia, the island of the Sun: three-cornered and bright, and on every meadow the Sun's white cattle graze, their horns gilded, as they have since the world was young." },
+  hesperides: { names: ["the Garden of the Hesperides"], god: "Hera", land: 1, line: "The garden at the edge of the world where the sun goes down: an island of flowers in a gold light that never fades, and in the middle of it a tree hung with apples of gold." },
+  colchis: { names: ["Colchis"], god: "Ares", land: 2, line: "Colchis, at the far end of the sea where the sun comes up: King Aeetes' country, dark oak woods running down to the water, and somewhere in them Ares' grove." },
   crete: { names: ["Crete"], god: "Zeus", land: 3, line: "Crete of the hundred cities, out in the wine-dark sea: Minos' island, where Zeus was born in a cave on Ida. Somewhere on it stands Knossos." },
 };
 
 /** Is a tile of the isle (site coordinates) dry land? A wandering blob in the middle, smaller for a reef. */
 export function isleLand(si: SiteInfo) {
   const W = si.w * SW, H = si.h * SH, r = rng(si.seed ^ 0x1a7d);
-  const cx = W / 2, cy = H / 2, scale = si.isle === "reef" ? 0.32 : si.isle === "islet" ? 0.55 : si.isle === "nekyia" ? 0.74 : si.isle === "crete" ? 0.94 : 0.82;
+  const cx = W / 2, cy = H / 2, scale = si.isle === "reef" ? 0.32 : si.isle === "islet" ? 0.55 : si.isle === "nekyia" ? 0.74 : si.isle === "crete" || si.isle === "hesperides" || si.isle === "colchis" ? 0.94 : 0.82;
   const A = (W / 2 - 6) * scale, B = (H / 2 - 5) * scale, p = [r() * 6.28, r() * 6.28, r() * 6.28];
   return (x: number, y: number) => {
     if (x < 4 || y < 4 || x > W - 5 || y > H - 5) return 9; // open water all round the isle's edges

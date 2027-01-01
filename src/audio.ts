@@ -637,7 +637,7 @@ export class SoundScape {
     this.flourish("effort", Number(last[2]) <= Number(last[3]), last[1]);
   }
 
-  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "flutter" | "hubris") {
+  sfx(name: "pickup" | "hit" | "loose" | "hurt" | "omen" | "find" | "sign" | "chop" | "talk" | "grab" | "grunt" | "bow" | "growl" | "fumble" | "whistle" | "ambrosia" | "kleos" | "pathos" | "flutter" | "hubris" | "crash") {
     if (!this.ctx || this.ctx.state !== "running") return;
     const t = this.ctx.currentTime + 0.01, fx = this.fx!;
     if (["ambrosia", "kleos", "pathos", "hubris", "find", "sign", "omen"].includes(name)) this.bigAt = performance.now();
@@ -679,6 +679,7 @@ export class SoundScape {
       case "talk": this.pluck(midi(pick([67, 69, 71])), t, 0.04, fx, 0.3); break;
       case "hit": this.noiseHit(t, 700, 0.09, 0.18, fx, "lowpass"); break;
       case "chop": this.noiseHit(t, 400, 0.12, 0.25, fx, "lowpass"); this.chirp(t, 220, 140, 0.1, 0.05, "triangle"); break;
+      case "crash": this.noiseHit(t, 180, 0.9, 0.4, fx, "lowpass"); this.noiseHit(t + 0.05, 900, 0.5, 0.12, fx, "lowpass"); this.chirp(t, 90, 38, 0.6, 0.18, "triangle"); this.noiseHit(t + 0.25, 3000, 1.2, 0.05, fx, "highpass", 0.5); break; // (Jan 1) the Clashing Rocks: stone on stone, and the spray coming down
       case "loose": this.noiseHit(t, 2500, 0.18, 0.08, fx, "bandpass", 2); break;
       case "hurt": { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.2); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g); g.connect(fx); o.start(t); o.stop(t + 0.3); this.noiseHit(t, 300, 0.1, 0.2, fx, "lowpass"); break; }
     }

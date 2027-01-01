@@ -21,7 +21,7 @@ import { GameState, dawnHooks, SLOTS, cartValue, rng, CHEST_SIZE, SHELF_SIZE, GR
 import { type FigureExtras, setEyeStyle, makeLionGateTexture, makeIsleGoddessTextures, makeTextures, makePlayerTexture, greyHair, makePortrait, paintCreationBg, makeFigureTexture, makeCrouchTexture, T, TILE, POSES, POSE, disc, ppoly, pline, leafy } from "./textures";
 import { makeDelphiTextures } from "./delphiArt";
 import { makeKnossosTextures } from "./knossosArt";
-import { setFortLand, setIsleSea, setIsleFound, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout3, KNOSSOS_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
+import { setFortLand, setIsleSea, setIsleFound, setIsleHidden, namedIsles, fortressAt, hamletAt, KING_NAMES, rectGap, SPECIAL_GAP, setFortKeeper, isleAt, fortressLayout, isleLand, partOf, CITADELS, ISLES, uniqueAt, pickUniqueSpot, delphiLayout, DELPHI_SIZE, knossosLayout3, KNOSSOS_SIZE, knossosLayout, knossosLayoutGrand, fortressLayoutMycenae, creteAt, pickKnossosScreen, type SiteInfo, type FortLayout, type UniqueLayout } from "./sites";
 import { GRACES, TAMABLE, PET_NAMES } from "./graces";
 import { FOLK_TASTES, BIG_QUESTS, ROAD_ASKS, CHORE_NAME, FRIEND_REL, MARRY_REL, roadDays, TRADE_WORK, type Friend, type Chore } from "./friends";
 import { WEAR, WEAR_SLOTS, SLOT_NAME, LOC_NAME, armorAt, excellentCover, coverers, armorSummary, type WearSlot } from "./gear";
@@ -115,6 +115,8 @@ setIsleFound((x, y) => { // an isle already found stays as it was found
   if (G.data.kata?.isle && G.data.anchors.deep === `${x},${y}`) return { id: `N${x},${y}`, kind: "isle", x0: x, y0: y, w: 1, h: 1, seed: (G.data.seed ^ 0x5e1a) >>> 0, isle: "nekyia", name: "the Isle of Cypresses" }; // (the way down: katabasis)
   return null;
 });
+// (Jan 1, George) No ship finds Colchis until one has come through the Clashing Rocks.
+setIsleHidden((name) => name === "Colchis" && !!G?.data && !G.data.symplegades?.passed);
 /** Underground without a torch: every action is at -3 (World & Wilderness). */
 let inDark = false;
 /** The dark hinders you (−3 to every action), less with Hecate's favor; not at all in her light or under her protection. */
@@ -407,6 +409,9 @@ function spaced(x0: number, y0: number, w: number, h: number, self: string): boo
   for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) if (hamletAt(G.data.seed, x, y)) return false; // (nor on or beside a village)
   return true;
 }
+/** (Jan 1) The lairs that are isles of their own, and which. */
+const FAR_ISLE_LAIRS: Partial<Record<HintKind, string>> = { fleece: "Colchis", hesperides: "the Garden of the Hesperides" };
+const farIsleOf = (kind: HintKind) => namedIsles(G.data.seed).find((n) => n.name === FAR_ISLE_LAIRS[kind]);
 /** Where each of the far dwellers may live: lands and least distance (for a lair told of before it's found). */
 function lairDef(kind: HintKind): { lands: number[]; depth: number } {
   const L = MYTH_LAIRS.find((q) => q.kind === kind); if (L) return L;
@@ -431,6 +436,11 @@ const fromHere = (ours: string): From => G.data.scene === "Wild" ? { x: G.data.w
  */
 function foretellLair(kind: HintKind, from?: From): string {
   const A = G.data.anchors, seed = G.data.seed; let k = A[kind];
+  if (FAR_ISLE_LAIRS[kind]) { // over the sea, on its own isle
+    const n = farIsleOf(kind); if (!n) return "";
+    A[kind] = `${n.x0},${n.y0}`; (G.data.told ??= {})[kind] = true;
+    return `${directions(n.x0, n.y0, from)}, over the sea${kind === "fleece" ? ", and no ship comes there but through the Clashing Rocks" : ""}`;
+  }
   if (!k) {
     const L = lairDef(kind), sea = (key: string) => { const n = G.data.screens[key]; return (!!n && (n.terrain === 6 || n.terrain === 7)) || !!G.data.seaReserved?.[key]; };
     const held = new Set<string>(Object.values(G.data.hints ?? {}).flatMap((h) => [h.key, h.target]));
@@ -473,7 +483,7 @@ function islesUntold(fx: number, fy: number): { id: string; x: number; y: number
     const x = n.x0 + Math.floor(n.w / 2), y = n.y0 + Math.floor(n.h / 2);
     out.set(n.id, { id: n.id, x, y, name: n.name ?? (n.isle === "reef" ? "a reef" : "a little green island"), named, d: Math.hypot(x - fx, y - fy) });
   };
-  for (const n of namedIsles(seed)) add(n, true);
+  for (const n of namedIsles(seed)) if (!(n.name === "Colchis" && !G.data.symplegades?.passed)) add(n, true);
   for (let y = fy - IS_NEAR; y <= fy + IS_NEAR; y++) for (let x = fx - IS_NEAR; x <= fx + IS_NEAR; x++) { const n = isleAt(seed, x, y); if (n && !n.name) add(n, false); }
   return [...out.values()].sort((a, b) => a.d - b.d);
 }
@@ -729,8 +739,7 @@ const MYTH_LAIRS: { kind: HintKind; lands: number[]; depth: number }[] = [
   { kind: "graiai", lands: [12, 9, 4], depth: 14 }, // the grey sisters under their crag
   { kind: "sphinx", lands: [10, 11, 8], depth: 14 }, // the Sphinx's rock above the way
   { kind: "chimaera", lands: [11, 8], depth: 18 }, // the Chimaera's smoking ground
-  { kind: "fleece", lands: [2, 1], depth: 17 }, // Ares' grove, the Golden Fleece on its oak and the sleepless serpent
-  { kind: "hesperides", lands: [1, 9, 12], depth: 20 }, // the garden at the world's edge: the golden apples, Ladon, Atlas
+  // (Jan 1, George) Ares' grove and the Hesperides' garden are over the sea now, on isles at the two ends of the world (FAR_ISLE_LAIRS).
 ];
 const HYDRA_DEPTH = 15, HYD = { x: 30, y: 13 }, HYDRA_HEADS = 5, HYDRA_REGROW = 60000;
 /** Tiles that are drawn as pieces of a crag, joined to their neighbors: plain boulders, and ore and veins in the rock. */
@@ -1507,6 +1516,32 @@ function straitKey(): string | null {
   if (!c.length) return null;
   const [x, y] = c[(G.data.seed >>> 0) % c.length]; return (A.strait = `${x},${y}`);
 }
+/**
+ * (Jan 1, George) The Clashing Rocks, the Symplegades: a narrows of the open sea on the way to Colchis, a little past
+ * halfway from home, where two rocks come together and part again. Chosen once, from where Colchis lies.
+ */
+function symplegadesKey(): string | null {
+  const A = G.data.anchors; if (A.symplegades) return A.symplegades;
+  if (!G.data.seed) return null;
+  const col = namedIsles(G.data.seed).find((n) => n.name === "Colchis"); if (!col) return null;
+  const sk = straitKey(), L = Math.hypot(col.x0, col.y0), ux = col.x0 / L, uy = col.y0 / L;
+  let best: [number, number, number] | null = null;
+  for (const [deep, side] of [[3, 2], [2.2, 1.2]]) {
+    for (let t = 0.45; t <= 0.75; t += 0.03) for (let q = -3; q <= 3; q++) {
+      const x = Math.round(col.x0 * t - uy * q), y = Math.round(col.y0 * t + ux * q), key = `${x},${y}`;
+      if (key === sk || G.data.screens[key] || seaField(G.seaPlan, x, y) <= deep || seaField(G.seaPlan, x - 1, y) <= side || seaField(G.seaPlan, x + 1, y) <= side) continue;
+      if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => isleAt(G.data.seed, x + u, y + v))) continue;
+      const score = Math.abs(t - 0.6) * 10 + Math.abs(q);
+      if (!best || score < best[2]) best = [x, y, score];
+    }
+    if (best) break;
+  }
+  return best ? (A.symplegades = `${best[0]},${best[1]}`) : null;
+}
+/** The Clashing Rocks' band of the channel (tiles), how long they stand open (s, at random between), how long they take to close, stay shut, and part. */
+/** (Jan 1) The share of river screens with rocks standing in the water. */
+const RIVER_ROCKS = 0.5;
+const SYM_X0 = 17, SYM_X1 = 25, SYM_OPEN: [number, number] = [4.5, 7.5], SYM_CLOSE = 0.8, SYM_SHUT = 0.7, SYM_PART = 2.2;
 let currentTold = false;
 /** Perses' Vitality on the road home. */
 const PERSES_VIT = 12;
@@ -2020,7 +2055,7 @@ abstract class PlayScene extends Phaser.Scene {
   setupInput() {
     // Scenes are reused when they restart: begin each visit with no arrows in the air.
     this.spots = []; inDark = false;
-    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; if (this instanceof WildScene) { this.wildHere = []; this.wildT = 0; } this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.aground = false; this.reefs = []; this.shoals = []; this.shoalIn = false; this.stormFx = undefined; this.vessels = []; this.vesselT = 20; this.strait = undefined; this.seals = []; this.proteus = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
+    this.placedObjs = []; this.fenceImgs = []; this.ghost = undefined; if (this instanceof WildScene) { this.wildHere = []; this.wildT = 0; } this.boat = undefined; this.rig = undefined; this.sailV = [0, 0]; this.seaOpenT = 0; this.seaOpen = false; this.aground = false; this.reefs = []; this.shoals = []; this.shoalIn = false; this.stormFx = undefined; this.vessels = []; this.vesselT = 20; this.strait = undefined; this.sym = undefined; this.seals = []; this.proteus = undefined; this.swimming = false; this.fish = undefined; this.nymphHere = undefined;
     this.spearHold = 0; this.spearBy = ""; this.spearAiming = false; this.spearChecked = false;
     this.arrows = []; this.pickups = []; this.cooldown = 0; this.aiming = false; this.knock = 0; this.invuln = 0;
     this.aimGfx = this.add.graphics().setDepth(100000);
@@ -7361,6 +7396,8 @@ abstract class PlayScene extends Phaser.Scene {
   /** Scylla and Charybdis, on their strait. */
   strait?: { cx: number; cy: number; img: Phaser.GameObjects.Image; t: number; phase: "draw" | "spew"; hitT: number; told: boolean;
     mx: number; my: number; head: Phaser.GameObjects.Sprite; neck: Phaser.GameObjects.Graphics; hx: number; hy: number; st: "idle" | "rear" | "strike" | "back"; st_t: number; tx: number; ty: number; cool: number; seen: boolean };
+  /** (Jan 1) The Clashing Rocks: the two crags, where their faces are, and where you came into the narrows from. */
+  sym?: { n: Phaser.GameObjects.Image; s: Phaser.GameObjects.Image; phase: "open" | "close" | "shut" | "part"; t: number; hold: number; nWall: number; sWall: number; nFace: number; sFace: number; enter: -1 | 0 | 1; hitT: number; dove: boolean };
   /** Seals hauled out on the beach, and Proteus among them. */
   seals: { s: Phaser.GameObjects.Image; gone: boolean; t: number }[] = [];
   proteus?: { s: Phaser.GameObjects.Sprite; gone: boolean; woke: boolean; t: Target };
@@ -7391,6 +7428,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (this.boat) this.hazardTick(dt);
     this.vesselTick(dt, open);
     if (this.strait) this.straitTick(dt);
+    if (this.sym) this.symTick(dt);
     if (this.seals.length || this.proteus) this.sealTick(dt);
   }
   /** A storm at sea: it comes down out of a dark sky on the open water, and lasts a few minutes, wherever you sail. */
@@ -7580,6 +7618,78 @@ abstract class PlayScene extends Phaser.Scene {
     const head = this.add.sprite(mx, my, "scylla", 0).setDepth(my + 2), neck = this.add.graphics().setDepth(my + 1);
     this.strait = { cx, cy, img, t: 0, phase: "draw", hitT: 0, told: false, mx, my, head, neck, hx: mx, hy: my - 6, st: "idle", st_t: 0, tx: 0, ty: 0, cool: 3, seen: false };
     G.learnTo("charybdis", 1); G.learnTo("scylla", 1);
+  }
+  /** (Jan 1) The Clashing Rocks: two crags in the narrows between the cliffs, north and south. Once a ship has come through, they stand still for ever. */
+  setupSym() {
+    const nWall = 7 * TILE, sWall = (WH - 7) * TILE, fixed = !!G.data.symplegades?.passed, cx = ((SYM_X0 + SYM_X1 + 1) / 2) * TILE;
+    const n = this.add.image(cx, nWall + 6, "sym_rock").setOrigin(0.5, 1).setDepth(nWall + 6);
+    const s = this.add.image(cx, sWall - 6, "sym_rock").setOrigin(0.5, 0).setDepth(sWall + 250);
+    this.sym = { n, s, phase: "open", t: 0, hold: 2 + Math.random() * 2, nWall, sWall, nFace: nWall + 6, sFace: sWall - 6, enter: 0, hitT: 0, dove: false };
+    const S = (G.data.symplegades ??= {});
+    if (fixed) { G.say("The Clashing Rocks stand apart, rooted to the sea floor for ever since a ship came through them. The channel between them is quiet."); return; }
+    if (!S.seen) { S.seen = true; G.learnTo("symplegades", 1); this.time.delayedCall(700, () => G.say("Ahead, in the narrows between the cliffs, two dark rocks stand in the sea, one from the north and one from the south, with open water between. Then with no warning they rush together and meet with a crash like thunder, and the sea goes up white between them, and they part again. The Clashing Rocks. You will have to go through when they are apart, and quickly.")); }
+  }
+  symTick(dt: number) {
+    const S = this.sym!, p = this.player, fixed = !!G.data.symplegades?.passed;
+    const open = [S.nWall + 6, S.sWall - 6], mid = (S.nWall + S.sWall) / 2;
+    if (!fixed) {
+      S.t += dt;
+      if (S.phase === "open" && S.t >= S.hold) { S.phase = "close"; S.t = 0; S.dove = false; }
+      else if (S.phase === "close" && S.t >= SYM_CLOSE) { S.phase = "shut"; S.t = 0; SOUND.sfx("crash"); this.cameras.main.shake(260, 0.01); this.symSpray(mid); }
+      else if (S.phase === "shut" && S.t >= SYM_SHUT) { S.phase = "part"; S.t = 0; }
+      else if (S.phase === "part" && S.t >= SYM_PART) { S.phase = "open"; S.t = 0; S.hold = SYM_OPEN[0] + Math.random() * (SYM_OPEN[1] - SYM_OPEN[0]); }
+      const k = S.phase === "open" ? 0 : S.phase === "close" ? (S.t / SYM_CLOSE) ** 2 : S.phase === "shut" ? 1 : 1 - (1 - (1 - S.t / SYM_PART) ** 2);
+      S.nFace = open[0] + (mid - 2 - open[0]) * k; S.sFace = open[1] - (open[1] - mid - 2) * k;
+      // Now and then a dove goes through ahead of them, and loses her tail feathers to them, as the Argonauts' dove did.
+      if (S.phase === "close" && !S.dove && S.t < 0.05) { S.dove = true; if (Math.random() < 0.3) this.symDove(mid); }
+    }
+    S.n.setY(Math.round(S.nFace)).setDepth(S.nFace); S.s.setY(Math.round(S.sFace)).setDepth(S.sFace + 250);
+    // You, in the narrows: the rocks are solid; between them, when they meet, nothing lives.
+    const x0 = SYM_X0 * TILE - 6, x1 = (SYM_X1 + 1) * TILE + 6, inBand = p.x > x0 && p.x < x1;
+    S.hitT -= dt;
+    if (!inBand) {
+      if (this.boat && !fixed && ((S.enter < 0 && p.x >= x1) || (S.enter > 0 && p.x <= x0))) this.symPassed();
+      S.enter = p.x <= x0 ? -1 : 1; /* (the side you are on: come out on the other, and you're through) */
+      return;
+    }
+    const gap = S.sFace - S.nFace;
+    if (gap < 20 && !fixed) {
+      if (S.hitT > 0) return;
+      S.hitT = 2;
+      const back = S.enter > 0 ? x1 + 18 : x0 - 18;
+      if (this.boat) this.hurtBoat(this.ship ? 45 : 60, "The Clashing Rocks come together on you. Stone grinds on the hull from both sides, oars snap, and the sea spits you back out the way you came.");
+      else { const hit = 6; G.heal(-hit); G.addFatigue(10); G.say(`The rocks come together with you between them. You are crushed against the stone and thrown back out on a wave. (−${hit} Vitality, Energy −10)`); if (G.data.vitality <= 0) this.struckDown({ kind: "symplegades" } as unknown as Animal); }
+      p.setPosition(back, Phaser.Math.Clamp(p.y, open[0] + 10, open[1] - 10));
+      return;
+    }
+    const lo = S.nFace + 8, hi = S.sFace - 6;
+    if (p.y < lo) p.setY(lo); else if (p.y > hi) p.setY(hi);
+  }
+  symSpray(y: number) {
+    const cx = ((SYM_X0 + SYM_X1 + 1) / 2) * TILE;
+    for (let i = 0; i < 14; i++) {
+      const d = this.add.rectangle(cx + (Math.random() - 0.5) * 130, y, 3, 3, 0xeef6f8).setDepth(99970);
+      this.tweens.add({ targets: d, y: y - 30 - Math.random() * 50, x: d.x + (Math.random() - 0.5) * 30, alpha: 0, duration: 700 + Math.random() * 500, onComplete: () => d.destroy() });
+    }
+  }
+  symDove(y: number) {
+    const b = this.add.sprite(SYM_X0 * TILE - 80, y - 6, "swallow", 0).setTint(0xffffff).setDepth(99975), sc = this;
+    let f = 0; const flap = this.time.addEvent({ delay: 90, loop: true, callback: () => { f ^= 1; if (b.active) b.setFrame(f); } });
+    this.tweens.add({ targets: b, x: (SYM_X1 + 1) * TILE + 120, duration: 1100, onComplete: () => { flap.remove(); b.destroy(); } });
+    this.time.delayedCall(700, () => { for (let i = 0; i < 4; i++) { const q = sc.add.rectangle(((SYM_X0 + SYM_X1 + 1) / 2) * TILE + i * 3, y - 4, 2, 2, 0xffffff).setDepth(99974); sc.tweens.add({ targets: q, y: y + 20, alpha: 0, duration: 900, onComplete: () => q.destroy() }); } });
+    if (Math.hypot(this.player.x - SYM_X0 * TILE, this.player.y - y) < 300) G.say("A dove darts through the narrows just as the rocks rush together, and comes out the far side with her tail feathers nipped off. Through, just.");
+  }
+  /** Through! As the Argonauts came through with Athena's hand on the stern: the rocks stand still for ever after, and the way to Colchis is open. */
+  symPassed() {
+    const S = (G.data.symplegades ??= {}); if (S.passed) return;
+    S.passed = G.dayNumber;
+    const sy = this.sym!, open = [sy.nWall + 6, sy.sWall - 6];
+    sy.phase = "open"; sy.nFace = open[0]; sy.sFace = open[1];
+    SOUND.sfx("kleos"); G.earn("Kleos", 5, "you came through the Clashing Rocks"); G.addFavor("Athena", 1); G.note("symplegades"); G.learnTo("symplegades", 3);
+    const col = namedIsles(G.data.seed).find((n) => n.name === "Colchis");
+    let where = "";
+    if (col) { (G.data.isleTold ??= {})[col.id] = { x: col.x0, y: col.y0, name: "Colchis" }; where = ` And far off, ${compassTo(G.data.wx, G.data.wy, col.x0, col.y0)}, ${farWords(Math.hypot(col.x0 - G.data.wx, col.y0 - G.data.wy))}, where the sea ends under the sunrise, there is a dark line of coast that was not there before: Colchis. (It is marked on your map.)`; }
+    this.time.delayedCall(400, () => G.say(`You come out the far side of the narrows, and behind you the rocks meet, and part, and then with a long groan like a living thing they stop, apart, and do not move again. It was fated, the old stories say: once a ship came through, the Clashing Rocks would stand still for ever. (Kleos +5; Athena +1)${where}`));
   }
   straitTick(dt: number) {
     const S = this.strait!, p = this.player;
@@ -12128,7 +12238,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { QUARRY, creatureBlow, wkNow: wk, FOE_ARMOR, directions, fromHere, makeErrand, tellIsles });
-  Object.assign(window, { __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { symplegadesKey, namedIsles, isleAt, __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -15514,6 +15624,7 @@ class WildScene extends PlayScene {
     if (this.hasSpring) ring(SPRING.x, SPRING.y, 4, (x, y, d) => { objs[y][x] = d <= 1.5 ? T.WATER : d > 3.2 && gen() < 0.5 ? T.FLOWERS : -1; if (d <= 3) ground[y][x] = T.MEADOW; });
     if (this.hasRevel) ring(REVEL.x, REVEL.y, 5, (x, y, d) => { objs[y][x] = d > 4.3 && gen() < 0.6 ? T.FLOWERS : -1; });
 
+    this.riverRocks = [];
     if (!this.isSea) this.carveRivers(objs, ground, wx, wy); // last, so nothing cuts the river (roads cross it at fords)
     // Where water meets land it is shallow: deep water only in the middle of things.
     const wet = (x: number, y: number) => x < 0 || y < 0 || x >= WW || y >= WH || objs[y][x] === T.WATER || objs[y][x] === T.SHALLOW || objs[y][x] === -2 || objs[y][x] === T.EDGE;
@@ -15574,6 +15685,7 @@ class WildScene extends PlayScene {
     this.crags = new Map(); this.dressCrags(); this.time.delayedCall(1, () => this.dressCrags()); // (again once the screen is built: huts, sites and lairs clear rocks without telling the crags)
     this.targets = [];
     this.water = []; for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) if (waterKind(objs[y][x])) this.water.push([x, y]);
+    for (const [x, y, f] of this.riverRocks) { const px2 = x * TILE + 8, py2 = y * TILE + 13; this.add.image(px2, py2, "riverrock", f).setOrigin(0.5, 1).setDepth(footDepth(py2)); this.solidAt(px2, py2 - 4, f >= 2 ? 11 : 7, 5); }
 
     this.physics.world.setBounds(0, 0, WW * TILE, WH * TILE);
     this.cameras.main.setBounds(0, 0, WW * TILE, WH * TILE);
@@ -15846,7 +15958,7 @@ class WildScene extends PlayScene {
   stampSea(objs: number[][], ground: number[][], gen: () => number) {
     const si = this.siteInfo, wx = G.data.wx, wy = G.data.wy, type = this.site?.isle, nm = this.site?.name;
     const land = si ? isleLand(si) : null, ox = si ? (wx - si.x0) * WW : 0, oy = si ? (wy - si.y0) * WH : 0;
-    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS, nekyia: T.ROCKY, erytheia: T.GRASS, thrinacia: T.MEADOW };
+    const G0: Record<string, number> = { nymph: T.MEADOW, sirens: T.GRASS, goats: T.FOREST, sacred: T.LIMESTONE, forge: T.REDROCK, reef: T.SAND, islet: T.GRASS, crete: T.GRASS, nekyia: T.ROCKY, erytheia: T.GRASS, thrinacia: T.MEADOW, hesperides: T.MEADOW, colchis: T.FOREST };
     const inner = (): number => {
       const k = gen();
       switch (type) {
@@ -15862,6 +15974,8 @@ class WildScene extends PlayScene {
         case "nekyia": return k < 0.05 ? T.STONE : k < 0.07 ? T.BOULDER : -1;
         case "erytheia": return k < 0.03 ? T.TREE : k < 0.06 ? T.BRUSH : k < 0.08 ? T.BOULDER : -1; // (open grazing, red rocks)
         case "thrinacia": return k < 0.03 ? T.OLIVE : k < 0.1 ? T.FLOWERS : k < 0.12 ? T.TREE : -1;
+        case "hesperides": return k < 0.22 ? T.FLOWERS : k < 0.25 ? T.CYPRESS : k < 0.27 ? T.OLIVE : -1; // a garden of flowers in the evening light
+        case "colchis": return k < 0.2 ? T.TREE : k < 0.24 ? T.HOLM : k < 0.28 ? T.BRUSH : k < 0.3 ? T.STONE : -1; // dark oak woods to the water
         case "crete": return k < 0.07 ? T.OLIVE : k < 0.13 ? T.TREE : k < 0.17 ? T.BRUSH : k < 0.21 ? T.STONE : k < 0.23 ? T.BOULDER : k < 0.27 ? T.FLOWERS : -1;
         default: return k < 0.06 ? T.STONE : -1;
       }
@@ -15872,7 +15986,7 @@ class WildScene extends PlayScene {
       else { ground[y][x] = T.SAND; objs[y][x] = !land && x > 2 && y > 2 && x < WW - 3 && y < WH - 3 && gen() < 0.0012 ? T.BOULDER : T.WATER; }
     }
     // (Dec 29, George) Scylla and Charybdis' strait: high rock along the north and the south, the channel between.
-    if (!si && this.key === straitKey()) for (let x = 0; x < WW; x++) {
+    if (!si && (this.key === straitKey() || this.key === symplegadesKey())) for (let x = 0; x < WW; x++) {
       const n = 5 + Math.round(Math.sin(x * 0.7) * 1 + Math.sin(x * 0.23) * 1), s = WH - 6 - Math.round(Math.sin(x * 0.5 + 1) * 1 + Math.sin(x * 0.31) * 1);
       for (let y = 0; y < WH; y++) {
         if (y <= n || y >= s) { ground[y][x] = T.ROCKY ?? T.SAND; objs[y][x] = y === n || y === s ? T.CLIFF ?? T.BOULDER : gen() < 0.18 ? T.BOULDER : gen() < 0.2 ? T.STONE : -1; if (x === 0 || x === WW - 1 || y === 0 || y === WH - 1) objs[y][x] = T.EDGE; }
@@ -16010,6 +16124,9 @@ class WildScene extends PlayScene {
     if (type === "sacred") spawnOn("bird", 3);
     if (type === "reef") spawnOn("crab", 2);
     if (type === "erytheia" || type === "thrinacia") this.setupCattleIsle(type, s, si, f, here, at, land);
+    // (Jan 1) The far lairs over the sea: the Hesperides' garden, and Ares' grove in Colchis.
+    if (type === "hesperides") { this.setupHesperides(f[0] - ox, f[1] - oy - 1); G.data.anchors.hesperides = this.key; }
+    if (type === "colchis") { this.setupFleece(f[0] - ox, f[1] - oy - 1); G.data.anchors.fleece = this.key; spawnOn("deer", 1); spawnOn("boar", 1); }
     this.sirenTrio = []; this.earsStopped = false; this.sirenSongT = 0;
     if (type === "sirens" && G.isDay && !s.cleared) { // Anthemoessa: three of them together, on the rocks by the heart of the isle, singing as one
       for (let i = 0; i < 3; i++) {
@@ -16066,6 +16183,8 @@ class WildScene extends PlayScene {
   /** Set Delphi and Knossos somewhere no one has been yet, once, the first time the wild is walked. */
   placeSanctuaries() {
     const a = G.data.anchors;
+    // (Jan 1) Ares' grove and the Hesperides' garden moved out onto their isles: a lair laid on land (or a sign of one) in an older world goes there.
+    for (const k of ["fleece", "hesperides"] as HintKind[]) { const n = farIsleOf(k); if (!n) continue; const key = `${n.x0},${n.y0}`; if (a[k] && a[k] !== key) a[k] = key; if (G.data.hints?.[k]) delete G.data.hints[k]; }
     if (a.delphi && a.knossos) return;
     const taken = new Set([a.spring, a.satyrs, a.cave, a.tirShrine, a.tirGrave, `${G.data.wx},${G.data.wy}`].filter(Boolean) as string[]);
     const n = DELPHI_SIZE, sq = (x0: number, y0: number) => { const o: [number, number][] = []; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) o.push([x, y]); return o; };
@@ -17030,6 +17149,8 @@ class WildScene extends PlayScene {
    * Rivers: from each side the river crosses, it winds to a meeting point in the middle; a river that crosses only
    * one side ends in a lake. Three tiles or wider it has a deep middle, and then (usually) a ford, all shallows.
    */
+  /** (Jan 1, George) Rocks standing in the river, the water white round them: tile x, y, and which picture. */
+  riverRocks: [number, number, number][] = [];
   carveRivers(objs: number[][], ground: number[][], wx: number, wy: number) {
     const ends: { sd: Side; at: number; w: number }[] = [];
     for (const sd of ["N", "S", "E", "W"] as Side[]) { const rv = sideRiver(wx, wy, sd); if (rv) ends.push({ sd, ...rv }); }
@@ -17083,6 +17204,13 @@ class WildScene extends PlayScene {
         if (xx > 0 && yy > 0 && xx < WW - 1 && yy < WH - 1 && Math.hypot(xx + 0.5 - fx, yy + 0.5 - fy) <= w * 0.8 && objs[yy][xx] === T.WATER) objs[yy][xx] = T.SHALLOW;
       this.rec.ford = [Math.floor(fx), Math.floor(fy)];
     } else this.rec.ford = null;
+    // (Jan 1, George) Here and there a rock stands up out of the river, the water breaking white round it.
+    if (g() < ((globalThis as { RIVER_ROCKS?: number }).RIVER_ROCKS ?? RIVER_ROCKS)) {
+      const wet = (x: number, y: number) => objs[y]?.[x] === T.WATER || objs[y]?.[x] === T.SHALLOW, n = 1 + Math.floor(g() * 4);
+      const cand: [number, number][] = [];
+      for (let y = 3; y < WH - 3; y++) for (let x = 3; x < WW - 3; x++) if (objs[y][x] === T.WATER && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => wet(x + dx, y + dy)).length >= 3 && !(this.rec.ford && Math.hypot(x - this.rec.ford[0], y - this.rec.ford[1]) < 4)) cand.push([x, y]);
+      for (let i = 0; i < n && cand.length; i++) { const [x, y] = cand.splice(Math.floor(g() * cand.length), 1)[0]; if (this.riverRocks.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) < 3)) continue; this.riverRocks.push([x, y, Math.floor(g() * 4)]); }
+    }
   }
 
   /** Lay out a landmark: clear its ground, then its own pattern of trees, stones, water or ruins. */
@@ -17257,6 +17385,7 @@ class WildScene extends PlayScene {
     this.lmInside = false; this.lmGuards = [];
     this.laykelp(); this.layReefs(); this.layWreck(); this.laySeals();
     if (this.isSea && this.key === straitKey()) this.setupStrait();
+    if (this.isSea && !this.siteInfo && this.key === symplegadesKey()) this.setupSym();
     // Now and then someone has left a boat where the shallows meet the shore.
     if (!this.rec.boatRolled) {
       this.rec.boatRolled = true;
@@ -21097,12 +21226,12 @@ class WildScene extends PlayScene {
   serpentSaid = -1e9;
 
   // Ares' grove: the Golden Fleece on an oak, and the serpent that never sleeps.
-  setupFleece() {
+  setupFleece(cx = 20, cy = 12) {
     const f = (G.data.fleece ??= { state: "hanging", drakon: "alive" });
-    this.clearArea(11, 6, 29, 20);
-    const ox = 20 * TILE + 8, oy = 12 * TILE + 14;
+    this.clearArea(cx - 9, cy - 6, cx + 9, cy + 8);
+    const ox = cx * TILE + 8, oy = cy * TILE + 14;
     this.add.image(ox, oy, "bigoak").setOrigin(0.5, 1).setDepth(standDepth(oy)); this.solidAt(ox, oy - 5, 12, 8);
-    for (const [x, y] of [[14, 9], [26, 9], [13, 16], [27, 16]]) { const px = x * TILE + 8, py = y * TILE + 14; this.add.image(px, py, "hintmisc", 6).setOrigin(0.5, 1).setDepth(footDepth(py)); } // offerings to Ares on the thorns
+    for (const [x, y] of [[cx - 6, cy - 3], [cx + 6, cy - 3], [cx - 7, cy + 4], [cx + 7, cy + 4]]) { const px = x * TILE + 8, py = y * TILE + 14; this.add.image(px, py, "hintmisc", 6).setOrigin(0.5, 1).setDepth(footDepth(py)); } // offerings to Ares on the thorns
     const fl = f.state === "hanging" ? this.add.image(ox + 12, oy - 30, "fleece").setDepth(standDepth(oy) + 1) : undefined;
     if (fl) this.tweens.add({ targets: fl, alpha: 0.8, yoyo: true, repeat: -1, duration: 1200 });
     const sc = this;
@@ -21126,26 +21255,27 @@ class WildScene extends PlayScene {
   }
 
   // The garden of the Hesperides at the world's edge: the tree of golden apples, Ladon round it, three sisters, and Atlas under the sky.
-  setupHesperides() {
+  setupHesperides(cx = 20, cy = 12) {
     const h = (G.data.hesperides ??= { ladon: "alive", atlas: "waiting", picked: 0, giftMonth: -1 });
-    this.clearArea(8, 5, 32, 24);
+    const dx = cx - 20, dy = cy - 12;
+    this.clearArea(8 + dx, 5 + dy, 32 + dx, 24 + dy);
     const gl = this.groundLayer!, gr = rng((screenSeed(G.data.wx, G.data.wy) ^ 0x4e5) >>> 0);
-    for (let i = 0; i < 26; i++) { const x = 10 + Math.floor(gr() * 21), y = 7 + Math.floor(gr() * 16); if (Math.abs(x - 20) + Math.abs(y - 13) > 4 && !this.objects.getTileAt(x, y)) this.objects.putTileAt(T.FLOWERS, x, y); }
+    for (let i = 0; i < 26; i++) { const x = 10 + dx + Math.floor(gr() * 21), y = 7 + dy + Math.floor(gr() * 16); if (Math.abs(x - cx) + Math.abs(y - cy - 1) > 4 && !this.objects.getTileAt(x, y)) this.objects.putTileAt(T.FLOWERS, x, y); }
     void gl;
-    const tx = 20 * TILE + 8, ty = 12 * TILE + 14;
+    const tx = cx * TILE + 8, ty = cy * TILE + 14;
     const treeKey = () => ["goldtree", "goldtree_1", "goldtree_2", "goldtree_3"][Math.max(0, Math.min(3, h.picked))];
     const tree = this.add.image(tx, ty, treeKey()).setOrigin(0.5, 1).setDepth(standDepth(ty)); this.solidAt(tx, ty - 5, 12, 8);
     this.hespTreeImg = tree;
     this.targets.push({ x: tx, y: ty + 2, get label() { return h.picked >= 3 && h.ladon === "slain" ? "" : "The golden apples"; }, act: () => this.hespTree() });
     // The three sisters, singing.
     const sisters: Phaser.GameObjects.Sprite[] = [];
-    if (h.ladon === "alive") for (const [x, y] of [[13, 17], [27, 17], [20, 21]]) {
+    if (h.ladon === "alive") for (const [x, y] of [[13 + dx, 17 + dy], [27 + dx, 17 + dy], [20 + dx, 21 + dy]]) {
       const sx = x * TILE + 8, sy = y * TILE + 14, img = this.add.sprite(sx, sy, "nymph_naiad", 0).setOrigin(0.5, 1).setDepth(footDepth(sy)).setTint(0xffd0a0); this.solidAt(sx, sy - 4, 10, 6); sisters.push(img);
       this.targets.push({ x: sx, y: sy - 6, label: "Speak with the Hesperides", act: () => this.talkHesperides() });
     }
     this.time.addEvent({ delay: 1400, loop: true, callback: () => { for (const s of sisters) if (s.active) s.setFrame(Math.random() < 0.3 ? 1 : 0); } });
     // Atlas, off at the garden's edge, bowed under the sky.
-    const ax = 30 * TILE + 8, ay = 9 * TILE + 14;
+    const ax = (30 + dx - (dx || dy ? 2 : 0)) * TILE + 8, ay = (9 + dy + (dx || dy ? 1 : 0)) * TILE + 14;
     this.add.image(ax, ay, "atlas").setOrigin(0.5, 1).setDepth(footDepth(ay)); this.solidAt(ax, ay - 4, 20, 8);
     this.targets.push({ x: ax, y: ay - 4, label: "Speak with Atlas", act: () => this.talkAtlas() });
     if (h.ladon === "alive") this.placeSerpent("ladon", tx, ty);

@@ -418,6 +418,8 @@ export interface SaveData {
   kept?: { where: string; at: string; beast: "goat" | "sheep"; young?: boolean; owner: string; day: number }[];
   /** The Golden Fleece in Ares' grove: still hanging, or yours; the sleepless serpent under it, alive or slain. */
   fleece?: { state: "hanging" | "taken"; drakon: "alive" | "slain"; met?: boolean };
+  /** (Jan 1) The Clashing Rocks: the day a ship first came through (they stand still ever after), and whether you have seen them. */
+  symplegades?: { passed?: number; seen?: boolean };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */
   godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;
@@ -462,7 +464,7 @@ export interface SaveData {
   ex?: import("./expertise").ExData;
   /** The ladder of great deeds the village asks (deeds.ts). */
   deeds?: import("./deeds").DeedData;
-  anchors: { /** (Dec 29) Scylla and Charybdis' strait */ strait?: string; delphi?: string; knossos?: string; knossos3?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; tirShrine?: string; tirGrave?: string };
+  anchors: { /** (Dec 29) Scylla and Charybdis' strait */ strait?: string; delphi?: string; knossos?: string; knossos3?: string; crete?: string; knossosAt?: string; spring?: string; satyrs?: string; cave?: string; cyclops?: string; pegasus?: string; deep?: string; bough?: string; hydra?: string; gorgon?: string; chiron?: string; sphinx?: string; graiai?: string; nemea?: string; stymphalos?: string; chimaera?: string; fleece?: string; hesperides?: string; /** (Jan 1) */ symplegades?: string; dodona?: string; olympia?: string; helikon?: string; tirShrine?: string; tirGrave?: string };
   caves: Record<string, { type: "common" | "sacred" | "chthonic"; boss: "alive" | "appeased" | "slain"; hoard: boolean; mined: Record<string, string[]>; small?: HollowRec; deep?: { out: [number, number] } }>;
   cave: { key: string; level: number }; // where you are underground
   /** Where you are inside a ruined tower (TowerScene), and what has been done in each tower: urns searched, traps sprung or spotted. */

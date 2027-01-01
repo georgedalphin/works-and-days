@@ -376,7 +376,7 @@ export function makeTextures(scene: Phaser.Scene) {
   makeGlowTexture(scene);
   makeAmbientTextures(scene);
   makeOmenTextures(scene);
-  makeTiresiasTextures(scene); makeAesopTextures(scene); makeSeaTextures(scene);
+  makeTiresiasTextures(scene); makeAesopTextures(scene); makeSeaTextures(scene); makeRockTextures(scene);
   makeFenceTextures(scene);
   makeHomeTextures(scene);
   makeFineTextures(scene);
@@ -3718,6 +3718,40 @@ export function makeTiresiasTextures(scene: Phaser.Scene) {
     }
   });
   sit.add(0, 0, 0, 0, 16, 16); sit.add(1, 0, 16, 0, 16, 16);
+}
+
+/**
+ * (Jan 1) The Clashing Rocks (one crag, used for both: the north one stands on its foot, the south one shows its crest),
+ * and rocks standing in rivers, with white water round their feet (two of each size).
+ */
+export function makeRockTextures(scene: Phaser.Scene) {
+  if (scene.textures.exists("sym_rock")) return;
+  let s = 0x5eed1;
+  const r = () => { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0; return (s >>> 8) / 16777216; };
+  canvasTex(scene, "sym_rock", 144, 256, (c) => {
+    const top: number[] = []; let h = 14;
+    for (let x = 0; x < 144; x += 4) { h = Math.max(2, Math.min(30, h + Math.round((r() - 0.5) * 12))); top.push(h); }
+    for (let x = 0; x < 144; x++) {
+      const t = top[Math.floor(x / 4)], edge = x < 6 || x > 137 ? 8 + Math.round(r() * 6) : 0;
+      px(c, x, t + edge, 1, 246 - t - edge, "#3c4656");
+      if (x % 4 === 0) px(c, x, t + edge, 4, 3, "#7a8698"); /* the crest, catching the light */
+    }
+    for (let i = 0; i < 70; i++) { const x = 6 + Math.floor(r() * 128), y = 30 + Math.floor(r() * 200), w = 4 + Math.floor(r() * 14), hh = 3 + Math.floor(r() * 10); px(c, x, y, w, hh, r() < 0.5 ? "#566274" : "#46505f"); px(c, x, y, w, 1, "#6a7688"); }
+    for (let i = 0; i < 24; i++) { const x = 8 + Math.floor(r() * 126), y = 30 + Math.floor(r() * 200); px(c, x, y, 1, 6 + Math.floor(r() * 18), "#252b36"); } /* cracks */
+    for (let x = 0; x < 144; x += 2) { const f = Math.round(r() * 3); px(c, x, 240 - f, 2, 6 + f, "#e8f0f4"); if (r() < 0.5) px(c, x, 236 - f, 2, 2, "#c8d8e0"); } /* the sea white at its foot */
+    px(c, 0, 250, 144, 6, "rgba(255,255,255,0.35)");
+  });
+  const rr = canvasTex(scene, "riverrock", 64, 14, (c) => {
+    for (let f = 0; f < 4; f++) {
+      const o = f * 16, big = f >= 2, w = big ? 12 : 8, hgt = big ? 9 : 6, x0 = o + (16 - w) / 2, y0 = 12 - hgt;
+      px(c, o + 1, 11, 14, 2, "#e8f2f4"); px(c, o + 3, 10, 10, 1, "#cfe2e8"); /* white water round the foot */
+      px(c, x0, y0 + 1, w, hgt - 1, "#6e6a62"); px(c, x0 + 1, y0, w - 2, 1, "#8e8a80");
+      px(c, x0 + 1, y0 + 1, w - 3, 2, "#9a958a"); px(c, x0 + w - 2, y0 + 2, 1, hgt - 3, "#4e4a44");
+      if (f % 2) { px(c, x0 + 2, y0 + 3, 2, 1, "#4f6a3a"); px(c, x0 + 3, y0 + 2, 1, 1, "#5f7a44"); } /* a little moss */
+      px(c, o + (f % 2 ? 2 : 12), 12, 2, 1, "#ffffff");
+    }
+  });
+  for (let f = 0; f < 4; f++) rr.add(f, 0, f * 16, 0, 16, 14);
 }
 
 /**
