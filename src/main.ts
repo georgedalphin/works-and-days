@@ -1571,6 +1571,16 @@ const HERO_TEACH_REL = 3, HERO_QUEST_REL = 2, HERO_COME_REL = 7, HERO_CONTEST = 
 interface HeroHere { def: HeroDef; rec: HeroRec; spr: Phaser.Physics.Arcade.Sprite; state: HeroDo; tx: number; ty: number; t: number; walkT: number; calm: Animal[]; facing: number; fire?: Phaser.GameObjects.Image; prey?: Animal; foe?: FigureFoe }
 type HeroFoe = FigureFoe & { heroId?: string; heroBlow?: number; heroMax?: number };
 const He = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** (Jan 1, George) Heroes stand a little taller than other people: two pixels in sixteen. So do you, once you have gained and used HERO_AMBROSIA Ambrosia. */
+const HERO_TALL = 18 / 16, HERO_AMBROSIA = 12;
+const heroSized = () => (G.data.ambUsed ?? 0) >= HERO_AMBROSIA;
+function ambrosiaUsed(n: number) {
+  const was = heroSized(); G.data.ambUsed = (G.data.ambUsed ?? 0) + n;
+  if (!was && heroSized()) {
+    for (const sc of (window as unknown as { game?: Phaser.Game }).game?.scene.getScenes(true) ?? []) { const p = (sc as unknown as { player?: Phaser.GameObjects.Sprite }).player; if (p?.active) p.setScale(1, HERO_TALL); }
+    G.say("The Ambrosia has done its work in you, a little at a time, and now it shows: you stand a finger's breadth taller than you did, and people look at you the way they look at heroes.");
+  }
+}
 /** Where the heroes are today (each takes a step a day on its own road). */
 function heroesNow() {
   const H = (G.data.heroes ??= {}), today = G.dayNumber, land = (x: number, y: number) => seaField(G.seaPlan, x, y) < -0.6 && !fortressAt(G.data.seed, x, y) && !uniqueAt(G.data.anchors, x, y) && !creteAt(G.data.anchors, x, y);
@@ -2162,6 +2172,7 @@ abstract class PlayScene extends Phaser.Scene {
     if (G.data.hermArrive) this.time.delayedCall(0, () => this.arriveAtHerm()); // (once the scene has laid out its herm)
     this.player = this.physics.add.sprite(x, y, "player", 0);
     this.player.setSize(8, 6).setOffset(4, 10).setDepth(10);
+    if (heroSized()) this.player.setScale(1, HERO_TALL); // (Jan 1) the stature of a hero, once the Ambrosia is in you
     this.ambience = undefined;
     this.seat = undefined; this.seatFree = undefined; this.pet = undefined; this.warned = new Set(); G.witnessed = () => this.witnessNear() || ((this.scene.key === "Farm" || this.scene.key === "House") && G.hasFine("PrizeTripod")); this.mates = []; this.matesDone = false; this.kin = []; this.kinDone = false; this.growAsked = false; this.bodies = []; this.kinFolk = []; this.curLair = undefined; this.escort = undefined; G.spill = (id, n, q) => this.leaveOnGround(id, n, q); // what the pack can't hold lands at your feet, here; // (scene instances are reused: the follower is made afresh in each)
     this.poseT = 0; this.poseKind = ""; this.walkT = 0; this.swungAt = performance.now(); this.trunks = undefined; this.trunkAt.clear(); this.rustleT = 0; this.thornSaid = false; this.treeSaid = false;
@@ -9820,8 +9831,9 @@ abstract class PlayScene extends Phaser.Scene {
   foeSoak(a: Animal, dmg: number): number {
     const hero = (a as HeroFoe).heroId;
     if (hero) { // (Jan 1) the heroes: Heracles' lion skin, Atalanta's speed; and no one kills a hero, they yield first
-      if (hero === "heracles") { dmg = Math.max(0.25, dmg * 0.3); if (G.data.divine.day.lionSaid !== G.dayNumber) { G.data.divine.day.lionSaid = G.dayNumber; G.say("Your blow lands on the lion's skin, and the skin turns it. Nothing cuts that hide: only the weight of a blow gets through."); } }
-      if (hero === "atalanta" && Math.random() < 0.45) { G.say(pick(["She isn't there.", "She slips it like water.", "Your blow finds only air: she's already behind you."])); return 0; }
+      const F = WANDERERS.find((q) => q.id === hero)?.fight;
+      if (F?.soak) { dmg = Math.max(0.25, dmg * F.soak); if (F.soakLine && G.data.divine.day[`soak:${hero}`] !== G.dayNumber) { G.data.divine.day[`soak:${hero}`] = G.dayNumber; G.say(F.soakLine); } }
+      if (F?.dodge && Math.random() < F.dodge) { G.say(pick(F.dodgeLines ?? ["Your blow misses."])); return 0; }
       if (a.hp - dmg * UNIT < 1) dmg = Math.max(0, (a.hp - 1) / UNIT);
       return dmg;
     }
@@ -12454,7 +12466,7 @@ function startLife(scene: Phaser.Scene, state: GameState) {
   MARKET_FAME.renowned = () => renownTier(G) >= 3;
   (window as unknown as { dressPlayer: typeof dressPlayer }).dressPlayer = dressPlayer;
   Object.assign(window, { QUARRY, creatureBlow, wkNow: wk, FOE_ARMOR, directions, fromHere, makeErrand, tellIsles });
-  Object.assign(window, { symplegadesKey, namedIsles, isleAt, seaField, heroesNow, heroNews, __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
+  Object.assign(window, { symplegadesKey, namedIsles, isleAt, seaField, heroesNow, heroNews, __amb: ambrosiaUsed, __wildWhere: (w: WildOne, day: number, h: number) => wildWhere(w, day, h, G.daylight, wildNeighbours), __skyAt: (hours: number, cloud: number, wind: number) => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud, seed: G.data.seed ?? 1, hours, wind }); }, __drawSky: () => { const u = (window as unknown as { game: Phaser.Game }).game.scene.getScene("UI"); drawNightSky(u, W, H, { month: G.data.month, day: G.data.day, moonDay: G.data.day, cloud: 0, seed: G.data.seed ?? 1, hours: 1 }); }, __storm: STORM, fishHere, straitKey, BLOCKING, DELPHI_LAYOUT: () => delphiLayout(sanctTiles()), KNOSSOS_LAYOUT: () => knossosLayout3(sanctTiles()), T_TILES: T, heirOf, inherit, SNEAK, kratosBlowT: kratosBlow, tellIsles, islesUntold, taleCheck, Animal, directions, brewOf, flirtChance, flirtOdds, searchCache, cacheKind, nearestCitadel, deedWhere, placeDir, talkHint, guestFare, hisCell, realm, FLIGHTS, _fp: flightPath, godLikeTalk, seedGodLikes, likesOf, LAIRS_EXPORT: LAIRS, BUSHES_EXPORT: BUSHES, landBlow, THREADKIT, kitFill, FINE, finePicks, STALLS, villageCallers, folkTexKey, eatHeld, recipeTalk, talkLearn, chatWarmth, giftCharm, charmBuy, charmSell, aiolosPace, stadionCost, kardiaCheck, PURSUIT, FORAGE, WONDERS, UIScene, RECIPES, ITEMS, labor, WEAR, LANDMARKS, PLACES, HUT_KINDS, SPECIES, MONSTERS, LORE, VILLAGERS, needsOf, techneCost, FAMILY, newBeast, TRADE: { offer, interest, BUYERS }, INGREDIENTS, HERBS, villageFests, DEEDS, deedCtx, fortressAt, CITADELS, ARTS, skyNow, eclipseToday, dateAhead, hamletAt, MYTH_LAIRS, lairDef, screenSeed, TIRESIAS }); // for the tests
   makePlayerTexture(scene, G.data.look, G.data.worn, crownColors(), G.data.dyed, G.stage.look); makeCrouchTexture(scene);
   SNEAK.on = false;
   scene.scene.start(G.data.scene);
@@ -21564,7 +21576,7 @@ class WildScene extends PlayScene {
       let x = 0, y = 0; for (let i = 0; i < 80; i++) { const tx = 6 + Math.floor(r() * (WW - 12)), ty = 6 + Math.floor(r() * (WH - 12)); if (this.free(tx * TILE + 8, ty * TILE + 8) && Math.hypot(tx * TILE - this.player.x, ty * TILE - this.player.y) > 120) { x = tx * TILE + 8; y = ty * TILE + 8; break; } }
       if (!x) continue;
       const key = folkTexKey(`hero_${def.id}`, def.look, def.extras as FigureExtras); if (!this.textures.exists(key)) makeFigureTexture(this, key, def.look, def.extras as FigureExtras);
-      const spr = this.physics.add.sprite(x, y, key, 0).setDepth(y); spr.setSize(10, 6).setOffset(3, 9).setImmovable(true); this.physics.add.collider(this.player, spr); this.physics.add.collider(spr, this.objects);
+      const spr = this.physics.add.sprite(x, y, key, 0).setDepth(y).setScale(1, HERO_TALL); spr.setSize(10, 6).setOffset(3, 9).setImmovable(true); this.physics.add.collider(this.player, spr); this.physics.add.collider(spr, this.objects);
       const H: HeroHere = { def, rec: h, spr, state: what, tx: x, ty: y, t: 2 + r() * 4, walkT: 0, calm: [], facing: 0 };
       if (what === "fire" || what === "music" || what === "fish") { H.fire = what === "fire" ? this.add.image(x + 16, y + 6, "pl_Campfire").setOrigin(0.5, 1).setDepth(y + 6) : undefined; }
       if (what === "hunt" && def.prey.length) { const kind = def.prey[Math.floor(r() * def.prey.length)]; const a = this.makeCreatureAt(kind, x + (r() < 0.5 ? -120 : 120), y + (r() - 0.5) * 80); if (a) { this.physics.add.collider(a.sprite, this.objects); H.prey = a; } }
@@ -21631,7 +21643,7 @@ class WildScene extends PlayScene {
       } });
       else opts.push({ label: `About what ${he} asked`, fn: () => again(`${D.quest.ask}\n\n(You have ${have} of ${D.quest.n}.)`) });
     }
-    if (h.contest !== today) opts.push({ label: D.contest === "wrestle" ? "Challenge him to a wrestling bout (Kratos)" : D.contest === "race" ? `Challenge her to a race${G.count("GoldenApple") ? " (with golden apples in your tunic)" : " (Aiolos)"}` : "Challenge him to a contest of song (Pneuma)", fn: () => this.heroContest(H) });
+    if (h.contest !== today) opts.push({ label: D.id === "atalanta" && G.count("GoldenApple") ? "Challenge her to a race (with golden apples in your tunic)" : D.contest.label, fn: () => this.heroContest(H) });
     const can = D.id === "atalanta" ? !!h.won : true;
     if (G.rel(id) >= HERO_COME_REL && !(G.data.friends ?? []).some((f) => f.id === id)) opts.push({ label: `Ask ${D.name} to travel with you`, fn: () => {
       if (!can) { again(D.cant); return; }
@@ -21640,7 +21652,7 @@ class WildScene extends PlayScene {
     } });
     else if (G.rel(id) >= HERO_QUEST_REL && !(G.data.friends ?? []).some((f) => f.id === id)) opts.push({ label: `(${His} liking for you is growing: ${relLabel(G.rel(id))})`, fn: () => again(`${D.cant}\n\n(Friendship ${HERO_COME_REL}${D.id === "atalanta" ? ", and beat her in a race" : ""}. Talk, bring gifts, help with ${poss(him)} errand.)`) });
     opts.push({ label: `Pick a fight with ${him}`, fn: () => u.choose(`Attack ${D.name}? ${D.fight.special} ${He(he)} will not forgive it easily.`, () => { u.closeTalk(); this.heroFight(H, false); }) });
-    const greet = first ? `${D.first}\n\n${D.id === "heracles" ? `"Hail, stranger! I'm Heracles. You'll have heard. Sit, sit, there's plenty."` : D.id === "atalanta" ? `She stops, all at once, the way a deer does. "You're not following me, are you? Good. I'm Atalanta."` : `The song ends, and the beasts blink as if waking. The singer smiles at you. "I'm Orpheus. Was it good? It's new."`}`
+    const greet = first ? `${D.first}\n\n${D.hello}`
       : G.rel(id) <= -3 ? `${D.name} looks at you coldly and says nothing.` : G.rel(id) >= 8 ? `${D.name} lights up to see you. "My friend! Here of all places."` : `"You again," says ${D.name}, not unkindly.`;
     u.showTalk(D.name, `${D.title} · ${relLabel(G.rel(id))}`, said ?? greet, opts);
   }
@@ -21649,38 +21661,36 @@ class WildScene extends PlayScene {
     const D = H.def, h = H.rec, u = ui(this), id = `hero:${D.id}`;
     h.contest = G.dayNumber; G.addFatigue(20);
     const say = (t: string) => u.showTalk(D.name, D.title, t, [{ label: "Back", fn: () => this.heroTalk(H) }]);
-    if (D.contest === "race" && G.count("GoldenApple") > 0) {
+    if (D.id === "atalanta" && G.count("GoldenApple") > 0) {
       G.removeItem("GoldenApple", 1); h.won = true; G.addRel(id, 4); G.earn("Kleos", 5, "you beat Atalanta in a race"); SOUND.sfx("kleos");
       say(`You race. She is ahead at once, running like the wind in barley, and you roll a golden apple across her path. She can't help it: she stoops for it, and you're past. She catches you in ten strides, and you roll the second, and the third, as Hippomenes did, and you cross the line a step ahead with Atalanta laughing behind you with her arms full of gold. "That's cheating," she says. "But it counts. I swore it would." (Kleos +5; +4. She will go with you now, if you ask.)`);
       return;
     }
-    const aret = D.contest === "wrestle" ? "Kratos" : D.contest === "race" ? "Aiolos" : "Pneuma", ex = D.contest === "wrestle" ? "fist" : D.contest === "race" ? "sprint" : "music";
-    const mine = d12() + (G.data.aretai[aret] ?? 3) + G.ex(ex), theirs = d12() + HERO_CONTEST;
-    G.practice(ex, 3);
-    if (mine > theirs) { h.won = true; G.addRel(id, 3); G.earn("Kleos", 8, `you beat ${D.name} at ${D.contest === "wrestle" ? "wrestling" : D.contest === "race" ? "running" : "singing"}`); SOUND.sfx("kleos"); say(`Somehow, against everything, you win. ${D.name} stares at you, and then laughs till the tears come. "Nobody has done that. Nobody!" (${aret} ${mine} against ${theirs}. Kleos +8; +3)`); return; }
-    if (D.contest === "wrestle") { G.heal(-2); say(`You close with him, and it's like wrestling an oak tree that wants to be somewhere else. He lifts you off the ground, turns you over, and sets you down in the dust as gently as a sack of eggs. "Good!" he says. "You didn't give up. Again tomorrow?" (Kratos ${mine} against ${theirs}. Vitality −2)`); }
-    else if (D.contest === "race") say(`She lets you get a good start, then goes past you as if you were a post in the road, and is sitting on a rock at the finish eating an apple when you get there. "Not bad," she says. "For a farmer." (Aiolos ${mine} against ${theirs}. Golden apples, though: she can't resist those, they say.)`);
-    else { G.addRel(id, 1); say(`You sing, your best, and he listens with his head on one side, and then he takes the lyre and sings the same song back to you, and it's a different song: the one you meant. You both know who won. He clasps your hand. "Thank you. I'd never heard that one." (Pneuma ${mine} against ${theirs}. +1)`); }
+    const C = D.contest, mine = d12() + (G.data.aretai[C.aret] ?? 3) + G.ex(C.ex), theirs = d12() + HERO_CONTEST;
+    G.practice(C.ex, 3);
+    if (mine > theirs) { h.won = true; G.addRel(id, 3); G.earn("Kleos", 8, `you beat ${D.name} at ${C.word}`); SOUND.sfx("kleos"); say(`${C.win} (${C.aret} ${mine} against ${theirs}. Kleos +8; +3)`); return; }
+    G.addRel(id, 1); say(`${C.lose} (${C.aret} ${mine} against ${theirs}. +1: they like a trier)`);
   }
   /** Fight a hero: they are very hard to beat, and never die of it: beaten, they yield. Orpheus won't fight at all. */
   heroFight(H: HeroHere, theyStart: boolean) {
     const D = H.def, id = `hero:${D.id}`;
     if (!theyStart) G.addRel(id, -4);
     H.rec.angry = G.dayNumber;
-    if (D.id === "orpheus") { this.frozenT = 6; G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 1); SOUND.godSign("Apollo"); G.say("You go at him, and he simply begins to sing, and your arm comes down by itself, and you sit down in the grass, and listen, and weep, and when you come to yourself the sun has moved and he is gone down the road. He did not even stop playing. (An hour gone; Orpheus thinks less of you)"); this.time.delayedCall(800, () => { H.spr.setVisible(false); (H.spr.body as Phaser.Physics.Arcade.Body).enable = false; }); return; }
+    if (D.fight.noFight) { this.frozenT = 6; G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 1); SOUND.godSign("Apollo"); G.say(`${D.fight.noFight} (An hour gone; ${D.name} thinks less of you)`); this.time.delayedCall(800, () => { H.spr.setVisible(false); (H.spr.body as Phaser.Physics.Arcade.Body).enable = false; }); return; }
     const s = H.spr, key = s.texture.key;
     const a = new FigureFoe(this, "brigand", s.x, s.y, new Phaser.Geom.Rectangle(s.x - 90, s.y - 60, 180, 120), (px, py) => this.free(px, py));
-    a.sprite.setTexture(key, 0).setFlipX(false); a.folk = { id, name: D.name, age: "adult", female: D.female, look: D.look, extras: D.extras as FigureExtras } as Folk; a.decide = () => {}; a.armor = 0;
+    a.sprite.setTexture(key, 0).setFlipX(false).setScale(1, HERO_TALL); a.folk = { id, name: D.name, age: "adult", female: D.female, look: D.look, extras: D.extras as FigureExtras } as Folk; a.decide = () => {}; a.armor = 0;
     (a as HeroFoe).heroId = D.id; (a as HeroFoe).heroBlow = D.fight.blow; a.hp = QUARRY.brigand.hp * D.fight.hp; (a as HeroFoe).heroMax = a.hp;
     this.physics.add.collider(a.sprite, this.objects); this.collideTrunks(a.sprite);
     this.animals.push(a); a.appeased = false; a.angry = 999; a.faceTo(this.player.x, this.player.y); a.charge(90);
     s.setVisible(false); (s.body as Phaser.Physics.Arcade.Body).enable = false; H.foe = a;
-    if (!theyStart) G.say(D.id === "heracles" ? "Heracles' eyebrows go up. Then he grins, and sets his club down, and comes for you with his bare hands. \"All right, then!\"" : "Atalanta is out of reach before your blow lands, and an arrow is on her string. \"Fool,\" she says.");
+    if (!theyStart) G.say(D.fight.start);
   }
   heroFoeTick(H: HeroHere) {
     const a = H.foe!, D = H.def, hf = a as HeroFoe;
     if (!a.sprite.active) return;
     if (a.state !== "charge" && a.state !== "recoil" && a.state !== "dead" && Math.random() < 0.05) a.charge(90);
+    if (D.fight.rage) hf.heroBlow = Math.round(D.fight.blow * (1 + (1 - a.hp / (hf.heroMax ?? a.hp)) * 1.2)); /* (Hippolyta: Ares' war-belt) */
     if (a.hp <= (hf.heroMax ?? 1) * HERO_YIELD) this.heroYield(H);
     if (G.data.vitality <= 0) { H.rec.lostTo = G.dayNumber; }
   }
@@ -21692,7 +21702,7 @@ class WildScene extends PlayScene {
     H.spr.setPosition(x, y).setVisible(true); (H.spr.body as Phaser.Physics.Arcade.Body).enable = true; H.state = "wander"; H.tx = x; H.ty = y;
     G.addRel(id, 5); if (first) { G.earn("Kleos", 10, `you beat ${D.name} in a fight`); G.moved(1, `${D.name} yielding to you`, true); }
     SOUND.sfx("kleos");
-    G.say(D.id === "heracles" ? `Heracles goes down on one knee, and puts up a hand. "Enough! Enough." He is laughing, with blood in his beard. "By my father, nobody's done that since Antaeus. What are you?" He hauls himself up and offers you his hand.${first ? " (Kleos +10. The story will go everywhere.)" : ""}` : `Atalanta lowers her bow, breathing hard, and laughs despite herself. "All right. All right! You're better than I thought." ${first ? "(Kleos +10)" : ""}`);
+    G.say(`${D.fight.yields}${first ? " (Kleos +10. The story will go everywhere.)" : ""}`);
   }
   /** On arrival: if this screen is one of the far lairs, lay it out and set its dweller there. */
   setupMyth(plain: boolean) {
@@ -31393,7 +31403,7 @@ class UIScene extends Phaser.Scene {
     if (G.data.currencies.Ambrosia >= THAUM_COST) for (const a of ARETAI_ORDER) if (!held.has(elementOf(a)) && THAUMATA.some((t) => t.arete === a && !x.known.includes(t.id)))
       opts.push({ label: `Seek another gift: the ${a} table (${THAUM_COST} Ambrosia)`, fn: () => {
         const pool = THAUMATA.filter((t) => t.arete === a && !x.known.includes(t.id)), t = pool[Math.floor(Math.random() * pool.length)];
-        G.data.currencies.Ambrosia -= THAUM_COST; x.known.push(t.id); this.openThaum(`The Ambrosia burns sweet, and something in you wakes: ${t.name}. ${t.does} (−${THAUM_COST} Ambrosia)`);
+        G.data.currencies.Ambrosia -= THAUM_COST; ambrosiaUsed(THAUM_COST); x.known.push(t.id); this.openThaum(`The Ambrosia burns sweet, and something in you wakes: ${t.name}. ${t.does} (−${THAUM_COST} Ambrosia)`);
       } });
     opts.push({ label: "Not now", fn: () => this.closeTalk() });
     this.showTalk("Your Thaumatai", "the gifts of a heroic soul · each call: +1 Hubris, then it rests two dawns or dusks", `${said ? `${said}\n\n` : ""}${lines.join("\n\n")}${held.size < 4 ? `\n\n(Another gift costs ${THAUM_COST} Ambrosia, at most one for each Element: you have ${[...held].join(", ")}.)` : ""}`, opts);
@@ -31430,7 +31440,7 @@ class UIScene extends Phaser.Scene {
       const cost = 2 * (lv + 1), ok = !full && G.data.currencies.Ambrosia >= cost;
       const t = this.add.text(cx + 370, y + 1, full ? (cap ? "at its limit" : `needs ${e.arete} 2`) : `+1: ${cost} Ambrosia`, { ...font, fontSize: "11px", color: ok ? "#f2e6c9" : "#6d675b" }).setOrigin(1, 0);
       if (ok) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
-        G.data.currencies.Ambrosia -= cost; x.lv[e.id] = lv + 1; x.pts[e.id] = 0;
+        G.data.currencies.Ambrosia -= cost; ambrosiaUsed(cost); x.lv[e.id] = lv + 1; x.pts[e.id] = 0;
         G.say(`Your ${e.name} rises to ${lv + 1}. (−${cost} Ambrosia)`); this.buildSkills();
       });
       root.add(t);
@@ -31556,7 +31566,7 @@ class UIScene extends Phaser.Scene {
         const ok = G.data.currencies.Ambrosia >= cost && v < 12;
         const t = this.add.text(ax + 548, y + 1, v >= 12 ? "at its peak" : `+1: ${cost} Ambrosia`, { ...font, fontSize: "11px", color: ok ? "#f2e6c9" : "#6d675b" }).setOrigin(1, 0);
         if (ok) t.setInteractive({ useHandCursor: true }).on("pointerover", () => t.setColor("#f2c14e")).on("pointerout", () => t.setColor("#f2e6c9")).on("pointerdown", () => {
-          G.data.currencies.Ambrosia -= cost; G.data.aretai[ar] = v + 1;
+          G.data.currencies.Ambrosia -= cost; ambrosiaUsed(cost); G.data.aretai[ar] = v + 1;
           G.essenceMax = essencePools(G.data.aretai);
           G.say(`Your ${ar} rises to ${v + 1}, and your ${grp.el} Essence deepens to ${pool + 1}.`);
           this.buildSelf();
@@ -31721,7 +31731,7 @@ class UIScene extends Phaser.Scene {
   }
 
   performRitual(art: Art, use: Set<string>) {
-    for (const [k, v] of Object.entries(art.cost)) G.data.currencies[k as keyof typeof G.data.currencies] += k === "Hubris" ? (v ?? 0) : -(v ?? 0);
+    for (const [k, v] of Object.entries(art.cost)) { G.data.currencies[k as keyof typeof G.data.currencies] += k === "Hubris" ? (v ?? 0) : -(v ?? 0); if (k === "Ambrosia") ambrosiaUsed(v ?? 0); }
     if (art.cost.Hubris) G.say(`+${art.cost.Hubris} Hubris: ${art.name} is no small thing to ask.`);
     const heart = this.ritualHeart; if (heart) G.data.currencies.Pathos -= 1;
     const stone = this.ritualStone && UIScene.near(this.ritualStone) > 0 ? this.ritualStone : null;
