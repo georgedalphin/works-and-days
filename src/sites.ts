@@ -8,10 +8,11 @@
  * then on.
  */
 import { rng } from "./state";
+import { HOLY_KINDS, HOLY_SIZE, HOLY, type HolyKind } from "./holy";
 
 export const SW = 40, SH = 30; // a screen, in tiles
 
-export type SiteKind = "fortress" | "isle" | "delphi" | "knossos";
+export type SiteKind = "fortress" | "isle" | "delphi" | "knossos" | HolyKind;
 /** What holds a citadel now: a living city under its king, brigands, a beast, or the restless dead. */
 export type Fate = "thriving" | "brigands" | "beast" | "haunted";
 export type IsleType = "nymph" | "sirens" | "goats" | "sacred" | "forge" | "reef" | "islet" | "crete" | "nekyia" | "erytheia" | "thrinacia" | "hesperides" | "colchis";
@@ -510,13 +511,19 @@ export function partOf(si: { x0: number; y0: number; w: number; h: number }, wx:
  * Delphi and Knossos are each one place in the world, set (once, when the world is first walked) somewhere no one
  * has yet been: Delphi at least ten screens out, Knossos at least sixteen. Each is two screens by two.
  */
-export type UniqueKind = "delphi" | "knossos";
+export type UniqueKind = "delphi" | "knossos" | HolyKind;
 export function uniqueAt(anchors: Record<string, string | undefined>, wx: number, wy: number): SiteInfo | null {
   for (const k of ["delphi", "knossos"] as UniqueKind[]) {
     const a = anchors[k]; if (!a) continue;
     const [x0, y0] = a.split(",").map(Number);
     const n = k === "delphi" ? DELPHI_SIZE : KNOSSOS_SIZE;
     if (wx >= x0 && wy >= y0 && wx < x0 + n && wy < y0 + n) return { id: k === "delphi" ? "Delphi" : "Knossos", kind: k, x0, y0, w: n, h: n, seed: (x0 * 7919 + y0 * 104729) >>> 0 };
+  }
+  // (Jan 1) Dodona, Olympia, Mount Helikon: two by two.
+  for (const k of HOLY_KINDS) {
+    const a = anchors[k]; if (!a) continue;
+    const [x0, y0] = a.split(",").map(Number), n = HOLY_SIZE;
+    if (wx >= x0 && wy >= y0 && wx < x0 + n && wy < y0 + n) return { id: HOLY[k].name, kind: k, x0, y0, w: n, h: n, seed: (x0 * 7919 + y0 * 104729) >>> 0 };
   }
   return null;
 }

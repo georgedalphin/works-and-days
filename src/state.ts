@@ -420,6 +420,8 @@ export interface SaveData {
   fleece?: { state: "hanging" | "taken"; drakon: "alive" | "slain"; met?: boolean };
   /** (Jan 1) The Clashing Rocks: the day a ship first came through (they stand still ever after), and whether you have seen them. */
   symplegades?: { passed?: number; seen?: boolean };
+  /** (Jan 1) The Muses of Helikon: the day they last heard you sing, or sang to you, and whether they gave you the laurel staff. */
+  muses?: { sung?: number; told?: number; staff?: boolean; met?: boolean };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */
   godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;

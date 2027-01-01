@@ -103,6 +103,57 @@ export const FOLK_TALK: Record<string, FolkTalk> = {
     asks: [["Ask what's below", "He looks at the other guard. \"The king's business.\" And then, quieter: \"You hear it at night. Bellowing. Like a bull, but not a bull.\""], ["Ask about his shield", "\"Oxhide over wicker, from neck to ankle. You can stand behind it and nothing gets through. Not arrows, not spears, not horns.\""]] },
   knguard2: { name: "Meriones", role: "a guard at the Labyrinth's mouth", hello: "\"Keep back,\" he says. \"This is the one place on Crete I'll ask you to keep away from.\"",
     asks: [["Ask about the tribute", "\"Every nine years seven youths and seven girls from Athens. They go in that gate with torches, and we close it behind them. Athens killed the king's son Androgeos, and this is the price. I don't like it. It isn't mine to like.\""], ["Ask about Minos", "\"A great king. Fair. Hard. He doesn't forget. Nobody's ever been forgiven by Minos that I know of.\""]] },
+  // ---------------------------------------------------------------- (Jan 1) Dodona
+  ddpeleia1: { name: "Timarete", role: "eldest of the Doves, the old women who hear the oak", hello: "She sits against the oak's roots with her eyes half shut, listening. \"Hush. He's talking. Not to you. Not yet.\"",
+    asks: [["Ask why they're called the Doves", "\"Two black doves flew from Egyptian Thebes, long ago. One flew to Libya, to Ammon. One came here, and sat in this oak, and spoke with a woman's voice, and said there must be an oracle of Zeus here. So there is. We are her daughters, in a way.\""],
+      ["Ask how the oak speaks", "\"In the leaves, mostly. In the doves, when they coo or fly up. In the bronze, when it rings true or false. In the spring. You have to listen with more than your ears. It took me forty years.\""]] },
+  ddpeleia2: { name: "Promeneia", role: "one of the Doves", hello: "She is sorting folded strips of lead into baskets. \"Questions, questions. Everyone wants to know the same six things.\"",
+    asks: [["Ask what people ask", "\"Whether to marry. Whether the child is his. Whether to go to sea. Who stole the sheep. Which god to pray to, to make the rain come. Whether it would be better to buy the field or the house. Mostly the sheep.\""],
+      ["Ask if she reads the lead", "\"Of course not. The god reads it. We only hear what he says about it.\" She sniffs. \"Besides, most of them can't spell.\""]] },
+  ddpeleia3: { name: "Nikandre", role: "the youngest of the Doves, grey already", hello: "\"Come in through the gap in the wall, not over it,\" she says. \"The bronze doesn't like to be stepped over.\"",
+    asks: [["Ask about Dione", "\"She is Zeus' wife here, not Hera. Dione, the mother of Aphrodite. Don't say so at Argos.\""],
+      ["Ask about the ring of bronze", "\"Cauldrons on tripods, all round, so close they touch. Strike one and it rings into the next and the next. The pilgrims give them, a tripod each, when the god has answered well. We have more than we know what to do with.\""]] },
+  ddsellos1: { name: "Skiron", role: "one of the Selloi, Zeus' men, who sleep on the ground and never wash their feet", hello: "He is lying on a fleece on the bare earth, looking up at the oak. He does not get up. \"We sleep on the ground,\" he says, \"so the god can find us. Sit, if you like. Not on a stool.\"",
+    asks: [["Ask about their feet", "\"Homer sings that we never wash our feet. It's true. How else would the earth know us?\" He wiggles his toes at you. They are very black."],
+      ["Ask about the spring", "\"Cold as snow. Dip a burning torch in it, it goes out. Dip a dead one, it lights. Don't believe me. Try it.\""]] },
+  ddsellos2: { name: "Hellos", role: "the oldest of the Selloi", hello: "An old man sitting in his hut's doorway, whittling an oak twig into nothing. \"Acorns,\" he says. \"Before Demeter gave men grain, we ate acorns here. Still do, in a bad year. Good acorns.\"",
+    asks: [["Ask how old the oak is", "\"Older than Zeus being king. When Kronos ruled it was a sapling, and the doves came to it when it was already old. It will be here when we are all gone, and when the god has stopped talking, too.\""],
+      ["Ask about the wind", "\"When the wind comes down off Tomaros the bronze boy's whip rings the basin all night, and the cauldrons answer it. You get used to it. Then it stops, and you can't sleep for the quiet.\""]] },
+  ddpilgrim1: { name: "Agasikles", role: "a man from Korkyra, come to ask the god", hello: "He is sitting on his pack under an oak, counting out his lead strips. \"Three questions. I could only afford three. Which do I ask first?\"",
+    asks: [["Ask what he'll ask", "\"Whether my brother has been cheating me on the ships. Whether I should forgive him if he has. And whether it will rain on my olives.\" He frowns at the strips. \"In that order.\""],
+      ["Ask about the bronze boy", "\"We gave that, we Korkyraians: the boy with the whip. The knucklebones on the chains strike the basin when the wind blows. It means the god never stops listening. Also it means nobody here ever sleeps.\""]] },
+  ddpilgrim2: { name: "Xenodike", role: "a woman from Ambrakia", hello: "\"I walked nine days,\" she says, and shows you her feet. \"The Selloi laughed at them. Theirs are worse.\"",
+    asks: [["Ask what she's come for", "\"To ask which of the gods I've offended, that my children keep dying. The old women said the oak would know.\" She looks away. \"It knew.\""],
+      ["Ask about the road", "\"Wolves in the passes. And a village where they put a curse on anyone who won't buy their cheese. I bought the cheese.\""]] },
+  ddpriest: { name: "Thrasyllos", role: "priest at Zeus' altar", hello: "He is scraping the ash off the altar into a basket. \"Zeus of the Springs,\" he says. \"Zeus Naios, here. He lives in the water as well as the oak.\"",
+    asks: [["Ask about the altar", "\"Bulls, when we get them. Oxen from the plain. The people of Epirus are rich in cattle, and the god likes them fat. The bones and fat go up, the meat comes down to us. That is fair.\""],
+      ["Ask about Deukalion", "\"When the flood came, Deukalion built a chest, and when the waters went down he came here first, they say, and the oak told him what to do: throw his mother's bones behind him. He thought, and understood, and threw stones: the bones of Earth. They rose up men.\""]] },
+  // ---------------------------------------------------------------- (Jan 1) Olympia
+  oltrainer: { name: "Ikkos", role: "a trainer of runners", hello: "An old man with a switch, watching two young men stretch by the sill. \"Legs,\" he says, looking at yours. \"Hm. We'll see.\"",
+    asks: [["Ask about the race", "\"One length of the track: a stadion. From the stone to the stone. Heracles marked it out, and paced it himself: six hundred of his feet. It's the oldest race there is. Come, race them, if you think you can.\""],
+      ["Ask how to win", "\"Start fast, die slowly. And don't look round. The ones who look round are the ones who lose.\""]] },
+  olpriest1: { name: "Iamos", role: "priest of Zeus, of the Iamidai, who read the fire", hello: "He is watching the smoke go up from the ash altar with great attention. \"It goes straight. Good.\"",
+    asks: [["Ask about the altar of ash", "\"Every sacrifice since Heracles, its ash wetted with water from the Alpheios and plastered on. No other water will do. It grows a little every year. One day it will be as high as the hill.\""],
+      ["Ask about his family", "\"My ancestor was Apollo's son by a nymph, left in the violets as a baby and fed on honey by two snakes. His father gave him the gift of reading fire, and we have had it since. I can see your future in that smoke.\" He looks. \"Ah. Well.\""]] },
+  olpriest2: { name: "Basilas", role: "one of the Kings, the priests of Kronos", hello: "A priest in black, at the foot of Pelops' mound. \"Pelops is the first here,\" he says. \"Before Zeus, even, the heroes drink before the gods.\"",
+    asks: [["Ask about Pelops", "\"His father Tantalos served him to the gods in a stew, to test them. Only Demeter ate, a shoulder; she was grieving and didn't notice. They put him back together with a shoulder of ivory. He came here, and won the king's daughter, and the land is named for him.\""],
+      ["Ask about the Kings", "\"We sacrifice to Kronos on his hill at the spring equinox. He was king here first. It is only polite.\""]] },
+  olpriestess: { name: "Physkoa", role: "priestess of Hera, of the Sixteen Women", hello: "She is carrying a folded cloth the color of saffron. \"For the goddess,\" she says. \"We weave her a new robe every four years. Sixteen of us, from sixteen towns.\"",
+    asks: [["Ask about Hera's temple", "\"The oldest house of any god in this country. It was wood once, all of it; now the columns are being changed for stone one at a time, as the wood rots. One of them is still oak. Can you find it?\""],
+      ["Ask about the girls' race", "\"At Hera's festival the maidens race too, with their hair down and one shoulder bare, a little shorter than the men's course. Hippodameia began it, to thank Hera for her marriage. The winners get an olive crown and a share of the cow.\""]] },
+  // ---------------------------------------------------------------- (Jan 1) Helikon and Askra
+  hkaskra1: { name: "Dios", role: "a farmer of Askra, old and sour", hello: "He is sitting on a stone by the well, glaring at the mountain. \"Bad in winter,\" he says. \"Hard in summer. Good never.\"",
+    asks: [["Ask about Askra", "\"My father came here from Kyme, over the sea, because he was poor. He traded by ship and didn't make a living, so he came here to farm, and didn't make a living. Now I don't make a living here too.\""],
+      ["Ask about his sons", "\"One works. The other one went to law with him over the land, and bribed the judges, and spent it all in the agora, and now comes round asking for more.\" He spits. \"Brothers.\""]] },
+  hkaskra2: { name: "Melanippe", role: "a woman of Askra", hello: "She is drawing water. \"You've come to see the Muses,\" she says, not asking. \"They all do. Up the path. Mind the goats.\"",
+    asks: [["Ask about the Muses", "\"They dance up on the top, round the altar. You can hear them, some mornings, when the wind is right. A shepherd from here went up after a lost kid once and came down a singer, and he never did a day's honest work again.\""],
+      ["Ask about the springs", "\"Hippocrene on the top. Aganippe in the valley. Drink from either and you'll be making up songs about your goats all afternoon. And don't look in the pool by Thespiai. You know why.\""]] },
+  hkaskra3: { name: "Lykon", role: "a ploughman", hello: "He is leaning on his plough, resting the ox. \"Stony,\" he says of the field. \"Everything here is stony. Even the people.\"",
+    asks: [["Ask about ploughing", "\"When you hear the crane calling from the clouds, it's time. Plough naked, sow naked, reap naked, if you want to get it all done in time. Don't look at me like that. It's good advice.\""],
+      ["Ask about the weather", "\"In the month Lenaion the north wind comes down off Thrace and flays the ox and goes straight through a goat. Not a sheep, the wool's too thick. Through an old man, though, and bends him like a wheel.\""]] },
+  hkshepherd: { name: "Damon", role: "a shepherd on the mountain", hello: "He is sitting on a rock above his sheep, a laurel staff across his knees. \"Don't go up at night,\" he says. \"You'll see them, and then you'll never be right.\"",
+    asks: [["Ask about the staff", "\"Cut it myself. It's not the one they give. They gave one to a man from Askra, once, who kept sheep here like me, and breathed a voice into him. I'm still waiting.\""],
+      ["Ask about Narcissus", "\"A boy from Thespiai, too beautiful for anyone. A girl who could only say back the last thing said to her loved him, Echo, and he wouldn't have her, and she faded to a voice. Then he saw himself in that pool. Don't look too long.\""]] },
 };
 
 export interface DecoLore { label: string; texts: string[] }
@@ -177,6 +228,32 @@ export const DECO_LORE: Record<string, DecoLore> = {
   kn_stall: { label: "Look at the stall", texts: ["A market stall under an awning of striped cloth: saffron in little cloth bags, figs, honey in jars, and painted cups thin as an eggshell."] },
   kn_hill: { label: "Look at the hill", texts: ["A low hill east of the palace, honeycombed with something below: the guards won't say what. The grass on it never grows quite right."] },
   kn_throne: { label: "Look at the throne", texts: ["A high-backed throne of stone, its back shaped like a wave, or a mountain. Minos sits here to judge. Benches run round the walls for his counsellors, and griffins watch from either side."] },
+  // ---------------------------------------------------------------- (Jan 1) Dodona, Olympia, Helikon
+  dd_cauldron: { label: "Look at the cauldron", texts: [
+    "A bronze cauldron on its tripod, touching its neighbors on either side. A name is scratched on one leg: a man of Thesprotia, who asked the god whether to buy a field, and was told yes.",
+    "An old cauldron, green with age, one handle mended with a rivet. Its rim touches the next cauldron's rim, so that the ringing of one goes on into the other, all round the oak.",
+    "A bright new tripod, given this spring. A folded strip of lead is tucked under its foot, a question someone never asked.",
+  ] },
+  dd_whip: { label: "Look at the bronze boy", texts: [
+    "A bronze boy on a column, the gift of the Korkyraians, holding a whip whose three chains end in knucklebones. When the wind blows, they strike the bronze basin below him, and it rings, and the cauldrons answer. \"The Korkyraian whip,\" the pilgrims say, of anyone who never stops talking.",
+  ] },
+  dd_sleeper: { label: "Look at the sleeping man", texts: [
+    "One of the Selloi, asleep on a fleece on the bare ground, his feet black and bare. They sleep on the earth so the god can send them dreams through it.",
+    "A man of the Selloi, lying on his back with his eyes open, listening to the oak. He lifts one hand to you without moving anything else.",
+  ] },
+  dd_lead: { label: "Look at the strips of lead", texts: [
+    "A heap of thin lead strips, each folded, each scratched with a question: \"Shall I marry?\" \"Is the child mine?\" \"Who stole my blankets and my pillows?\" \"Shall I do better by sailing, or farming?\"",
+  ] },
+  dd_hut: { label: "Look at the hut", texts: [
+    "A low wattle hut with a steep thatch, one of the Selloi's. No bed inside, only fleeces on the earth floor.",
+  ] },
+  ol_post: { label: "Look at the post", texts: [
+    "A stone post at the end of the track, worn smooth at hand height by runners slapping it as they finish.",
+    "The turning post. In the long race, they say, the runners go round it and back; today they race one length only, from the stone sill to the stone sill.",
+  ] },
+  hk_altar: { label: "Look at the Muses' altar", texts: [
+    "A little altar of white stone with a garland round it, honey cakes and violets on top. The Muses dance round it on soft feet, the shepherds say, at dawn, and their singing can be heard in Askra when the wind is from the mountain.",
+  ] },
 };
 
 /** Which of a kind's tellings belongs to the one standing at p. */

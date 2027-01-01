@@ -417,6 +417,15 @@ export class SoundScape {
    * (Dec 31, George) A god's quiet sign: three soft notes, a little phrase of each god's own, under everything (no words
    * with it). Played when a rare creature of a god who favors you comes near and their luck rides with you a while.
    */
+  /** (Jan 1) Dodona's bronze: strike one cauldron and it rings into the next, and the next, all the way round the ring. */
+  bronzeRing(n = 16) {
+    if (!this.ctx || this.ctx.state !== "running" || !this.fx) return;
+    const t0 = this.ctx.currentTime + 0.03;
+    for (let i = 0; i < n; i++) {
+      const t = t0 + i * 0.21, f = [880, 988, 830, 932][i % 4] * (1 - i * 0.004), v = 0.06 * Math.pow(0.9, i);
+      this.chirp(t, f, f * 0.996, 2.2, v, "sine"); this.chirp(t, f * 2.76, f * 2.74, 0.9, v * 0.35, "sine"); // (a bell's partials)
+    }
+  }
   godSign(god: string) {
     if (!this.ctx || this.ctx.state !== "running" || !this.fx) return;
     const M: Record<string, number[]> = {

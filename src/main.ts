@@ -40,6 +40,8 @@ import { MOROS_DREAMS, SIGNS as SIGN_TABLE } from "./omens";
 import { LANDMARKS, seasonKey, type LandmarkDef, type Build } from "./landmarks";
 import { DIVINE, ALL_GODS, tierOf, TIER_WORDS, wrathChance, powerRecharge, jealousOf, rivalsOf, RIVAL_AT, RIVAL_MULT, passiveNow } from "./divine";
 import { TIRESIAS, TIR_CALLS, TIR_WEATHER, TIR_STORIES } from "./tiresias";
+import { HOLY, HOLY_KINDS, HOLY_SIZE, HOLY_FAR, HOLY_PARTS, dodonaLayout, olympiaLayout, helikonLayout, type HolyKind, type HolyTiles } from "./holy";
+import { makeHolyTextures } from "./holyArt";
 import { AESOP_AFTER, AESOP_TORTOISE, AESOP_TORTOISE2, AESOP_CALLS, AESOP_SAYS, FABLES } from "./aesop";
 import { DEEDS, TIER_NAME, newDeeds, deedBase, deedCtx, deedWhere, deedKey, nearestCitadel } from "./deeds";
 import { EX, EXPERTISES, craftEx, studyEx, TRAIN_EX, exNeed } from "./expertise";
@@ -403,7 +405,8 @@ function spaced(x0: number, y0: number, w: number, h: number, self: string): boo
   if (self !== "delphi") at(A.delphi, DELPHI_SIZE, DELPHI_SIZE);
   if (self !== "crete") { at(A.crete, 6, 3); if (!A.crete && A.knossos) at(A.knossos, KNOSSOS_SIZE, KNOSSOS_SIZE); }
   for (const k of HINT_KINDS) if (k !== self) at(A[k], 1, 1);
-  for (const st of Object.values(G.data.sites)) if (st.kind === "fortress" || st.kind === "delphi" || st.kind === "knossos") rects.push(st);
+  for (const k of HOLY_KINDS) if (k !== self) at(A[k], HOLY_SIZE, HOLY_SIZE);
+  for (const st of Object.values(G.data.sites)) if (st.kind === "fortress" || st.kind === "delphi" || st.kind === "knossos" || isHoly(st.kind)) rects.push(st);
   if (rects.some((r) => rectGap(me, r) < SPECIAL_GAP)) return false;
   for (let y = y0 - SPECIAL_GAP + 1; y < y0 + h + SPECIAL_GAP - 1; y++) for (let x = x0 - SPECIAL_GAP + 1; x < x0 + w + SPECIAL_GAP - 1; x++) if (fortressAt(G.data.seed, x, y)) return false;
   for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) if (hamletAt(G.data.seed, x, y)) return false; // (nor on or beside a village)
@@ -508,9 +511,10 @@ function tellIsles(fx: number, fy: number, n: number, far = false, from?: From):
  */
 function taleCheck(mem: boolean) {
   const D = G.taleRarity, rn = G.data.renown ?? 0, fame = rn >= 80 ? 3 : rn >= 30 ? 2 : rn >= 10 ? 1 : 0;
-  const sure = th("rhetoric") || mem, need = sure ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory") + fame - D, roll = d12();
+  const staff = G.count("MusesStaff") > 0 ? 2 : 0; /* (Jan 1) the Muses' laurel staff */
+  const sure = th("rhetoric") || mem, need = sure ? 12 : (G.data.aretai.Logos ?? 3) + 4 - wk() + G.ex("oratory") + fame + staff - D, roll = d12();
   const ok = roll <= need, scorn = !ok && D >= 2 && (roll > need + 2 || (globalThis as { SCORN_SURE?: boolean }).SCORN_SURE === true);
-  const odds = `Logos d12 ${roll}, ${need >= 1 ? `needed 1–${Math.min(12, need)}` : "no chance of being believed"}${!sure && D ? `; hard to believe −${D}` : ""}${!sure && fame ? `; your name +${fame}` : ""}`;
+  const odds = `Logos d12 ${roll}, ${need >= 1 ? `needed 1–${Math.min(12, need)}` : "no chance of being believed"}${!sure && D ? `; hard to believe −${D}` : ""}${!sure && fame ? `; your name +${fame}` : ""}${!sure && staff ? `; the Muses' staff +${staff}` : ""}`;
   return { ok, scorn, odds, D, need, roll };
 }
 /** They turn on the story: half the tale's worth in Kleos lost (at least 1, never below none), and the tale is spent. */
@@ -1543,6 +1547,23 @@ function symplegadesKey(): string | null {
 const RIVER_ROCKS = 0.5;
 const SYM_X0 = 17, SYM_X1 = 25, SYM_OPEN: [number, number] = [4.5, 7.5], SYM_CLOSE = 0.8, SYM_SHUT = 0.7, SYM_PART = 2.2;
 let currentTold = false;
+/** (Jan 1) Dodona: a strip of lead for your question, if you have none. Olympia: the two young men's pace down the track (px/s). Helikon: how fond the Muses must be to give you the staff. */
+/** (Jan 1) The first sight of each. */
+const HOLY_FIRST: Record<HolyKind, string> = {
+  dodona: "Wet oak country under a mountain with snow on its top: Tomaros. In a clearing a low wall runs round the greatest oak you have ever seen, and inside the wall a ring of bronze cauldrons on tripods stands round the oak, so close they touch. White doves go in and out of the branches. Somewhere a bronze is ringing, and ringing, and does not stop. This is Dodona, where Zeus speaks in the leaves.",
+  olympia: "A wide green valley where two rivers meet, and a grove of plane trees and wild olives between them, under a pine-dark hill. Smoke goes up from a grey mound in the middle of the grove, the altar of Zeus, built of nothing but the ash of sacrifices; beside it stands an old temple of wood and red tile. Somewhere young men are shouting, and there is the thud of running feet. This is Olympia.",
+  helikon: "A long mountain of pale stone and dark pine, its top in cloud, the valleys under it full of laurel and the sound of water. Springs come out of the rock everywhere you look. Far below, at its foot, a handful of houses huddle round a well: Askra. This is Helikon, the mountain of the Muses.",
+};
+const DODONA_FEE = 3, OL_RUNNER = [94, 86], MUSE_STAFF_REL = 4; /* (runners: a sprinter of Aiolos 3 tops out near 90 px/s, of Aiolos 6 near 130) */
+/** What the Muses sing of the gods, asked. */
+const MUSE_SONGS = [
+  "They sing, all nine together: \"First of all came Chaos, the Gap. And after it broad-breasted Earth, the seat of all things that are, and misty Tartarus in the depths of her, and Eros, fairest of the gods, who loosens the limbs and masters the mind.\"",
+  "They sing of Ouranos, the Sky, who lay on the Earth every night and would not let his children out of her; and of Kronos, the youngest, who took the sickle of grey iron his mother made, and waited in ambush, and cut his father from her. And where the drops of blood fell, the Furies grew, and the Giants; and where the rest fell into the sea, a white foam spread, and from it Aphrodite stepped out onto Cyprus.",
+  "They sing of Kronos, who swallowed each of his children as they were born, because he had been told one of them would overthrow him. And of Rhea, who wrapped a stone in swaddling clothes and gave it to him instead of the last, Zeus; and the stone sits at Delphi now, where anyone can see it.",
+  "They sing of the war of the Titans, ten years long, on Othrys and on Olympus; and of the Hundred-Handed Ones, whom Zeus let up out of the earth, who threw three hundred stones at once, and buried the Titans under them, and chained them in Tartarus, as far under the earth as the sky is over it: a bronze anvil would fall nine days and nights to reach it.",
+  "They sing of Prometheus, who hid fire in a fennel stalk and gave it to men; and of the woman Zeus made to pay for it, whom every god gave a gift, and who lifted the lid of a jar and let out all the troubles that wander among men. Only Hope stayed in, under the lip.",
+  "They sing of Typhon, the last child of Earth, a hundred snakes' heads on his shoulders and fire in his eyes, who made a noise like a bull, and like a lion, and like puppies, and hissed so the mountains rang; and of Zeus, who burned every head of him with lightning and threw him down into Tartarus, where the wild winds still come from him.",
+];
 /** Perses' Vitality on the road home. */
 const PERSES_VIT = 12;
 const isBoat = (id: string) => id === "Boat" || id === "SailBoat";
@@ -1628,6 +1649,15 @@ const SING = { on: false, mode: 0, wheel: 0, wheelAt: 0, turnAt: 0, buf: [] as {
 /** What you are making music with: the instrument in your hand, or your voice. */
 /** A melody's name in a sentence: "the Paean", "the nightingale's song", "Tiresias' bird-call". */
 /** (Dec 29) The tiles a great sanctuary's layout is drawn in (sites.ts knows them only by these names). */
+/** (Jan 1) Dodona, Olympia or Mount Helikon. */
+const isHoly = (k: string | undefined): k is HolyKind => !!k && (HOLY_KINDS as string[]).includes(k);
+function holyTiles(): HolyTiles { return { ...sanctTiles(), GRASS: T.GRASS, GRASS2: T.GRASS2, MEADOW: T.MEADOW, HOLM: T.HOLM, ROCKY: T.ROCKY }; }
+/** What the journal says of each, once found. */
+const HOLY_STATE: Record<HolyKind, (p: SiteRec) => string> = {
+  dodona: (p) => `Zeus' oracle in the oak${p.marks?.asked ? "; you have asked the oak" : ""}`,
+  olympia: (p) => `Zeus' grove, with Hera's temple and the footrace${p.marks?.won ? "; you have won the race there" : ""}`,
+  helikon: (p) => `the Muses' mountain, with Askra at its foot${G.data.muses?.staff ? "; the Muses gave you a laurel staff" : ""}`,
+};
 function sanctTiles() {
   return { WALL: T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
     TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF,
@@ -11704,7 +11734,7 @@ abstract class PlayScene extends Phaser.Scene {
 // ------------------------------------------------------------------ boot and title
 class BootScene extends Phaser.Scene {
   constructor() { super("Boot"); }
-  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); makeDelphiTextures(this); makeKnossosTextures(this); this.scene.start("Title"); }
+  create() { makeTextures(this); makeUnderTextures(this); makeIsleGoddessTextures(this); makeLionGateTexture(this); makeDelphiTextures(this); makeKnossosTextures(this); makeHolyTextures(this); this.scene.start("Title"); }
 }
 
 /** Lines of Hesiod for the title screen (Works and Days, tr. H. G. Evelyn-White, 1914). */
@@ -15866,7 +15896,10 @@ class WildScene extends PlayScene {
     for (let y = si.y0; y < si.y0 + si.h; y++) for (let x = si.x0; x < si.x0 + si.w; x++) if (G.data.screens[`${x},${y}`]) return null;
     const used = new Set(Object.values(G.data.sites).map((s) => s.name));
     let rec: SiteRec;
-    if (si.kind === "delphi" || si.kind === "knossos") {
+    if (isHoly(si.kind)) {
+      const h = HOLY[si.kind];
+      rec = { kind: si.kind, name: h.name, god: h.god, line: h.line, x0: si.x0, y0: si.y0, w: si.w, h: si.h, seed: si.seed, found: G.dayNumber, terrain: h.terrain, looted: [], marks: {} };
+    } else if (si.kind === "delphi" || si.kind === "knossos") {
       const d = si.kind === "delphi";
       rec = { kind: si.kind, name: d ? "Delphi" : "Knossos", god: d ? "Apollo" : "Poseidon",
         line: d ? "Delphi, the navel of the world, where Apollo killed the serpent Python and his priestess speaks his oracles." : "Knossos, Minos' palace, where Daedalus built the Labyrinth to hold the bull-headed son of the queen.",
@@ -16033,7 +16066,7 @@ class WildScene extends PlayScene {
     const at = ([x, y]: [number, number]): [number, number] => [(x - ox) * TILE + 8, (y - oy) * TILE + 8];
     const prop = (key: string, p: [number, number], solid = true, dy = 6) => { const [x, y] = at(p); const img = this.add.image(x, y + dy, key).setOrigin(0.5, 1).setDepth(footDepth(y + dy)); if (solid) this.solidAt(x, y + dy - 4, Math.min(img.width - 4, 30), 8); return img; };
     s.looted ??= []; s.marks ??= {};
-    if (s.kind === "delphi" || s.kind === "knossos") {
+    if (s.kind === "delphi" || s.kind === "knossos" || isHoly(s.kind)) {
       this.setupSanctuary();
       // Pilgrims come and go on the Sacred Way.
       if (s.kind === "delphi" && G.isDay && !this.ways.length && Math.random() < 0.5) { const want = pick(["pilgrim", "pilgrims", "procession"]), d = this.wayDefs.find((w) => w.id === want)!; if (this.spawnWay(d, false)) this.time.delayedCall(1500, () => G.say("Pilgrims are on the Sacred Way, come to ask the god.")); }
@@ -16183,6 +16216,7 @@ class WildScene extends PlayScene {
   /** Set Delphi and Knossos somewhere no one has been yet, once, the first time the wild is walked. */
   placeSanctuaries() {
     const a = G.data.anchors;
+    this.placeHoly();
     // (Jan 1) Ares' grove and the Hesperides' garden moved out onto their isles: a lair laid on land (or a sign of one) in an older world goes there.
     for (const k of ["fleece", "hesperides"] as HintKind[]) { const n = farIsleOf(k); if (!n) continue; const key = `${n.x0},${n.y0}`; if (a[k] && a[k] !== key) a[k] = key; if (G.data.hints?.[k]) delete G.data.hints[k]; }
     if (a.delphi && a.knossos) return;
@@ -16224,11 +16258,31 @@ class WildScene extends PlayScene {
       }
     }
   }
+  /**
+   * (Jan 1, George) Dodona, Olympia and Mount Helikon, each once in the world, two screens by two, set somewhere no one
+   * has walked yet: inland, clear of rivers, citadels, villages and the other great places.
+   */
+  placeHoly() {
+    const a = G.data.anchors, n = HOLY_SIZE;
+    const taken = new Set([a.spring, a.satyrs, a.cave, a.tirShrine, a.tirGrave, `${G.data.wx},${G.data.wy}`].filter(Boolean) as string[]);
+    for (const k of HOLY_KINDS) {
+      if (a[k]) continue;
+      const [lo, hi, salt] = HOLY_FAR[k];
+      const ok = (x0: number, y0: number) => {
+        if (x0 <= 0 && x0 + n - 1 >= 0) return false; // (clear of the village road's column)
+        for (let y = y0 - 1; y <= y0 + n; y++) for (let x = x0 - 1; x <= x0 + n; x++) { const key = `${x},${y}`; if (G.data.screens[key] || taken.has(key) || fortressAt(G.data.seed, x, y) || uniqueAt(a, x, y) || (x === 0 && (y === 0 || y === 1))) return false; }
+        for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) if (seaField(G.seaPlan, x, y) > -1.5 || onCrete(G.seaPlan, x, y) || G.data.rivers?.[`${x},${y}`]) return false;
+        if (Math.min(Math.max(Math.abs(x0), Math.abs(y0)), Math.max(Math.abs(x0 + n - 1), Math.abs(y0 + n - 1))) < lo) return false;
+        return spaced(x0, y0, n, n, k);
+      };
+      a[k] = pickUniqueSpot(G.data.seed, salt, lo, hi + 4, ok) ?? undefined;
+    }
+  }
   stampSanctuary(objs: number[][], ground: number[][]) {
     const s = this.site!, si = this.siteInfo!, wx = G.data.wx, wy = G.data.wy;
     const tiles = { WALL: s.kind === "knossos" ? T.WALL : T.CYCLO, FLAGS: T.FLAGS, COLUMN: T.COLUMN, STONE: T.STONE, BOULDER: T.BOULDER, BRUSH: T.BRUSH, TREE: T.TREE, OLIVE: T.OLIVE, WATER: T.WATER, PATH: T.PATH, DIRT: T.DIRT, LIMESTONE: T.LIMESTONE, FLOWERS: T.FLOWERS,
       TERRACE: T.CYCLO, CYPRESS: T.CYPRESS, CLIFF: T.CLIFF, SHALLOW: T.SHALLOW, PLANE: T.PLANE, PINE: T.PINE, PLANK: T.PLANK, DRYGRASS: T.DRYGRASS, BONES: T.BONES, THORN: T.THORN, HWALL: T.HWALL, HDOOR: T.HDOOR, ROOF: T.ROOF, TUFT: T.TUFT, PEBBLES: T.PEBBLES, BLOOMS: T.BLOOMS };
-    const L = s.kind === "delphi" ? delphiLayout(tiles) : knossosLayout3(sanctTiles());
+    const L = s.kind === "delphi" ? delphiLayout(tiles) : s.kind === "dodona" ? dodonaLayout({ ...holyTiles(), WALL: T.CYCLO }) : s.kind === "olympia" ? olympiaLayout(holyTiles()) : s.kind === "helikon" ? helikonLayout(holyTiles()) : knossosLayout3(sanctTiles());
     this.sanct = L;
     const ox = (wx - si.x0) * WW, oy = (wy - si.y0) * WH, within = this.siteSides(wx, wy);
     for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
@@ -16277,6 +16331,7 @@ class WildScene extends PlayScene {
     };
     const pure = () => s.marks!.pure === G.dayNumber;
     s.marks ??= {}; s.looted ??= [];
+    if (isHoly(s.kind)) { this.sanctDeco(L, here, at); this.holySetup(s.kind, L, here, at); return; }
     if (s.kind === "delphi") {
       // (Dec 29) The pictures and the people of this screen of Delphi, then what you can do here.
       const templeDepth = this.sanctDeco(L, here, at); void templeDepth;
@@ -16463,7 +16518,7 @@ class WildScene extends PlayScene {
   }
   sanctDeco(L: UniqueLayout, here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number]): number {
     let templeDepth = 0; this.sanctPics = [];
-    const place = this.site?.kind === "knossos" ? "Knossos" : "Delphi", sc = this;
+    const place = this.site?.kind === "knossos" ? "Knossos" : this.site?.kind === "delphi" ? "Delphi" : this.site?.name ?? "", sc = this;
     for (const d of L.deco ?? []) {
       if (!here(d.p)) continue;
       const [x, y] = at(d.p), bx = x + (d.dx ?? 0), by = y + (d.dy ?? 0);
@@ -16494,6 +16549,233 @@ class WildScene extends PlayScene {
       if (F) { const b = fig.getBounds(); this.targets.push({ x, y: y + 10, label: `Talk to ${F.name}`, area: [b.x, b.y, b.width, b.height + 6], act: () => sc.sanctFolkTalk(f.id, F, place) }); }
     }
     return templeDepth;
+  }
+  // ---------------------------------------------------------------- (Jan 1) Dodona, Olympia, Mount Helikon
+  /** What you can do at each, on this screen of it. */
+  holySetup(kind: HolyKind, L: UniqueLayout, here: (p: [number, number]) => boolean, at: (p: [number, number]) => [number, number]) {
+    const s = this.site!, sc = this, u = ui(this), M = s.marks!;
+    const T2 = (p: [number, number] | undefined, label: string | (() => string), act: () => void, dy = 0, pics: string[] = []) => {
+      if (!p || !here(p)) return; const [x, y] = at(p);
+      this.targets.push({ x, y: y + dy, get label() { return typeof label === "function" ? label() : label; }, act, area: pics.length ? this.picArea(pics, x, y + dy) : undefined });
+    };
+    if (kind === "dodona") {
+      T2(L.at.ask, () => (M.askedMonth === this.monthKey() ? "The oak" : "Ask the oak a question"), () => sc.dodonaOracle(), 0, ["dd_oak"]);
+      T2(L.at.cauldron, "Strike a cauldron", () => sc.dodonaBronze(), 0);
+      T2(L.at.spring, "Dip a torch in the spring", () => sc.dodonaSpring(), 4, ["dd_spring"]);
+      T2(L.at.altar, "Make an offering at Zeus' altar", () => u.priestTalk("Zeus", "", "Zeus' altar at Dodona", true, 8), 6, ["dd_altar"]);
+      if (L.at.altar && here(L.at.altar)) { const [x, y] = at(L.at.altar); this.delphiSmoke(x - 8, y - 4, y + 300, 600); }
+      if (L.at.oak && here(L.at.oak)) this.dodonaDoves(at(L.at.oak));
+    } else if (kind === "olympia") {
+      T2(L.at.start, () => (M.raceDay === G.dayNumber ? "The start of the stadium" : "Race the young men along the stadium"), () => sc.olympiaRace(L, at), 0);
+      T2(L.at.pelops, "Pour an offering for Pelops", () => sc.olympiaPelops(), 0, ["ol_pelopion"]);
+      T2(L.at.olive, "The wild olive", () => sc.olympiaOlive(), 0, ["ol_olive"]);
+      T2(L.at.ashaltar, "Make an offering at Zeus' altar of ash", () => u.priestTalk("Zeus", "", "Zeus' altar of ash at Olympia", true, 10), 6, ["ol_ashaltar"]);
+      T2(L.at.heraion, "Make an offering at Hera's temple", () => u.priestTalk("Hera", "", "Hera's temple at Olympia", true, 8), 8, ["ol_heraion"]);
+      T2(L.at.kronos, "Kronos' altar", () => u.showTalk("Kronos' altar", "Olympia · the Hill of Kronos", "An old rough altar on the top of the hill, black with old fires. Before Zeus, they say, Kronos was king here, and the men of the golden age raised him a temple on this hill. At the spring equinox the priests they call the Kings still climb up and sacrifice to him, to the father who ate his children. From up here you can see the whole grove, the rivers meeting, and the track.", []), 6, ["dd_altar"]);
+      if (L.at.ashaltar && here(L.at.ashaltar)) { const [x, y] = at(L.at.ashaltar); this.delphiSmoke(x - 8, y - 38, y + 300, 380); }
+      if (L.at.start && here(L.at.start)) this.olympiaRunners(at(L.at.start));
+    } else {
+      T2(L.at.hippocrene, "Drink from the Hippocrene", () => sc.helikonDrink("hippocrene"), 4, ["hk_spring"]);
+      T2(L.at.aganippe, "Drink from the Aganippe", () => sc.helikonDrink("aganippe"), 4, ["hk_aganippe"]);
+      T2(L.at.pool, "Look into the pool", () => sc.narcissusPool(), 4, ["hk_pool"]);
+      T2(L.at.well, "Askra's well", () => u.showTalk("Askra's well", "Mount Helikon · Askra", "A stone well-head worn smooth by ropes. A man of Askra once said of his village that it was bad in winter, hard in summer, and good never, and the women at the well still say it, laughing, as if it were a thing to be proud of. The water is sweet, at least. You drink.", []), 0);
+      if (L.at.dance && here(L.at.dance)) this.museDance(at(L.at.dance));
+    }
+  }
+  monthKey() { return `${G.data.year}-${G.data.month}`; }
+  /** The doves of Dodona, wheeling round the oak and settling in it. */
+  dodonaDoves([ox, oy]: [number, number]) {
+    const birds = Array.from({ length: 5 }, (_, i) => ({ s: this.add.sprite(ox, oy, "dd_dove", 0).setDepth(99978), t: i * 1.3, rx: 60 + i * 9, ry: 24 + i * 3, v: 0.5 + i * 0.08, cy: oy - 70 - i * 4 }));
+    let k = 0;
+    this.time.addEvent({ delay: 60, loop: true, callback: () => { k++; for (const b of birds) { if (!b.s.active) continue; b.t += b.v * 0.06; b.s.setPosition(Math.round(ox + Math.cos(b.t) * b.rx), Math.round(b.cy + Math.sin(b.t) * b.ry)).setFlipX(Math.sin(b.t) < 0).setFrame(Math.floor(k / 3) % 2); } } });
+  }
+  /**
+   * Zeus' oracle at Dodona: scratch your question on a strip of lead (or buy one), and the old women who are called
+   * the Doves listen to the leaves, the doves and the bronze, and tell you what the god said. Once a month.
+   */
+  dodonaOracle() {
+    const s = this.site!, M = s.marks!, u = ui(this), sub = "Dodona · the Doves, who hear the oak";
+    if (M.askedMonth === this.monthKey()) { u.showTalk("The sacred oak", sub, "The oak moves in the wind over you, and the doves murmur in it. It has answered you this month. The old women will not ask it for you again until the moon is new.", []); return; }
+    const lead = G.count("Lead") > 0, fee = DODONA_FEE;
+    const ask = (which: "where" | "gods" | "whether") => {
+      if (lead) G.removeItem("Lead", 1); else { if (G.data.silver < fee) { u.showTalk("The Doves", sub, `"A strip of lead to scratch your question on," the eldest says, "or ${money(fee)} and we will give you one."`, []); return; } G.data.silver -= fee; }
+      M.askedMonth = this.monthKey(); M.asked = G.dayNumber; G.practice("divination", 2); SOUND.sfx("omen"); SOUND.bronzeRing(6);
+      const clear = d12() <= (G.data.aretai.Ourania ?? 3) + 3 + G.ex("divination") - wk();
+      let ans = "";
+      if (which === "where") {
+        const k = nextUntold();
+        const holy = HOLY_KINDS.find((h) => G.data.anchors[h] && !G.data.sites[HOLY[h].name]);
+        const here = fromHere("this oak");
+        if (k) { const w = foretellLair(k, here); ans = w ? (clear ? `"${LAIR_NAME[k][0].toUpperCase() + LAIR_NAME[k].slice(1)}," she says. "${w[0].toUpperCase() + w.slice(1)}." (It is marked on your map.)` : `"Something is waiting for you," she says slowly, "${w.split(",")[0]}. More the god would not say." (It is marked on your map.)`) : ""; }
+        if (!ans && holy) { const [x, y] = G.data.anchors[holy]!.split(",").map(Number), w = directions(x, y, here); ans = `"${HOLY[holy].name}," she says. "${w[0].toUpperCase() + w.slice(1)}."`; }
+        if (!ans) ans = `"There is nothing left hidden from you that the god will show," she says. "Look nearer home."`;
+      } else if (which === "gods") {
+        const log = (G.data.divine.slights ?? []).filter((q) => G.dayNumber - q.day < 90);
+        const low = Object.entries(G.data.favor).sort((a, b) => a[1] - b[1])[0];
+        if (log.length && clear) ans = `"${log[0].god} remembers," she says. "${log[0].why[0].toUpperCase() + log[0].why.slice(1)}. Go to ${poss(log[0].god)} shrine with a gift, and say you are sorry."`;
+        else if (low && low[1] < 0) ans = clear ? `"${low[0]} is turned from you," she says. "Bring ${low[0]} gifts, and keep ${poss(low[0])} festival, and it will pass."` : `"One of the Twelve is turned from you," she says. "The god would not say which. You know your own wrongs."`;
+        else ans = `"No god holds anything against you that the oak can hear," she says. "Live so, and it will stay so."`;
+      } else {
+        const yes = Math.random() < 0.6;
+        ans = clear ? `"${yes ? "Yes" : "No"}," she says, and that is all: ${yes ? "the doves sat still, and the leaves were quiet, and the bronze rang clear." : "a dove flew up, and the bronze rang false."}` : `"The god says: it is better to do it, and it is better not to." She shrugs. "That is what the oak said. I am only telling you."`;
+      }
+      u.showTalk("The Doves", sub, `You scratch your question on ${lead ? "your strip of lead" : "a strip of lead the women sell you"}, and fold it, and the eldest takes it into the ring of bronze. She sits down under the oak with her back to the trunk and shuts her eyes. The wind goes through the leaves, and the doves murmur, and somewhere round the ring a cauldron rings, and rings into the next.\n\n${ans}\n\n(Ourania d12: ${clear ? "a clear answer" : "a dark one"}.)`, []);
+    };
+    u.showTalk("The Doves", sub, `Three old women sit about the oak's roots inside the ring of bronze, as if they had grown there with it. "You've come to ask the god," says the eldest. "Write it on lead, and we will listen for you. ${lead ? "You have lead." : `We sell strips, ${money(fee)} each.`} What do you want to know?"`, [
+      { label: "Where lies something I haven't found?", fn: () => ask("where") },
+      { label: "Is one of the gods angry with me?", fn: () => ask("gods") },
+      { label: "Should I do what I have in mind?", fn: () => ask("whether") },
+    ]);
+  }
+  /** Strike one cauldron, and the whole ring rings, each into the next, for as long as a man can hold his breath. */
+  dodonaBronze() {
+    const M = this.site!.marks!; SOUND.bronzeRing(16); this.gesture("act");
+    const first = M.bronze !== G.dayNumber; M.bronze = G.dayNumber;
+    G.say(`You strike the nearest cauldron with your knuckles. It rings, and its ringing sets the next one ringing, and the next, all the way round the oak, and back to the first, on and on, long after the stroke. "The bronze of Dodona," an old woman says. "Some men talk like that. One word, and all day the noise of it."${first ? "" : ""}`);
+    if (first && !M.bronzeMoved) { M.bronzeMoved = 1; G.moved(0.5, "the bronze of Dodona ringing all round the oak"); }
+  }
+  /** The wondrous spring: a lit torch goes out in it, and a dead torch held to it kindles. */
+  dodonaSpring() {
+    const L = G.data.light;
+    if (heldLight() === "Torch") { L.on = false; G.data.torchLit = lightBurning(); G.say("You dip your burning torch into the spring, and it goes out with a hiss, as any torch would. Then, still dripping, it catches again at the water's edge, and burns. No: you were wrong. It is out. The old men say the spring is cold as snow, and puts out whatever burns, and lights whatever is dead. You look at the torch in your hand, black and wet, and feel foolish for hoping."); return; }
+    if (G.count("Torch") > 0) {
+      L.on = true; L.which = "Torch"; if (L.torch <= 0) L.torch = 120; G.data.torchLit = lightBurning(); SOUND.sfx("sign");
+      G.say("You hold your dead torch down to the water, feeling a fool. The moment it touches the spring it catches, and burns up bright and clean, as if you had thrust it into a fire. The water is cold as snow. An old man of the Selloi, lying on the ground nearby, laughs without opening his eyes. (Your torch is lit.)");
+      return;
+    }
+    G.addFatigue(-3); G.say("The spring is clear and so cold it hurts your teeth. The Selloi say it puts out a burning torch, and lights a dead one. You have no torch to try it with. (Energy +3)");
+  }
+  /** Two young men stretching at the start of the track, waiting for someone to race. */
+  olympiaRunners([sx, sy]: [number, number]) {
+    const looks = [{ tunic: "#e8dcc8", hair: "#2a1a12", skin: "#b07850" }, { tunic: "#d8c8a8", hair: "#4a3020", skin: "#a86a40" }];
+    this.olRunners = looks.map((look, i) => { const key = folkTexKey(`olrunner${i}`, look, {}); if (!this.textures.exists(key)) makeFigureTexture(this, key, look, {}); return this.add.sprite(sx - 18, sy - 16 + i * 32, key, 2 * POSES).setDepth(sy - 16 + i * 32 + 8); });
+  }
+  olRunners: Phaser.GameObjects.Sprite[] = [];
+  /**
+   * The footrace, as the young men run it at Olympia in honor of Zeus: one length of the stadium, from the stone sill
+   * to the stone sill. Beat them both and the trainer cuts you a sprig of the wild olive. Once a day.
+   */
+  olympiaRace(L: UniqueLayout, at: (p: [number, number]) => [number, number]) {
+    const s = this.site!, M = s.marks!, u = ui(this);
+    if (!G.isDay) { G.say("No one races in the dark. Come back by day."); return; }
+    if (M.raceDay === G.dayNumber) { u.showTalk("The trainer", "Olympia · the stadium", `"Once a day," the trainer says. "Their legs are done, and so are yours. Tomorrow."`, []); return; }
+    if (this.boat || this.raceOn) return;
+    const [sx, sy] = at(L.at.start!), [fx] = at(L.at.finish!), rs = this.olRunners;
+    if (rs.length < 2) return;
+    u.choose("Race the two young men the length of the stadium? (Run: tap the run key to sprint, as hard as your Air holds out.)", () => {
+      M.raceDay = G.dayNumber; this.raceOn = true;
+      const lanes = [sy - 16, sy + 16], speeds = [OL_RUNNER[0] * (0.96 + Math.random() * 0.08), OL_RUNNER[1] * (0.96 + Math.random() * 0.08)];
+      rs.forEach((r, i) => r.setPosition(sx, lanes[i]).setDepth(lanes[i] + 8));
+      this.player.setPosition(sx, sy); this.facing = 2; this.frozenT = 1.6;
+      G.say("The trainer raises his hand. \"At the line... \""); this.time.delayedCall(1500, () => G.say("\"Go!\""));
+      let t = -1.6, done = false, walkT = 0;
+      const ev = this.time.addEvent({ delay: 30, loop: true, callback: () => {
+        if (done) return; t += 0.03; walkT += 0.03;
+        if (t < 0) return;
+        rs.forEach((r, i) => { r.x = Math.min(fx + 30, r.x + speeds[i] * 0.03); r.setFrame(2 * POSES + [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(walkT / 0.1) % 4]); });
+        const me = this.player.x >= fx, them = rs.findIndex((r) => r.x >= fx);
+        if (me || them >= 0 || t > 20) {
+          done = true; ev.remove(); this.raceOn = false;
+          this.time.delayedCall(900, () => rs.forEach((r, i) => r.setPosition(sx - 18, sy - 16 + i * 32).setFrame(2 * POSES)));
+          if (me && them < 0) this.olympiaWon();
+          else G.say(t > 20 ? "You never reached the far sill. The young men are kind about it." : `${them === 0 ? "The taller" : "The younger"} of them crosses the sill ahead of you, and throws up his arms. "Again tomorrow," the trainer says, not unkindly. "You run like a farmer."`);
+        }
+      } });
+    });
+  }
+  raceOn = false;
+  olympiaWon() {
+    const M = this.site!.marks!, first = !M.won; M.won = G.dayNumber;
+    SOUND.sfx("kleos"); G.earn("Kleos", first ? 3 : 1, "you won the footrace at Olympia");
+    if (first) G.addFavor("Zeus", 1);
+    G.addOrDrop("OliveSprig", first ? 3 : 1);
+    G.say(`You cross the far sill first, with the young men's feet pounding behind you. The trainer shouts. ${first ? "The priest of Zeus comes down from the altar with a golden sickle and cuts branches from the wild olive that Heracles planted here, and ties a red ribbon round your head: the victor's crown, though it is only a branch, and it is worth more than gold. (Kleos +3; Zeus +1; olive sprigs, to weave into a crown)" : "They tie a ribbon round your head again, and cut you a sprig of the wild olive. (Kleos +1)"}`);
+  }
+  /** Pelops' mound: the hero who won Hippodameia in a chariot race, with horses from Poseidon. A black ram's blood, or wine, poured into the pit. */
+  olympiaPelops() {
+    const M = this.site!.marks!, u = ui(this), sub = "Olympia · the Pelopion";
+    const gift = G.count("Meat") ? "Meat" : G.count("Wine") ? "Wine" : null;
+    const story = "Pelops came here from Asia to win Hippodameia, whose father raced every suitor in his chariot and speared them from behind when he caught them. Poseidon, who loved Pelops, gave him a golden chariot and winged horses; and Hippodameia's father's charioteer, bribed, put wax in place of the linchpins. The king was thrown and killed, and Pelops had the bride and the kingdom, and the whole land south of the Isthmus is named for him.";
+    if (M.pelops === G.dayNumber) { u.showTalk("Pelops' mound", sub, `${story}\n\nYou have poured for him today.`, []); return; }
+    u.showTalk("Pelops' mound", sub, `${story}\n\nHeroes are given their offerings at evening, into the earth, not up to the sky: blood into the pit, or wine.`, [
+      ...(gift ? [{ label: `Pour ${gift === "Meat" ? "the blood of the meat" : "wine"} into the pit`, fn: () => { G.removeItem(gift, 1); M.pelops = G.dayNumber; G.addFavor("Poseidon", 1); SOUND.godSign("Poseidon"); u.showTalk("Pelops' mound", sub, `You pour it into the pit at the mound's side, and say his name, as the people here do. The ground drinks it. Somewhere off toward the sea, very faint, there is a sound like hooves. (Poseidon, who loved him: +1)`, []); } }] : []),
+    ]);
+  }
+  olympiaOlive() {
+    const M = this.site!.marks!, u = ui(this), sub = "Olympia · the wild olive";
+    const text = "The wild olive of Olympia, the Fair-Crowned: Heracles brought it from the land of the Hyperboreans at the back of the north wind, and planted it here, they say, when he marked out the grove for his father Zeus. Its branches are cut with a golden sickle, and only for those who win.";
+    if (!M.won) { u.showTalk("The wild olive", sub, `${text}\n\nYou reach for a twig, and a priest's staff comes down across your wrist. "Win first," he says.`, []); return; }
+    if (M.olive === G.dayNumber) { u.showTalk("The wild olive", sub, `${text}\n\nYou have cut from it today.`, []); return; }
+    M.olive = G.dayNumber; G.addOrDrop("OliveSprig", 1);
+    u.showTalk("The wild olive", sub, `${text}\n\nThe priest nods you on. You have won here. You cut a sprig. (Olive sprig)`, []);
+  }
+  /** The nine Muses, dancing on soft feet round the altar on Helikon's summit, as Hesiod saw them. By day; by night they bathe in the Permessos. */
+  museDance([cx, cy]: [number, number]) {
+    if (!G.isDay) { this.time.delayedCall(1200, () => G.say("The dancing floor on the summit is empty under the stars. The grass is pressed flat in a ring round the altar, as if many feet had danced there. By night, the shepherds say, the Muses go down to bathe in the Permessos.")); return; }
+    const cols = ["#e8d8f0", "#f0e0c8", "#d8e8f0", "#f0d0d8", "#e0f0d8", "#f8ecd0", "#d8d0f0", "#f0e8e0", "#e8f0f0"], sc = this;
+    const muses = cols.map((tunic, i) => {
+      const look = { tunic, hair: i % 3 ? "#2a1a12" : "#4a2a18", skin: "#e0b088" }, ex = { long: true, veil: i % 2 ? "#f4f0e8" : undefined } as FigureExtras, key = folkTexKey(`muse${i}`, look, ex);
+      if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
+      return this.add.sprite(cx, cy, key, 0);
+    });
+    let t = 0;
+    this.time.addEvent({ delay: 50, loop: true, callback: () => {
+      if (sc.talkingMuses) { if (ui(sc).talkPanel) return; sc.talkingMuses = false; }
+      t += 0.05;
+      muses.forEach((m, i) => { if (!m.active) return; const a = t * 0.35 + (i / 9) * Math.PI * 2, x = cx + Math.cos(a) * 64, y = cy + 4 + Math.sin(a) * 34; const dx = -Math.sin(a), dy = Math.cos(a); m.setPosition(Math.round(x), Math.round(y)).setDepth(y + 8).setFrame((Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0) * POSES + [POSE.walk1, POSE.stand, POSE.walk2, POSE.stand][Math.floor(t / 0.25 + i) % 4]); });
+    } });
+    this.targets.push({ x: cx, y: cy + 38, label: "Speak with the Muses", act: () => sc.museTalk(), area: [cx - 76, cy - 36, 152, 84] });
+    if (!G.data.muses?.met) this.time.delayedCall(1500, () => G.say("On the summit, round an altar, nine young women are dancing in a ring, on feet so soft the grass hardly bends, and singing as they go. Their voices are lovelier than anything you have heard. The Muses."));
+  }
+  talkingMuses = false;
+  museTalk() {
+    const Mu = (G.data.muses ??= {}), u = ui(this), today = G.dayNumber, sub = "the nine daughters of Zeus and Memory", rec = G.npcRec("muses");
+    this.talkingMuses = true;
+    const back = () => this.museTalk(), say = (t: string) => u.showTalk("The Muses", sub, t, [{ label: "Back", fn: back }]);
+    const opts: { label: string; fn: () => void }[] = [];
+    if (Mu.sung !== today) opts.push({ label: "Sing for them (Pneuma)", fn: () => {
+      Mu.sung = today; const need = (G.data.aretai.Pneuma ?? 3) + 2 + G.ex("music") - wk(), roll = d12(), ok = roll <= need; G.practice("music", 2);
+      if (ok) { G.addRel("muses", 1); SOUND.flourish("talk", true); }
+      say(ok ? `You sing them the best song you know, standing in the middle of their ring. They stop dancing to listen, all nine, and when you are done Kalliope, the eldest, laughs and claps. "Not bad, for a mortal. A little flat at the end." (Pneuma d12 ${roll}, needed 1–${need})` : `You sing, and your voice cracks on the high note, and the Muses are too kind to laugh. Thalia does, a little. (Pneuma d12 ${roll}, needed 1–${Math.max(1, need)})`);
+      this.museStaff();
+    } });
+    if (Mu.told !== today) opts.push({ label: "Ask them to sing of the gods", fn: () => { Mu.told = today; G.practice("oratory", 2); say(MUSE_SONGS[(today + G.data.seed) % MUSE_SONGS.length]); } });
+    const gifts = ["Flowers", "Honey", "Wine", "Laurel", "Lyre"].filter((id) => ITEMS[id] && G.count(id) > 0);
+    if (rec.gifted !== today && gifts.length) opts.push({ label: "Offer them a gift", fn: () => u.showTalk("The Muses", sub, "What will you give them?", [
+      ...gifts.map((id) => ({ label: ITEMS[id].name, fn: () => { G.removeItem(id, 1); rec.gifted = today; G.addRel("muses", id === "Lyre" ? 2 : 1); say(`Erato takes it, and smiles, and the nine of them pass it from hand to hand. "For us?" says Polyhymnia. "Mortals mostly bring us their poems."`); this.museStaff(); } })),
+      { label: "Back", fn: back },
+    ]) });
+    const first = !Mu.met; Mu.met = true;
+    const text = first ? `The dance breaks, and the nine come round you, all looking at once. "Shepherd of the wild," says the eldest, smiling, "poor wretch, nothing but a belly: we know how to tell many lies that sound like truth, and we know, when we choose, how to tell the truth." They are the daughters of Zeus and of Memory, who lay with him nine nights. Kalliope, Kleio, Euterpe, Thalia, Melpomene, Terpsichore, Erato, Polyhymnia, Ourania.` : `The Muses dance on round you, and one or another of them drops out of the ring to hear what you want. Today it is ${["Kalliope", "Kleio", "Euterpe", "Thalia", "Melpomene", "Terpsichore", "Erato", "Polyhymnia", "Ourania"][today % 9]}.`;
+    u.showTalk("The Muses", sub, text, opts);
+  }
+  /** Fond enough of you, they give you what they gave Hesiod: a staff of laurel, and a voice. */
+  museStaff() {
+    const Mu = G.data.muses!;
+    if (Mu.staff || G.rel("muses") < MUSE_STAFF_REL) return;
+    Mu.staff = true; G.addOrDrop("MusesStaff", 1); G.practice("oratory", 5); SOUND.sfx("find");
+    this.time.delayedCall(400, () => ui(this).showTalk("The Muses", "the nine daughters of Zeus and Memory", "Kalliope breaks a branch from a laurel and strips it with her hands into a staff, and gives it to you; and then the nine of them breathe on you, one after the other, and something comes into you with their breath, like the first warm day of spring. \"Now tell of things that were, and things that will be,\" she says. \"And begin and end with us.\"\n\n(A laurel staff: carried, your tales are easier to believe, +2.)", []));
+  }
+  /** The horse's spring, and the Aganippe below: water that makes poets, once a day each. */
+  helikonDrink(which: "hippocrene" | "aganippe") {
+    const M = this.site!.marks!, k = `drink_${which}`;
+    if (M[k] === G.dayNumber) { G.say("You drink again. It is only water now, very cold and very good. Whatever was in it for you today, you've had."); return; }
+    M[k] = G.dayNumber; this.gesture("act");
+    if (which === "hippocrene") {
+      G.addFatigue(-8); G.practice("music", 3); const first = !M.hippoFirst; M.hippoFirst = 1;
+      G.say(`You kneel where the water runs out of the hoofprint in the rock, and drink. It is colder than any water you have drunk, and it tastes of violets, and for a while after, all the world seems to be going to a tune. Pegasus struck this rock with his hoof, the shepherds say, when the mountain swelled with joy at the Muses' singing and Poseidon told him to stamp it down. (Energy +8; your music comes easier)`);
+      if (first) G.moved(0.5, "the Hippocrene, where Pegasus struck the rock");
+    } else {
+      G.addFatigue(-4); G.practice("oratory", 3);
+      G.say("The Aganippe, the Muses' other spring, comes up quietly among the reeds in the valley. A river's daughter lives in it, they say. You drink, and words come to you more easily for a while, the way they do after a cup of wine, without the wine. (Energy +4; your words come easier)");
+    }
+  }
+  /** Narcissus' pool: look, and look away, if you can (Kardia); if not, the hour goes by. */
+  narcissusPool() {
+    const need = (G.data.aretai.Kardia ?? 3) + 3, roll = d12();
+    if (roll <= need) { G.say(`The pool is so still it is a second sky. Your own face looks up out of it, and you look at it a while, and then you look away. This is where Narcissus lay, the Thespians say, the beautiful boy who loved no one, until he saw himself here and could not leave, and pined, and became the white flower with the gold heart that grows round the edge. (Kardia d12 ${roll}, needed 1–${need})`); return; }
+    G.data.clock = Math.min(G.collapseClock - 0.25, G.data.clock + 1);
+    G.say(`The pool is so still it is a second sky, and your face looks up out of it, and you look, and look. When you lift your head the sun has moved a long way, and your knees ache from kneeling. Narcissus lay here until he died of it. The white flowers round the edge are what he became. (Kardia d12 ${roll}, needed 1–${need}: an hour gone)`);
   }
   /** (Dec 29) Smoke going up, a puff at a time: from the altar, the temple's smoke-hole, Gaia's cleft. */
   delphiSmoke(x: number, y: number, depth: number, every: number, key = "dl_smoke") {
@@ -16724,6 +17006,13 @@ class WildScene extends PlayScene {
   siteArrival(found: SiteRec | null) {
     const s = this.site!, part = partOf(s, G.data.wx, G.data.wy), wx = G.data.wx, wy = G.data.wy;
     const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+    if (isHoly(s.kind)) {
+      const dp = HOLY_PARTS[s.kind][wy - s.y0]?.[wx - s.x0];
+      if (found) G.say(HOLY_FIRST[s.kind]);
+      else G.say(dp ? `${s.name}: ${dp}.` : `${s.name}.`);
+      if (found) this.time.delayedCall(2600, () => G.say(`${s.name}: ${dp}. (Your journal, J, marks the place.)`));
+      return;
+    }
     if (s.kind === "delphi" || s.kind === "knossos") {
       const dp = s.kind === "delphi" ? DELPHI_PARTS[wy - s.y0]?.[wx - s.x0] : KNOSSOS_PARTS[wy - s.y0]?.[wx - s.x0];
       if (found) G.say(s.kind === "delphi"
@@ -29676,7 +29965,7 @@ class UIScene extends Phaser.Scene {
       const mx = p.x0 + Math.floor(p.w / 2), my = p.y0 + Math.floor(p.h / 2);
       const state = p.isle === "crete" ? `Minos' island; ${G.data.anchors.knossosAt && G.data.screens[G.data.anchors.knossosAt]?.site && p.marks?.palace ? `Knossos stands on it, ${directions(...(G.data.anchors.knossosAt.split(",").map(Number) as [number, number]))}; ` : "Knossos is somewhere on it; "}${p.minotaur === "slain" ? "the Minotaur is dead" : "the Minotaur waits in the Labyrinth"}` : p.kind === "delphi" ? "the oracle of Apollo" : p.kind === "knossos" ? (p.minotaur === "slain" ? "Minos' palace; the Minotaur is dead" : "Minos' palace; the Minotaur waits in the Labyrinth") : p.kind === "isle" ? ISLES[p.isle!].line.split(".")[0].replace(/^A |^An /, "a ").toLowerCase()
         : p.fate === "thriving" ? `a living city under King ${p.king}${G.rel(`king:${p.name}`) >= 4 ? ", your guest-friend" : ""}` : p.fate === "brigands" ? (p.cleared ? "brigands driven out" : "held by brigands") : p.fate === "beast" ? (p.cleared ? `its ${beast(p.beast!)} is dead` : `a ${beast(p.beast!)} lairs there`) : p.cleared ? "its dead at rest" : "haunted";
-      return `• ${p.name[0].toUpperCase() + p.name.slice(1)} (${{ fortress: "citadel", isle: "isle", delphi: "sanctuary", knossos: "palace" }[p.kind]}), ${directions(mx, my)}: ${state}${p.treasury ? (p.kind === "fortress" ? "; treasury taken" : "") : ""}.`;
+      return `• ${p.name[0].toUpperCase() + p.name.slice(1)} (${{ fortress: "citadel", isle: "isle", delphi: "sanctuary", knossos: "palace", dodona: "oracle", olympia: "sanctuary", helikon: "mountain" }[p.kind]}), ${directions(mx, my)}: ${isHoly(p.kind) ? HOLY_STATE[p.kind](p) : state}${p.treasury ? (p.kind === "fortress" ? "; treasury taken" : "") : ""}.`;
     });
     for (const f of G.data.foretold ?? []) places.push(`• Foretold by the Pythia: ${f.text}`);
     const fr = G.data.friends ?? [], cap = G.friendCap;
@@ -32148,7 +32437,7 @@ class UIScene extends Phaser.Scene {
     }
     // Sites: an outline round each, in its color.
     for (const st of Object.values(G.data.sites)) {
-      const [px, py] = at(st.x0, st.y0), col = st.kind === "fortress" ? 0x8a5a2a : st.kind === "delphi" ? 0xf2c14e : st.kind === "knossos" || st.isle === "crete" ? 0xb0412f : 0x2a4a6a;
+      const [px, py] = at(st.x0, st.y0), col = st.kind === "fortress" ? 0x8a5a2a : st.kind === "delphi" || isHoly(st.kind) ? 0xf2c14e : st.kind === "knossos" || st.isle === "crete" ? 0xb0412f : 0x2a4a6a;
       g.lineStyle(2, col, 1).strokeRect(px, py, st.w * c - 1, st.h * c - 1);
       if (c >= 10) layer.add(this.add.text(px + (st.w * c) / 2, py + st.h * c + 1, st.name[0].toUpperCase() + st.name.slice(1), { ...font, fontSize: "11px", color: "#3a2a1a" }).setOrigin(0.5, 0));
     }
@@ -32189,7 +32478,7 @@ class UIScene extends Phaser.Scene {
     icon("farm", 0, 0); icon("village", 0, 1); vName(0, 1, HOME_VILLAGE); if (G.data.screens["1,1"]) icon("gym", 1, 1);
     for (const k of Object.keys(G.data.screens)) { const [x, y] = k.split(",").map(Number), t = G.data.screens[k].terrain, hm = t !== 6 && t !== 7 && !G.data.screens[k].site ? hamletAt(G.data.seed, x, y) : null; if (hm) { icon("village", x, y); vName(x, y, hm.name); } }
     for (const st of Object.values(G.data.sites)) {
-      const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" ? "delphi" : st.kind === "knossos" ? "knossos" : "";
+      const k = st.kind === "fortress" ? "fortress" : st.kind === "delphi" || isHoly(st.kind) ? "delphi" : st.kind === "knossos" ? "knossos" : "";
       if (k) icon(k, st.x0 + Math.floor(st.w / 2), st.y0 + Math.floor(st.h / 2));
     }
     { const p = G.data.perses; if (p && p.step >= 1 && !p.end) for (const q of persesMarks(p)) if (!q.id || !G.data.sites[q.id]) { icon(q.icon, q.x, q.y); const [px, py] = at(q.x, q.y); layer.add(this.add.text(px + c / 2, py + c + 2, q.name, { ...font, fontSize: "11px", color: "#ffe9a0", stroke: "#2a1a10", strokeThickness: 3 }).setOrigin(0.5, 0)); } }
