@@ -425,7 +425,7 @@ export interface SaveData {
   /** (Jan 1) Colchis: Aeetes' task (asked, the bulls yoked, the teeth sown, done), Medea's gifts, whether the palace is shut to you, and the Hephaestus springs drawn today. */
   /** (Jan 1) King Pelias' errand: the fleece from Colchis. offered (the herald came), taken up, the herald back for it, and how it ended. */
   fleeceQuest?: { state: "offered" | "accepted" | "refused" | "given" | "kept"; day: number; ship?: boolean; back?: number };
-  colchis?: { task?: "set" | "yoked" | "sown" | "done"; salve?: boolean; draught?: number; shut?: boolean; drawn?: Record<string, number>; metKing?: boolean; metMedea?: boolean; prom?: { met?: boolean; water?: number; eagle?: number; told?: number } };
+  colchis?: { /** (Jan 1) Medea: a day's mood handled, her jealousy (the day, and of whom), whether you cast her off, her ointment as a wife (the month) */ medeaDay?: number; jealous?: { day: number; name: string }; scorned?: boolean; wifeSalve?: number; task?: "set" | "yoked" | "sown" | "done"; salve?: boolean; draught?: number; shut?: boolean; drawn?: Record<string, number>; metKing?: boolean; metMedea?: boolean; prom?: { met?: boolean; water?: number; eagle?: number; told?: number } };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */
   godLikes?: Record<string, string[]>; godNot?: Record<string, string[]>;
@@ -563,7 +563,7 @@ export interface SaveData {
   rivers?: Record<string, { sides: Partial<Record<"N" | "S" | "E" | "W", number>>; end?: "spring" | "sea" | "pool"; river: number }>; // this world's rivers, screen by screen (rivers.ts)
   oldRivers?: boolean;
   /** Circe on Aiaia: Hermes met on the path, the day you were made a swine, the day she swore, her swine still in the sty, your days with her, what she has told. */
-  circe?: { hermes?: boolean; pigDay?: number; sworn?: number; swine: number; rel: number; talkDay?: number; restDay?: number; gift?: boolean; dead?: boolean };
+  circe?: { hermes?: boolean; pigDay?: number; sworn?: number; swine: number; rel: number; talkDay?: number; restDay?: number; gift?: boolean; dead?: boolean; /** (Jan 1) */ lover?: number; wed?: boolean; changing?: boolean };
   /** Calypso on Ogygia: nights stayed, days lost in the last stay, her offer (taken or refused), let go (Hermes), the raft built, star-steering, wed. */
   calypso?: { stays: number; restDay?: number; lost?: number; lostMonths?: number; offered?: "stayed" | "refused"; let?: boolean; raft?: boolean; stars?: boolean; wed?: boolean };
   /** Lemnos: your days with its queen, the truth told, Aphrodite's altar woken, her gift, and what she asked of you. */

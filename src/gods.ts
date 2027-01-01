@@ -81,7 +81,7 @@ export interface Art {
   effect: string; days: number;
   failure: { text: string; likelihood: number };
   /** Where it can be done: at your hearth, in your fields, in the wild, outdoors anywhere, outdoors at dawn, under open sky by day. */
-  where?: "hearth" | "field" | "wild" | "outdoors" | "dawn" | "sky" | "shade" | "altar" | "corpse" | "beast";
+  where?: "hearth" | "field" | "wild" | "outdoors" | "dawn" | "sky" | "shade" | "altar" | "corpse" | "beast" | "foe";
   /** What kinds of working it is (magic.ts): the sky's hours, places of power and components favor it by these. */
   kinds?: import("./magic").Kind[];
   /** Its effect happens at once, not as a blessing that lasts. */

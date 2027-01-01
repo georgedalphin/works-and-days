@@ -186,6 +186,7 @@ export interface ArtCtx {
   shade?: boolean; shadeKnows?: boolean; shadeWilling?: boolean; shadeHurt?: boolean; corpse?: boolean; deadGround?: boolean; crossroads?: boolean; altar?: boolean; ghostFest?: boolean;
   /** Places of power and the like (main.ts artCtx): a site here, a sacred spring, a monster's lair, on a boat, a calm creature close by. */
   site?: string; spring?: boolean; lair?: boolean; boat?: boolean; beastNear?: boolean; beastCalm?: boolean; nearWater?: boolean;
+  /** (Jan 1) a man or a creature close by, friendly or not: for Circe's Changing and Medea's Lulling */ foeNear?: boolean;
 }
 const nearDay = (c: ArtCtx, month: number, day: number) => c.month === month && Math.abs(c.day - day) <= 2;
 /** Which of an Art's conditions hold. */
@@ -261,6 +262,7 @@ export function artWhere(where: string | undefined, c: ArtCtx): string | null {
     case "wild": return c.scene === "Wild" ? null : "This is done out in the wild, where Pan is.";
     case "outdoors": return c.outdoors ? null : "This is done outdoors.";
     case "dawn": return !c.outdoors ? "You must be outdoors to watch the sun rise." : c.clock >= 1.5 ? "The sun is already up. Come out at first light tomorrow." : null;
+    case "foe": return c.foeNear ? null : "This wants someone close by to work it on: a man who means you harm, or a creature.";
     case "beast": return c.beastNear ? null : "This wants a creature close by to speak with: a beast or a bird, not a monster or one charging at you.";
     case "sky": return !c.outdoors || c.clock >= c.daylight ? "Helios witnesses only what is under the sun: go out by day." : c.weather === "rain" || c.weather === "cloudy" ? "Clouds hide the sun today. Helios must be in sight." : null;
   }

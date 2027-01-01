@@ -139,11 +139,93 @@ ARTS.beastspeech = {
   failure: { text: "You startle it badly: it bolts, or turns on you.", likelihood: 4 },
 };
 
-export const GREAT_IDS = ["flight", "invisibility", "shapeshift", "prophecy", "beastspeech"];
+// ---------------------------------------------------------------- (Jan 1, George) Circe's and Medea's arts
+ARTS.metamorphosis = {
+  id: "metamorphosis", name: "Circe's Changing", patron: "Hecate", teacher: "circe", teachAt: 9, where: "foe", instant: true, kinds: ["transformation", "beasts"],
+  requirement: "Close to a man who means you harm, or a beast: they must drink, or be struck with the wand, and you must see the beast in them. Circe made Odysseus' men swine; she keeps wolves and lions who were men once.",
+  cost: { Kleos: 3 },
+  checks: [
+    { aretai: "Gnosis", label: "See the beast that lives inside the man", cr: 16 },
+    { aretai: "Pneuma", label: "Speak the word with your whole breath", cr: 15 },
+    { aretai: "Kratos", label: "Hold the change while it fights you", cr: 14 },
+  ],
+  components: [
+    { item: "CirceWand", label: "Circe's wand", keep: true },
+    { item: "Wine", label: "Pramnian wine, for the cup they drink" },
+    { item: ["Honey", "Barley", "Cheese"], label: "Honey, barley or cheese stirred into it" },
+    { item: ["Mandrake", "Henbane", "Hellebore"], label: "A root of changing" },
+  ],
+  timing: [
+    { id: "threatened", label: "They are coming at you", cr: -3 },
+    { id: "shadowed", label: "In shadow: a deep wood, a cave, the night", cr: -2 },
+    { id: "twilight", label: "Dusk, when shapes blur", cr: -2 },
+    { id: "fullmoon", label: "The full moon", cr: -2 },
+    { id: "newmoon", label: "The dark of the moon, Hecate's night", cr: -3 },
+  ],
+  location: { label: "Before them", cr: 0 },
+  effect: "The nearest man who means you harm becomes a swine, grunting, his mind his own and no more use to him; a beast becomes something small and harmless. Monsters are too great for it. (+1 Hubris: it is a god's thing to do.)",
+  days: 0,
+  failure: { text: "The change goes into you instead, a little: you come to yourself on all fours, with bristles on your neck (Energy −30, +1 Hubris).", likelihood: 5 },
+};
+
+ARTS.lulling = {
+  id: "lulling", name: "Medea's Lulling", patron: "Hecate", teacher: "medea", teachAt: 4, where: "foe", instant: true, kinds: ["beasts", "communication"],
+  requirement: "Close to what you would put to sleep, singing low, calling on Sleep and on Hecate, a sprig of juniper dipped in a draught. Medea sang the sleepless serpent of Colchis to sleep for Jason.",
+  cost: { Pathos: 1 },
+  checks: [
+    { aretai: "Pneuma", label: "The low sweet song", cr: 15 },
+    { aretai: "Kardia", label: "Feel for the creature's weariness", cr: 14 },
+  ],
+  components: [
+    { item: ["pharm_sleep", "Poppy", "Henbane"], label: "A sleeping draught, or poppy or henbane" },
+    { item: ["Juniper", "Laurel", "Myrtle"], label: "A sprig of juniper (or laurel, or myrtle) to sprinkle it" },
+  ],
+  timing: [
+    { id: "deepnight", label: "Deep night", cr: -3 },
+    { id: "newmoon", label: "The dark of the moon", cr: -2 },
+    { id: "twilight", label: "Dusk", cr: -2 },
+    { id: "beastCalm", label: "It is calm, not yet roused", cr: -2 },
+  ],
+  location: { label: "Near them", cr: 0 },
+  effect: "Every creature near you, beast or monster, sinks down asleep for a minute and a half (men too, for half that): long enough to walk past, or to take what they guard.",
+  days: 0,
+  failure: { text: "Your song comes out harsh, and everything near you wakes angry.", likelihood: 4 },
+};
+
+ARTS.cauldron = {
+  id: "cauldron", name: "Medea's Cauldron", patron: "Hecate", teacher: "medea", teachAt: 10, where: "hearth", instant: true, kinds: ["healing", "transformation"],
+  requirement: "A cauldron over your own hearth, herbs cut by moonlight, and a night's watching. Medea cut up an old ram and boiled it with her herbs, and a lamb jumped out bleating; she made old Aison young again.",
+  cost: { Kleos: 2 },
+  checks: [
+    { aretai: "Gnosis", label: "The herbs of renewal, and their order", cr: 15 },
+    { aretai: "Oikos", label: "Tend the fire all night, never letting it sink", cr: 13 },
+    { aretai: "Kardia", label: "Call back the life that was", cr: 14 },
+  ],
+  components: [
+    { item: ["Moly", "Mandrake", "Dittany"], label: "A root dug by moonlight" },
+    { item: ["Honey"], label: "Honey" },
+    { item: ["Milk", "Wine"], label: "Milk or wine" },
+    { item: "@water", label: "Water from your jar" },
+  ],
+  timing: [
+    { id: "fullmoon", label: "The full moon", cr: -3 },
+    { id: "midnight", label: "Midnight", cr: -2 },
+    { id: "tended", label: "A hearth kept burning", cr: -2 },
+  ],
+  location: { label: "Your hearth", cr: 0 },
+  effect: "You bathe in what the cauldron makes, and come out made new: all Vitality, Energy and Essence restored, venom, sickness and madness gone, every wound closed; and the old goat in your flock, if you have one, comes out a kid.",
+  days: 0,
+  failure: { text: "The brew curdles and stinks, and the whole house reeks of it for a day (Energy −20).", likelihood: 3 },
+};
+
+export const GREAT_IDS = ["flight", "invisibility", "shapeshift", "prophecy", "beastspeech", "metamorphosis", "lulling", "cauldron"];
 export const GREAT_TEACHERS: Record<string, string> = {
   flight: "Hecate's wise woman at her crossroads, by night",
   invisibility: "Hecate's wise woman at her crossroads, by night",
   shapeshift: "the satyrs, once they trust you deeply; or Circe on Aiaia",
   prophecy: "Chiron (friendship 7)",
   beastspeech: "Chiron (friendship 5); or Circe on Aiaia",
+  metamorphosis: "Circe on Aiaia, once she loves you well (and lends you her wand)",
+  lulling: "Medea of Colchis, once she trusts you",
+  cauldron: "Medea, once she is yours",
 };

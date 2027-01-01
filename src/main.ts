@@ -1562,6 +1562,8 @@ const HOLY_FIRST: Record<HolyKind, string> = {
 /** (Jan 1) Pelias' herald: from which day he may come (with a little fame), and from which regardless; what the king pays for the fleece (silver). */
 const FLEECE_HERALD_DAY = 12, FLEECE_HERALD_LATE = 30, FLEECE_REWARD = 400;
 const MEDEA_HELP_REL = 3, MEDEA_DRAUGHT_REL = 5, SPARTI_N = 4;
+/** (Jan 1) Medea as a friend and a wife: her id; how fond before she teaches the Lulling, comes away with you, teaches the Cauldron; how often her moods strike (a day). Circe: how fond before she takes you to bed, and teaches the Changing. */
+const MEDEA_ID = "medea", MEDEA_LULL_REL = 4, MEDEA_COME_REL = 7, MEDEA_CAULDRON_REL = 10, MEDEA_MOOD = 0.3, CIRCE_LOVER_REL = 4, CIRCE_CHANGE_REL = 9;
 const DODONA_FEE = 3, OL_RUNNER = [94, 86], MUSE_STAFF_REL = 4; /* (runners: a sprinter of Aiolos 3 tops out near 90 px/s, of Aiolos 6 near 130) */
 /** What the Muses sing of the gods, asked. */
 const MUSE_SONGS = [
@@ -3181,6 +3183,59 @@ abstract class PlayScene extends Phaser.Scene {
    * your name has started to go about (or a month in): bring him the Golden Fleece from Colchis, and he will make you
    * rich; he lends you a ship if you have none. He comes back for it when you come home with it.
    */
+  /**
+   * (Jan 1, George: Medea a wildcard) Medea, once she has come away with you: on any day you come home, now and then
+   * something: a gift, a rite, a prophecy, a cruelty; and if you have flirted with anyone, she knows.
+   */
+  medeaMood() {
+    const f = (G.data.friends ?? []).find((q) => q.id === MEDEA_ID), C = (G.data.colchis ??= {}), u = ui(this);
+    if (!f || C.medeaDay === G.dayNumber || u.talkPanel || this.paused) return;
+    C.medeaDay = G.dayNumber;
+    const J = C.jealous, name = f.role === "spouse" ? "your wife" : "Medea";
+    if (J && G.dayNumber - J.day <= 3) {
+      C.jealous = undefined;
+      u.showTalk("Medea", `${f.title} · ${name}`, `Medea is waiting for you, very still, with her hands folded. "${J.name}," she says. Only the name. "Did you think I wouldn't know? The wind tells me things. The dogs tell me things. I know the color of the thread in ${J.name}'s hem."`, [
+        { label: "Swear by Hecate there is no one but her", fn: () => { u.changeRel(MEDEA_ID, 1); G.addFavor("Hecate", 1, 8); u.showTalk("Medea", name, `She makes you say it at the hearth, with your hand in the ashes, by Hecate and the Sun her grandfather. Then she smiles like the sun coming out, and kisses you, and the whole house warms. "Good. I believe you. I'd know if you lied." (Hecate +1)`, []); } },
+        { label: "Tell her it was nothing, and none of her business", fn: () => { u.changeRel(MEDEA_ID, -3); u.showTalk("Medea", name, `"Nothing." She turns the word over like a stone. "Then nothing will happen to ${J.name}." A week later you hear that ${J.name} has broken out in boils from the crown of the head down, and no herb will touch them, and then, one morning, as suddenly, they are gone. Medea says nothing about it at all. (−3)`, []); } },
+      ]);
+      return;
+    }
+    if (Math.random() >= ((globalThis as { MEDEA_MOOD?: number }).MEDEA_MOOD ?? MEDEA_MOOD)) return;
+    const moods: (() => string)[] = [
+      () => { G.addOrDrop(pick(["pharm_healing", "pharm_sleep", "pharm_warding", "pharm_sight"]), 1); return `Medea puts a little clay jar in your hands without a word, and goes back to her herbs. It is still warm. "You'll need it," she says, not looking up. "I won't say when."`; },
+      () => { const k = nextUntold(), w = k ? foretellLair(k) : ""; return w ? `In the night you wake and she is sitting up in the dark, staring at nothing. "${LAIR_NAME[k!][0].toUpperCase() + LAIR_NAME[k!].slice(1)}," she says, in a voice not her own, "${w}." In the morning she remembers nothing of it. (Marked on your map.)` : `In the night she talks in her sleep, in her own tongue, a long while, and laughs once.`; },
+      () => { const v = G.addFavor("Hecate", 1, 8); return `You come home at dusk to find three lamps lit at the crossroads below your farm, and a black puppy's bones in the ashes, and Medea washing her hands in the trough, humming. "For my goddess," she says. "She likes you now." The neighbors will talk. (Hecate ${v >= 0 ? "+" : ""}${v})`; },
+      () => { G.heal(99); G.addFatigue(-40); return `Medea sits you down, takes your face in her hands, and breathes on your eyes, and something goes out of you that you didn't know was there. "You were carrying that," she says. "Someone wished you ill. They won't again." (Vitality and Energy restored)`; },
+      () => `Medea is gone all day. She comes back after dark with her skirts soaked to the knee and her arms full of roots with the earth still on them, cut by moonlight with a bronze sickle, and will not say where she has been.`,
+      () => { const gs = G.data.goats.filter((g) => !(g.born !== undefined && G.dayNumber - g.born < GROW_DAYS)); if (!gs.length) return `Medea spends the morning talking to the hens. By noon they are laying twice as well, and looking at you strangely.`; const g = pick(gs); g.born = G.dayNumber; return `You find Medea at the pen, and the old ${g.cow ? "cow" : g.sheep ? "ewe" : "goat"} ${g.name} gone, and in its place a kid, bleating, with ${g.name}'s markings. "She was tired," Medea says. "Now she isn't. Don't look like that. It's a kindness."`; },
+      () => { G.data.currencies.Hubris += 1; return `A traveller came by while you were out, Medea tells you, and was rude to her, and tried to take a cup from the table. "What did you do?" you ask. She smiles. "There's a new pig in the wood." You don't ask again. (+1 Hubris: such things are noticed)`; },
+      () => `Medea stands at the door at sunrise with her face turned east, toward Colchis, where her grandfather comes up out of the sea. She stands there a long time. When she comes in she is kind to you all day, and you don't know why, and it frightens you a little.`,
+    ];
+    u.showTalk("Medea", `${f.title} · ${name}`, pick(moods)(), []);
+  }
+  /** What else you can ask Medea at home: her cauldron, her ointment, what she's thinking. */
+  medeaFriendOpts(f: Friend, opts: { label: string; fn: () => void }[], again: (t: string) => void) {
+    const C = (G.data.colchis ??= {});
+    if (G.rel(MEDEA_ID) >= MEDEA_CAULDRON_REL && !G.data.arts.includes("cauldron")) opts.push({ label: "Ask her to teach you the cauldron", fn: () => {
+      G.data.arts.push("cauldron"); G.practice("ritual", 15, true); const v = G.addFavor("Hecate", 1, 10);
+      again(`"The one I made the ram young with?" She considers you. "You'd have to trust me to cut you up and boil you." She laughs at your face. "Not you. The herbs do the cutting. Come, I'll show you." It takes a night and a day and a cauldron of bronze over your own hearth. (You learn Medea's Cauldron, a great Art: R. Hecate ${v >= 0 ? "+" : ""}${v})`);
+    } });
+    if (f.role === "spouse" && C.wifeSalve !== G.data.month) opts.push({ label: "Ask her for her fire-ointment", fn: () => { C.wifeSalve = G.data.month; G.addOrDrop("MedeaSalve", 1); again(`She sighs and goes out at moonrise with her bronze sickle, and comes back with the flower of Prometheus, and by morning there is a little bronze box by your bed. "Once a month," she says. "It costs me." (Medea's ointment)`); } });
+    opts.push({ label: "Ask what she's thinking", fn: () => again(pick([
+      `"That the sea is very wide, and I have crossed it, and can't go back." She smiles. "That's all."`,
+      `"About my brother. Never mind."`,
+      `"That you are a good person, and I am not, and I wonder which of us will be sorrier for it."`,
+      `"That if you ever leave me, I will do something terrible." She says it lightly, the way you'd mention the weather. "I want you to know that. So you can decide."`,
+      `"How the wheat grows. I could make it grow faster. I won't. You like doing things the slow way. I like watching you."`,
+    ])) });
+  }
+  /** Cast her off, and she goes as she came, on the Sun's chariot of dragons, and the fields wither behind her. */
+  medeaScorned() {
+    const C = (G.data.colchis ??= {}); C.scorned = true;
+    let n = 0; for (const c of Object.values(G.data.crops)) if (!c.withered) { c.withered = true; n++; }
+    G.addFavor("Hecate", -3); this.cameras.main.shake(400, 0.01); SOUND.sfx("omen");
+    ui(this).showTalk("Medea", "as she goes", `Medea does not weep. She goes out into the yard and lifts her arms to the sun, her grandfather, and out of the bright sky comes a chariot drawn by two winged serpents, scaled like bronze, and she steps up into it. "You'll remember me," she says, "every time you look at your fields." The serpents beat their wings, and she is gone into the east.${n ? "\n\nBy evening every growing thing in your fields has withered black to the root." : ""}\n\n(Hecate −3. You will not see Medea again.)`, []);
+  }
   fleeceHerald() {
     const Q = G.data.fleeceQuest, F = G.data.fleece, day = G.dayNumber;
     if (!G.isDay || !G.data.anchors.colchis) return;
@@ -4298,6 +4353,7 @@ abstract class PlayScene extends Phaser.Scene {
     const key = `${G.data.wx},${G.data.wy}`, inWild = this.scene.key === "Wild";
     const near = this.animals.filter((a) => a.state !== "dead" && a.state !== "gone" && !isMonster(a.kind) && !a.kind.startsWith("hydra") && a.kind !== "eidolon" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 90);
     return { site: inWild ? sc.site?.kind : undefined, spring: inWild && G.data.anchors.spring === key, lair: inWild && MYTH_LAIRS.some((L) => G.data.anchors[L.kind] === key) || (inWild && [G.data.anchors.gorgon, G.data.anchors.hydra, G.data.anchors.cyclops].includes(key)),
+      foeNear: this.animals.some((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.active && !TAME.has(a.kind) && a.kind !== "eidolon" && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 120),
       boat: !!sc.boat, beastNear: near.some((a) => a.state !== "charge"), beastCalm: near.some((a) => a.state === "idle" || a.state === "walk"), nearWater: this.nearWaterTile() };
   }
   /** What the Chthonic Arts look for here: a shade, a fresh body, the ground of the dead, your altar. */
@@ -4316,6 +4372,30 @@ abstract class PlayScene extends Phaser.Scene {
       case "flight": { this.castSpell("flight", 1); return "The air takes your weight. You rise over the ground, and it carries you wherever you lean: over brush, rock and water. (An hour of flight. Space to come down on open ground.)"; }
       case "invisibility": { this.castSpell("invisibility", 1); return "You fade from the light like breath from bronze. For an hour no eye will find you. Strike at anything, and you are seen."; }
       case "shapeshift": return ""; // (the shape is chosen next: UIScene.ritualEnd)
+      case "metamorphosis": { // (Jan 1) Circe's Changing
+        const d = (a: Animal) => Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y);
+        const live = this.animals.filter((a) => a.state !== "dead" && a.state !== "gone" && a.sprite.active && !TAME.has(a.kind) && a.kind !== "eidolon" && d(a) < 140).sort((p, q) => d(p) - d(q));
+        const man = live.find((a) => HUMAN_KINDS.has(a.kind)), beastA = live.find((a) => !isMonster(a.kind) && !HUMAN_KINDS.has(a.kind) && !UNIQUE_FOES.has(a.kind)), t = man ?? beastA;
+        G.data.currencies.Hubris += 1;
+        if (!t) return live.length ? "The change runs off it like water off oiled bronze: it is too great a thing for a mortal to unmake. (+1 Hubris all the same)" : "There is no one near enough to change. (+1 Hubris all the same)";
+        const x = t.sprite.x, y = t.sprite.y, was = beast(t.kind);
+        t.state = "dead"; t.sprite.destroy(); this.animals = this.animals.filter((a) => a !== t);
+        const n = this.makeCreatureAt(man ? "boar" : "frog", x, y);
+        if (n) { n.appeased = true; n.rolled = true; if (man) n.sprite.setTint(0xf0b0a8).setScale(0.8); }
+        SOUND.sfx("omen"); this.cameras.main.flash(200, 200, 160, 220);
+        return man ? `You strike the ${was} with the wand and say the word, and he drops his spear to catch himself on his hands, and they are trotters. Bristles run up his back, his face stretches into a snout, and he squeals. A swine, a fat pink one, with a man's eyes, looking at you in terror. (+1 Hubris)` : `You say the word over the ${was}, and it shrinks, and shrinks, and is a frog, blinking at you in the grass. (+1 Hubris)`;
+      }
+      case "lulling": { // (Jan 1) Medea's Lulling
+        let n = 0;
+        for (const a of this.animals) if (a.state !== "dead" && a.state !== "gone" && a.sprite.active && !TAME.has(a.kind) && Math.hypot(a.sprite.x - this.player.x, a.sprite.y - this.player.y) < 170) { a.sleepT = HUMAN_KINDS.has(a.kind) ? 45 : 90; a.sprite.setTint(0x8a9aa8).setVelocity(0, 0); a.state = "idle"; a.fightPhase = "close"; n++; }
+        return n ? `You sing it low, the song Medea sang, calling on Sleep, the lord of gods and men, and on Hecate of the night, and sprinkle the drops from the sprig. ${n === 1 ? "The creature before you sways, and sinks, and sleeps." : `One by one, all ${n} of them near you sway, and sink, and sleep.`} (Asleep for a while: go quietly.)` : "You sing to no one: there is nothing near enough to sleep.";
+      }
+      case "cauldron": { // (Jan 1) Medea's Cauldron
+        G.heal(999); G.addFatigue(-999); G.essence = { ...G.essenceMax }; if (G.data.envenom) G.data.envenom = undefined;
+        const old = [...G.data.goats].filter((g) => !(g.born !== undefined && G.dayNumber - g.born < GROW_DAYS)).sort((p, q) => (p.born ?? 0) - (q.born ?? 0))[0];
+        if (old) old.born = G.dayNumber;
+        return `All night the cauldron seethes over your hearth, and the house fills with a green smell like spring in a river valley. Before dawn you strip and step into it, and it does not burn. You come out new: every ache gone, every wound closed, your blood running like a boy's.${old ? " And the old goat you dipped in after you comes out a bleating kid, and runs round the house." : ""} (Vitality, Energy and Essence restored; venom and sickness gone)`;
+      }
       case "prophecy": {
         const k = nextUntold(), where = k ? foretellLair(k) : "";
         const fact = Object.keys(LORE).filter((id) => G.lore(id) < 3 && G.lore(id) >= 1).sort(() => Math.random() - 0.5)[0];
@@ -9485,6 +9565,7 @@ abstract class PlayScene extends Phaser.Scene {
     opts.push({ label: f.role === "spouse" ? "Part" : `Part ways with ${f.name}`, fn: () => u.choose(`Part with ${f.name}? ${f.from === "village" ? `${he[0].toUpperCase() + he.slice(1)} will go back to ${f.female ? "her" : "his"} household in the village.` : `${he[0].toUpperCase() + he.slice(1)} will go back to the road.`}${f.role === "spouse" ? " (A marriage ended makes Hera angry.)" : ""}`, () => {
       G.data.friends = (G.data.friends ?? []).filter((x) => x !== f);
       if (f.role === "spouse") G.addFavor("Hera", -3);
+      if (f.id === MEDEA_ID) { respawn(); this.time.delayedCall(300, () => this.medeaScorned()); return; }
       u.changeRel(f.id, -2); respawn(); G.say(`${f.name} gathers ${f.female ? "her" : "his"} things and goes.`);
     }) });
     if (f.from === "hire") {
@@ -9492,6 +9573,7 @@ abstract class PlayScene extends Phaser.Scene {
       if (G.data.silver >= w) opts.push({ label: `Pay ${f.female ? "her" : "him"} a month ahead (${money(w)})`, fn: () => { G.data.silver -= w; f.prepaid = (f.prepaid ?? 0) + 1; f.loyalty = Math.min(LOYAL_MAX, (f.loyalty ?? LOYAL_START) + 1); again(`"Ahead? That's handsome of you." (−${money(w)}; loyalty +1)`); } });
       opts.push({ label: `Let ${f.name} go, with thanks`, fn: () => { G.data.friends = (G.data.friends ?? []).filter((x) => x !== f); u.closeTalk(); respawn(); G.say(`${f.name} takes ${f.female ? "her" : "his"} bundle and ${f.female ? "her" : "his"} last wage and goes, with a wave from the road.`); } });
     }
+    if (f.id === MEDEA_ID) this.medeaFriendOpts(f, opts, again);
     const left = f.until !== undefined ? f.until - G.dayNumber : -1;
     const role = (f.role === "spouse" ? (f.female ? "your wife" : "your husband") : f.role === "home" ? `lives with you: ${CHORE_NAME[f.chore ?? "trade"].toLowerCase()}` : f.with ? "travels with you" : "your companion, resting at the farm") + (left >= 0 ? ` · moves on ${left <= 1 ? "tomorrow" : `in ${left} days`}` : "");
     const line = said ?? (f.role === "spouse" ? pick([`"There you are."`, `"Come and sit a while."`, `"The house is quiet without you."`]) : f.role === "home" ? pick([`"Plenty to do around here. I like it."`, `"Good day to you."`, `"The goats are fat and the jars are full."`]) : (f.until !== undefined && f.until - G.dayNumber <= 1 ? `"The road's calling me again. I'll be gone by morning, I think. Unless you'd have me stay and work your land."` : pick([`"Ready when you are."`, `"Where to?"`, `"I'm with you."`])));
@@ -13727,6 +13809,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.seekerTick();
     this.suppliantTick();
     this.fleeceHerald();
+    this.time.delayedCall(2500, () => this.medeaMood());
     this.daimonSetup();
     this.cameras.main.fadeIn(250);
   }
@@ -16695,6 +16778,7 @@ class WildScene extends PlayScene {
   colchisCourt([ax, ay]: [number, number], [mx, my]: [number, number]) {
     const C = (G.data.colchis ??= {}), sc = this;
     const fig = (id: string, look: { tunic: string; hair: string; skin: string }, ex: FigureExtras, x: number, y: number) => { const key = folkTexKey(id, look, ex); if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex); const s = this.add.sprite(x, y, key, 0).setDepth(y + 8); this.solidAt(x, y + 4, 10, 6); return s; };
+    if ((G.data.friends ?? []).some((f) => f.id === MEDEA_ID) || C.scorned) { if (!C.shut || G.isDay) { const k = fig("aeetes", { tunic: "#6a2a5a", hair: "#c8c0b0", skin: "#b07850" }, { beard: true, crown: ["#e8b030"] } as FigureExtras, ax, ay); this.targets.push({ x: ax, y: ay + 10, label: "Speak with King Aeetes", act: () => sc.aeetesTalk(), area: [k.x - 8, k.y - 14, 16, 26] }); } return; }
     if (!C.shut || G.isDay) { const k = fig("aeetes", { tunic: "#6a2a5a", hair: "#c8c0b0", skin: "#b07850" }, { beard: true, crown: ["#e8b030"] } as FigureExtras, ax, ay); this.targets.push({ x: ax, y: ay + 10, label: "Speak with King Aeetes", act: () => sc.aeetesTalk(), area: [k.x - 8, k.y - 14, 16, 26] }); }
     const m = fig("medea", { tunic: "#2a2438", hair: "#1a1010", skin: "#d8a47a" }, { long: true, veil: "#4a2a4a" } as FigureExtras, mx, my);
     this.targets.push({ x: mx, y: my + 10, label: "Speak with Medea", act: () => sc.medeaTalk(), area: [m.x - 8, m.y - 14, 16, 26] });
@@ -16702,6 +16786,7 @@ class WildScene extends PlayScene {
   aeetesTalk() {
     const C = (G.data.colchis ??= {}), u = ui(this), sub = "King of Colchis · son of Helios", F = G.data.fleece;
     const say = (t: string) => u.showTalk("King Aeetes", sub, t, [{ label: "Back", fn: () => this.aeetesTalk() }]);
+    if ((G.data.friends ?? []).some((f) => f.id === MEDEA_ID)) { C.shut = true; u.showTalk("King Aeetes", sub, `"You took my daughter." The king does not shout. It is worse than shouting. "She will do to you what she did to me. Wait. Now get out, before my father the Sun, who sees everything, sees me kill a guest."`, []); return; }
     if (C.shut || F?.state === "taken") { C.shut = true; u.showTalk("King Aeetes", sub, `The king's face goes dark as a storm off the mountains. "Thief. You took what was Ares' and mine. My father the Sun sees everywhere you go. Get out of my hall before I have you thrown to my bulls."`, []); return; }
     const opts: { label: string; fn: () => void }[] = [];
     if (!C.task) opts.push({ label: "Ask him for the Golden Fleece", fn: () => { C.task = "set"; say(`He laughs, and it is not a good laugh. ${G.data.fleeceQuest?.state === "accepted" ? `"Pelias sent you. Pelias sends everyone. He wants the ones he fears to go a long way and not come back." ` : ""}"The fleece of the ram that carried Phrixus here, whom I took in and gave my daughter to. You want it? Then do what I do. I have two bulls, bronze-footed, that breathe fire: yoke them, and plough the field of Ares, four acres, and sow it, not with grain, but with a serpent's teeth. Armed men will spring up out of the furrows. Cut them down, all of them, before the sun sets. I do it in a day. Then we will talk about the fleece."`); } });
@@ -16721,6 +16806,20 @@ class WildScene extends PlayScene {
       ...gifts.map((id) => ({ label: ITEMS[id].name, fn: () => { G.removeItem(id, 1); rec.gifted = today; G.addRel("medea", ["Amber", "Pearl"].includes(id) ? 2 : 1); say(`She turns it over in her hands. "From so far," she says, and keeps it.`); } })), { label: "Back", fn: back }]) });
     if (C.task && C.task !== "done" && !C.salve && G.rel("medea") >= MEDEA_HELP_REL) opts.push({ label: "Ask her to help you with her father's task", fn: () => { C.salve = true; G.addOrDrop("MedeaSalve", 1); SOUND.sfx("find"); say(`She looks over her shoulder at her father's hall before she answers. "He means you to die. He always does." From her dress she takes a little box of bronze. "The flower that grew where the eagle let the blood of Prometheus drip on the snow. I cut it by moonlight, in a black robe, and Hecate answered. Rub it on yourself and on your spear. For a day, fire will not burn you, and bronze will not cut you. And when the men come up out of the earth, throw a stone among them." (Medea's ointment)`); } });
     if (G.rel("medea") >= MEDEA_DRAUGHT_REL && C.draught !== G.data.month && G.data.fleece?.state !== "taken") opts.push({ label: "Ask her about the serpent in the grove", fn: () => { C.draught = G.data.month; G.addOrDrop("pharm_sleep", 1); say(`"It never sleeps," she says. "It never has. But it will, for me." She gives you a little flask. "Juniper, and other things. Blow it in its eyes, and sing. Be quick." (A sleeping draught)`); } });
+    if (G.rel("medea") >= MEDEA_LULL_REL && !G.data.arts.includes("lulling")) opts.push({ label: "Ask her how she would lull the serpent", fn: () => {
+      G.data.arts.push("lulling"); G.practice("ritual", 10, true); const v = G.addFavor("Hecate", 1, 8);
+      say(`She hums a few notes, low, and a guard dozing on his spear across the court nods right down onto his chest. She laughs. "Like that. You call on Sleep, who is lord of gods and men alike, and on my goddess. You sprinkle it from a sprig of juniper. And you mean it: you want it to rest. It isn't the song. It's the wanting." She teaches you, and her eyes don't leave your face. (You learn Medea's Lulling, a great Art: R. Hecate ${v >= 0 ? "+" : ""}${v})`);
+    } });
+    const canGo = C.task === "done" || G.data.fleece?.state === "taken";
+    if (G.rel("medea") >= MEDEA_COME_REL && !(G.data.friends ?? []).some((f) => f.id === MEDEA_ID)) opts.push({ label: "Ask Medea to come away with you", fn: () => {
+      if (!canGo) { say(`"And do what? Watch my father kill you over his bulls, and then go home with your body?" She shakes her head. "Do what he asked. Or take what he won't give. Then ask me again."`); return; }
+      const fr: Friend = { id: MEDEA_ID, name: "Medea", female: true, age: "adult", look: { tunic: "#2a2438", hair: "#1a1010", skin: "#d8a47a" }, extras: { long: true, veil: "#4a2a4a" }, from: "road", trade: "priestess", title: "Medea of Colchis, priestess of Hecate", role: "follow", since: today };
+      this.askToJoin(fr, () => {
+        fr.until = undefined; C.shut = true; const v = G.addFavor("Hecate", 1, 8);
+        G.say(`Medea takes nothing but a box of herbs and a black cloak. At the gate she turns and looks back at her father's hall a long time, and says something in her own tongue, quietly, that is not a blessing. Then she takes your hand. "Well. I've done it now. Don't make me sorry." (Aeetes will not forgive this. Hecate ${v >= 0 ? "+" : ""}${v})`);
+      }, () => say(`"Then I'll wait," she says. "I'm good at waiting. Ask my father."`));
+    } });
+    else if (G.rel("medea") >= MEDEA_LULL_REL && !(G.data.friends ?? []).some((f) => f.id === MEDEA_ID)) opts.push({ label: `(She is warming to you: ${relLabel(G.rel("medea"))})`, fn: () => say(`Medea watches you the way she watches a plant she hasn't decided is poison. You would need to know each other better before she would leave her father's house for you. (Friendship ${MEDEA_COME_REL}; talk with her, bring her gifts, and do her father's task, or take the fleece.)`) });
     opts.push({ label: "Ask about Hecate", fn: () => say(`"The goddess of the crossroads, of the moon's dark, of the things that grow at night. My aunt Circe serves her too. She gives us what grows on the edges: between day and night, living and dead, here and there. People are frightened of her. They should be."`) });
     const first = !C.metMedea; C.metMedea = true;
     u.showTalk("Medea", sub, first ? `A young woman in a dark veil stands a little apart from the king, watching you with eyes like her father's, the Sun's grand-daughter's: too bright to look at long. "You came through the Clashing Rocks," she says. "I dreamed a ship would."` : `Medea turns from the springs. "Greek."`, opts);
@@ -17469,6 +17568,18 @@ class WildScene extends PlayScene {
         G.data.arts.push("beastspeech"); G.practice("ritual", 10, true);
         again(`She whistles, and a wolf comes and lays its head on her knee. "They aren't so different from men: they want food, and safety, and someone to tell them they're good. Listen under the noise they make." She teaches you. (You learn Beast Speech, a great Art. Press R for the Arts.)`);
       } });
+      if (c.rel >= CIRCE_LOVER_REL && !c.lover) opts.push({ label: "Go up with her to her bed", fn: () => {
+        c.lover = today; const v = G.addFavor("Aphrodite", 1, 8); G.moved(1, "a night in Circe's hall", false, "circe:lover");
+        again(`She has sworn, and you go up with her to her beautiful bed, as she asks. In the morning her maids, who are nymphs of the springs and the groves and the rivers, lay purple on the chairs and silver tables before them, and mix the wine, and the whole hall smells of cedar smoke. Circe laughs at you over her cup. "You're still a man. I'm almost disappointed." (Aphrodite ${v >= 0 ? "+" : ""}${v})`);
+      } });
+      if (c.lover && !c.wed && !G.spouse) opts.push({ label: "Ask her to be your wife", fn: () => {
+        c.wed = true; const a = G.addFavor("Hera", 1, 8), b = G.addFavor("Hecate", 1, 8); G.moved(1, "Circe, your wife on Aiaia", true);
+        again(`She laughs so hard the lions lift their heads. Then she stops. "A wife? I'm a goddess, and the Sun's daughter, and I don't leave my island, and I'll outlive you and your children's children." She puts her hand on your cheek. "Yes. Come when the sea lets you. I'll be at my loom. And if you ever bring another woman here, I'll make her a sow." (Hera ${a >= 0 ? "+" : ""}${a}; Hecate ${b >= 0 ? "+" : ""}${b})`);
+      } });
+      if (c.rel >= CIRCE_CHANGE_REL && !G.data.arts.includes("metamorphosis")) opts.push({ label: "Ask her to teach you how she changes men", fn: () => {
+        G.data.arts.push("metamorphosis"); c.changing = true; G.practice("ritual", 15, true); G.addOrDrop("CirceWand", 1); const v = G.addFavor("Hecate", 2, 10);
+        again(`For a long time she says nothing, only looks at you the way she looked at you over the cup, the first day. Then she takes the wand down from over the door and puts it in your hand. "It isn't the wand. It isn't the wine either, though they drink it more easily than they'd take a blow. It's this: every man has a beast in him, a pig or a wolf or a lion, and you find it, and you call it, and it answers, and the man goes." She shows you. It takes all day, and some of the night, and once you feel your own ears lengthen and she slaps you back into yourself. "Don't use it on your friends," she says. "Or do. It's so instructive." (You learn Circe's Changing, a great Art: R. Circe's wand, lent. Hecate ${v >= 0 ? "+" : ""}${v})`);
+      } });
       if (c.rel >= 7 && !G.data.arts.includes("shapeshift")) opts.push({ label: "Ask her to teach you the changing of shapes", fn: () => {
         G.data.arts.push("shapeshift"); G.practice("ritual", 10, true); const v = G.addFavor("Hecate", 1, 8);
         again(`"What I do to others, you'd do to yourself? Bolder than your friends were." She teaches you the change, and the harder thing, the way back. "Don't stay too long in a beast's skin. Some of my swine forgot they'd ever been men." (You learn Shapeshifting, a great Art. Press R for the Arts. Hecate ${v >= 0 ? "+" : ""}${v})`);
@@ -17480,7 +17591,7 @@ class WildScene extends PlayScene {
         again(`"Since you ask so prettily." She fills a pouch from her stores: ${[give("Moly", 1), give("Mandrake", 2), give("Hellebore", 1)].join(", ")}. "You'll want the moly near singers and witches." (Hecate ${v >= 0 ? "+" : ""}${v})`);
       } });
     }
-    const greet = !c.sworn
+    const greet = c.wed ? pick([`Circe comes down from her loom and kisses you, and the wolves thump their tails. "My mortal husband. Back from the sea."`, `"There you are." Circe doesn't stop weaving. "Sit. Tell me who you've met. I'll tell you which of them to make a pig of."`]) : !c.sworn
       ? `A woman with heavy braided hair sits weaving at a great loom before her hall, singing, and her web is fine and shining, such as goddesses weave. Wolves and lions lie about the doorway like dogs. "A guest! Come in, sit, drink."${c.swine ? " In the sty by the hall, pigs push their snouts through the rails and look at you with men's eyes." : ""}`
       : pick([`Circe looks up from her loom and smiles. "Back again. Sit, eat, drink. Stay a year, if you like."`, `"You again." She pushes a lion off the bench to make room for you. "Sit."`, `Circe is cutting herbs by her door, a sickle of bronze in her hand. "Hold this," she says, and gives you a root that smells of night.`]);
     u.showTalk("Circe", "Aiaia · daughter of Helios, a goddess with a human voice", said ?? greet, opts);
@@ -30322,6 +30433,7 @@ class UIScene extends Phaser.Scene {
     opts.push({ label: "Flirt back (Phoenix)", fn: () => {
       const c = charmCheck(G.crownHas("myrtle") || G.crownHas("rose") ? 1 : 0), roll = `(Phoenix d12 ${c.roll}, needed 1–${c.need})`;
       if (sp) G.slight("Hera", "flirt", `flirting, with ${sp.name} at home`);
+      if ((G.data.friends ?? []).some((q) => q.id === "medea") && f.id !== "medea") (G.data.colchis ??= {}).jealous = { day: G.dayNumber, name: f.name }; // (Jan 1) Medea hears of everything
       if (c.ok) {
         if (f.rel !== undefined) this.changeRel(f.id, 1);
         G.moved(0.5, `flirting with ${f.name}`, false, `flirt:${f.id}`);
