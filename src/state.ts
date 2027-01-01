@@ -423,6 +423,8 @@ export interface SaveData {
   /** (Jan 1) The Muses of Helikon: the day they last heard you sing, or sang to you, and whether they gave you the laurel staff. */
   muses?: { sung?: number; told?: number; staff?: boolean; met?: boolean };
   /** (Jan 1) Colchis: Aeetes' task (asked, the bulls yoked, the teeth sown, done), Medea's gifts, whether the palace is shut to you, and the Hephaestus springs drawn today. */
+  /** (Jan 1) King Pelias' errand: the fleece from Colchis. offered (the herald came), taken up, the herald back for it, and how it ended. */
+  fleeceQuest?: { state: "offered" | "accepted" | "refused" | "given" | "kept"; day: number; ship?: boolean; back?: number };
   colchis?: { task?: "set" | "yoked" | "sown" | "done"; salve?: boolean; draught?: number; shut?: boolean; drawn?: Record<string, number>; metKing?: boolean; metMedea?: boolean; prom?: { met?: boolean; water?: number; eagle?: number; told?: number } };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
   /** What you know pleases each god (godlore.ts), and what you found does not. */

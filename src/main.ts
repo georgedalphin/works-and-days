@@ -1559,6 +1559,8 @@ const HOLY_FIRST: Record<HolyKind, string> = {
   helikon: "A long mountain of pale stone and dark pine, its top in cloud, the valleys under it full of laurel and the sound of water. Springs come out of the rock everywhere you look. Far below, at its foot, a handful of houses huddle round a well: Askra. This is Helikon, the mountain of the Muses.",
 };
 /** (Jan 1) Colchis: how fond Medea must be to give you her ointment, and a sleeping draught for the serpent; how many men spring from the teeth. */
+/** (Jan 1) Pelias' herald: from which day he may come (with a little fame), and from which regardless; what the king pays for the fleece (silver). */
+const FLEECE_HERALD_DAY = 12, FLEECE_HERALD_LATE = 30, FLEECE_REWARD = 400;
 const MEDEA_HELP_REL = 3, MEDEA_DRAUGHT_REL = 5, SPARTI_N = 4;
 const DODONA_FEE = 3, OL_RUNNER = [94, 86], MUSE_STAFF_REL = 4; /* (runners: a sprinter of Aiolos 3 tops out near 90 px/s, of Aiolos 6 near 130) */
 /** What the Muses sing of the gods, asked. */
@@ -3174,6 +3176,60 @@ abstract class PlayScene extends Phaser.Scene {
     u.showTalk("The altar", "bomos", pr ? `Ash and the smell of burnt barley. ${pr.name} keeps it for ${pr.god}, with an offering every third day.` : "A dressed stone altar under the open sky. No one keeps it yet: with a god at +4 favor, a priestess may come to live in an empty hut and tend it.", [{ label: "Leave it", fn: () => u.closeTalk() }]);
   }
   /** Someone at your door with the suppliant's bough (hamlet.ts makes the morning's). */
+  /**
+   * (Jan 1, George: an impetus to fetch the fleece for someone) King Pelias of Iolkos sends a herald to your farm, once
+   * your name has started to go about (or a month in): bring him the Golden Fleece from Colchis, and he will make you
+   * rich; he lends you a ship if you have none. He comes back for it when you come home with it.
+   */
+  fleeceHerald() {
+    const Q = G.data.fleeceQuest, F = G.data.fleece, day = G.dayNumber;
+    if (!G.isDay || !G.data.anchors.colchis) return;
+    const first = !Q && F?.state !== "taken" && day >= FLEECE_HERALD_DAY && (renownTier(G) >= 1 || day >= FLEECE_HERALD_LATE);
+    const back = Q?.state === "accepted" && G.count("GoldenFleece") > 0;
+    const again = Q?.state === "refused" && day - Q.day >= 30 && F?.state !== "taken";
+    if (!first && !back && !again) return;
+    const look = { tunic: "#a83a2a", hair: "#3a2a1e", skin: "#b07850" }, ex = { pole: "staff", hat: "#8a6a3a", beard: true } as FigureExtras, key = folkTexKey("pelias_herald", look, ex);
+    if (!this.textures.exists(key)) makeFigureTexture(this, key, look, ex);
+    const x = DOOR_X - 44, y = (DOOR.ty + 3) * TILE + 8, spr = this.add.sprite(x, y, key, 0).setDepth(y), sc = this;
+    this.targets.push({ x, y: y + 2, get label() { return spr.active ? "Speak with the herald from Iolkos" : ""; }, act: () => sc.heraldTalk(spr) });
+    if (first) this.time.delayedCall(1500, () => G.say("A man in a red cloak with a herald's staff of olive wood is waiting by your door, dusty from a long road, a traveling hat on the back of his head."));
+  }
+  heraldTalk(spr: Phaser.GameObjects.Sprite) {
+    const u = ui(this), name = "Eurybates", sub = "herald of King Pelias of Iolkos", Q = G.data.fleeceQuest, day = G.dayNumber;
+    const gone = (t: string) => { u.showTalk(name, sub, t, [{ label: "Goodbye", fn: () => u.closeTalk() }]); this.time.delayedCall(600, () => { if (spr.active) this.tweens.add({ targets: spr, alpha: 0, duration: 800, onComplete: () => spr.destroy() }); }); };
+    if (Q?.state === "accepted" && G.count("GoldenFleece") > 0) {
+      u.showTalk(name, sub, `The herald's eyes go to the fleece and stay there. It lights his face like a fire. "Then it's true. You went through the Rocks, and came back." He swallows. "The king will keep his word. Give it to me, and I will take it to Iolkos, and his gifts will come to you: gold, and cattle, and his friendship, which is worth more."`, [
+        { label: "Give him the fleece for Pelias", fn: () => {
+          G.removeItem("GoldenFleece", 1); Q.state = "given"; G.data.silver += FLEECE_REWARD; G.addOrDrop("PurpleCloth", 2); G.earn("Kleos", 6, "you brought the Golden Fleece home for King Pelias"); G.addRel("king:Iolkos", 6); G.addFavor("Zeus", 1); G.addFavor("Hera", -1); SOUND.flourish("quest", true); SOUND.sfx("kleos");
+          gone(`He takes it in both arms as if it were a child, and wraps it in his cloak. "Iolkos will sing of this. Pelias will sing of it, too, though he hoped you would never come back; I can say that now." He laughs. A string of mules comes up your track behind him, loaded.\n\n(${money(FLEECE_REWARD)} and two bolts of purple cloth, from King Pelias. Kleos +6; Zeus +1. Hera, who hates Pelias, −1.)${Q.ship ? " \"And keep the ship,\" he says. \"The king says she's yours.\"" : ""}`);
+        } },
+        { label: "Keep it", fn: () => {
+          Q.state = "kept"; G.addFavor("Hera", 1); G.addRel("king:Iolkos", -6); SOUND.flourish("quest", false);
+          gone(`The herald's face closes. "The king will hear of this. He does not forget." He turns and goes down your track without another word.\n\n(Hera, who hates Pelias and everything he wants, is pleased: +1. The king of Iolkos is not.)${Q.ship ? " He does not ask for the ship back. Perhaps he hopes it sinks." : ""}`);
+        } },
+        { label: "Not yet", fn: () => u.closeTalk() },
+      ]);
+      return;
+    }
+    const accept = () => {
+      const q: NonNullable<SaveData["fleeceQuest"]> = { state: "accepted", day };
+      G.data.fleeceQuest = q;
+      const ships = G.count("SailBoat") > 0 || G.data.placed.some((p) => p.id === "SailBoat");
+      if (!ships) { q.ship = true; G.addOrDrop("SailBoat", 1); }
+      const [cx, cy] = G.data.anchors.colchis!.split(",").map(Number), rk = symplegadesKey();
+      (G.data.isleTold ??= {}).Colchis = { x: cx, y: cy, name: "Colchis" };
+      if (rk) { const [rx, ry] = rk.split(",").map(Number); G.data.isleTold.rocks = { x: rx, y: ry, name: "the Clashing Rocks" }; }
+      SOUND.flourish("quest", true); G.note("fleeceQuest");
+      gone(`"The king thanks you," he says, and means it less than the words. "Colchis lies ${directions(cx, cy)}, on the far shore of the sea, where the sun comes up. On the way the sea runs between two rocks that clash together and crush ships: go through when they part, and fast. King Aeetes keeps the fleece in the grove of Ares, with a serpent round it that never sleeps. He will not give it to you. His daughter knows herbs; that is all I know of her." ${ships ? "" : `He points back down your track. "The king lends you a ship: Argus built her, the best shipwright in Thessaly, with a beam from Zeus' oak at Dodona in her keel. Set her in the water at any shore."`}\n\n(Colchis and the Clashing Rocks are marked on your map.${ships ? "" : " A ship, lent by King Pelias."})`);
+    };
+    const opts = [
+      { label: "Say you will bring it", fn: accept },
+      { label: "Ask why Pelias wants it", fn: () => u.showTalk(name, sub, `"The ghost of Phrixus comes to the king in his dreams," the herald says, "and asks to be brought home: his spirit, and the fleece of the ram that carried him. An oracle said the same. So the king says." He lowers his voice. "There was also a young man, not long ago, who came down from the mountains with one sandal. An oracle told the king to beware of such a man. The king sent him east after the fleece, too. He has not come back."`, [{ label: "Say you will bring it", fn: accept }, { label: "Say no", fn: refuse }]) },
+      { label: "Say no", fn: () => refuse() },
+    ];
+    const refuse = () => { G.data.fleeceQuest = { state: "refused", day }; gone(`"As you like," says the herald. "The king will find someone else. Someone always goes." He shoulders his staff and goes.`); };
+    u.showTalk(name, sub, Q?.state === "refused" ? `"The herald of Pelias again. The king has found no one else. The offer stands: the Golden Fleece from Colchis, and he will make you rich."` : `"I am Eurybates, herald of Pelias, king of Iolkos in Thessaly, who is the son of Poseidon," he says, as if he has said it at a great many doors. "Your name has come as far as Iolkos. The king asks a thing of you: to go east over the sea to Colchis, at the edge of the world, and bring him the Golden Fleece that King Aeetes keeps there. He will give you gold for it, and cattle, and his friendship. And if you have no ship, he will lend you one."`, opts);
+  }
   suppliantTick() {
     const s = hamletRec(G).supp; if (!s || s.day !== G.dayNumber || s.done || !G.isDay) return;
     const r = rng(s.seed), female = r() < 0.4, f = makeFolk(r, `supp${s.seed % 100000}`, "adult", female, new Set());
@@ -13670,6 +13726,7 @@ Half the silver is Perses'. You set it aside for him. (+80 silver; ${give("Fathe
     this.threadFarm();
     this.seekerTick();
     this.suppliantTick();
+    this.fleeceHerald();
     this.daimonSetup();
     this.cameras.main.fadeIn(250);
   }
@@ -16647,7 +16704,7 @@ class WildScene extends PlayScene {
     const say = (t: string) => u.showTalk("King Aeetes", sub, t, [{ label: "Back", fn: () => this.aeetesTalk() }]);
     if (C.shut || F?.state === "taken") { C.shut = true; u.showTalk("King Aeetes", sub, `The king's face goes dark as a storm off the mountains. "Thief. You took what was Ares' and mine. My father the Sun sees everywhere you go. Get out of my hall before I have you thrown to my bulls."`, []); return; }
     const opts: { label: string; fn: () => void }[] = [];
-    if (!C.task) opts.push({ label: "Ask him for the Golden Fleece", fn: () => { C.task = "set"; say(`He laughs, and it is not a good laugh. "The fleece of the ram that carried Phrixus here, whom I took in and gave my daughter to. You want it? Then do what I do. I have two bulls, bronze-footed, that breathe fire: yoke them, and plough the field of Ares, four acres, and sow it, not with grain, but with a serpent's teeth. Armed men will spring up out of the furrows. Cut them down, all of them, before the sun sets. I do it in a day. Then we will talk about the fleece."`); } });
+    if (!C.task) opts.push({ label: "Ask him for the Golden Fleece", fn: () => { C.task = "set"; say(`He laughs, and it is not a good laugh. ${G.data.fleeceQuest?.state === "accepted" ? `"Pelias sent you. Pelias sends everyone. He wants the ones he fears to go a long way and not come back." ` : ""}"The fleece of the ram that carried Phrixus here, whom I took in and gave my daughter to. You want it? Then do what I do. I have two bulls, bronze-footed, that breathe fire: yoke them, and plough the field of Ares, four acres, and sow it, not with grain, but with a serpent's teeth. Armed men will spring up out of the furrows. Cut them down, all of them, before the sun sets. I do it in a day. Then we will talk about the fleece."`); } });
     if (C.task === "done") opts.push({ label: "Remind him of his promise", fn: () => say(`"I said we would talk," says Aeetes, and his eyes move to his guards. "We are talking. The fleece belongs to Ares. It hangs in his grove. If you can take it from the serpent, the god will have let you. I will not stop you." He does not mean a word of it.`) });
     opts.push({ label: "Ask about his father", fn: () => say(`"Helios, the Sun. Every evening he sails round the stream of Ocean in a golden cup, from where he sets back to where he rises, and sleeps in it. He rises here. My sister is Circe, on her island in the west. My other sister married the king of Crete, and there was a bull, and it went badly."`) });
     opts.push({ label: "Ask about the fleece", fn: () => say(`"Phrixus and his sister fled here from Greece on a golden ram, a gift of Hermes, over the sea. The girl fell off, where the strait is still named for her. He sacrificed the ram to Zeus and gave me its fleece, and I hung it in the grove, and set the serpent round it. An oracle told me I would keep my kingdom as long as I kept the fleece."`) });
@@ -30092,6 +30149,7 @@ class UIScene extends Phaser.Scene {
   questSpots(): QuestSpot[] {
     const out: QuestSpot[] = [], num = (k?: string) => (k ? (k.split(",").map(Number) as [number, number]) : null);
     const add = (label: string, at: ([number, number] | null)[]) => { const a = at.filter((p): p is [number, number] => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1])); if (a.length) out.push({ label, at: a }); };
+    { const Q = G.data.fleeceQuest; if (Q?.state === "accepted" && G.data.anchors.colchis) add(G.count("GoldenFleece") ? "the fleece: home to Pelias' herald" : "the Golden Fleece, in Colchis", G.count("GoldenFleece") ? [[0, 0]] : [num(G.data.anchors.fleece ?? G.data.anchors.colchis), num(symplegadesKey() ?? undefined)]); }
     const er = errandOn();
     if (er && !((er.kind === "message" && er.state === "found") || er.state === "rescued" || er.state === "leading" || (er.kind === "lost" && er.state === "found"))) add("your errand", [num(er.where)]);
     { const dd = G.data.deeds, de = dd ? DEEDS[dd.step] : undefined;
@@ -30128,6 +30186,7 @@ class UIScene extends Phaser.Scene {
     const gq = Object.entries(G.data.divine.quests).filter(([, q]) => q).map(([g, q]) => `• ${g}: ${q!.qty} ${ITEMS[q!.item].name.toLowerCase()}, to any shrine of ${g}. You have ${UIScene.countQ(q!.item)}.`);
     reqs.push(...gq);
     const ts = G.data.tir, st = TIRESIAS[ts.step];
+    { const Q = G.data.fleeceQuest; if (Q?.state === "accepted") reqs.unshift(G.count("GoldenFleece") ? "• King Pelias of Iolkos: you have the Golden Fleece. Go home: his herald will come to your farm for it." : "• King Pelias of Iolkos: bring him the Golden Fleece from Ares' grove in Colchis, on the far shore of the sea, through the Clashing Rocks. (His herald will come to your farm for it.)"); }
     if (st && ts.said === ts.step) reqs.unshift(`• Tiresias: ${st.title.toLowerCase()}. ${st.check(this.tirCtx())[0] ? "Done: go and tell him." : `${st.check(this.tirCtx())[1]}.`} ${st.how}`);
     const fests = festUpcoming(3).map(({ f, d }) => `• ${f.name} (${f.god}): ${d === 0 ? "today!" : d === 1 ? "tomorrow" : `in ${d} days`}, ${f.day} ${MONTHS[f.month].name}. ${f.feastWord[0].toUpperCase() + f.feastWord.slice(1)} for the feast${f.agon ? `; ${f.agon.name}` : ""}.`);
     const places = Object.values(G.data.sites).map((p) => {
