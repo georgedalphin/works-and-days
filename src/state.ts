@@ -424,6 +424,8 @@ export interface SaveData {
   muses?: { sung?: number; told?: number; staff?: boolean; met?: boolean };
   /** (Jan 1) Colchis: Aeetes' task (asked, the bulls yoked, the teeth sown, done), Medea's gifts, whether the palace is shut to you, and the Hephaestus springs drawn today. */
   /** (Jan 1) King Pelias' errand: the fleece from Colchis. offered (the herald came), taken up, the herald back for it, and how it ended. */
+  /** (Jan 1) The wandering heroes (wanderers.ts): where each is, their road so far, and how things stand with you; and the last word you had of each (where, and when they were there). */
+  heroes?: Record<string, import("./wanderers").HeroRec>; heroAsked?: Record<string, number>; heroSeen?: Record<string, { x: number; y: number; day: number }>;
   fleeceQuest?: { state: "offered" | "accepted" | "refused" | "given" | "kept"; day: number; ship?: boolean; back?: number };
   colchis?: { /** (Jan 1) Medea: a day's mood handled, her jealousy (the day, and of whom), whether you cast her off, her ointment as a wife (the month) */ medeaDay?: number; jealous?: { day: number; name: string }; scorned?: boolean; wifeSalve?: number; task?: "set" | "yoked" | "sown" | "done"; salve?: boolean; draught?: number; shut?: boolean; drawn?: Record<string, number>; metKing?: boolean; metMedea?: boolean; prom?: { met?: boolean; water?: number; eagle?: number; told?: number } };
   /** The garden of the Hesperides: Ladon alive or slain; Atlas's bargain (the apples fetched, and who holds the sky); the month the sisters last gave an apple. */
